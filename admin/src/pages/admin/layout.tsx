@@ -17,6 +17,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { BrandLoading, BrandMark } from '@/components/brand';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -87,22 +88,29 @@ export function AdminLayout() {
         <div className="flex-1">
           <Nav />
         </div>
-        <Button variant="ghost" onClick={() => setLogoutOpen(true)}>
-          <LogOut className="size-4" /> Logout
-        </Button>
+        <Separator className="my-3" />
+        <div className="flex flex-col gap-1">
+          <ThemeToggle showLabel className="h-10 w-full justify-start gap-3 px-3" />
+          <Button variant="ghost" className="h-10 w-full justify-start gap-3 px-3" onClick={() => setLogoutOpen(true)}>
+            <LogOut className="size-4" /> Logout
+          </Button>
+        </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-3 md:hidden">
           <BrandMark />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11 shrink-0"
-            aria-label="Open menu"
-            onClick={() => setOpen(true)}
-          >
-            <Menu className="size-5" />
-          </Button>
+          <div className="flex shrink-0 items-center">
+            <ThemeToggle />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 shrink-0"
+              aria-label="Open menu"
+              onClick={() => setOpen(true)}
+            >
+              <Menu className="size-5" />
+            </Button>
+          </div>
         </header>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent side="left" className="pb-[env(safe-area-inset-bottom)]">
@@ -114,10 +122,11 @@ export function AdminLayout() {
             <SheetBody>
               <Nav onNavigate={() => setOpen(false)} />
             </SheetBody>
-            <div className="border-t p-4">
+            <div className="flex flex-col gap-1 border-t p-4">
+              <ThemeToggle showLabel className="h-10 w-full justify-start gap-3 px-3" />
               <Button
                 variant="ghost"
-                className="w-full justify-start"
+                className="h-10 w-full justify-start gap-3 px-3"
                 onClick={() => {
                   setOpen(false);
                   setLogoutOpen(true);

@@ -57,8 +57,8 @@ attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: A
       throw new AppError(409, 'You have already completed this quiz', 'ALREADY_ATTEMPTED');
     }
 
-    if (!grant && now > quiz.startCutoffAt) {
-      throw new AppError(400, "Today's quiz has ended.", 'CUTOFF_PASSED');
+    if (!grant && now > quiz.endsAt) {
+      throw new AppError(400, "Today's quiz has ended.", 'ENDED');
     }
 
     const orders = await buildAttemptOrders(quiz.id, quiz.questionShuffle, quiz.optionShuffle);

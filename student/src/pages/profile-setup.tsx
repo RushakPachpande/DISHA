@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BrandMark } from '@/components/brand';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -40,7 +42,8 @@ export function ProfileSetupPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
+    <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
+      <ThemeToggle className="absolute top-3 right-3" />
       <BrandMark variant="hero" subtitle="Complete your profile" />
       <Card className="mt-6">
         <CardHeader>
@@ -67,23 +70,23 @@ export function ProfileSetupPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="spec">PGDM specialization</Label>
-              <select
-                id="spec"
-                className="h-10 rounded-lg border border-input bg-card px-3 text-sm"
-                value={specializationId}
-                onChange={(e) => setSpecializationId(e.target.value)}
-                required
-              >
-                <option value="">Select</option>
-                {(specs.data?.specializations ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              <Select value={specializationId || undefined} onValueChange={setSpecializationId}>
+                <SelectTrigger id="spec">
+                  <SelectValue placeholder="Select" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {(specs.data?.specializations ?? []).map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
-            <Button type="submit" disabled={busy}>
-              {busy ? 'Saving…' : 'Continue'}
+            <Button variant="success" type="submit" disabled={busy || !specializationId}>
+              {busy ? 'Saving…' : 'Save & continue'}
             </Button>
           </form>
         </CardContent>

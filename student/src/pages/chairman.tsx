@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { BrandMark } from '@/components/brand';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
@@ -43,7 +44,8 @@ export function ChairmanPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
+    <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center p-4 md:max-w-2xl">
+      <ThemeToggle className="absolute top-3 right-3" />
       <BrandMark variant="hero" subtitle="A welcome from the Chairman" />
       <Card className="mt-6">
         <CardHeader>
@@ -57,7 +59,7 @@ export function ChairmanPage() {
               A personalized video is not available. You can continue.
             </p>
           )}
-          <Button onClick={() => void complete()}>Continue</Button>
+          <Button variant="success" onClick={() => void complete()}>Continue</Button>
         </CardContent>
       </Card>
     </div>

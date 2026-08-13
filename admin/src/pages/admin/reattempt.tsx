@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
 
 export function ReattemptPage() {
@@ -38,18 +39,34 @@ export function ReattemptPage() {
   return (
     <div className="flex max-w-xl flex-col gap-4">
       <h1 className="text-2xl font-semibold">Grant re-attempt</h1>
-      <select className="h-10 rounded-lg border bg-card px-3" value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-        <option value="">Student</option>
-        {(students.data?.students ?? []).map((s) => (
-          <option key={s.id} value={s.id}>{s.fullName ?? s.email}</option>
-        ))}
-      </select>
-      <select className="h-10 rounded-lg border bg-card px-3" value={quizId} onChange={(e) => setQuizId(e.target.value)}>
-        <option value="">Quiz</option>
-        {(quizzes.data?.quizzes ?? []).map((q) => (
-          <option key={q.id} value={q.id}>{q.name}</option>
-        ))}
-      </select>
+      <Select value={studentId || undefined} onValueChange={setStudentId}>
+        <SelectTrigger>
+          <SelectValue placeholder="Student" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {(students.data?.students ?? []).map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.fullName ?? s.email}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      <Select value={quizId || undefined} onValueChange={setQuizId}>
+        <SelectTrigger>
+          <SelectValue placeholder="Quiz" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {(quizzes.data?.quizzes ?? []).map((q) => (
+              <SelectItem key={q.id} value={q.id}>
+                {q.name}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
       <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
       <Button disabled={!studentId || !quizId} onClick={() => setConfirmOpen(true)}>
         Grant re-attempt

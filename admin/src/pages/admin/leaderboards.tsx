@@ -1,55 +1,519 @@
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ClipboardList, Download, Layers, Search, Trophy, Users } from 'lucide-react';
+import { AdminPagination } from '@/components/admin-pagination';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { api } from '@/lib/api';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { api, ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
 
-type Board = { pending: boolean; rows: { rank: number; fullName?: string; groupName?: string; score: number }[] };
+type Kind = 'individual' | 'group';
+type Period = 'daily' | 'overall';
 
-function Rows({ data }: { data?: Board }) {
-  if (!data) return <p>Loading…</p>;
-  if (data.pending) return <p className="text-sm text-muted-foreground">Pending — waiting for active attempts.</p>;
+type IndividualRow = {
+  studentId: string;
+  fullName: string;
+  email: string;
+  groupId: string | null;
+  groupName: string | null;
+  specializationId: string | null;
+  specializationName: string | null;
+  score: number;
+  attempted: boolean;
+  quizzesAttempted?: number;
+  rank: number;
+};
+
+type GroupRow = {
+  groupId: string;
+  groupName: string;
+  memberCount: number;
+  attemptedCount?: number;
+  attempted?: boolean;
+  score: number;
+  rank: number;
+};
+
+type Board = {
+  pending: boolean;
+  reason?: string;
+  quizId?: string;
+  quizName?: string;
+  releasedAt?: string | null;
+  quizCount?: number;
+  rows: IndividualRow[] | GroupRow[];
+};
+
+const UNASSIGNED = '__unassigned__';
+
+function isForbidden(err: unknown) {
+  return err instanceof ApiError && err.status === 403;
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+function rankChipClass(rank: number) {
+  if (rank === 1) return 'bg-amber-400 text-amber-950';
+  if (rank === 2) return 'bg-slate-300 text-slate-800';
+  if (rank === 3) return 'bg-amber-700 text-white';
+  return 'bg-muted text-muted-foreground';
+}
+
+function RankBadge({ rank }: { rank: number }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Rank</TableHead>
-          <TableHead>Name</TableHead>
-          <TableHead>Score</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.rows.map((r, i) => (
-          <TableRow key={i}>
-            <TableCell>{r.rank}</TableCell>
-            <TableCell>{r.fullName ?? r.groupName}</TableCell>
-            <TableCell>{r.score}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <span className={cn('flex size-7 items-center justify-center rounded-full text-xs font-bold', rankChipClass(rank))}>
+      {rank}
+    </span>
   );
 }
 
+function Kpi({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  icon: typeof Users;
+  tone: string;
+}) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="text-sm text-muted-foreground">{label}</CardTitle>
+        <span className={cn('flex size-9 items-center justify-center rounded-lg', tone)}>
+          <Icon className="size-4" />
+        </span>
+      </CardHeader>
+      <CardContent>
+        <p className="text-2xl font-semibold">{value}</p>
+        {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function pendingCopy(reason?: string) {
+  if (reason === 'active_attempts') return 'Daily leaderboard is still pending — waiting for in-progress attempts. Rankings below are visible to admins.';
+  if (reason === 'before_end') return 'Daily leaderboard is still pending — the quiz has not ended yet. Rankings below are visible to admins.';
+  if (reason === 'no_quiz') return 'No quiz is scheduled yet.';
+  return 'Daily leaderboard is still pending. Rankings below are visible to admins.';
+}
+
 export function LeaderboardsPage() {
-  const di = useQuery({ queryKey: ['adi'], queryFn: () => api<Board>('/api/leaderboards/daily/individual') });
-  const dg = useQuery({ queryKey: ['adg'], queryFn: () => api<Board>('/api/leaderboards/daily/group') });
-  const oi = useQuery({ queryKey: ['aoi'], queryFn: () => api<Board>('/api/leaderboards/overall/individual') });
-  const og = useQuery({ queryKey: ['aog'], queryFn: () => api<Board>('/api/leaderboards/overall/group') });
+  const [kind, setKind] = useState<Kind>('individual');
+  const [period, setPeriod] = useState<Period>('daily');
+  const [search, setSearch] = useState('');
+  const [groupFilter, setGroupFilter] = useState('all');
+  const [specFilter, setSpecFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  const dailyPath =
+    kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
+  const overallPath =
+    kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
+
+  const daily = useQuery({
+    queryKey: ['admin-lb', 'daily', kind],
+    queryFn: () => api<Board>(dailyPath),
+    retry: (count, err) => !isForbidden(err) && count < 1,
+  });
+  const overall = useQuery({
+    queryKey: ['admin-lb', 'overall', kind],
+    queryFn: () => api<Board>(overallPath),
+    retry: (count, err) => !isForbidden(err) && count < 1,
+  });
+
+  const overallVisible = !isForbidden(overall.error);
+
+  useEffect(() => {
+    if (!overallVisible && period === 'overall') setPeriod('daily');
+  }, [overallVisible, period]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [kind, period, search, groupFilter, specFilter, pageSize]);
+
+  useEffect(() => {
+    setSearch('');
+    setGroupFilter('all');
+    setSpecFilter('all');
+  }, [kind, period]);
+
+  const boardQuery = period === 'daily' ? daily : overall;
+  const board = boardQuery.data;
+  const rows = board?.rows ?? [];
+
+  const groupNames = useMemo(() => {
+    if (kind !== 'individual') return [];
+    const set = new Set(
+      (rows as IndividualRow[]).map((r) => r.groupName).filter((n): n is string => Boolean(n)),
+    );
+    return [...set].sort();
+  }, [kind, rows]);
+
+  const specNames = useMemo(() => {
+    if (kind !== 'individual') return [];
+    const set = new Set(
+      (rows as IndividualRow[]).map((r) => r.specializationName).filter((n): n is string => Boolean(n)),
+    );
+    return [...set].sort();
+  }, [kind, rows]);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (kind === 'group') {
+      return (rows as GroupRow[]).filter((r) => {
+        if (!term) return true;
+        return r.groupName.toLowerCase().includes(term);
+      });
+    }
+    return (rows as IndividualRow[]).filter((r) => {
+      if (groupFilter === UNASSIGNED && r.groupName) return false;
+      if (groupFilter !== 'all' && groupFilter !== UNASSIGNED && r.groupName !== groupFilter) return false;
+      if (specFilter === UNASSIGNED && r.specializationName) return false;
+      if (specFilter !== 'all' && specFilter !== UNASSIGNED && r.specializationName !== specFilter) return false;
+      if (!term) return true;
+      return `${r.fullName} ${r.email} ${r.groupName ?? ''} ${r.specializationName ?? ''}`
+        .toLowerCase()
+        .includes(term);
+    });
+  }, [rows, kind, search, groupFilter, specFilter]);
+
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+  const attemptedIndividuals =
+    kind === 'individual' ? (rows as IndividualRow[]).filter((r) => r.attempted) : [];
+  const attemptedGroups = kind === 'group' ? (rows as GroupRow[]).filter((r) => r.attempted) : [];
+  const avgIndividual =
+    attemptedIndividuals.length > 0
+      ? Math.round(
+          (attemptedIndividuals.reduce((sum, r) => sum + r.score, 0) / attemptedIndividuals.length) * 10,
+        ) / 10
+      : null;
+  const avgGroup =
+    attemptedGroups.length > 0
+      ? Math.round((attemptedGroups.reduce((sum, r) => sum + r.score, 0) / attemptedGroups.length) * 10) / 10
+      : null;
+  const topIndividual = attemptedIndividuals[0];
+  const topGroup = attemptedGroups[0];
+  const totalPoints = rows.reduce((sum, r) => sum + r.score, 0);
+  const periodHint =
+    period === 'daily' ? (board?.quizName ?? 'Today’s quiz') : `${board?.quizCount ?? 0} quizzes`;
+
+  async function download(format: 'xlsx' | 'csv') {
+    const type =
+      kind === 'individual'
+        ? period === 'daily'
+          ? 'daily-individual'
+          : 'overall-individual'
+        : period === 'daily'
+          ? 'daily-group'
+          : 'overall-group';
+    const qs = new URLSearchParams({ type, format });
+    if (period === 'daily' && board?.quizId) qs.set('quizId', board.quizId);
+    const blob = await api<Blob>(`/api/reports/export?${qs.toString()}`);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${type}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const canExport = period === 'overall' || Boolean(board?.quizId);
+
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Leaderboards</h1>
-      <Tabs defaultValue="di">
-        <TabsList>
-          <TabsTrigger value="di">Daily individual</TabsTrigger>
-          <TabsTrigger value="dg">Daily group</TabsTrigger>
-          <TabsTrigger value="oi">Overall individual</TabsTrigger>
-          <TabsTrigger value="og">Overall group</TabsTrigger>
-        </TabsList>
-        <TabsContent value="di"><Rows data={di.data} /></TabsContent>
-        <TabsContent value="dg"><Rows data={dg.data} /></TabsContent>
-        <TabsContent value="oi"><Rows data={oi.data} /></TabsContent>
-        <TabsContent value="og"><Rows data={og.data} /></TabsContent>
-      </Tabs>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Leaderboards</h1>
+          <p className="text-sm text-muted-foreground">View and analyze performance rankings.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={!canExport} onClick={() => void download('xlsx')}>
+            <Download className="size-4" />
+            Excel
+          </Button>
+          <Button size="sm" variant="outline" disabled={!canExport} onClick={() => void download('csv')}>
+            <Download className="size-4" />
+            CSV
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
+          <TabsList>
+            <TabsTrigger value="individual">Individual</TabsTrigger>
+            <TabsTrigger value="group">Group</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
+          <SelectTrigger className="w-full sm:w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="daily">Daily</SelectItem>
+              {overallVisible ? <SelectItem value="overall">Overall</SelectItem> : null}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {boardQuery.isPending ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-28" />
+          ))}
+        </div>
+      ) : boardQuery.isError ? (
+        <Alert variant={isForbidden(boardQuery.error) ? 'warning' : 'destructive'}>
+          <AlertDescription>
+            {isForbidden(boardQuery.error)
+              ? 'This leaderboard is not visible yet.'
+              : boardQuery.error instanceof Error
+                ? boardQuery.error.message
+                : 'Could not load the leaderboard.'}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          {board?.pending ? (
+            <Alert variant="warning">
+              <AlertDescription>{pendingCopy(board.reason)}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {kind === 'individual' ? (
+              <>
+                <Kpi
+                  label="Total participants"
+                  value={rows.length}
+                  hint="Active students"
+                  icon={Users}
+                  tone="bg-primary/10 text-primary"
+                />
+                <Kpi
+                  label="Attempted"
+                  value={attemptedIndividuals.length}
+                  hint={periodHint}
+                  icon={ClipboardList}
+                  tone="bg-primary/10 text-primary"
+                />
+                <Kpi
+                  label="Average score"
+                  value={avgIndividual ?? '—'}
+                  hint="Among attempted"
+                  icon={Trophy}
+                  tone="bg-secondary text-secondary-foreground"
+                />
+                <Kpi
+                  label="Highest score"
+                  value={topIndividual?.score ?? '—'}
+                  hint={topIndividual?.fullName}
+                  icon={Trophy}
+                  tone="bg-warning-muted text-warning-muted-foreground"
+                />
+                <Kpi
+                  label="Total points"
+                  value={totalPoints}
+                  hint="All students"
+                  icon={Layers}
+                  tone="bg-brand-green/15 text-brand-green"
+                />
+              </>
+            ) : (
+              <>
+                <Kpi
+                  label="Groups"
+                  value={rows.length}
+                  hint="Active groups"
+                  icon={Layers}
+                  tone="bg-primary/10 text-primary"
+                />
+                <Kpi
+                  label="With attempts"
+                  value={attemptedGroups.length}
+                  hint={periodHint}
+                  icon={ClipboardList}
+                  tone="bg-primary/10 text-primary"
+                />
+                <Kpi
+                  label="Average score"
+                  value={avgGroup ?? '—'}
+                  hint="Among groups with attempts"
+                  icon={Trophy}
+                  tone="bg-secondary text-secondary-foreground"
+                />
+                <Kpi
+                  label="Highest score"
+                  value={topGroup?.score ?? '—'}
+                  hint={topGroup?.groupName}
+                  icon={Trophy}
+                  tone="bg-warning-muted text-warning-muted-foreground"
+                />
+                <Kpi
+                  label="Total points"
+                  value={totalPoints}
+                  hint="All groups"
+                  icon={Users}
+                  tone="bg-brand-green/15 text-brand-green"
+                />
+              </>
+            )}
+          </div>
+
+          <Card>
+            <CardContent className="flex flex-col gap-3 pt-4">
+              <div className="flex flex-col gap-2 lg:flex-row">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="pl-9"
+                    placeholder={
+                      kind === 'individual'
+                        ? 'Search student by name or email…'
+                        : 'Search group by name…'
+                    }
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                {kind === 'individual' ? (
+                  <>
+                    <Select value={groupFilter} onValueChange={setGroupFilter}>
+                      <SelectTrigger className="lg:w-48">
+                        <SelectValue placeholder="Group" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="all">All groups</SelectItem>
+                          <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                          {groupNames.map((name) => (
+                            <SelectItem key={name} value={name}>
+                              {name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <Select value={specFilter} onValueChange={setSpecFilter}>
+                      <SelectTrigger className="lg:w-48">
+                        <SelectValue placeholder="Specialization" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="all">All specializations</SelectItem>
+                          <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                          {specNames.map((name) => (
+                            <SelectItem key={name} value={name}>
+                              {name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </>
+                ) : null}
+              </div>
+
+              {rows.length === 0 && !board?.pending ? (
+                <p className="text-sm text-muted-foreground">No rankings yet.</p>
+              ) : (
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Rank</TableHead>
+                        <TableHead>{kind === 'individual' ? 'Student' : 'Group'}</TableHead>
+                        {kind === 'individual' ? (
+                          <>
+                            <TableHead>Group</TableHead>
+                            <TableHead>Specialization</TableHead>
+                          </>
+                        ) : (
+                          <TableHead>Members</TableHead>
+                        )}
+                        <TableHead>Attempted</TableHead>
+                        <TableHead>Score</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {kind === 'individual'
+                        ? (pageRows as IndividualRow[]).map((r) => (
+                            <TableRow key={r.studentId} className={cn(!r.attempted && 'text-muted-foreground')}>
+                              <TableCell>
+                                <RankBadge rank={r.rank} />
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center gap-3">
+                                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
+                                    {initials(r.fullName)}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium text-foreground">{r.fullName}</p>
+                                    <p className="truncate text-xs text-muted-foreground">{r.email}</p>
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell>{r.groupName ?? '—'}</TableCell>
+                              <TableCell>{r.specializationName ?? '—'}</TableCell>
+                              <TableCell>
+                                {period === 'daily'
+                                  ? r.attempted
+                                    ? '1/1'
+                                    : '0/1'
+                                  : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
+                              </TableCell>
+                              <TableCell className="font-semibold text-foreground">{r.score}</TableCell>
+                            </TableRow>
+                          ))
+                        : (pageRows as GroupRow[]).map((r) => (
+                            <TableRow key={r.groupId} className={cn(!r.attempted && 'text-muted-foreground')}>
+                              <TableCell>
+                                <RankBadge rank={r.rank} />
+                              </TableCell>
+                              <TableCell className="font-medium text-foreground">{r.groupName}</TableCell>
+                              <TableCell>{r.memberCount}</TableCell>
+                              <TableCell>
+                                {r.attemptedCount ?? 0}/{r.memberCount}
+                              </TableCell>
+                              <TableCell className="font-semibold text-foreground">{r.score}</TableCell>
+                            </TableRow>
+                          ))}
+                    </TableBody>
+                  </Table>
+                  <AdminPagination
+                    page={page}
+                    pageSize={pageSize}
+                    total={filtered.length}
+                    onPageChange={setPage}
+                    onPageSizeChange={setPageSize}
+                  />
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

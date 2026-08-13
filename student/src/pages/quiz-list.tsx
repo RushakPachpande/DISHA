@@ -10,7 +10,7 @@ type QuizRow = {
   id: string;
   name: string;
   startsAt: string;
-  startCutoffAt: string;
+  endsAt: string;
   durationSeconds: number;
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
@@ -52,16 +52,16 @@ export function QuizListPage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
               <p className="text-sm text-muted-foreground">
-                {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
+                {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
                 {' · '}
                 {Math.round(quiz.durationSeconds / 60)} min · {quiz.questionCount} questions
               </p>
               {completed ? (
                 <p className="text-sm">Completed · {quiz.attempt!.status.replace('_', ' ')}</p>
               ) : inProgress ? (
-                <Button onClick={() => void start(quiz)}>Resume</Button>
+                <Button variant="success" onClick={() => void start(quiz)}>Resume</Button>
               ) : quiz.window === 'live' ? (
-                <Button onClick={() => void start(quiz)}>Participate now</Button>
+                <Button variant="success" onClick={() => void start(quiz)}>Participate now</Button>
               ) : quiz.window === 'upcoming' ? (
                 <p className="text-sm text-muted-foreground">
                   Opens at {new Date(quiz.startsAt).toLocaleString()}

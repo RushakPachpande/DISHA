@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Toaster } from 'sonner';
 import { BrandLoading } from '@/components/brand';
 import { AuthProvider } from '@/lib/auth';
+import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
 
 const AdminLoginPage = lazy(() =>
@@ -59,6 +60,7 @@ function Fallback() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
           <Suspense fallback={<Fallback />}>
@@ -86,6 +88,7 @@ export default function App() {
         </BrowserRouter>
         <Toaster position="top-right" />
       </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

@@ -13,7 +13,7 @@ type Dashboard = {
     id: string;
     name: string;
     startsAt: string;
-    startCutoffAt: string;
+    endsAt: string;
     durationSeconds: number;
     attempt: { status: string; score: number | null } | null;
   } | null;
@@ -30,56 +30,59 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold">Welcome, {user?.fullName ?? 'student'}</h1>
-        <p className="text-sm text-muted-foreground">
-          {d?.group ? `Group: ${d.group.name}` : 'Select a group to compete'}
+      <section className="rounded-xl border border-primary/15 bg-card px-5 py-6 shadow-sm">
+        <p className="text-xs font-medium tracking-wide text-brand-green uppercase">PGDM Induction</p>
+        <h1 className="mt-1 text-2xl font-semibold">Hi, {user?.fullName ?? 'student'}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {d?.group ? `Group ${d.group.name}` : 'Select a group to compete'}
           {d?.ranks.individualRank ? ` · Individual #${d.ranks.individualRank}` : ''}
           {d?.ranks.groupRank ? ` · Group #${d.ranks.groupRank}` : ''}
         </p>
-      </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Today's attendance</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm">{d?.attendance?.name ?? 'No session today'}</span>
-            <Badge variant={d?.attendance?.status === 'present' ? 'success' : 'outline'}>
-              {d?.attendance?.status ?? 'unavailable'}
-            </Badge>
-          </div>
-          {d?.attendance?.status === 'pending' ? (
-            <Button asChild>
-              <Link to="/attendance">Scan QR to mark attendance</Link>
-            </Button>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Today's quiz</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {d?.quiz ? (
-            <>
-              <p className="font-medium">{d.quiz.name}</p>
-              <p className="text-sm text-muted-foreground">
-                {new Date(d.quiz.startsAt).toLocaleTimeString()} – {new Date(d.quiz.startCutoffAt).toLocaleTimeString()}
-                {' · '}
-                {Math.round(d.quiz.durationSeconds / 60)} min
-              </p>
-              <Button asChild>
-                <Link to="/quiz">Open quiz</Link>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Today's attendance</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm">{d?.attendance?.name ?? 'No session today'}</span>
+              <Badge variant={d?.attendance?.status === 'present' ? 'success' : 'outline'}>
+                {d?.attendance?.status ?? 'unavailable'}
+              </Badge>
+            </div>
+            {d?.attendance?.status === 'pending' ? (
+              <Button variant="success" asChild>
+                <Link to="/attendance">Scan QR to mark attendance</Link>
               </Button>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">No quiz scheduled for today.</p>
-          )}
-        </CardContent>
-      </Card>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Today's quiz</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {d?.quiz ? (
+              <>
+                <p className="font-medium">{d.quiz.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {new Date(d.quiz.startsAt).toLocaleTimeString()} – {new Date(d.quiz.endsAt).toLocaleTimeString()}
+                  {' · '}
+                  {Math.round(d.quiz.durationSeconds / 60)} min
+                </p>
+                <Button variant="success" asChild>
+                  <Link to="/quiz">Open quiz</Link>
+                </Button>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">No quiz scheduled for today.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>

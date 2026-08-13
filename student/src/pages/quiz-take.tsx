@@ -36,13 +36,13 @@ function timerTone(remainingMs: number | null) {
   }
   if (remainingMs <= 2 * 60_000) {
     return {
-      className: 'border-red-500 bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-100',
+      className: 'border-destructive bg-destructive/10 text-destructive',
       pulse: true,
     };
   }
   if (remainingMs <= 5 * 60_000) {
     return {
-      className: 'border-amber-500 bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100',
+      className: 'border-warning bg-warning-muted text-warning-muted-foreground',
       pulse: true,
     };
   }
@@ -166,17 +166,42 @@ export function QuizTakePage() {
   if (!attempt) return <p className="text-sm text-muted-foreground">Loading quiz…</p>;
 
   if (attempt.status !== 'in_progress') {
+    const pct =
+      attempt.scoreVisible && attempt.score != null && attempt.maxScore > 0
+        ? Math.round((attempt.score / attempt.maxScore) * 100)
+        : null;
+    const radius = 36;
+    const circ = 2 * Math.PI * radius;
     return (
-      <Card>
-        <CardContent className="flex flex-col gap-3 pt-6">
+      <Card className="mx-auto max-w-lg">
+        <CardContent className="flex flex-col items-center gap-3 pt-6 text-center">
           <h1 className="text-xl font-semibold">Quiz completed</h1>
           <p className="text-sm text-muted-foreground">
             {attempt.quizName} · {attempt.status.replace('_', ' ')}
           </p>
-          {attempt.scoreVisible && attempt.score != null ? (
-            <p className="text-lg font-medium">
-              Score: {attempt.score} / {attempt.maxScore}
-            </p>
+          {pct != null ? (
+            <>
+              <div className="relative size-28">
+                <svg viewBox="0 0 88 88" className="size-28 -rotate-90">
+                  <circle cx="44" cy="44" r={radius} fill="none" className="stroke-muted" strokeWidth="8" />
+                  <circle
+                    cx="44"
+                    cy="44"
+                    r={radius}
+                    fill="none"
+                    className="stroke-brand-green"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={circ}
+                    strokeDashoffset={circ - (pct / 100) * circ}
+                  />
+                </svg>
+                <span className="absolute inset-0 flex items-center justify-center text-lg font-semibold">{pct}%</span>
+              </div>
+              <p className="text-lg font-medium">
+                Score: {attempt.score} / {attempt.maxScore}
+              </p>
+            </>
           ) : (
             <p className="text-sm">Score visibility is controlled by the administrator.</p>
           )}

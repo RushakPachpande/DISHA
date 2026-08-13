@@ -9,6 +9,7 @@ import {
   maybeReleaseLeaderboard,
   overallGroup,
   overallIndividual,
+  publishedQuizCount,
 } from '../../lib/leaderboard.js';
 
 export const leaderboardsRouter = Router();
@@ -47,11 +48,26 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
     const pending = await leaderboardPending(quizId);
+    const releasedAt = quiz.leaderboardReleasedAt?.toISOString() ?? null;
     if (pending.pending && !isAdmin) {
-      return res.json({ pending: true, reason: pending.reason, quizId, quizName: quiz.name, rows: [] });
+      return res.json({
+        pending: true,
+        reason: pending.reason,
+        quizId,
+        quizName: quiz.name,
+        releasedAt,
+        rows: [],
+      });
     }
     const rows = await dailyIndividual(quizId);
-    res.json({ pending: pending.pending, reason: pending.reason, quizId, quizName: quiz.name, rows });
+    res.json({
+      pending: pending.pending,
+      reason: pending.reason,
+      quizId,
+      quizName: quiz.name,
+      releasedAt,
+      rows,
+    });
   } catch (err) {
     next(err);
   }
@@ -69,11 +85,26 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
     const pending = await leaderboardPending(quizId);
+    const releasedAt = quiz.leaderboardReleasedAt?.toISOString() ?? null;
     if (pending.pending && !isAdmin) {
-      return res.json({ pending: true, reason: pending.reason, quizId, quizName: quiz.name, rows: [] });
+      return res.json({
+        pending: true,
+        reason: pending.reason,
+        quizId,
+        quizName: quiz.name,
+        releasedAt,
+        rows: [],
+      });
     }
     const rows = await dailyGroup(quizId);
-    res.json({ pending: pending.pending, reason: pending.reason, quizId, quizName: quiz.name, rows });
+    res.json({
+      pending: pending.pending,
+      reason: pending.reason,
+      quizId,
+      quizName: quiz.name,
+      releasedAt,
+      rows,
+    });
   } catch (err) {
     next(err);
   }
@@ -87,8 +118,8 @@ leaderboardsRouter.get('/overall/individual', requireAuth, async (req: AuthedReq
     if (quiz && !canSee(isAdmin, quiz.overallLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
-    const rows = await overallIndividual();
-    res.json({ pending: false, rows });
+    const [rows, quizCount] = await Promise.all([overallIndividual(), publishedQuizCount()]);
+    res.json({ pending: false, quizCount, rows });
   } catch (err) {
     next(err);
   }
@@ -102,8 +133,8 @@ leaderboardsRouter.get('/overall/group', requireAuth, async (req: AuthedRequest,
     if (quiz && !canSee(isAdmin, quiz.overallGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
-    const rows = await overallGroup();
-    res.json({ pending: false, rows });
+    const [rows, quizCount] = await Promise.all([overallGroup(), publishedQuizCount()]);
+    res.json({ pending: false, quizCount, rows });
   } catch (err) {
     next(err);
   }

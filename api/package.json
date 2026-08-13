@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed:dummy": "tsx prisma/seed-dummy.ts",
     "db:reset": "prisma migrate reset --force",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

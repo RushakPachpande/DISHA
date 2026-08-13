@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { BrandMark } from '@/components/brand';
+import { PasswordInput } from '@/components/password-input';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -30,7 +32,8 @@ export function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
+    <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
+      <ThemeToggle className="absolute top-3 right-3" />
       <BrandMark variant="hero" subtitle="Student portal" />
       <Card className="mt-6">
         <CardHeader>
@@ -50,9 +53,8 @@ export function LoginPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="password">Password</Label>
-              <Input
+              <PasswordInput
                 id="password"
-                type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

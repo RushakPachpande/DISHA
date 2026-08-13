@@ -14,6 +14,7 @@ const buttonVariants = cva(
         outline: 'border border-border bg-card hover:bg-accent',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         warning: 'bg-warning text-warning-foreground hover:opacity-90',
+        success: 'bg-brand-green text-brand-green-foreground hover:opacity-90',
         destructive: 'bg-destructive text-destructive-foreground hover:opacity-90',
         link: 'text-primary underline-offset-4 hover:underline',
       },

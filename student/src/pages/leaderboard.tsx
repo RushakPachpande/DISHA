@@ -1,69 +1,332 @@
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { api } from '@/lib/api';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/utils';
 
-type Board = { pending: boolean; reason?: string; quizName?: string; rows: Record<string, unknown>[] };
+type Kind = 'individual' | 'group';
+type Period = 'daily' | 'overall';
 
-function BoardTable({ board, kind }: { board?: Board; kind: 'individual' | 'group' }) {
-  if (!board) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (board.pending) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Leaderboard is pending{board.reason === 'active_attempts' ? ' — waiting for active attempts to finish.' : '.'}
-      </p>
-    );
-  }
+type IndividualRow = {
+  studentId: string;
+  fullName: string;
+  email: string;
+  groupId: string | null;
+  groupName: string | null;
+  specializationName: string | null;
+  score: number;
+  attempted: boolean;
+  rank: number;
+};
+
+type GroupRow = {
+  groupId: string;
+  groupName: string;
+  memberCount: number;
+  attempted?: boolean;
+  score: number;
+  rank: number;
+};
+
+type Board = {
+  pending: boolean;
+  reason?: string;
+  quizId?: string;
+  quizName?: string;
+  releasedAt?: string | null;
+  quizCount?: number;
+  rows: IndividualRow[] | GroupRow[];
+};
+
+function isForbidden(err: unknown) {
+  return err instanceof ApiError && err.status === 403;
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+function rowName(row: IndividualRow | GroupRow) {
+  return 'fullName' in row ? row.fullName : row.groupName;
+}
+
+function rowKey(row: IndividualRow | GroupRow) {
+  return 'studentId' in row ? row.studentId : row.groupId;
+}
+
+function isSelf(row: IndividualRow | GroupRow, userId: string | undefined, groupId: string | null | undefined) {
+  if ('studentId' in row) return row.studentId === userId;
+  return Boolean(groupId) && row.groupId === groupId;
+}
+
+function rankChipClass(rank: number) {
+  if (rank === 1) return 'bg-amber-400 text-amber-950';
+  if (rank === 2) return 'bg-slate-300 text-slate-800';
+  if (rank === 3) return 'bg-amber-700 text-white';
+  return 'bg-muted text-muted-foreground';
+}
+
+function formatUpdated(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return `Today, ${time}`;
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+function pendingCopy(reason?: string) {
+  if (reason === 'active_attempts') return 'Leaderboard is pending — waiting for active attempts to finish.';
+  if (reason === 'before_end') return 'Leaderboard will be available after the quiz ends.';
+  if (reason === 'no_quiz') return 'No quiz is scheduled yet.';
+  return 'Leaderboard is pending.';
+}
+
+function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
+  const top = rows.filter((r) => r.rank >= 1 && r.rank <= 3 && r.attempted !== false);
+  if (top.length === 0) return null;
+  const byRank = (rank: number) => top.find((r) => r.rank === rank);
+  const order = [byRank(2), byRank(1), byRank(3)].filter(Boolean) as (IndividualRow | GroupRow)[];
+
   return (
-    <Card>
-      <CardContent className="pt-4">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Rank</TableHead>
-              <TableHead>{kind === 'individual' ? 'Student' : 'Group'}</TableHead>
-              <TableHead>Score</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {board.rows.map((r) => (
-              <TableRow key={String(r.studentId ?? r.groupId)}>
-                <TableCell>{String(r.rank)}</TableCell>
-                <TableCell>{String(r.fullName ?? r.groupName)}</TableCell>
-                <TableCell>{String(r.score)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+    <div className="mb-2 flex items-end justify-center gap-3 px-2 pt-4">
+      {order.map((r) => {
+        const rank = r.rank;
+        const name = rowName(r);
+        const size = rank === 1 ? 'size-16 sm:size-20' : 'size-12 sm:size-14';
+        return (
+          <div
+            key={rowKey(r)}
+            className={cn('flex flex-col items-center gap-2', rank === 1 ? 'w-28 sm:w-36' : 'w-24 sm:w-28')}
+          >
+            <div className="relative">
+              <div
+                className={cn(
+                  'flex items-center justify-center rounded-full bg-muted text-sm font-semibold',
+                  size,
+                  rank === 1 && 'ring-2 ring-amber-400',
+                  rank === 2 && 'ring-2 ring-slate-300',
+                  rank === 3 && 'ring-2 ring-amber-700',
+                )}
+              >
+                {initials(name)}
+              </div>
+              <span
+                className={cn(
+                  'absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full text-xs font-bold shadow-sm',
+                  rankChipClass(rank),
+                )}
+              >
+                {rank}
+              </span>
+            </div>
+            <p className="w-full truncate text-center text-sm font-semibold">{name}</p>
+            <p className="text-xs font-medium text-muted-foreground">{r.score} pts</p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function YouBar({ row }: { row: IndividualRow | GroupRow }) {
+  const name = rowName(row);
+  return (
+    <div className="sticky top-0 z-10 rounded-xl border border-brand-green/40 bg-brand-green/15 px-3 py-2.5 shadow-sm backdrop-blur-sm">
+      <div className="flex items-center gap-3">
+        <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold', rankChipClass(row.rank))}>
+          {row.rank}
+        </span>
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-green/25 text-xs font-semibold">
+          {initials(name)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{name}</p>
+          <p className="text-xs text-muted-foreground">You</p>
+        </div>
+        <p className="shrink-0 text-sm font-semibold text-brand-green">{row.score} pts</p>
+      </div>
+    </div>
+  );
+}
+
+function RankList({
+  rows,
+  userId,
+  groupId,
+}: {
+  rows: (IndividualRow | GroupRow)[];
+  userId?: string;
+  groupId?: string | null;
+}) {
+  return (
+    <ul className="flex flex-col">
+      {rows.map((r) => {
+        const mine = isSelf(r, userId, groupId);
+        const name = rowName(r);
+        return (
+          <li
+            key={rowKey(r)}
+            className={cn(
+              'flex items-center gap-3 border-b px-1 py-3 last:border-0',
+              mine && 'rounded-lg border-b-0 bg-brand-green/10 px-2',
+            )}
+          >
+            <span
+              className={cn(
+                'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                r.rank <= 3 ? rankChipClass(r.rank) : 'text-sm font-semibold text-muted-foreground',
+              )}
+            >
+              {r.rank}
+            </span>
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
+              {initials(name)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{name}</p>
+              {'groupName' in r && 'studentId' in r && r.groupName ? (
+                <p className="truncate text-xs text-muted-foreground">{r.groupName}</p>
+              ) : 'memberCount' in r ? (
+                <p className="text-xs text-muted-foreground">
+                  {r.memberCount} member{r.memberCount === 1 ? '' : 's'}
+                </p>
+              ) : null}
+            </div>
+            <p className={cn('shrink-0 text-sm font-semibold', mine ? 'text-brand-green' : 'text-foreground')}>
+              {r.score} pts
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 export function LeaderboardPage() {
   const { user } = useAuth();
-  const dailyInd = useQuery({ queryKey: ['lb', 'di'], queryFn: () => api<Board>('/api/leaderboards/daily/individual') });
-  const dailyGrp = useQuery({ queryKey: ['lb', 'dg'], queryFn: () => api<Board>('/api/leaderboards/daily/group') });
-  const overallInd = useQuery({ queryKey: ['lb', 'oi'], queryFn: () => api<Board>('/api/leaderboards/overall/individual') });
-  const overallGrp = useQuery({ queryKey: ['lb', 'og'], queryFn: () => api<Board>('/api/leaderboards/overall/group') });
+  const [kind, setKind] = useState<Kind>('individual');
+  const [period, setPeriod] = useState<Period>('daily');
+
+  const dailyPath =
+    kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
+  const overallPath =
+    kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
+
+  const daily = useQuery({
+    queryKey: ['lb', 'daily', kind],
+    queryFn: () => api<Board>(dailyPath),
+    retry: (count, err) => !isForbidden(err) && count < 1,
+  });
+  const overall = useQuery({
+    queryKey: ['lb', 'overall', kind],
+    queryFn: () => api<Board>(overallPath),
+    retry: (count, err) => !isForbidden(err) && count < 1,
+  });
+
+  const overallVisible = !isForbidden(overall.error);
+
+  useEffect(() => {
+    if (!overallVisible && period === 'overall') setPeriod('daily');
+  }, [overallVisible, period]);
+
+  const boardQuery = period === 'daily' ? daily : overall;
+  const board = boardQuery.data;
+  const rows = useMemo(() => (board?.rows ?? []) as (IndividualRow | GroupRow)[], [board]);
+  const selfRow = rows.find((r) => isSelf(r, user?.id, user?.groupId));
+  const updated = formatUpdated(board?.releasedAt);
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{user?.group?.name ? `Your group: ${user.group.name}` : ''}</p>
-      <Tabs defaultValue="daily-ind">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4">
-          <TabsTrigger value="daily-ind">Daily</TabsTrigger>
-          <TabsTrigger value="daily-grp">Daily group</TabsTrigger>
-          <TabsTrigger value="all-ind">Overall</TabsTrigger>
-          <TabsTrigger value="all-grp">Overall group</TabsTrigger>
-        </TabsList>
-        <TabsContent value="daily-ind"><BoardTable board={dailyInd.data} kind="individual" /></TabsContent>
-        <TabsContent value="daily-grp"><BoardTable board={dailyGrp.data} kind="group" /></TabsContent>
-        <TabsContent value="all-ind"><BoardTable board={overallInd.data} kind="individual" /></TabsContent>
-        <TabsContent value="all-grp"><BoardTable board={overallGrp.data} kind="group" /></TabsContent>
-      </Tabs>
+    <div className="flex flex-col gap-4">
+      <div>
+        <h1 className="text-2xl font-semibold">Leaderboard</h1>
+        <p className="text-sm text-muted-foreground">{user?.group?.name ? `Your group: ${user.group.name}` : ''}</p>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
+          <TabsList>
+            <TabsTrigger value="individual">Individual</TabsTrigger>
+            <TabsTrigger value="group">Group</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Select
+          value={period}
+          onValueChange={(v) => setPeriod(v as Period)}
+        >
+          <SelectTrigger className="w-full sm:w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="daily">Daily</SelectItem>
+              {overallVisible ? <SelectItem value="overall">Overall</SelectItem> : null}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {board && !board.pending ? (
+        <p className="text-xs text-muted-foreground">
+          {period === 'daily' && board.quizName ? board.quizName : null}
+          {period === 'overall' && board.quizCount != null ? `Across ${board.quizCount} quizzes` : null}
+          {updated ? ` · Last updated ${updated}` : null}
+        </p>
+      ) : null}
+
+      {boardQuery.isPending ? (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-36 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      ) : boardQuery.isError ? (
+        <Alert variant={isForbidden(boardQuery.error) ? 'warning' : 'destructive'}>
+          <AlertDescription>
+            {isForbidden(boardQuery.error)
+              ? 'This leaderboard is not visible yet.'
+              : boardQuery.error instanceof Error
+                ? boardQuery.error.message
+                : 'Could not load the leaderboard.'}
+          </AlertDescription>
+        </Alert>
+      ) : board?.pending ? (
+        <Alert variant="warning">
+          <AlertDescription>{pendingCopy(board.reason)}</AlertDescription>
+        </Alert>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {rows.some((r) => r.rank <= 3 && r.attempted !== false) ? (
+            <Card>
+              <CardContent className="pt-4">
+                <Podium rows={rows} />
+              </CardContent>
+            </Card>
+          ) : null}
+          {selfRow ? <YouBar row={selfRow} /> : null}
+          <Card>
+            <CardContent className="pt-4">
+              <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Full leaderboard
+              </p>
+              {rows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No rankings yet.</p>
+              ) : (
+                <RankList rows={rows} userId={user?.id} groupId={user?.groupId} />
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

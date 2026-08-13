@@ -28,15 +28,15 @@ async function tick() {
       quizIds.add(row.quizId);
     }
 
-    const pastCutoff = await prisma.quiz.findMany({
+    const pastEnd = await prisma.quiz.findMany({
       where: {
         status: 'published',
-        startCutoffAt: { lte: now },
+        endsAt: { lte: now },
         leaderboardReleasedAt: null,
       },
       select: { id: true },
     });
-    for (const quiz of pastCutoff) {
+    for (const quiz of pastEnd) {
       quizIds.add(quiz.id);
     }
     for (const quizId of quizIds) {

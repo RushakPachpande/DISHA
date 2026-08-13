@@ -139,7 +139,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             id: todayQuiz.id,
             name: todayQuiz.name,
             startsAt: todayQuiz.startsAt,
-            startCutoffAt: todayQuiz.startCutoffAt,
+            endsAt: todayQuiz.endsAt,
             durationSeconds: todayQuiz.durationSeconds,
             scoreVisible: todayQuiz.scoreVisible,
             attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,

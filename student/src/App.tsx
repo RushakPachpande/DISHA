@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/lib/auth';
+import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
 import { GuestOnly, RequireAuth, RequireOnboarding } from '@/components/guards';
 import { BrandLoading } from '@/components/brand';
@@ -43,6 +44,7 @@ function Fallback() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
           <Suspense fallback={<Fallback />}>
@@ -109,6 +111,7 @@ export default function App() {
         </BrowserRouter>
         <Toaster position="top-center" />
       </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

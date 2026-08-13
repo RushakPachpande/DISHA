@@ -13,6 +13,11 @@
       rel="stylesheet"
     />
     <title>ASM PGDM Induction</title>
+    <script>
+      try {
+        if (localStorage.getItem('induction-theme') === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

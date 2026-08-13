@@ -2,18 +2,41 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FilterX, Loader2, Pencil, Plus, Power, PowerOff, Search } from 'lucide-react';
+import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, ApiError } from '@/lib/api';
 
@@ -23,7 +46,7 @@ type Quiz = {
   status: string;
   scheduledDate: string;
   startsAt: string;
-  startCutoffAt: string;
+  endsAt: string;
   durationSeconds: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -39,8 +62,8 @@ type Quiz = {
 type FormState = {
   name: string;
   scheduledDate: string;
-  startsAt: string;
-  startCutoffAt: string;
+  startTime: string;
+  endTime: string;
   durationMinutes: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -52,30 +75,42 @@ type FormState = {
   overallGroupLeaderboardVisible: boolean;
 };
 
-function pad(n: number) {
-  return String(n).padStart(2, '0');
-}
-
 function toDateInput(value: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return format(d, 'yyyy-MM-dd');
 }
 
-function toDateTimeLocal(value: string) {
+function parseLocalDate(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseTime(value: string): Date | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const d = new Date();
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d;
+}
+
+function combine(dateYmd: string, hm: string) {
+  const [y, mo, d] = dateYmd.split('-').map(Number);
+  const [h, mi] = hm.split(':').map(Number);
+  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
+  return new Date(y, mo - 1, d, h, mi, 0, 0);
 }
 
 function emptyForm(): FormState {
-  const startsAt = new Date();
-  const cutoff = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
   return {
     name: '',
-    scheduledDate: toDateInput(startsAt.toISOString()),
-    startsAt: toDateTimeLocal(startsAt.toISOString()),
-    startCutoffAt: toDateTimeLocal(cutoff.toISOString()),
+    scheduledDate: format(new Date(), 'yyyy-MM-dd'),
+    startTime: '10:00',
+    endTime: '10:15',
     durationMinutes: 15,
     questionShuffle: true,
     optionShuffle: true,
@@ -92,8 +127,8 @@ function toForm(quiz: Quiz): FormState {
   return {
     name: quiz.name,
     scheduledDate: toDateInput(quiz.scheduledDate),
-    startsAt: toDateTimeLocal(quiz.startsAt),
-    startCutoffAt: toDateTimeLocal(quiz.startCutoffAt),
+    startTime: format(new Date(quiz.startsAt), 'HH:mm'),
+    endTime: format(new Date(quiz.endsAt), 'HH:mm'),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -107,13 +142,22 @@ function toForm(quiz: Quiz): FormState {
 }
 
 function formPayload(form: FormState) {
-  const startsAt = new Date(form.startsAt);
-  const startCutoffAt = new Date(form.startCutoffAt);
-  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(startCutoffAt.getTime())) {
-    throw new Error('Enter valid start and cutoff times');
+  const startsAt = combine(form.scheduledDate, form.startTime);
+  const endsAt = combine(form.scheduledDate, form.endTime);
+  if (
+    !startsAt ||
+    !endsAt ||
+    Number.isNaN(startsAt.getTime()) ||
+    Number.isNaN(endsAt.getTime())
+  ) {
+    throw new Error('Enter a scheduled date plus starts at and ends at times');
   }
-  if (startCutoffAt <= startsAt) {
-    throw new Error('Cutoff must be after the start time');
+  const diffMs = endsAt.getTime() - startsAt.getTime();
+  if (diffMs < 5 * 60 * 1000) {
+    throw new Error('Ends at must be at least 5 minutes after starts at');
+  }
+  if (diffMs > 8 * 60 * 60 * 1000) {
+    throw new Error('Ends at must be within 8 hours of starts at');
   }
   const durationSeconds = Math.round(form.durationMinutes * 60);
   if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) {
@@ -123,7 +167,7 @@ function formPayload(form: FormState) {
     name: form.name.trim(),
     scheduledDate: form.scheduledDate,
     startsAt: startsAt.toISOString(),
-    startCutoffAt: startCutoffAt.toISOString(),
+    endsAt: endsAt.toISOString(),
     durationSeconds,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
@@ -216,7 +260,9 @@ export function QuizzesPage() {
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       setOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+      );
     } finally {
       setSaving(false);
     }
@@ -228,7 +274,9 @@ export function QuizzesPage() {
     try {
       await api(`/api/quizzes/${statusConfirm.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: statusConfirm.action === 'publish' ? 'published' : 'closed' }),
+        body: JSON.stringify({
+          status: statusConfirm.action === 'publish' ? 'published' : 'closed',
+        }),
       });
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       toast.success(statusConfirm.action === 'publish' ? 'Quiz published' : 'Quiz closed');
@@ -247,7 +295,9 @@ export function QuizzesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Quizzes</h1>
-          <p className="text-sm text-muted-foreground">Create, schedule, and publish induction quizzes.</p>
+          <p className="text-sm text-muted-foreground">
+            Create, schedule, and publish induction quizzes.
+          </p>
         </div>
         <Button onClick={openCreate}>
           <Plus className="size-4" />
@@ -258,7 +308,12 @@ export function QuizzesPage() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search quizzes" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Search quizzes"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-40">
@@ -330,11 +385,17 @@ export function QuizzesPage() {
                   {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
+                  {new Date(quiz.startsAt).toLocaleString()} –{' '}
+                  {new Date(quiz.endsAt).toLocaleTimeString()}
                 </TableCell>
                 <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                   <div className="flex justify-end gap-1">
-                    <Button size="icon" variant="ghost" aria-label="Edit quiz" onClick={() => openEdit(quiz)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Edit quiz"
+                      onClick={() => openEdit(quiz)}
+                    >
                       <Pencil className="size-4" />
                     </Button>
                     {quiz.status === 'published' ? (
@@ -400,34 +461,30 @@ export function QuizzesPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="quiz-date">Scheduled date</Label>
-                <Input
-                  id="quiz-date"
-                  type="date"
-                  required
-                  value={form.scheduledDate}
-                  onChange={(e) => setForm({ ...form, scheduledDate: e.target.value })}
+                <Label>Scheduled date</Label>
+                <DatePicker
+                  value={parseLocalDate(form.scheduledDate)}
+                  onChange={(d) =>
+                    setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                  }
+                  placeholder="Pick scheduled date"
                 />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="quiz-starts">Starts</Label>
-                  <Input
-                    id="quiz-starts"
-                    type="datetime-local"
-                    required
-                    value={form.startsAt}
-                    onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+                  <Label>Starts At</Label>
+                  <TimePicker
+                    value={parseTime(form.startTime)}
+                    onChange={(d) => setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })}
+                    placeholder="Pick start time"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="quiz-cutoff">Start cutoff</Label>
-                  <Input
-                    id="quiz-cutoff"
-                    type="datetime-local"
-                    required
-                    value={form.startCutoffAt}
-                    onChange={(e) => setForm({ ...form, startCutoffAt: e.target.value })}
+                  <Label>Ends At</Label>
+                  <TimePicker
+                    value={parseTime(form.endTime)}
+                    onChange={(d) => setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })}
+                    placeholder="Pick end time"
                   />
                 </div>
               </div>
@@ -479,28 +536,36 @@ export function QuizzesPage() {
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={form.dailyLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setForm({ ...form, dailyLeaderboardVisible: v === true })
+                    }
                   />
                   Daily leaderboard
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={form.overallLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setForm({ ...form, overallLeaderboardVisible: v === true })
+                    }
                   />
                   Overall leaderboard
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={form.dailyGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setForm({ ...form, dailyGroupLeaderboardVisible: v === true })
+                    }
                   />
                   Daily group leaderboard
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={form.overallGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallGroupLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setForm({ ...form, overallGroupLeaderboardVisible: v === true })
+                    }
                   />
                   Overall group leaderboard
                 </label>
@@ -525,11 +590,7 @@ export function QuizzesPage() {
           if (!next) setStatusConfirm(null);
         }}
         title={
-          statusConfirm?.action === 'close'
-            ? 'Close quiz?'
-            : statusConfirm
-              ? 'Publish quiz?'
-              : ''
+          statusConfirm?.action === 'close' ? 'Close quiz?' : statusConfirm ? 'Publish quiz?' : ''
         }
         description={
           statusConfirm?.action === 'close'
