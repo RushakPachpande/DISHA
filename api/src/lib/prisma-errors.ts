@@ -19,6 +19,9 @@ export function mapPrismaError(err: unknown): unknown {
     if (fields.includes('code')) {
       return new AppError(409, 'A record with this code already exists', 'DUPLICATE');
     }
+    if (fields.includes('firstNameKey') || fields.includes('first_name_key')) {
+      return new AppError(409, 'A mapping for this first name already exists', 'DUPLICATE');
+    }
     if (fields.includes('date')) {
       return new AppError(409, 'An attendance session already exists for this date', 'DUPLICATE');
     }

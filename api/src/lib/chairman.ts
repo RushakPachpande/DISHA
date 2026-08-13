@@ -3,6 +3,7 @@ import fs from 'fs';
 import { prisma } from './prisma.js';
 import { getSettings } from './settings.js';
 import { env } from '../config/env.js';
+import { AppError } from './errors.js';
 
 export function normalizeFirstNameKey(fullName: string) {
   const first = fullName.trim().split(/\s+/)[0] ?? '';
@@ -24,6 +25,33 @@ export function chairmanFileExists(filename: string) {
   } catch {
     return false;
   }
+}
+
+export function assertChairmanFilename(filename: string) {
+  const safe = path.basename(filename.trim());
+  if (!safe || safe === '.' || safe === '..') {
+    throw new AppError(400, 'Invalid video filename');
+  }
+  if (!chairmanFileExists(safe)) {
+    throw new AppError(400, 'Video file not found');
+  }
+  return safe;
+}
+
+export function listChairmanVideoFiles() {
+  const dir = chairmanDir();
+  if (!fs.existsSync(dir)) return [] as string[];
+  return fs
+    .readdirSync(dir)
+    .filter((name) => {
+      if (!name.toLowerCase().endsWith('.mp4')) return false;
+      try {
+        return fs.statSync(path.join(dir, name)).isFile();
+      } catch {
+        return false;
+      }
+    })
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export async function resolveChairmanVideo(fullName: string) {

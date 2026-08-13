@@ -6,9 +6,10 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
-import { resolveChairmanVideo } from '../../lib/chairman.js';
+import { assertChairmanFilename, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 import { dailyGroup, dailyIndividual, maybeReleaseLeaderboard } from '../../lib/leaderboard.js';
+import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -337,17 +338,191 @@ studentsRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => 
   }
 });
 
-const adminPatchSchema = z.object({
-  isActive: z.boolean().optional(),
-  groupId: z.string().uuid().nullable().optional(),
-  password: z.string().min(8).optional(),
+const adminPatchSchema = z
+  .object({
+    isActive: z.boolean().optional(),
+    groupId: z.string().uuid().nullable().optional(),
+    password: z.string().min(8).optional(),
+    fullName: z.string().trim().min(2).max(120).optional(),
+    email: z.string().email().optional(),
+    phone: z.string().min(10).optional(),
+    specializationId: z.string().uuid().nullable().optional(),
+    chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
+    chairmanVideoViewed: z.boolean().optional(),
+    reResolveVideo: z.boolean().optional(),
+  })
+  .refine(
+    (v) =>
+      v.isActive !== undefined ||
+      v.groupId !== undefined ||
+      v.password !== undefined ||
+      v.fullName !== undefined ||
+      v.email !== undefined ||
+      v.phone !== undefined ||
+      v.specializationId !== undefined ||
+      v.chairmanVideoFilename !== undefined ||
+      v.chairmanVideoViewed !== undefined ||
+      v.reResolveVideo === true,
+    { message: 'No fields to update' },
+  );
+
+const bulkUpdateSchema = z
+  .object({
+    ids: z.array(z.string().uuid()).min(1).max(100),
+    groupId: z.string().uuid().nullable().optional(),
+    specializationId: z.string().uuid().nullable().optional(),
+    isActive: z.boolean().optional(),
+    chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
+    chairmanVideoViewed: z.boolean().optional(),
+  })
+  .refine(
+    (v) =>
+      v.groupId !== undefined ||
+      v.specializationId !== undefined ||
+      v.isActive !== undefined ||
+      v.chairmanVideoFilename !== undefined ||
+      v.chairmanVideoViewed !== undefined,
+    { message: 'At least one field is required' },
+  );
+
+type AdminStudentPatch = {
+  isActive?: boolean;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  specializationId?: string | null;
+  chairmanVideoFilename?: string | null;
+  chairmanVideoViewed?: boolean;
+  passwordHash?: string;
+  sessionVersion?: { increment: number };
+  groupId?: string | null;
+  groupSelectionLocked?: boolean;
+  groupSelectedAt?: Date | null;
+};
+
+async function buildAdminStudentPatch(
+  student: { id: string; fullName: string | null },
+  body: z.infer<typeof adminPatchSchema>,
+): Promise<AdminStudentPatch> {
+  const data: AdminStudentPatch = {};
+  if (body.isActive !== undefined) data.isActive = body.isActive;
+  if (body.fullName !== undefined) data.fullName = body.fullName;
+  if (body.email !== undefined) {
+    const email = normalizeEmail(body.email);
+    const clash = await prisma.student.findFirst({ where: { email, id: { not: student.id } } });
+    if (clash) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    data.email = email;
+  }
+  if (body.phone !== undefined) {
+    const phone = normalizePhone(body.phone);
+    if (!isValidPhone(phone)) throw new AppError(400, 'Enter a valid 10-digit mobile number', 'INVALID_PHONE');
+    const clash = await prisma.student.findFirst({ where: { phone, id: { not: student.id } } });
+    if (clash) throw new AppError(409, 'An account with this phone number already exists', 'DUPLICATE_PHONE');
+    data.phone = phone;
+  }
+  if (body.specializationId !== undefined) {
+    if (body.specializationId) {
+      const spec = await prisma.specialization.findFirst({
+        where: { id: body.specializationId, active: true },
+      });
+      if (!spec) throw new AppError(400, 'Select a valid specialization');
+    }
+    data.specializationId = body.specializationId;
+  }
+  if (body.reResolveVideo) {
+    const name = body.fullName ?? student.fullName;
+    if (!name) throw new AppError(400, 'Full name is required to resolve a video');
+    const resolved = await resolveChairmanVideo(name);
+    data.chairmanVideoFilename = resolved.filename;
+  } else if (body.chairmanVideoFilename !== undefined) {
+    data.chairmanVideoFilename = body.chairmanVideoFilename
+      ? assertChairmanFilename(body.chairmanVideoFilename)
+      : null;
+  }
+  if (body.chairmanVideoViewed !== undefined) data.chairmanVideoViewed = body.chairmanVideoViewed;
+  if (body.password) {
+    data.passwordHash = await bcrypt.hash(body.password, 10);
+    data.sessionVersion = { increment: 1 };
+  }
+  return data;
+}
+
+studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulkUpdateSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof bulkUpdateSchema>;
+    const ids = [...new Set(body.ids)];
+
+    const existing = await prisma.student.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, groupId: true },
+    });
+    if (existing.length !== ids.length) {
+      throw new AppError(404, 'One or more students were not found');
+    }
+
+    if (body.specializationId) {
+      const spec = await prisma.specialization.findFirst({
+        where: { id: body.specializationId, active: true },
+      });
+      if (!spec) throw new AppError(400, 'Select a valid specialization');
+    }
+
+    const filename =
+      body.chairmanVideoFilename === undefined
+        ? undefined
+        : body.chairmanVideoFilename
+          ? assertChairmanFilename(body.chairmanVideoFilename)
+          : null;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (body.groupId) {
+        await tx.$queryRaw`SELECT id FROM groups WHERE id = ${body.groupId} FOR UPDATE`;
+        const group = await tx.group.findFirst({ where: { id: body.groupId, active: true } });
+        if (!group) throw new AppError(404, 'Group not found');
+        const alreadyIn = existing.filter((s) => s.groupId === body.groupId).length;
+        const incoming = existing.length - alreadyIn;
+        const currentCount = await tx.student.count({ where: { groupId: body.groupId } });
+        if (currentCount + incoming > group.capacity) {
+          throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
+        }
+      }
+
+      const data: AdminStudentPatch = {};
+      if (body.isActive !== undefined) data.isActive = body.isActive;
+      if (body.specializationId !== undefined) data.specializationId = body.specializationId;
+      if (filename !== undefined) data.chairmanVideoFilename = filename;
+      if (body.chairmanVideoViewed !== undefined) data.chairmanVideoViewed = body.chairmanVideoViewed;
+      if (body.groupId) {
+        data.groupId = body.groupId;
+        data.groupSelectionLocked = true;
+        data.groupSelectedAt = new Date();
+      } else if (body.groupId === null) {
+        data.groupId = null;
+        data.groupSelectionLocked = false;
+        data.groupSelectedAt = null;
+      }
+
+      const result = await tx.student.updateMany({
+        where: { id: { in: ids } },
+        data,
+      });
+      return result.count;
+    });
+
+    res.json({ updated });
+  } catch (err) {
+    next(err);
+  }
 });
 
 studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchSchema), async (req, res, next) => {
   try {
-    const { isActive, groupId, password } = req.body as z.infer<typeof adminPatchSchema>;
+    const body = req.body as z.infer<typeof adminPatchSchema>;
     const student = await prisma.student.findUnique({ where: { id: req.params.id } });
     if (!student) throw new AppError(404, 'Student not found');
+
+    const data = await buildAdminStudentPatch(student, body);
+    const { groupId } = body;
 
     if (groupId) {
       await prisma.$transaction(async (tx) => {
@@ -363,11 +538,10 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
         await tx.student.update({
           where: { id: student.id },
           data: {
+            ...data,
             groupId,
             groupSelectionLocked: true,
             groupSelectedAt: new Date(),
-            ...(isActive !== undefined ? { isActive } : {}),
-            ...(password ? { passwordHash: await bcrypt.hash(password, 10), sessionVersion: { increment: 1 } } : {}),
           },
         });
       });
@@ -375,14 +549,8 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
       await prisma.student.update({
         where: { id: student.id },
         data: {
-          ...(isActive !== undefined ? { isActive } : {}),
+          ...data,
           ...(groupId === null ? { groupId: null, groupSelectionLocked: false, groupSelectedAt: null } : {}),
-          ...(password
-            ? {
-                passwordHash: await bcrypt.hash(password, 10),
-                sessionVersion: { increment: 1 },
-              }
-            : {}),
         },
       });
     }
