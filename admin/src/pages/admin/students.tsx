@@ -4,6 +4,7 @@ import { FilterX, Loader2, Pencil, Search, UserCog, UserX, X } from 'lucide-reac
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PasswordRequirements } from '@/components/password-requirements';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -84,6 +85,7 @@ export function StudentsPage() {
   const [bulkVideo, setBulkVideo] = useState(NO_CHANGE);
   const [bulkViewed, setBulkViewed] = useState(NO_CHANGE);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   useEffect(() => {
     setPage(1);
@@ -177,11 +179,26 @@ export function StudentsPage() {
       toast.success('Student updated');
       setEditTarget(null);
       setForm(null);
+      setResetConfirmOpen(false);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Update failed');
     } finally {
       setSaving(false);
     }
+  }
+
+  function requestSaveEdit() {
+    if (!form) return;
+    const nextPassword = form.password.trim();
+    if (!nextPassword) {
+      void onSaveEdit();
+      return;
+    }
+    if (nextPassword.length < 8) {
+      toast.error('New password must be at least 8 characters.');
+      return;
+    }
+    setResetConfirmOpen(true);
   }
 
   async function resolveFromName() {
@@ -608,7 +625,9 @@ export function StudentsPage() {
                   placeholder="Leave blank to keep current"
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  aria-invalid={form.password.length > 0 && form.password.trim().length < 8}
                 />
+                {form.password ? <PasswordRequirements password={form.password} /> : null}
               </div>
             </div>
           ) : null}
@@ -616,7 +635,7 @@ export function StudentsPage() {
             <Button variant="outline" onClick={() => setEditTarget(null)}>
               Cancel
             </Button>
-            <Button disabled={saving || !form} onClick={() => void onSaveEdit()}>
+            <Button disabled={saving || !form} onClick={() => requestSaveEdit()}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
               Save changes
             </Button>
@@ -729,6 +748,17 @@ export function StudentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        title="Reset this student's password?"
+        description="The new password must be at least 8 characters. The student will be signed out of existing sessions and must use the new password to sign in."
+        confirmLabel="Reset password and save"
+        variant="warning"
+        loading={saving}
+        onConfirm={() => void onSaveEdit()}
+      />
 
       <ConfirmDialog
         open={!!deactivateTarget}

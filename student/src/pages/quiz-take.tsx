@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { api, ApiError, assetUrl } from '@/lib/api';
@@ -34,6 +35,7 @@ export function QuizTakePage() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
   const [remaining, setRemaining] = useState(0);
+  const [submitOpen, setSubmitOpen] = useState(false);
 
   const q = useQuery({
     queryKey: ['attempt', attemptId],
@@ -107,6 +109,7 @@ export function QuizTakePage() {
     try {
       await api(`/api/attempts/${attempt.id}/submit`, { method: 'POST' });
       await q.refetch();
+      setSubmitOpen(false);
       toast.success('Quiz completed');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Submit failed');
@@ -158,7 +161,7 @@ export function QuizTakePage() {
                     onClick={() => void toggle(o.id)}
                     className={cn(
                       'rounded-lg border px-3 py-3 text-left text-sm',
-                      on ? 'border-primary bg-primary/10' : '',
+                      on ? 'border-brand-green bg-brand-green/10' : 'hover:border-primary/30',
                     )}
                   >
                     {o.text}
@@ -171,12 +174,21 @@ export function QuizTakePage() {
               {index < attempt.questions.length - 1 ? (
                 <Button onClick={() => setIndex((i) => i + 1)}>Next</Button>
               ) : (
-                <Button onClick={() => void submit()}>Submit</Button>
+                <Button onClick={() => setSubmitOpen(true)}>Submit</Button>
               )}
             </div>
           </CardContent>
         </Card>
       ) : null}
+      <ConfirmDialog
+        open={submitOpen}
+        onOpenChange={setSubmitOpen}
+        title="Submit quiz?"
+        description="You cannot change answers after submitting. Unanswered questions will be scored as incorrect."
+        confirmLabel="Submit quiz"
+        variant="warning"
+        onConfirm={() => void submit()}
+      />
     </div>
   );
 }

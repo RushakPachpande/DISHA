@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, ApiError } from '@/lib/api';
@@ -9,6 +10,7 @@ import { api, ApiError } from '@/lib/api';
 export function AttendanceQrPage() {
   const { id } = useParams();
   const [qr, setQr] = useState<string | null>(null);
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
   const q = useQuery({
     queryKey: ['att-qr', id],
     queryFn: () => api<{ session: { name: string; active: boolean; presentCount: number } }>(`/api/attendance/admin/${id}/qr`),
@@ -27,6 +29,7 @@ export function AttendanceQrPage() {
   async function deactivate() {
     await api(`/api/attendance/admin/${id}/deactivate`, { method: 'POST' });
     setQr(null);
+    setDeactivateOpen(false);
   }
 
   return (
@@ -39,9 +42,18 @@ export function AttendanceQrPage() {
         {qr ? <img src={qr} alt="Attendance QR" className="w-72" /> : <p>Activate to display a live QR.</p>}
         <div className="flex gap-2">
           <Button onClick={() => void activate()}>Activate / refresh QR</Button>
-          <Button variant="outline" onClick={() => void deactivate()}>Deactivate</Button>
+          <Button variant="warning" onClick={() => setDeactivateOpen(true)}>Deactivate</Button>
         </div>
       </CardContent>
+      <ConfirmDialog
+        open={deactivateOpen}
+        onOpenChange={setDeactivateOpen}
+        title="Deactivate this QR session?"
+        description="Students will no longer be able to mark attendance with the current code until you activate a new QR."
+        confirmLabel="Deactivate"
+        variant="warning"
+        onConfirm={() => void deactivate()}
+      />
     </Card>
   );
 }

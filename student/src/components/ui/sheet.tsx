@@ -14,11 +14,11 @@ export function SheetContent({
 }: ComponentProps<typeof DialogPrimitive.Content> & { side?: 'left' | 'right' }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/40 animate-overlay-in" />
       <DialogPrimitive.Content
         className={cn(
           'fixed z-50 flex h-full w-[min(100%,20rem)] flex-col bg-card shadow-lg',
-          side === 'right' ? 'top-0 right-0' : 'top-0 left-0',
+          side === 'right' ? 'top-0 right-0 animate-sheet-right' : 'top-0 left-0 animate-sheet-left',
           className,
         )}
         {...props}

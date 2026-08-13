@@ -107,7 +107,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <Toaster richColors position="top-center" />
+        <Toaster position="top-center" />
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { BrandMark } from '@/components/brand';
+import { PasswordRequirements } from '@/components/password-requirements';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -17,9 +19,12 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  const tooShort = password.length > 0 && password.length < 8;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (password.length < 8 || password !== confirmPassword) return;
     setBusy(true);
     try {
       await register({ email, phone, password, confirmPassword });
@@ -70,6 +75,7 @@ export function RegisterPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={8}
+                aria-invalid={tooShort}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -80,9 +86,12 @@ export function RegisterPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
+                aria-invalid={mismatch}
               />
             </div>
-            <Button type="submit" disabled={busy}>
+            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
+            {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
+            <Button type="submit" disabled={busy || password.length < 8 || password !== confirmPassword}>
               {busy ? 'Creating…' : 'Register'}
             </Button>
           </form>

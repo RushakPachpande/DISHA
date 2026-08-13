@@ -13,8 +13,8 @@ export function Badge({
         variant === 'default' && 'bg-primary text-primary-foreground',
         variant === 'secondary' && 'bg-secondary text-secondary-foreground',
         variant === 'outline' && 'border border-border',
-        variant === 'success' && 'bg-brand-green text-white',
-        variant === 'warning' && 'bg-amber-100 text-amber-800',
+        variant === 'success' && 'bg-brand-green text-brand-green-foreground',
+        variant === 'warning' && 'bg-warning-muted text-warning-muted-foreground',
         className,
       )}
       {...props}

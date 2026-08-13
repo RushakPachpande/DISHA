@@ -1,35 +1,35 @@
 import logo from '@/assets/asm-logo.png';
+import { cn } from '@/lib/utils';
 
 type BrandMarkProps = {
   subtitle?: string;
   variant?: 'header' | 'hero';
+  className?: string;
 };
 
-export function BrandMark({ subtitle, variant = 'header' }: BrandMarkProps) {
-  if (variant === 'hero') {
-    return (
-      <div className="flex flex-col items-center text-center">
-        <img
-          src={logo}
-          alt="Audyogik Shikshan Mandal"
-          className="h-24 w-auto shrink-0 rounded-md object-contain ring-1 ring-border sm:h-28"
-        />
-        <p className="mt-3 text-base font-semibold">Induction Admin</p>
-        {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
-      </div>
-    );
-  }
-
+export function BrandMark({ subtitle, variant = 'header', className }: BrandMarkProps) {
+  const hero = variant === 'hero';
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div
+      className={cn(
+        'flex min-w-0',
+        hero
+          ? 'flex-col items-center text-center'
+          : 'flex-row items-center gap-3 text-left md:flex-col md:items-center md:gap-0 md:text-center',
+        className,
+      )}
+    >
       <img
         src={logo}
         alt="Audyogik Shikshan Mandal"
-        className="h-11 w-auto shrink-0 rounded-md object-contain ring-1 ring-border sm:h-12"
+        className={cn(
+          'w-auto shrink-0 rounded-md object-contain',
+          hero ? 'h-32 sm:h-36' : 'h-18 sm:h-20',
+        )}
       />
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold">Induction Admin</p>
-        {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
+      <div className={cn('min-w-0', hero ? 'mt-2' : 'md:mt-2')}>
+        <p className={cn('font-semibold tracking-tight', hero ? 'text-lg' : 'text-sm')}>Induction Admin</p>
+        {subtitle ? <p className="truncate text-xs text-muted-foreground sm:text-sm">{subtitle}</p> : null}
       </div>
     </div>
   );

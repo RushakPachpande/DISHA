@@ -158,7 +158,7 @@ async function main() {
 
   await prisma.adminUser.create({
     data: {
-      email: 'admin@asm.local',
+      email: 'admin@asmedu.org',
       passwordHash: adminHash,
       name: 'ASM Administrator',
     },

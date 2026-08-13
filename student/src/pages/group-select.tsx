@@ -3,15 +3,9 @@ import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BrandMark } from '@/components/brand';
-import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Alert } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -49,6 +43,7 @@ export function GroupSelectPage() {
       toast.error(err instanceof ApiError ? err.message : 'Could not join group');
     } finally {
       setBusy(false);
+      setSelected(null);
     }
   }
 
@@ -64,9 +59,9 @@ export function GroupSelectPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {allFull ? (
-            <p className="text-sm text-destructive">
+            <Alert variant="destructive">
               All groups are currently full. Please contact the administrator.
-            </p>
+            </Alert>
           ) : null}
           {groups.map((g) => (
             <button
@@ -74,7 +69,7 @@ export function GroupSelectPage() {
               type="button"
               disabled={g.full}
               onClick={() => setSelected(g)}
-              className="flex items-center justify-between rounded-lg border px-3 py-3 text-left disabled:opacity-50"
+              className="flex items-center justify-between rounded-lg border px-3 py-3 text-left transition-[border-color,box-shadow] duration-150 hover:border-primary/30 hover:shadow-sm disabled:opacity-50"
             >
               <span className="font-medium">{g.name}</span>
               <span className="text-sm text-muted-foreground">
@@ -84,24 +79,19 @@ export function GroupSelectPage() {
           ))}
         </CardContent>
       </Card>
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm group</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm">
-            Once you select a group, you cannot change it later. Join {selected?.name}?
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSelected(null)}>
-              Go back
-            </Button>
-            <Button disabled={busy} onClick={() => void confirm()}>
-              {busy ? 'Joining…' : 'Confirm'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!selected}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+        title="Confirm group"
+        description={`Once you select a group, you cannot change it later. Join ${selected?.name ?? 'this group'}?`}
+        confirmLabel={busy ? 'Joining…' : 'Confirm'}
+        cancelLabel="Go back"
+        variant="warning"
+        loading={busy}
+        onConfirm={() => void confirm()}
+      />
     </div>
   );
 }

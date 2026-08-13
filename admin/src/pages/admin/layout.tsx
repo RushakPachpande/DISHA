@@ -16,7 +16,9 @@ import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { BrandLoading, BrandMark } from '@/components/brand';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 const links = [
@@ -46,12 +48,15 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
             to={l.to}
             onClick={onNavigate}
             className={cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium',
+              'relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150',
               active
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:bg-accent',
             )}
           >
+            {active ? (
+              <span className="absolute inset-y-1.5 left-0 w-1 rounded-full bg-brand-green" />
+            ) : null}
             <Icon className="size-4" />
             {l.label}
           </Link>
@@ -65,6 +70,7 @@ export function AdminLayout() {
   const { user, ready, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   if (!ready) return <BrandLoading />;
   if (!user) return <Navigate to="/admin/login" replace />;
 
@@ -74,18 +80,19 @@ export function AdminLayout() {
   }
 
   return (
-    <div className="flex min-h-svh">
-      <aside className="hidden w-64 border-r bg-card p-4 md:flex md:flex-col">
+    <div className="flex min-h-svh md:border-t-[3px] md:border-t-brand-green">
+      <aside className="hidden w-72 border-r bg-card p-4 md:flex md:flex-col">
         <BrandMark subtitle={user.name} />
-        <div className="mt-6 flex-1">
+        <Separator className="my-4" />
+        <div className="flex-1">
           <Nav />
         </div>
-        <Button variant="ghost" onClick={() => void onLogout()}>
+        <Button variant="ghost" onClick={() => setLogoutOpen(true)}>
           <LogOut className="size-4" /> Logout
         </Button>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-2 border-b bg-card px-4 py-3 md:hidden">
+        <header className="flex items-center justify-between gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-3 md:hidden">
           <BrandMark />
           <Button
             variant="ghost"
@@ -103,6 +110,7 @@ export function AdminLayout() {
               <SheetTitle className="sr-only">Menu</SheetTitle>
               <BrandMark subtitle={user.name} />
             </SheetHeader>
+            <Separator />
             <SheetBody>
               <Nav onNavigate={() => setOpen(false)} />
             </SheetBody>
@@ -112,7 +120,7 @@ export function AdminLayout() {
                 className="w-full justify-start"
                 onClick={() => {
                   setOpen(false);
-                  void onLogout();
+                  setLogoutOpen(true);
                 }}
               >
                 <LogOut className="size-4" /> Logout
@@ -124,6 +132,15 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+      <ConfirmDialog
+        open={logoutOpen}
+        onOpenChange={setLogoutOpen}
+        title="Sign out?"
+        description="You will need to sign in again to continue."
+        confirmLabel="Sign out"
+        variant="warning"
+        onConfirm={() => void onLogout()}
+      />
     </div>
   );
 }
