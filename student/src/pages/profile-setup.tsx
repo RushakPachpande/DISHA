@@ -1,0 +1,93 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { BrandMark } from '@/components/brand';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+
+export function ProfileSetupPage() {
+  const { user, refreshMe } = useAuth();
+  const navigate = useNavigate();
+  const [fullName, setFullName] = useState(user?.fullName ?? '');
+  const [specializationId, setSpecializationId] = useState(user?.specializationId ?? '');
+  const [busy, setBusy] = useState(false);
+  const specs = useQuery({
+    queryKey: ['specializations'],
+    queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
+  });
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api('/api/students/me', {
+        method: 'PUT',
+        body: JSON.stringify({ fullName, specializationId }),
+      });
+      await refreshMe();
+      toast.success('Your profile has been completed successfully.');
+      navigate('/');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save profile');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
+      <BrandMark variant="hero" subtitle="Complete your profile" />
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Profile</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+            <div className="flex flex-col gap-1.5">
+              <Label>Email</Label>
+              <Input value={user?.email ?? ''} disabled />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Phone</Label>
+              <Input value={user?.phone ?? ''} disabled />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="name">Full name</Label>
+              <Input
+                id="name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="spec">PGDM specialization</Label>
+              <select
+                id="spec"
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm"
+                value={specializationId}
+                onChange={(e) => setSpecializationId(e.target.value)}
+                required
+              >
+                <option value="">Select</option>
+                {(specs.data?.specializations ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button type="submit" disabled={busy}>
+              {busy ? 'Saving…' : 'Continue'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

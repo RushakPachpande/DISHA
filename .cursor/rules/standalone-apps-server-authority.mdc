@@ -5,28 +5,30 @@ alwaysApply: true
 
 # Standalone Apps & Server Authority
 
-LevelUp apps are **strictly independent** and hosted separately. Do not introduce shared packages, monorepo workspaces, or cross-app imports.
+Induction apps are **strictly independent** and hosted separately. Do not introduce shared packages, monorepo workspaces, or cross-app imports.
 
 ## App Boundaries
 
 | App | Path | Role |
 |-----|------|------|
 | API | `api/` | Full controller — auth, business rules, DB, scoring, permissions, validation |
-| Web | `web/` | Presentation only — render UI and call the API |
+| Student | `student/` | Presentation only — mobile-first student UI, calls the API |
+| Admin | `admin/` | Presentation only — responsive admin UI, calls the API |
 
-- No shared `packages/`, no npm workspaces linking apps, no importing code across `api/` ↔ `web/`.
+- No shared `packages/`, no npm workspaces linking apps, no importing code across `api/` ↔ `student/` ↔ `admin/`.
 - Duplicate small helpers in each app if needed; do not extract a shared library unless the user explicitly asks.
 - Each app owns its own `package.json`, build, env, and deploy.
+- Do not import from `reference-apps/` or modify LevelUP.
 
-## Frontend Rules (`web/`)
+## Frontend Rules (`student/`, `admin/`)
 
 - Render UI and manage local presentation state only.
-- Do **not** implement business logic, scoring, permission checks, assessment flow decisions, or direct DB/storage access.
-- All data and mutations go through HTTP to the API (typical request/response). Nothing important happens only in the browser.
+- Do **not** implement business logic, scoring, permission checks, quiz flow decisions, geofence distance, or direct DB/storage access.
+- All data and mutations go through HTTP to the API. Nothing important happens only in the browser.
 
 ## Server Rules (`api/`)
 
-- Own authentication, authorization, sessions, validation, Prisma/DB, scoring, reporting, and all business rules.
+- Own authentication, authorization, sessions, validation, Prisma/DB, scoring, reporting, attendance, and all business rules.
 - Never trust the client for security or correctness — re-validate on every request.
 - If the server did not receive a request and authorize it, the action did not happen.
 
@@ -34,11 +36,12 @@ LevelUp apps are **strictly independent** and hosted separately. Do not introduc
 
 ```text
 # ❌ BAD — shared UI or logic package
-packages/ui → imported by web and a future admin app
-web/src importing from ../../api/src/...
+packages/ui → imported by student and admin
+student/src importing from ../../api/src/...
 
 # ✅ GOOD — independent apps talking over HTTP
-web → fetch/api client → api → Prisma → Postgres
+student → fetch/api client → api → Prisma → Postgres
+admin  → fetch/api client → api → Prisma → Postgres
 ```
 
 ```ts

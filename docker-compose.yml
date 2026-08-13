@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16.4-alpine
+    container_name: induction-postgres
+
+    restart: unless-stopped
+
+    stop_grace_period: 60s
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-induction}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-induction}
+      POSTGRES_DB: ${POSTGRES_DB:-induction}
+      TZ: Asia/Kolkata
+      PGDATA: /var/lib/postgresql/data/pgdata
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - induction_postgres_data:/var/lib/postgresql/data
+
+    shm_size: 256mb
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+volumes:
+  induction_postgres_data:
+    name: induction-postgres-data

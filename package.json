@@ -1,0 +1,12 @@
+{
+  "name": "asm-pgdm-induction",
+  "private": true,
+  "description": "Root helpers only. Install and run api/, student/ and admin/ separately — no npm workspaces.",
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

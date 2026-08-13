@@ -1,0 +1,22 @@
+export type Onboarding = {
+  profileComplete: boolean;
+  chairmanVideoViewed: boolean;
+  chairmanVideoRequired: boolean;
+  groupSelected: boolean;
+  nextStep: 'profile' | 'chairman' | 'group' | 'dashboard';
+};
+
+export type StudentUser = {
+  id: string;
+  email: string;
+  phone: string;
+  fullName: string | null;
+  specializationId: string | null;
+  specialization?: { id: string; name: string } | null;
+  groupId: string | null;
+  group?: { id: string; name: string; code: string } | null;
+  groupSelectionLocked: boolean;
+  chairmanVideoViewed: boolean;
+  chairmanVideoFilename: string | null;
+  role: 'student';
+};

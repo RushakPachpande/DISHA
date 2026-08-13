@@ -1,0 +1,6 @@
+uploads
+media
+dist
+node_modules
+.env
+*.log

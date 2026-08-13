@@ -1,0 +1,72 @@
+import express from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import path from 'path';
+import { env } from './config/env.js';
+import { errorHandler } from './lib/errors.js';
+import { authRouter } from './modules/auth/routes.js';
+import { studentsRouter } from './modules/students/routes.js';
+import { specializationsRouter } from './modules/specializations/routes.js';
+import { groupsRouter } from './modules/groups/routes.js';
+import { chairmanRouter } from './modules/chairman/routes.js';
+import { attendanceRouter } from './modules/attendance/routes.js';
+import { quizzesRouter } from './modules/quizzes/routes.js';
+import { attemptsRouter } from './modules/attempts/routes.js';
+import { leaderboardsRouter } from './modules/leaderboards/routes.js';
+import { reportsRouter } from './modules/reports/routes.js';
+import { adminRouter } from './modules/admin/routes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      credentials: true,
+      exposedHeaders: ['Content-Disposition'],
+    }),
+  );
+  app.use(cookieParser());
+  app.use(express.json({ limit: '4mb' }));
+
+  const limiter = rateLimit({
+    windowMs: 60_000,
+    max: 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  const authLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR)));
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'induction-api', time: new Date().toISOString() });
+  });
+
+  app.use('/api', limiter);
+  app.use('/api/auth', authLimiter, authRouter);
+  app.use('/api/students', studentsRouter);
+  app.use('/api/specializations', specializationsRouter);
+  app.use('/api/groups', groupsRouter);
+  app.use('/api/chairman', chairmanRouter);
+  app.use('/api/attendance', attendanceRouter);
+  app.use('/api/quizzes', quizzesRouter);
+  app.use('/api/attempts', attemptsRouter);
+  app.use('/api/leaderboards', leaderboardsRouter);
+  app.use('/api/reports', reportsRouter);
+  app.use('/api/admin', adminRouter);
+
+  app.use(errorHandler);
+  return app;
+}

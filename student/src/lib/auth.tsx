@@ -1,0 +1,177 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { toast } from 'sonner';
+import { api, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import { clearQueryCache } from './query-client';
+import type { Onboarding, StudentUser } from './types';
+
+type AuthState = {
+  token: string | null;
+  user: StudentUser | null;
+  onboarding: Onboarding | null;
+  ready: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (payload: { email: string; password: string; confirmPassword: string; phone: string }) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshMe: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthState | null>(null);
+const STORAGE_KEY = 'induction.auth.student';
+
+function load(): { token: string; user: StudentUser } | null {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token: string; user: StudentUser };
+    if (!parsed?.token || parsed.user?.role !== 'student') {
+      sessionStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const initial = load();
+  const [token, setToken] = useState<string | null>(initial?.token ?? null);
+  const [user, setUser] = useState<StudentUser | null>(initial?.user ?? null);
+  const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
+  const [ready, setReady] = useState(false);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
+  const persist = useCallback((nextToken: string, nextUser: StudentUser) => {
+    setToken(nextToken);
+    setUser(nextUser);
+    tokenRef.current = nextToken;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: nextToken, user: nextUser }));
+  }, []);
+
+  useEffect(() => {
+    bindAccessToken(
+      () => tokenRef.current,
+      (next) => {
+        tokenRef.current = next;
+        setToken(next);
+        const raw = sessionStorage.getItem(STORAGE_KEY);
+        if (next && raw) {
+          try {
+            const parsed = JSON.parse(raw) as { user: StudentUser };
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: next, user: parsed.user }));
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+    );
+  }, []);
+
+  const clear = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    setOnboarding(null);
+    tokenRef.current = null;
+    sessionStorage.removeItem(STORAGE_KEY);
+    clearQueryCache();
+  }, []);
+
+  useEffect(() => {
+    setAuthFailureHandler((err) => {
+      toast.error(err.message || 'Session expired. Please sign in again.');
+      clear();
+    });
+    return () => setAuthFailureHandler(null);
+  }, [clear]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (!tokenRef.current) {
+        const boot = await tryBootstrapSession();
+        if (boot && !cancelled) persist(boot.token, boot.user as StudentUser);
+      }
+      if (tokenRef.current && !cancelled) {
+        try {
+          const me = await api<{ user: StudentUser; onboarding: Onboarding }>('/api/auth/me');
+          if (!cancelled && tokenRef.current) {
+            persist(tokenRef.current, me.user);
+            setOnboarding(me.onboarding);
+          }
+        } catch {
+          if (!cancelled) clear();
+        }
+      }
+      if (!cancelled) setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clear, persist]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const data = await api<{ token: string; user: StudentUser; onboarding: Onboarding }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+        skipAuthRetry: true,
+      });
+      clearQueryCache();
+      persist(data.token, data.user);
+      setOnboarding(data.onboarding);
+    },
+    [persist],
+  );
+
+  const register = useCallback(
+    async (payload: { email: string; password: string; confirmPassword: string; phone: string }) => {
+      const data = await api<{ token: string; user: StudentUser; onboarding: Onboarding }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        skipAuthRetry: true,
+      });
+      clearQueryCache();
+      persist(data.token, data.user);
+      setOnboarding(data.onboarding);
+    },
+    [persist],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch {
+      /* ignore */
+    }
+    clear();
+  }, [clear]);
+
+  const refreshMe = useCallback(async () => {
+    const me = await api<{ user: StudentUser; onboarding: Onboarding }>('/api/auth/me');
+    if (tokenRef.current) persist(tokenRef.current, me.user);
+    setOnboarding(me.onboarding);
+  }, [persist]);
+
+  const value = useMemo(
+    () => ({ token, user, onboarding, ready, login, register, logout, refreshMe }),
+    [token, user, onboarding, ready, login, register, logout, refreshMe],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}

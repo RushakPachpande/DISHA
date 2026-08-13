@@ -1,0 +1,398 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import bcrypt from 'bcryptjs';
+import { prisma } from '../../lib/prisma.js';
+import { AppError } from '../../lib/errors.js';
+import { validateBody } from '../../middleware/validate.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
+import { onboardingState, publicStudent } from '../../lib/onboarding.js';
+import { resolveChairmanVideo } from '../../lib/chairman.js';
+import { getSettings } from '../../lib/settings.js';
+import { dailyGroup, dailyIndividual, maybeReleaseLeaderboard } from '../../lib/leaderboard.js';
+
+const profileSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  specializationId: z.string().uuid(),
+});
+
+const groupSchema = z.object({
+  groupId: z.string().uuid(),
+});
+
+export const studentsRouter = Router();
+
+studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: req.auth!.sub },
+      include: { specialization: true, group: true },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+    res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchema), async (req: AuthedRequest, res, next) => {
+  try {
+    const { fullName, specializationId } = req.body as z.infer<typeof profileSchema>;
+    const spec = await prisma.specialization.findFirst({
+      where: { id: specializationId, active: true },
+    });
+    if (!spec) throw new AppError(400, 'Select a valid specialization');
+
+    const resolved = await resolveChairmanVideo(fullName);
+    const student = await prisma.student.update({
+      where: { id: req.auth!.sub },
+      data: {
+        fullName,
+        specializationId,
+        chairmanVideoFilename: resolved.filename,
+      },
+      include: { specialization: true, group: true },
+    });
+    res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: req.auth!.sub },
+      include: { specialization: true, group: { include: { students: { select: { id: true } } } } },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+
+    const attendance = await prisma.attendanceSession.findFirst({
+      where: { date: { gte: start, lt: end } },
+      include: { records: { where: { studentId: student.id } } },
+    });
+
+    const quizzes = await prisma.quiz.findMany({
+      where: { status: 'published', scheduledDate: { gte: start, lt: end } },
+      include: {
+        attempts: {
+          where: { studentId: student.id },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    const todayQuiz = quizzes[0] ?? null;
+    if (todayQuiz) await maybeReleaseLeaderboard(todayQuiz.id);
+
+    let individualRank: number | null = null;
+    let groupRank: number | null = null;
+    if (todayQuiz?.leaderboardReleasedAt && todayQuiz.dailyLeaderboardVisible) {
+      const ind = await dailyIndividual(todayQuiz.id);
+      individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
+    }
+    if (todayQuiz?.leaderboardReleasedAt && todayQuiz.dailyGroupLeaderboardVisible && student.groupId) {
+      const grp = await dailyGroup(todayQuiz.id);
+      groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
+    }
+
+    const now = new Date();
+    const attendanceStatus = !attendance
+      ? 'unavailable'
+      : attendance.records.length > 0
+        ? 'present'
+        : now < attendance.startsAt
+          ? 'upcoming'
+          : now > attendance.endsAt || !attendance.active
+            ? 'closed'
+            : 'pending';
+
+    res.json({
+      student: publicStudent(student),
+      onboarding: await onboardingState(student),
+      group: student.group
+        ? {
+            id: student.group.id,
+            name: student.group.name,
+            code: student.group.code,
+            capacity: student.group.capacity,
+            memberCount: student.group.students.length,
+          }
+        : null,
+      attendance: attendance
+        ? {
+            sessionId: attendance.id,
+            name: attendance.name,
+            startsAt: attendance.startsAt,
+            endsAt: attendance.endsAt,
+            status: attendanceStatus,
+            active: attendance.active,
+          }
+        : null,
+      quiz: todayQuiz
+        ? {
+            id: todayQuiz.id,
+            name: todayQuiz.name,
+            startsAt: todayQuiz.startsAt,
+            startCutoffAt: todayQuiz.startCutoffAt,
+            durationSeconds: todayQuiz.durationSeconds,
+            scoreVisible: todayQuiz.scoreVisible,
+            attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
+          }
+        : null,
+      ranks: { individualRank, groupRank },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const attempts = await prisma.quizAttempt.findMany({
+      where: { studentId: req.auth!.sub, isAuthoritative: true },
+      include: { quiz: true },
+      orderBy: { startedAt: 'desc' },
+    });
+    res.json({
+      attempts: attempts.map((a) => ({
+        id: a.id,
+        quizId: a.quizId,
+        quizName: a.quiz.name,
+        scheduledDate: a.quiz.scheduledDate,
+        status: a.status,
+        score: a.quiz.scoreVisible ? a.score : null,
+        maxScore: a.maxScore,
+        startedAt: a.startedAt,
+        submittedAt: a.submittedAt,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/me/group', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: req.auth!.sub },
+      include: { group: true },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+    if (!student.group) return res.json({ group: null });
+    const memberCount = await prisma.student.count({ where: { groupId: student.group.id } });
+    res.json({
+      group: {
+        id: student.group.id,
+        name: student.group.name,
+        code: student.group.code,
+        capacity: student.group.capacity,
+        memberCount,
+        locked: student.groupSelectionLocked,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.post(
+  '/me/group-selection',
+  requireAuth,
+  requireStudent,
+  validateBody(groupSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const { groupId } = req.body as z.infer<typeof groupSchema>;
+      const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
+      if (!student) throw new AppError(404, 'Student not found');
+      if (!student.fullName || !student.specializationId) {
+        throw new AppError(400, 'Complete your profile first', 'PROFILE_INCOMPLETE');
+      }
+      if (student.groupSelectionLocked && student.groupId) {
+        throw new AppError(409, 'Your group selection is confirmed and cannot be changed', 'GROUP_LOCKED');
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
+        const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
+        if (!group) throw new AppError(404, 'Group not found');
+        const count = await tx.student.count({ where: { groupId } });
+        if (count >= group.capacity) {
+          throw new AppError(409, `This group has reached its maximum capacity of ${group.capacity} students. Please select another group.`, 'GROUP_FULL');
+        }
+        await tx.student.update({
+          where: { id: student.id },
+          data: {
+            groupId,
+            groupSelectionLocked: true,
+            groupSelectedAt: new Date(),
+          },
+        });
+      });
+
+      const updated = await prisma.student.findUnique({
+        where: { id: student.id },
+        include: { specialization: true, group: true },
+      });
+      res.json({
+        user: publicStudent(updated!),
+        onboarding: await onboardingState(updated!),
+        message: `Congratulations! You are now a member of ${updated!.group?.name}.`,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
+    if (!student) throw new AppError(404, 'Student not found');
+    const settings = await getSettings();
+    res.json({
+      enabled: settings.chairmanVideoEnabled,
+      viewed: student.chairmanVideoViewed,
+      filename: student.chairmanVideoFilename,
+      url: student.chairmanVideoFilename ? `/api/chairman/media/${encodeURIComponent(student.chairmanVideoFilename)}` : null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.update({
+      where: { id: req.auth!.sub },
+      data: { chairmanVideoViewed: true },
+      include: { specialization: true, group: true },
+    });
+    res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- admin student management ---
+studentsRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const q = String(req.query.q ?? '').trim();
+    const groupId = typeof req.query.groupId === 'string' ? req.query.groupId : undefined;
+    const page = Math.max(1, Number(req.query.page ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
+    const where = {
+      ...(q
+        ? {
+            OR: [
+              { email: { contains: q, mode: 'insensitive' as const } },
+              { fullName: { contains: q, mode: 'insensitive' as const } },
+              { phone: { contains: q } },
+            ],
+          }
+        : {}),
+      ...(groupId ? { groupId } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      prisma.student.count({ where }),
+      prisma.student.findMany({
+        where,
+        include: { specialization: true, group: true },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    res.json({
+      total,
+      page,
+      pageSize,
+      students: rows.map((s) => publicStudent(s)),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: req.params.id },
+      include: {
+        specialization: true,
+        group: true,
+        attendanceRecords: { include: { session: true } },
+        attempts: { include: { quiz: true }, orderBy: { startedAt: 'desc' } },
+      },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+    res.json({ student: { ...publicStudent(student), attendanceRecords: student.attendanceRecords, attempts: student.attempts } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const adminPatchSchema = z.object({
+  isActive: z.boolean().optional(),
+  groupId: z.string().uuid().nullable().optional(),
+  password: z.string().min(8).optional(),
+});
+
+studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchSchema), async (req, res, next) => {
+  try {
+    const { isActive, groupId, password } = req.body as z.infer<typeof adminPatchSchema>;
+    const student = await prisma.student.findUnique({ where: { id: req.params.id } });
+    if (!student) throw new AppError(404, 'Student not found');
+
+    if (groupId) {
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
+        const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
+        if (!group) throw new AppError(404, 'Group not found');
+        const count = await tx.student.count({
+          where: { groupId, id: { not: student.id } },
+        });
+        if (count >= group.capacity) {
+          throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
+        }
+        await tx.student.update({
+          where: { id: student.id },
+          data: {
+            groupId,
+            groupSelectionLocked: true,
+            groupSelectedAt: new Date(),
+            ...(isActive !== undefined ? { isActive } : {}),
+            ...(password ? { passwordHash: await bcrypt.hash(password, 10), sessionVersion: { increment: 1 } } : {}),
+          },
+        });
+      });
+    } else {
+      await prisma.student.update({
+        where: { id: student.id },
+        data: {
+          ...(isActive !== undefined ? { isActive } : {}),
+          ...(groupId === null ? { groupId: null, groupSelectionLocked: false, groupSelectedAt: null } : {}),
+          ...(password
+            ? {
+                passwordHash: await bcrypt.hash(password, 10),
+                sessionVersion: { increment: 1 },
+              }
+            : {}),
+        },
+      });
+    }
+
+    const updated = await prisma.student.findUnique({
+      where: { id: student.id },
+      include: { specialization: true, group: true },
+    });
+    res.json({ student: publicStudent(updated!) });
+  } catch (err) {
+    next(err);
+  }
+});

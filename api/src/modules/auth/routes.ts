@@ -1,0 +1,288 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import bcrypt from 'bcryptjs';
+import { prisma } from '../../lib/prisma.js';
+import { signToken } from '../../lib/jwt.js';
+import { AppError } from '../../lib/errors.js';
+import { validateBody } from '../../middleware/validate.js';
+import { AuthedRequest, requireAuth } from '../../middleware/auth.js';
+import {
+  clearRefreshCookie,
+  createAuthSession,
+  readRefreshCookie,
+  revokeFamily,
+  rotateRefreshToken,
+  setRefreshCookie,
+  type RefreshAudience,
+} from '../../lib/auth-sessions.js';
+import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
+import { onboardingState, publicStudent } from '../../lib/onboarding.js';
+
+const registerSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  confirmPassword: z.string().min(8),
+  phone: z.string().min(10),
+});
+
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+const refreshSchema = z.object({
+  audience: z.enum(['student', 'admin']),
+});
+
+export const authRouter = Router();
+
+function issueStudentToken(
+  student: { id: string; sessionVersion: number },
+  sessionId: string,
+) {
+  return signToken({
+    sub: student.id,
+    role: 'student',
+    sid: sessionId,
+    sessionVersion: student.sessionVersion,
+    typ: 'student',
+  });
+}
+
+function issueAdminToken(
+  admin: { id: string; sessionVersion: number },
+  sessionId: string,
+) {
+  return signToken({
+    sub: admin.id,
+    role: 'admin',
+    sid: sessionId,
+    sessionVersion: admin.sessionVersion,
+    typ: 'admin',
+  });
+}
+
+authRouter.post('/register', validateBody(registerSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof registerSchema>;
+    if (body.password !== body.confirmPassword) {
+      throw new AppError(400, 'Passwords do not match', 'PASSWORD_MISMATCH');
+    }
+    const email = normalizeEmail(body.email);
+    const phone = normalizePhone(body.phone);
+    if (!isValidPhone(phone)) {
+      throw new AppError(400, 'Enter a valid 10-digit mobile number', 'INVALID_PHONE');
+    }
+
+    const existingEmail = await prisma.student.findUnique({ where: { email } });
+    if (existingEmail) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    const existingPhone = await prisma.student.findUnique({ where: { phone } });
+    if (existingPhone) {
+      throw new AppError(409, 'An account with this phone number already exists', 'DUPLICATE_PHONE');
+    }
+
+    const student = await prisma.student.create({
+      data: {
+        email,
+        phone,
+        passwordHash: await bcrypt.hash(body.password, 10),
+      },
+    });
+
+    const updated = await prisma.student.update({
+      where: { id: student.id },
+      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+    });
+    const { session, rawRefresh } = await createAuthSession({
+      studentId: updated.id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    const token = issueStudentToken(updated, session.id);
+    setRefreshCookie(res, rawRefresh, 'student');
+    const onboarding = await onboardingState(updated);
+    res.status(201).json({
+      token,
+      user: publicStudent(updated),
+      onboarding,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
+  try {
+    const { email, password } = req.body as z.infer<typeof loginSchema>;
+    const student = await prisma.student.findUnique({
+      where: { email: normalizeEmail(email) },
+      include: { specialization: true, group: true },
+    });
+    if (!student || !student.isActive) throw new AppError(401, 'Invalid email or password');
+    const ok = await bcrypt.compare(password, student.passwordHash);
+    if (!ok) throw new AppError(401, 'Invalid email or password');
+
+    const updated = await prisma.student.update({
+      where: { id: student.id },
+      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      include: { specialization: true, group: true },
+    });
+    const { session, rawRefresh } = await createAuthSession({
+      studentId: updated.id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    const token = issueStudentToken(updated, session.id);
+    setRefreshCookie(res, rawRefresh, 'student');
+    res.json({
+      token,
+      user: publicStudent(updated),
+      onboarding: await onboardingState(updated),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next) => {
+  try {
+    const { email, password } = req.body as z.infer<typeof loginSchema>;
+    const admin = await prisma.adminUser.findUnique({
+      where: { email: normalizeEmail(email) },
+    });
+    if (!admin || !admin.isActive) throw new AppError(401, 'Invalid email or password');
+    const ok = await bcrypt.compare(password, admin.passwordHash);
+    if (!ok) throw new AppError(401, 'Invalid email or password');
+
+    const updated = await prisma.adminUser.update({
+      where: { id: admin.id },
+      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+    });
+    const { session, rawRefresh } = await createAuthSession({
+      adminUserId: updated.id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    const token = issueAdminToken(updated, session.id);
+    setRefreshCookie(res, rawRefresh, 'admin');
+    res.json({
+      token,
+      user: {
+        id: updated.id,
+        email: updated.email,
+        name: updated.name,
+        role: 'admin',
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) => {
+  try {
+    const audience = (req.body as { audience: RefreshAudience }).audience;
+    const raw = readRefreshCookie(req.cookies, audience);
+    if (!raw) return res.status(204).end();
+
+    let rotated;
+    try {
+      rotated = await rotateRefreshToken(raw);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'REUSE') {
+        clearRefreshCookie(res, audience);
+        throw new AppError(401, 'Session was compromised. Please sign in again.', 'REFRESH_REUSE');
+      }
+      throw err;
+    }
+    if (!rotated) {
+      clearRefreshCookie(res, audience);
+      return res.status(204).end();
+    }
+
+    setRefreshCookie(res, rotated.rawRefresh, audience);
+
+    if (audience === 'student' && rotated.session.studentId) {
+      const student = await prisma.student.findUnique({
+        where: { id: rotated.session.studentId },
+        include: { specialization: true, group: true },
+      });
+      if (!student || !student.isActive) {
+        clearRefreshCookie(res, audience);
+        return res.status(204).end();
+      }
+      const token = issueStudentToken(student, rotated.session.id);
+      return res.json({
+        token,
+        user: publicStudent(student),
+        onboarding: await onboardingState(student),
+      });
+    }
+
+    if (audience === 'admin' && rotated.session.adminUserId) {
+      const admin = await prisma.adminUser.findUnique({ where: { id: rotated.session.adminUserId } });
+      if (!admin || !admin.isActive) {
+        clearRefreshCookie(res, audience);
+        return res.status(204).end();
+      }
+      const token = issueAdminToken(admin, rotated.session.id);
+      return res.json({
+        token,
+        user: { id: admin.id, email: admin.email, name: admin.name, role: 'admin' },
+      });
+    }
+
+    clearRefreshCookie(res, audience);
+    return res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/logout', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const audience: RefreshAudience = req.auth?.typ === 'admin' ? 'admin' : 'student';
+    const raw = readRefreshCookie(req.cookies, audience);
+    if (raw) {
+      try {
+        const rotated = await rotateRefreshToken(raw);
+        if (rotated) await revokeFamily(rotated.session.familyId);
+      } catch {
+        // ignore
+      }
+    }
+    if (req.auth?.sid) {
+      await prisma.authSession.updateMany({
+        where: { id: req.auth.sid, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    clearRefreshCookie(res, audience);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.auth?.typ === 'admin') {
+      const admin = await prisma.adminUser.findUnique({ where: { id: req.auth.sub } });
+      if (!admin) throw new AppError(401, 'Unauthorized');
+      return res.json({
+        user: { id: admin.id, email: admin.email, name: admin.name, role: 'admin' },
+      });
+    }
+    const student = await prisma.student.findUnique({
+      where: { id: req.auth!.sub },
+      include: { specialization: true, group: true },
+    });
+    if (!student) throw new AppError(401, 'Unauthorized');
+    res.json({
+      user: publicStudent(student),
+      onboarding: await onboardingState(student),
+    });
+  } catch (err) {
+    next(err);
+  }
+});

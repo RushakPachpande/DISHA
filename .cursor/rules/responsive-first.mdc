@@ -1,6 +1,6 @@
 ---
 description: Responsive-first UI — support all devices, browsers, and screen sizes
-globs: web/**/*.{tsx,jsx,css}
+globs: "{student,admin}/**/*.{tsx,jsx,css}"
 alwaysApply: false
 ---
 

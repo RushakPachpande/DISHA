@@ -1,0 +1,91 @@
+import { lazy, Suspense } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { Toaster } from 'sonner';
+import { BrandLoading } from '@/components/brand';
+import { AuthProvider } from '@/lib/auth';
+import { queryClient } from '@/lib/query-client';
+
+const AdminLoginPage = lazy(() =>
+  import('@/pages/admin-login').then((m) => ({ default: m.AdminLoginPage })),
+);
+const AdminLayout = lazy(() =>
+  import('@/pages/admin/layout').then((m) => ({ default: m.AdminLayout })),
+);
+const AdminDashboardPage = lazy(() =>
+  import('@/pages/admin/dashboard').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const StudentsPage = lazy(() =>
+  import('@/pages/admin/students').then((m) => ({ default: m.StudentsPage })),
+);
+const GroupsPage = lazy(() =>
+  import('@/pages/admin/groups').then((m) => ({ default: m.GroupsPage })),
+);
+const SpecializationsPage = lazy(() =>
+  import('@/pages/admin/specializations').then((m) => ({ default: m.SpecializationsPage })),
+);
+const AttendancePage = lazy(() =>
+  import('@/pages/admin/attendance').then((m) => ({ default: m.AttendancePage })),
+);
+const AttendanceQrPage = lazy(() =>
+  import('@/pages/admin/attendance-qr').then((m) => ({ default: m.AttendanceQrPage })),
+);
+const QuizzesPage = lazy(() =>
+  import('@/pages/admin/quizzes').then((m) => ({ default: m.QuizzesPage })),
+);
+const QuizDetailPage = lazy(() =>
+  import('@/pages/admin/quiz-detail').then((m) => ({ default: m.QuizDetailPage })),
+);
+const ChairmanPage = lazy(() =>
+  import('@/pages/admin/chairman').then((m) => ({ default: m.ChairmanPage })),
+);
+const LeaderboardsPage = lazy(() =>
+  import('@/pages/admin/leaderboards').then((m) => ({ default: m.LeaderboardsPage })),
+);
+const ReportsPage = lazy(() =>
+  import('@/pages/admin/reports').then((m) => ({ default: m.ReportsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/admin/settings').then((m) => ({ default: m.SettingsPage })),
+);
+const ReattemptPage = lazy(() =>
+  import('@/pages/admin/reattempt').then((m) => ({ default: m.ReattemptPage })),
+);
+
+function Fallback() {
+  return <BrandLoading />;
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<Fallback />}>
+            <Routes>
+              <Route path="/admin/login" element={<AdminLoginPage />} />
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<AdminDashboardPage />} />
+                <Route path="students" element={<StudentsPage />} />
+                <Route path="groups" element={<GroupsPage />} />
+                <Route path="specializations" element={<SpecializationsPage />} />
+                <Route path="attendance" element={<AttendancePage />} />
+                <Route path="attendance/:id" element={<AttendanceQrPage />} />
+                <Route path="quizzes" element={<QuizzesPage />} />
+                <Route path="quizzes/:id" element={<QuizDetailPage />} />
+                <Route path="chairman" element={<ChairmanPage />} />
+                <Route path="leaderboards" element={<LeaderboardsPage />} />
+                <Route path="reports" element={<ReportsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="reattempt" element={<ReattemptPage />} />
+              </Route>
+              <Route path="/" element={<Navigate to="/admin" replace />} />
+              <Route path="*" element={<Navigate to="/admin" replace />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+        <Toaster richColors position="top-right" />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}

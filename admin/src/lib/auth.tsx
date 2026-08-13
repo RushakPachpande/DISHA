@@ -1,0 +1,136 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { toast } from 'sonner';
+import { api, ApiError, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import { clearQueryCache } from './query-client';
+
+export type AdminUser = { id: string; email: string; name: string; role: 'admin' };
+
+type AuthState = {
+  token: string | null;
+  user: AdminUser | null;
+  ready: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthState | null>(null);
+const STORAGE_KEY = 'induction.auth.admin';
+
+function load(): { token: string; user: AdminUser } | null {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token: string; user: AdminUser };
+    if (!parsed?.token || parsed.user?.role !== 'admin') {
+      sessionStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const initial = load();
+  const [token, setToken] = useState<string | null>(initial?.token ?? null);
+  const [user, setUser] = useState<AdminUser | null>(initial?.user ?? null);
+  const [ready, setReady] = useState(false);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
+  const persist = useCallback((nextToken: string, nextUser: AdminUser) => {
+    setToken(nextToken);
+    setUser(nextUser);
+    tokenRef.current = nextToken;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: nextToken, user: nextUser }));
+  }, []);
+
+  const clear = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    tokenRef.current = null;
+    sessionStorage.removeItem(STORAGE_KEY);
+    clearQueryCache();
+  }, []);
+
+  useEffect(() => {
+    bindAccessToken(
+      () => tokenRef.current,
+      (next) => {
+        tokenRef.current = next;
+        setToken(next);
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    setAuthFailureHandler((err: ApiError) => {
+      toast.error(err.message || 'Session expired');
+      clear();
+    });
+    return () => setAuthFailureHandler(null);
+  }, [clear]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (!tokenRef.current) {
+        const boot = await tryBootstrapSession();
+        if (boot && !cancelled) persist(boot.token, boot.user as AdminUser);
+      }
+      if (tokenRef.current && !cancelled) {
+        try {
+          const me = await api<{ user: AdminUser }>('/api/auth/me');
+          if (!cancelled && tokenRef.current) persist(tokenRef.current, me.user);
+        } catch {
+          if (!cancelled) clear();
+        }
+      }
+      if (!cancelled) setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clear, persist]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const data = await api<{ token: string; user: AdminUser }>('/api/auth/admin/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+        skipAuthRetry: true,
+      });
+      clearQueryCache();
+      persist(data.token, data.user);
+    },
+    [persist],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch {
+      /* ignore */
+    }
+    clear();
+  }, [clear]);
+
+  const value = useMemo(() => ({ token, user, ready, login, logout }), [token, user, ready, login, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}
