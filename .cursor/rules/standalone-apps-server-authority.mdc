@@ -1,0 +1,50 @@
+---
+description: Strictly standalone apps — no shared code; frontend renders only; server owns all logic via request/response
+alwaysApply: true
+---
+
+# Standalone Apps & Server Authority
+
+LevelUp apps are **strictly independent** and hosted separately. Do not introduce shared packages, monorepo workspaces, or cross-app imports.
+
+## App Boundaries
+
+| App | Path | Role |
+|-----|------|------|
+| API | `api/` | Full controller — auth, business rules, DB, scoring, permissions, validation |
+| Web | `web/` | Presentation only — render UI and call the API |
+
+- No shared `packages/`, no npm workspaces linking apps, no importing code across `api/` ↔ `web/`.
+- Duplicate small helpers in each app if needed; do not extract a shared library unless the user explicitly asks.
+- Each app owns its own `package.json`, build, env, and deploy.
+
+## Frontend Rules (`web/`)
+
+- Render UI and manage local presentation state only.
+- Do **not** implement business logic, scoring, permission checks, assessment flow decisions, or direct DB/storage access.
+- All data and mutations go through HTTP to the API (typical request/response). Nothing important happens only in the browser.
+
+## Server Rules (`api/`)
+
+- Own authentication, authorization, sessions, validation, Prisma/DB, scoring, reporting, and all business rules.
+- Never trust the client for security or correctness — re-validate on every request.
+- If the server did not receive a request and authorize it, the action did not happen.
+
+## Examples
+
+```text
+# ❌ BAD — shared UI or logic package
+packages/ui → imported by web and a future admin app
+web/src importing from ../../api/src/...
+
+# ✅ GOOD — independent apps talking over HTTP
+web → fetch/api client → api → Prisma → Postgres
+```
+
+```ts
+// ❌ BAD — score or allow an action only in the frontend
+if (answersCorrect) setPassed(true)
+
+// ✅ GOOD — send answers; server scores and returns result
+await api('/attempts/:id/submit', { method: 'POST', body })
+```

@@ -1,0 +1,31 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Build / deps
+node_modules
+dist
+dist-ssr
+build
+
+# Editor
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Misc
+docker-api-build.log
+
+# non-requried
+reference-apps
+questions
