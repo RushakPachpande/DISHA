@@ -1,114 +1,1098 @@
-import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  FilterX,
+  ImagePlus,
+  Loader2,
+  Pencil,
+  Plus,
+  Power,
+  PowerOff,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { toast } from 'sonner';
+import { AdminPagination } from '@/components/admin-pagination';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { api, ApiError } from '@/lib/api';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { useDebounce } from '@/hooks/use-debounce';
+import { api, ApiError, assetUrl } from '@/lib/api';
+
+const QUESTION_TYPES = [
+  { value: 'single_mcq', label: 'Single choice' },
+  { value: 'multiple_mcq', label: 'Multiple choice' },
+  { value: 'image_mcq', label: 'Image multiple choice' },
+] as const;
+
+type QuestionType = (typeof QUESTION_TYPES)[number]['value'];
+
+type Option = { id: string; text: string; imagePath: string | null; isCorrect: boolean; orderIndex: number };
+
+type Question = {
+  id: string;
+  type: QuestionType | string;
+  text: string;
+  imagePath: string | null;
+  active: boolean;
+  options: Option[];
+};
 
 type Quiz = {
   id: string;
   name: string;
   status: string;
+  scheduledDate: string;
+  startsAt: string;
+  startCutoffAt: string;
+  durationSeconds: number;
+  questionShuffle: boolean;
+  optionShuffle: boolean;
   scoreVisible: boolean;
   answersVisible: boolean;
   dailyLeaderboardVisible: boolean;
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
-  questions: { id: string; text: string; type: string; options: { id: string; text: string; isCorrect: boolean }[] }[];
+  questions: Question[];
 };
+
+type OptionRow = { id: string; text: string; correct: boolean; imagePath: string };
+
+type QuestionForm = {
+  text: string;
+  type: QuestionType;
+  options: OptionRow[];
+  imagePath: string;
+  active: boolean;
+};
+
+type QuizForm = {
+  name: string;
+  scheduledDate: string;
+  startsAt: string;
+  startCutoffAt: string;
+  durationMinutes: number;
+  questionShuffle: boolean;
+  optionShuffle: boolean;
+  scoreVisible: boolean;
+  answersVisible: boolean;
+  dailyLeaderboardVisible: boolean;
+  overallLeaderboardVisible: boolean;
+  dailyGroupLeaderboardVisible: boolean;
+  overallGroupLeaderboardVisible: boolean;
+};
+
+type ImportResult = {
+  kind: 'success' | 'warning' | 'error';
+  title: string;
+  summary: string;
+  issues: string[];
+  created?: number;
+};
+
+function pad(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+function toDateInput(value: string) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function toDateTimeLocal(value: string) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function statusVariant(status: string): 'success' | 'warning' | 'outline' {
+  if (status === 'published') return 'success';
+  if (status === 'draft') return 'warning';
+  return 'outline';
+}
+
+function questionTypeLabel(type: string) {
+  return QUESTION_TYPES.find((t) => t.value === type)?.label ?? type;
+}
+
+function newOption(partial?: Partial<OptionRow>): OptionRow {
+  return { id: crypto.randomUUID(), text: '', correct: false, imagePath: '', ...partial };
+}
+
+function defaultOptions(): OptionRow[] {
+  return [
+    newOption({ correct: true }),
+    newOption(),
+    newOption(),
+    newOption(),
+  ];
+}
+
+function emptyQuestionForm(type: QuestionType = 'single_mcq'): QuestionForm {
+  return { text: '', type, options: defaultOptions(), imagePath: '', active: true };
+}
+
+function mapOptionsOnTypeChange(prev: QuestionForm, nextType: QuestionType): QuestionForm {
+  const preserved = [...(prev.options.length ? prev.options : defaultOptions())];
+  while (preserved.length < 4) preserved.push(newOption());
+  if (nextType === 'multiple_mcq') {
+    return { ...prev, type: nextType, options: preserved };
+  }
+  const firstCorrect = preserved.findIndex((o) => o.correct);
+  return {
+    ...prev,
+    type: nextType,
+    options: preserved.map((o, i) => ({ ...o, correct: i === (firstCorrect >= 0 ? firstCorrect : 0) })),
+  };
+}
+
+function toQuizForm(quiz: Quiz): QuizForm {
+  return {
+    name: quiz.name,
+    scheduledDate: toDateInput(quiz.scheduledDate),
+    startsAt: toDateTimeLocal(quiz.startsAt),
+    startCutoffAt: toDateTimeLocal(quiz.startCutoffAt),
+    durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
+    questionShuffle: quiz.questionShuffle,
+    optionShuffle: quiz.optionShuffle,
+    scoreVisible: quiz.scoreVisible,
+    answersVisible: quiz.answersVisible,
+    dailyLeaderboardVisible: quiz.dailyLeaderboardVisible,
+    overallLeaderboardVisible: quiz.overallLeaderboardVisible,
+    dailyGroupLeaderboardVisible: quiz.dailyGroupLeaderboardVisible,
+    overallGroupLeaderboardVisible: quiz.overallGroupLeaderboardVisible,
+  };
+}
+
+function quizPayload(form: QuizForm) {
+  const startsAt = new Date(form.startsAt);
+  const startCutoffAt = new Date(form.startCutoffAt);
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(startCutoffAt.getTime())) {
+    throw new Error('Enter valid start and cutoff times');
+  }
+  if (startCutoffAt <= startsAt) {
+    throw new Error('Cutoff must be after the start time');
+  }
+  const durationSeconds = Math.round(form.durationMinutes * 60);
+  if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) {
+    throw new Error('Duration must be between 30 seconds and 4 hours');
+  }
+  return {
+    name: form.name.trim(),
+    scheduledDate: form.scheduledDate,
+    startsAt: startsAt.toISOString(),
+    startCutoffAt: startCutoffAt.toISOString(),
+    durationSeconds,
+    questionShuffle: form.questionShuffle,
+    optionShuffle: form.optionShuffle,
+    scoreVisible: form.scoreVisible,
+    answersVisible: form.answersVisible,
+    dailyLeaderboardVisible: form.dailyLeaderboardVisible,
+    overallLeaderboardVisible: form.overallLeaderboardVisible,
+    dailyGroupLeaderboardVisible: form.dailyGroupLeaderboardVisible,
+    overallGroupLeaderboardVisible: form.overallGroupLeaderboardVisible,
+  };
+}
+
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.click();
+  });
+}
 
 export function QuizDetailPage() {
   const { id } = useParams();
   const qc = useQueryClient();
-  const [text, setText] = useState('');
-  const [opts, setOpts] = useState('Option A\nOption B\nOption C\nOption D');
-  const [correct, setCorrect] = useState('A');
-  const q = useQuery({
+  const [q, setQ] = useState('');
+  const searchQ = useDebounce(q, 1000).trim();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [questionOpen, setQuestionOpen] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [questionForm, setQuestionForm] = useState<QuestionForm>(emptyQuestionForm);
+  const [questionSaving, setQuestionSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Question | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [sampleConfirmOpen, setSampleConfirmOpen] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [quizForm, setQuizForm] = useState<QuizForm | null>(null);
+  const [quizSaving, setQuizSaving] = useState(false);
+  const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQ]);
+
+  const quizQuery = useQuery({
     queryKey: ['quiz', id],
     queryFn: () => api<{ quiz: Quiz }>(`/api/quizzes/${id}`),
+    enabled: !!id,
   });
-  const quiz = q.data?.quiz;
+  const quiz = quizQuery.data?.quiz;
 
-  async function patch(body: Record<string, unknown>) {
-    await api(`/api/quizzes/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  const filtered = useMemo(() => {
+    const rows = quiz?.questions ?? [];
+    if (!searchQ) return rows;
+    const needle = searchQ.toLowerCase();
+    return rows.filter(
+      (question) =>
+        question.text.toLowerCase().includes(needle) ||
+        question.type.toLowerCase().includes(needle),
+    );
+  }, [quiz?.questions, searchQ]);
+
+  const total = filtered.length;
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const multiCorrect = questionForm.type === 'multiple_mcq';
+
+  async function invalidate() {
     await qc.invalidateQueries({ queryKey: ['quiz', id] });
+    await qc.invalidateQueries({ queryKey: ['quizzes'] });
   }
 
-  async function addQuestion() {
-    const lines = opts.split('\n').map((s) => s.trim()).filter(Boolean);
-    const letters = ['A', 'B', 'C', 'D'];
-    const correctSet = correct.toUpperCase().split(/[,+]/).map((s) => s.trim());
+  function openCreateQuestion() {
+    setEditingQuestionId(null);
+    setQuestionForm(emptyQuestionForm());
+    setQuestionOpen(true);
+  }
+
+  function openEditQuestion(question: Question) {
+    const options = [...question.options]
+      .sort((a, b) => a.orderIndex - b.orderIndex)
+      .map((o) => ({
+        id: o.id,
+        text: o.text,
+        correct: o.isCorrect,
+        imagePath: o.imagePath ?? '',
+      }));
+    setEditingQuestionId(question.id);
+    setQuestionForm({
+      text: question.text,
+      type: (QUESTION_TYPES.some((t) => t.value === question.type) ? question.type : 'single_mcq') as QuestionType,
+      options: options.length >= 2 ? options : defaultOptions(),
+      imagePath: question.imagePath ?? '',
+      active: question.active,
+    });
+    setQuestionOpen(true);
+  }
+
+  function setSingleCorrect(index: number) {
+    setQuestionForm((f) => ({
+      ...f,
+      options: f.options.map((o, i) => ({ ...o, correct: i === index })),
+    }));
+  }
+
+  function toggleMultiCorrect(index: number) {
+    setQuestionForm((f) => ({
+      ...f,
+      options: f.options.map((o, i) => (i === index ? { ...o, correct: !o.correct } : o)),
+    }));
+  }
+
+  async function uploadImage(): Promise<string | null> {
+    const file = await pickFile('image/*');
+    if (!file) return null;
+    setUploading(true);
     try {
-      await api(`/api/quizzes/${id}/questions`, {
-        method: 'POST',
-        body: JSON.stringify({
-          type: correctSet.length > 1 ? 'multiple_mcq' : 'single_mcq',
-          text,
-          options: lines.map((line, i) => ({ text: line, isCorrect: correctSet.includes(letters[i]!) })),
-        }),
-      });
-      setText('');
-      await qc.invalidateQueries({ queryKey: ['quiz', id] });
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api<{ path: string }>('/api/quizzes/upload-image', { method: 'POST', body: fd });
+      return res.path;
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not add question');
+      toast.error(err instanceof ApiError ? err.message : 'Upload failed');
+      return null;
+    } finally {
+      setUploading(false);
     }
   }
 
-  async function importSample() {
-    await api(`/api/quizzes/${id}/import`, {
-      method: 'POST',
-      body: JSON.stringify({
-        questions: [
-          { text: 'What is marketing?', optionA: 'Selling only', optionB: 'Creating customer value', optionC: 'Accounting', optionD: 'Hiring', correct: 'B' },
-        ],
-      }),
-    });
-    await qc.invalidateQueries({ queryKey: ['quiz', id] });
+  async function onSaveQuestion(e: FormEvent) {
+    e.preventDefault();
+    if (!id) return;
+    const filled = questionForm.options.filter((o) => o.text.trim());
+    if (!questionForm.text.trim()) {
+      toast.error('Question text is required');
+      return;
+    }
+    if (filled.length < 2) {
+      toast.error('Add at least two options');
+      return;
+    }
+    if (!filled.some((o) => o.correct)) {
+      toast.error('Select at least one correct answer');
+      return;
+    }
+    setQuestionSaving(true);
+    try {
+      const body = {
+        type: questionForm.type,
+        text: questionForm.text.trim(),
+        imagePath: questionForm.imagePath.trim() || null,
+        active: questionForm.active,
+        options: filled.map((o) => ({
+          text: o.text.trim(),
+          imagePath: o.imagePath.trim() || null,
+          isCorrect: o.correct,
+        })),
+      };
+      if (editingQuestionId) {
+        await api(`/api/quizzes/${id}/questions/${editingQuestionId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+        toast.success('Question updated');
+      } else {
+        await api(`/api/quizzes/${id}/questions`, { method: 'POST', body: JSON.stringify(body) });
+        toast.success('Question added');
+      }
+      await invalidate();
+      setQuestionOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save question');
+    } finally {
+      setQuestionSaving(false);
+    }
   }
 
-  if (!quiz) return <p>Loading…</p>;
+  async function onDeleteQuestion() {
+    if (!id || !deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/quizzes/${id}/questions/${deleteTarget.id}`, { method: 'DELETE' });
+      toast.success('Question deleted');
+      setDeleteTarget(null);
+      await invalidate();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function onImport() {
+    if (!id) return;
+    const file = await pickFile('.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv');
+    if (!file) return;
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api<{ created: number; issues: string[] }>(`/api/quizzes/${id}/import`, {
+        method: 'POST',
+        body: fd,
+      });
+      await invalidate();
+      const kind = res.created === 0 ? 'error' : res.issues.length ? 'warning' : 'success';
+      setImportResult({
+        kind,
+        title: kind === 'success' ? 'Import complete' : kind === 'warning' ? 'Imported with issues' : 'Import failed',
+        summary:
+          res.created === 0
+            ? 'No questions were created.'
+            : `Created ${res.created} question${res.created === 1 ? '' : 's'}.`,
+        issues: res.issues,
+        created: res.created,
+      });
+    } catch (err) {
+      setImportResult({
+        kind: 'error',
+        title: 'Import failed',
+        summary: err instanceof ApiError ? err.message : 'Could not import questions',
+        issues: [],
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function onSampleDownload() {
+    if (!id) return;
+    try {
+      const blob = await api<Blob>(`/api/quizzes/${id}/questions/sample.xlsx`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'quiz-questions-sample.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
+      setSampleConfirmOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not download sample');
+    }
+  }
+
+  function openQuizEdit() {
+    if (!quiz) return;
+    setQuizForm(toQuizForm(quiz));
+    setQuizOpen(true);
+  }
+
+  async function onSaveQuiz(e: FormEvent) {
+    e.preventDefault();
+    if (!id || !quizForm) return;
+    setQuizSaving(true);
+    try {
+      await api(`/api/quizzes/${id}`, { method: 'PATCH', body: JSON.stringify(quizPayload(quizForm)) });
+      await invalidate();
+      toast.success('Quiz updated');
+      setQuizOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setQuizSaving(false);
+    }
+  }
+
+  async function onStatusConfirm() {
+    if (!id || !statusConfirm) return;
+    setStatusSaving(true);
+    try {
+      await api(`/api/quizzes/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: statusConfirm === 'publish' ? 'published' : 'closed' }),
+      });
+      await invalidate();
+      toast.success(statusConfirm === 'publish' ? 'Quiz published' : 'Quiz closed');
+      setStatusConfirm(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
+  if (quizQuery.isLoading) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    );
+  }
+
+  if (!quiz) {
+    return <p className="text-sm text-muted-foreground">Quiz not found.</p>;
+  }
+
+  const previewUrl = assetUrl(questionForm.imagePath);
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">{quiz.name}</h1>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => void patch({ status: quiz.status === 'published' ? 'draft' : 'published' })}>
-          {quiz.status === 'published' ? 'Unpublish' : 'Publish'}
-        </Button>
-        <Button variant="outline" onClick={() => void patch({ scoreVisible: !quiz.scoreVisible })}>
-          Scores {quiz.scoreVisible ? 'on' : 'off'}
-        </Button>
-        <Button variant="outline" onClick={() => void patch({ answersVisible: !quiz.answersVisible })}>
-          Answers {quiz.answersVisible ? 'on' : 'off'}
-        </Button>
-        <Button variant="outline" onClick={() => void patch({ dailyLeaderboardVisible: !quiz.dailyLeaderboardVisible })}>
-          Daily LB {quiz.dailyLeaderboardVisible ? 'on' : 'off'}
-        </Button>
-      </div>
-      <Card>
-        <CardHeader><CardTitle>Add question</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <Input placeholder="Question text" value={text} onChange={(e) => setText(e.target.value)} />
-          <Textarea value={opts} onChange={(e) => setOpts(e.target.value)} />
-          <Input placeholder="Correct letters e.g. A or A,C" value={correct} onChange={(e) => setCorrect(e.target.value)} />
-          <div className="flex gap-2">
-            <Button onClick={() => void addQuestion()}>Add MCQ</Button>
-            <Button variant="outline" onClick={() => void importSample()}>Import sample row</Button>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <Button variant="ghost" size="sm" asChild className="-ml-2">
+            <Link to="/admin/quizzes">
+              <ArrowLeft className="size-4" />
+              Quizzes
+            </Link>
+          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold">{quiz.name}</h1>
+            <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
           </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {quiz.status === 'published' ? (
+            <Button variant="outline" onClick={() => setStatusConfirm('close')}>
+              <PowerOff className="size-4" />
+              Close
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setStatusConfirm('publish')}>
+              <Power className="size-4" />
+              {quiz.status === 'closed' ? 'Republish' : 'Publish'}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between gap-2">
+          <CardTitle>Overview</CardTitle>
+          <Button size="sm" variant="outline" onClick={openQuizEdit}>
+            <Pencil className="size-4" />
+            Edit
+          </Button>
+        </CardHeader>
+        <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
+          <p>
+            <span className="text-muted-foreground">Window · </span>
+            {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
+          </p>
+          <p>
+            <span className="text-muted-foreground">Duration · </span>
+            {Math.round(quiz.durationSeconds / 60)} min
+          </p>
+          <p>
+            <span className="text-muted-foreground">Shuffle · </span>
+            {[quiz.questionShuffle ? 'questions' : null, quiz.optionShuffle ? 'options' : null]
+              .filter(Boolean)
+              .join(', ') || 'off'}
+          </p>
+          <p>
+            <span className="text-muted-foreground">Visibility · </span>
+            {[
+              quiz.scoreVisible ? 'scores' : null,
+              quiz.answersVisible ? 'answers' : null,
+              quiz.dailyLeaderboardVisible ? 'daily LB' : null,
+            ]
+              .filter(Boolean)
+              .join(', ') || 'hidden'}
+          </p>
         </CardContent>
       </Card>
-      <ul className="flex flex-col gap-2">
-        {quiz.questions.map((question, i) => (
-          <li key={question.id} className="rounded-lg border bg-card p-3">
-            <p className="font-medium">{i + 1}. {question.text}</p>
-            <p className="text-xs text-muted-foreground">{question.type}</p>
-          </li>
-        ))}
-      </ul>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Questions</h2>
+          <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
+            {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            Import
+          </Button>
+          <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
+            Sample Excel
+          </Button>
+          <Button onClick={openCreateQuestion}>
+            <Plus className="size-4" />
+            Add question
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-48 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-9" placeholder="Search questions" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        {q ? (
+          <Button variant="outline" size="icon" aria-label="Clear search" onClick={() => setQ('')}>
+            <FilterX className="size-4" />
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Question</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pageRows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                  {quiz.questions.length === 0 ? 'No questions yet.' : 'No questions match this search.'}
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {pageRows.map((question) => (
+              <TableRow key={question.id}>
+                <TableCell className="max-w-xl">
+                  <p className="line-clamp-2 font-medium">{question.text}</p>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline">{questionTypeLabel(question.type)}</Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={question.active ? 'success' : 'outline'}>
+                    {question.active ? 'active' : 'inactive'}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Edit question"
+                      onClick={() => openEditQuestion(question)}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Delete question"
+                      onClick={() => setDeleteTarget(question)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
+
+      <Sheet open={questionOpen} onOpenChange={setQuestionOpen}>
+        <SheetContent className="w-[min(100%,36rem)]">
+          <SheetHeader>
+            <SheetTitle>{editingQuestionId ? 'Edit question' : 'Add question'}</SheetTitle>
+          </SheetHeader>
+          <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuestion(e)}>
+            <SheetBody className="space-y-4">
+              <div className="space-y-2">
+                <Label>Question text</Label>
+                <Textarea
+                  required
+                  value={questionForm.text}
+                  onChange={(e) => setQuestionForm({ ...questionForm, text: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Type</Label>
+                <Select
+                  value={questionForm.type}
+                  onValueChange={(v) => setQuestionForm((f) => mapOptionsOnTypeChange(f, v as QuestionType))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {QUESTION_TYPES.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Question image (optional)</Label>
+                <Input
+                  placeholder="https://… or /uploads/…"
+                  value={questionForm.imagePath}
+                  onChange={(e) => setQuestionForm({ ...questionForm, imagePath: e.target.value })}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={uploading}
+                    onClick={() => {
+                      void uploadImage().then((path) => {
+                        if (path) setQuestionForm((f) => ({ ...f, imagePath: path }));
+                      });
+                    }}
+                  >
+                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+                    Upload
+                  </Button>
+                  {questionForm.imagePath ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => setQuestionForm({ ...questionForm, imagePath: '' })}
+                    >
+                      <Trash2 className="size-4" />
+                      Clear
+                    </Button>
+                  ) : null}
+                </div>
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt="Preview"
+                    className="max-h-36 rounded-lg border object-contain"
+                  />
+                ) : null}
+              </div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>Answer options</Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQuestionForm((f) => ({ ...f, options: [...f.options, newOption()] }))}
+                  >
+                    <Plus className="size-4" />
+                    Add option
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  {questionForm.options.map((opt, index) => (
+                    <div key={opt.id} className="space-y-2 rounded-lg border p-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type={multiCorrect ? 'checkbox' : 'radio'}
+                          name="correct-option"
+                          checked={opt.correct}
+                          onChange={() => (multiCorrect ? toggleMultiCorrect(index) : setSingleCorrect(index))}
+                          className="size-4 shrink-0"
+                          title="Mark as correct"
+                        />
+                        <Input
+                          value={opt.text}
+                          placeholder={`Option ${index + 1}`}
+                          onChange={(e) =>
+                            setQuestionForm((f) => ({
+                              ...f,
+                              options: f.options.map((o, i) => (i === index ? { ...o, text: e.target.value } : o)),
+                            }))
+                          }
+                        />
+                        {questionForm.options.length > 2 ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="destructive"
+                            onClick={() =>
+                              setQuestionForm((f) => ({
+                                ...f,
+                                options: f.options.filter((_, i) => i !== index),
+                              }))
+                            }
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                      {questionForm.type === 'image_mcq' ? (
+                        <div className="flex flex-wrap items-center gap-2 pl-6">
+                          <Input
+                            className="flex-1"
+                            placeholder="Image URL"
+                            value={opt.imagePath}
+                            onChange={(e) =>
+                              setQuestionForm((f) => ({
+                                ...f,
+                                options: f.options.map((o, i) =>
+                                  i === index ? { ...o, imagePath: e.target.value } : o,
+                                ),
+                              }))
+                            }
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={uploading}
+                            onClick={() => {
+                              void uploadImage().then((path) => {
+                                if (!path) return;
+                                setQuestionForm((f) => ({
+                                  ...f,
+                                  options: f.options.map((o, i) => (i === index ? { ...o, imagePath: path } : o)),
+                                }));
+                              });
+                            }}
+                          >
+                            <ImagePlus className="size-4" />
+                            Upload
+                          </Button>
+                          {opt.imagePath ? (
+                            <img
+                              src={assetUrl(opt.imagePath) ?? ''}
+                              alt=""
+                              className="size-10 rounded object-cover"
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {multiCorrect
+                    ? 'Check all correct answers.'
+                    : 'Select the radio next to the correct answer.'}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={questionForm.active}
+                  onCheckedChange={(v) => setQuestionForm({ ...questionForm, active: v === true })}
+                />
+                Active (included in new attempts)
+              </label>
+            </SheetBody>
+            <SheetFooter>
+              <Button type="button" variant="outline" onClick={() => setQuestionOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={questionSaving}>
+                {questionSaving ? <Loader2 className="size-4 animate-spin" /> : null}
+                {editingQuestionId ? 'Save' : 'Create'}
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={quizOpen} onOpenChange={setQuizOpen}>
+        <SheetContent className="w-[min(100%,36rem)]">
+          <SheetHeader>
+            <SheetTitle>Edit quiz</SheetTitle>
+          </SheetHeader>
+          {quizForm ? (
+            <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuiz(e)}>
+              <SheetBody className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Name</Label>
+                  <Input
+                    required
+                    minLength={2}
+                    value={quizForm.name}
+                    onChange={(e) => setQuizForm({ ...quizForm, name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Scheduled date</Label>
+                  <Input
+                    type="date"
+                    required
+                    value={quizForm.scheduledDate}
+                    onChange={(e) => setQuizForm({ ...quizForm, scheduledDate: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Starts</Label>
+                    <Input
+                      type="datetime-local"
+                      required
+                      value={quizForm.startsAt}
+                      onChange={(e) => setQuizForm({ ...quizForm, startsAt: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Start cutoff</Label>
+                    <Input
+                      type="datetime-local"
+                      required
+                      value={quizForm.startCutoffAt}
+                      onChange={(e) => setQuizForm({ ...quizForm, startCutoffAt: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Duration (minutes)</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={240}
+                    required
+                    value={quizForm.durationMinutes}
+                    onChange={(e) => setQuizForm({ ...quizForm, durationMinutes: Number(e.target.value) })}
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.questionShuffle}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, questionShuffle: v === true })}
+                  />
+                  Shuffle questions
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.optionShuffle}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, optionShuffle: v === true })}
+                  />
+                  Shuffle options
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.scoreVisible}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, scoreVisible: v === true })}
+                  />
+                  Show scores to students
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.answersVisible}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, answersVisible: v === true })}
+                  />
+                  Show answers after submit
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.dailyLeaderboardVisible}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, dailyLeaderboardVisible: v === true })}
+                  />
+                  Daily leaderboard
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.overallLeaderboardVisible}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, overallLeaderboardVisible: v === true })}
+                  />
+                  Overall leaderboard
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.dailyGroupLeaderboardVisible}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, dailyGroupLeaderboardVisible: v === true })}
+                  />
+                  Daily group leaderboard
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.overallGroupLeaderboardVisible}
+                    onCheckedChange={(v) => setQuizForm({ ...quizForm, overallGroupLeaderboardVisible: v === true })}
+                  />
+                  Overall group leaderboard
+                </label>
+              </SheetBody>
+              <SheetFooter>
+                <Button type="button" variant="outline" onClick={() => setQuizOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={quizSaving}>
+                  {quizSaving ? <Loader2 className="size-4 animate-spin" /> : null}
+                  Save
+                </Button>
+              </SheetFooter>
+            </form>
+          ) : null}
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={!!importResult} onOpenChange={(next) => !next && setImportResult(null)}>
+        <DialogContent className="flex max-h-[85vh] flex-col p-0">
+          {importResult ? (
+            <>
+              <DialogHeader className="px-6 pt-6">
+                <div className="flex items-start gap-3">
+                  {importResult.kind === 'success' ? (
+                    <CheckCircle2 className="mt-0.5 size-5 text-brand-green" />
+                  ) : importResult.kind === 'warning' ? (
+                    <AlertTriangle className="mt-0.5 size-5 text-warning-muted-foreground" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 size-5 text-destructive" />
+                  )}
+                  <div className="space-y-1">
+                    <DialogTitle>{importResult.title}</DialogTitle>
+                    <DialogDescription>{importResult.summary}</DialogDescription>
+                  </div>
+                </div>
+                {importResult.created != null ? (
+                  <div className="flex flex-wrap gap-2 pl-8">
+                    <Badge variant={importResult.kind === 'error' ? 'outline' : 'success'}>
+                      {importResult.created} created
+                    </Badge>
+                    {importResult.issues.length > 0 ? (
+                      <Badge variant="warning">
+                        {importResult.issues.length} issue{importResult.issues.length === 1 ? '' : 's'}
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+              </DialogHeader>
+              {importResult.issues.length > 0 ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                  <ul className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                    {importResult.issues.map((issue, index) => (
+                      <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
+                        <span className="text-muted-foreground">{index + 1}.</span>
+                        <span>{issue}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              <DialogFooter className="px-6 pb-6">
+                <Button onClick={() => setImportResult(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(next) => {
+          if (!next) setDeleteTarget(null);
+        }}
+        title="Delete question?"
+        description="This removes the question from the quiz. Existing attempts keep their saved answers."
+        confirmLabel="Delete"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={() => void onDeleteQuestion()}
+      />
+
+      <ConfirmDialog
+        open={sampleConfirmOpen}
+        onOpenChange={setSampleConfirmOpen}
+        title="Download sample Excel?"
+        description="A template with columns text, type, optionA–D, and correct. Type can be single_mcq, multiple_mcq, or image_mcq."
+        confirmLabel="Download"
+        onConfirm={() => void onSampleDownload()}
+      />
+
+      <ConfirmDialog
+        open={!!statusConfirm}
+        onOpenChange={(next) => {
+          if (!next) setStatusConfirm(null);
+        }}
+        title={statusConfirm === 'close' ? 'Close quiz?' : 'Publish quiz?'}
+        description={
+          statusConfirm === 'close'
+            ? 'Students will no longer be able to start this quiz. In-progress attempts continue until their timer ends.'
+            : 'Students will be able to take this quiz during the scheduled window.'
+        }
+        confirmLabel={statusConfirm === 'close' ? 'Close quiz' : 'Publish'}
+        variant={statusConfirm === 'close' ? 'warning' : 'default'}
+        loading={statusSaving}
+        onConfirm={() => void onStatusConfirm()}
+      />
     </div>
   );
 }

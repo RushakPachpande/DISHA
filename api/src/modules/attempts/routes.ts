@@ -102,11 +102,12 @@ attemptsRouter.get('/:id', requireAuth, requireStudent, async (req: AuthedReques
       where: { id: req.params.id, studentId: req.auth!.sub },
     });
     if (!attempt) throw new AppError(404, 'Attempt not found');
-    await expireIfNeeded(attempt.id);
-    const quiz = await prisma.quiz.findUnique({ where: { id: attempt.quizId } });
-    const reveal = attempt.status !== 'in_progress';
+    const current = await expireIfNeeded(attempt.id);
+    if (!current) throw new AppError(404, 'Attempt not found');
+    const quiz = await prisma.quiz.findUnique({ where: { id: current.quizId } });
+    const reveal = current.status !== 'in_progress';
     res.json({
-      attempt: await presentAttempt(attempt.id, Boolean(reveal && quiz?.answersVisible), quiz?.scoreVisible ?? false),
+      attempt: await presentAttempt(current.id, Boolean(reveal && quiz?.answersVisible), quiz?.scoreVisible ?? false),
     });
   } catch (err) {
     next(err);

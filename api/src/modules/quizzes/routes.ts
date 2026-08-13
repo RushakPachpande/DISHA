@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { Readable } from 'stream';
+import ExcelJS from 'exceljs';
 import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
@@ -21,6 +23,25 @@ const upload = multer({
   fileFilter: (_req, file, cb) => {
     if (!file.mimetype.startsWith('image/')) {
       cb(new Error('Only image uploads are allowed'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const name = file.originalname.toLowerCase();
+    const ok =
+      name.endsWith('.xlsx') ||
+      name.endsWith('.csv') ||
+      file.mimetype.includes('spreadsheet') ||
+      file.mimetype === 'text/csv' ||
+      file.mimetype === 'application/vnd.ms-excel';
+    if (!ok) {
+      cb(new Error('Only Excel or CSV files are allowed'));
       return;
     }
     cb(null, true);
@@ -50,6 +71,7 @@ const questionSchema = z.object({
   imagePath: z.string().nullable().optional(),
   marks: z.number().int().min(1).optional(),
   orderIndex: z.number().int().optional(),
+  active: z.boolean().optional(),
   options: z
     .array(
       z.object({
@@ -60,6 +82,144 @@ const questionSchema = z.object({
     )
     .min(2),
 });
+
+const importRowSchema = z.object({
+  text: z.string().trim().min(1),
+  type: z.enum(['single_mcq', 'multiple_mcq', 'image_mcq']).optional(),
+  optionA: z.string().optional().nullable(),
+  optionB: z.string().optional().nullable(),
+  optionC: z.string().optional().nullable(),
+  optionD: z.string().optional().nullable(),
+  correct: z.string().min(1),
+});
+
+type ImportRow = z.infer<typeof importRowSchema>;
+
+function cellText(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value).trim();
+  }
+  if (typeof value === 'object' && 'text' in value && typeof (value as { text: unknown }).text === 'string') {
+    return (value as { text: string }).text.trim();
+  }
+  return String(value).trim();
+}
+
+function headerKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+}
+
+async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> {
+  const workbook = new ExcelJS.Workbook();
+  const name = file.originalname.toLowerCase();
+  const buffer = Buffer.from(file.buffer);
+  if (name.endsWith('.csv') || file.mimetype === 'text/csv') {
+    await workbook.csv.read(Readable.from(buffer));
+  } else {
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+  }
+  const sheet = workbook.worksheets[0];
+  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+
+  const headers: string[] = [];
+  sheet.getRow(1).eachCell((cell, col) => {
+    headers[col] = headerKey(cellText(cell.value));
+  });
+
+  const alias: Record<string, keyof ImportRow | 'skip'> = {
+    text: 'text',
+    question: 'text',
+    type: 'type',
+    optiona: 'optionA',
+    optionb: 'optionB',
+    optionc: 'optionC',
+    optiond: 'optionD',
+    correct: 'correct',
+    answer: 'correct',
+  };
+
+  const rows: ImportRow[] = [];
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    const raw: Record<string, string> = {};
+    row.eachCell((cell, col) => {
+      const key = alias[headers[col] ?? ''];
+      if (!key || key === 'skip') return;
+      raw[key] = cellText(cell.value);
+    });
+    if (!raw.text) return;
+    const typeValues = ['single_mcq', 'multiple_mcq', 'image_mcq'] as const;
+    const type = typeValues.includes(raw.type as (typeof typeValues)[number])
+      ? (raw.type as ImportRow['type'])
+      : undefined;
+    rows.push({
+      text: raw.text,
+      type,
+      optionA: raw.optionA || null,
+      optionB: raw.optionB || null,
+      optionC: raw.optionC || null,
+      optionD: raw.optionD || null,
+      correct: raw.correct ?? '',
+    });
+  });
+  return rows;
+}
+
+async function importQuestionRows(quizId: string, rows: ImportRow[]) {
+  const issues: string[] = [];
+  let created = 0;
+  let order = await prisma.question.count({ where: { quizId } });
+  const letters = ['A', 'B', 'C', 'D'] as const;
+
+  for (const [i, raw] of rows.entries()) {
+    const parsed = importRowSchema.safeParse(raw);
+    if (!parsed.success) {
+      issues.push(`Row ${i + 1}: ${parsed.error.issues[0]?.message ?? 'invalid row'}`);
+      continue;
+    }
+    const row = parsed.data;
+    const opts = [row.optionA, row.optionB, row.optionC, row.optionD]
+      .map((s) => (s ?? '').trim())
+      .filter(Boolean);
+    if (opts.length < 2) {
+      issues.push(`Row ${i + 1}: add at least two options`);
+      continue;
+    }
+    const correctLetters = row.correct
+      .toUpperCase()
+      .split(/[,+]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const options = opts.map((text, idx) => ({
+      text,
+      isCorrect: correctLetters.includes(letters[idx]!),
+      orderIndex: idx,
+    }));
+    if (!options.some((o) => o.isCorrect)) {
+      issues.push(`Row ${i + 1}: mark at least one correct option (e.g. A or A,C)`);
+      continue;
+    }
+    const type =
+      row.type ?? (correctLetters.length > 1 ? 'multiple_mcq' : 'single_mcq');
+    try {
+      await prisma.question.create({
+        data: {
+          quizId,
+          type,
+          text: row.text,
+          orderIndex: order++,
+          options: { create: options },
+        },
+      });
+      created += 1;
+    } catch {
+      issues.push(`Row ${i + 1}: could not save question`);
+    }
+  }
+
+  return { created, issues };
+}
 
 export const quizzesRouter = Router();
 
@@ -191,6 +351,7 @@ quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, validateBody(que
         text: body.text,
         imagePath: body.imagePath ?? null,
         marks: body.marks ?? 1,
+        active: body.active ?? true,
         orderIndex: body.orderIndex ?? count,
         options: {
           create: body.options.map((o, i) => ({
@@ -216,6 +377,9 @@ quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, val
     });
     if (!question) throw new AppError(404, 'Question not found');
     const body = req.body as z.infer<typeof questionSchema>;
+    if (body.options && !body.options.some((o) => o.isCorrect)) {
+      throw new AppError(400, 'At least one option must be marked correct');
+    }
     const updated = await prisma.$transaction(async (tx) => {
       if (body.options) {
         await tx.questionOption.deleteMany({ where: { questionId: question.id } });
@@ -227,6 +391,7 @@ quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, val
           ...(body.text ? { text: body.text } : {}),
           ...(body.imagePath !== undefined ? { imagePath: body.imagePath } : {}),
           ...(body.marks ? { marks: body.marks } : {}),
+          ...(body.active !== undefined ? { active: body.active } : {}),
           ...(body.options
             ? {
                 options: {
@@ -251,7 +416,11 @@ quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, val
 
 quizzesRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    await prisma.question.delete({ where: { id: req.params.questionId } });
+    const question = await prisma.question.findFirst({
+      where: { id: req.params.questionId, quizId: req.params.id },
+    });
+    if (!question) throw new AppError(404, 'Question not found');
+    await prisma.question.delete({ where: { id: question.id } });
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -267,52 +436,70 @@ quizzesRouter.post('/upload-image', requireAuth, requireAdmin, upload.single('fi
   }
 });
 
-quizzesRouter.post('/:id/import', requireAuth, requireAdmin, async (req, res, next) => {
+quizzesRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const rows = z
-      .array(
-        z.object({
-          text: z.string(),
-          type: z.enum(['single_mcq', 'multiple_mcq', 'image_mcq']).optional(),
-          optionA: z.string(),
-          optionB: z.string(),
-          optionC: z.string().optional().nullable(),
-          optionD: z.string().optional().nullable(),
-          correct: z.string(),
-        }),
-      )
-      .parse(req.body.questions ?? req.body);
     const quiz = await prisma.quiz.findUnique({ where: { id: req.params.id } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
-    let created = 0;
-    let order = await prisma.question.count({ where: { quizId: quiz.id } });
-    for (const row of rows) {
-      const opts = [row.optionA, row.optionB, row.optionC, row.optionD].filter(Boolean) as string[];
-      const correctLetters = row.correct
-        .toUpperCase()
-        .split(/[,+]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const letters = ['A', 'B', 'C', 'D'];
-      await prisma.question.create({
-        data: {
-          quizId: quiz.id,
-          type: correctLetters.length > 1 ? 'multiple_mcq' : (row.type ?? 'single_mcq'),
-          text: row.text,
-          orderIndex: order++,
-          options: {
-            create: opts.map((text, i) => ({
-              text,
-              isCorrect: correctLetters.includes(letters[i]!),
-              orderIndex: i,
-            })),
-          },
-        },
-      });
-      created += 1;
-    }
-    res.json({ created });
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Questions');
+    sheet.columns = [
+      { header: 'text', key: 'text', width: 48 },
+      { header: 'type', key: 'type', width: 16 },
+      { header: 'optionA', key: 'optionA', width: 28 },
+      { header: 'optionB', key: 'optionB', width: 28 },
+      { header: 'optionC', key: 'optionC', width: 28 },
+      { header: 'optionD', key: 'optionD', width: 28 },
+      { header: 'correct', key: 'correct', width: 12 },
+    ];
+    sheet.addRow({
+      text: 'What is marketing?',
+      type: 'single_mcq',
+      optionA: 'Selling only',
+      optionB: 'Creating customer value',
+      optionC: 'Accounting',
+      optionD: 'Hiring',
+      correct: 'B',
+    });
+    sheet.getRow(1).font = { bold: true };
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="quiz-questions-sample.xlsx"');
+    await workbook.xlsx.write(res);
+    res.end();
   } catch (err) {
     next(err);
   }
 });
+
+quizzesRouter.post(
+  '/:id/import',
+  requireAuth,
+  requireAdmin,
+  importUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      const quiz = await prisma.quiz.findUnique({ where: { id: req.params.id } });
+      if (!quiz) throw new AppError(404, 'Quiz not found');
+
+      let rows: ImportRow[];
+      if (req.file) {
+        rows = await parseImportFile(req.file);
+      } else {
+        const parsed = z.array(importRowSchema).safeParse(req.body.questions ?? req.body);
+        if (!parsed.success) {
+          throw new AppError(400, 'Provide a file or a questions array');
+        }
+        rows = parsed.data;
+      }
+      if (rows.length === 0) {
+        throw new AppError(400, 'No questions found in the import');
+      }
+      const result = await importQuestionRows(quiz.id, rows);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);

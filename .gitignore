@@ -28,4 +28,5 @@ docker-api-build.log
 
 # non-requried
 reference-apps
+reference-images
 questions

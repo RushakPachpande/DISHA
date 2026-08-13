@@ -37,3 +37,6 @@ export function SheetTitle({ className, ...props }: ComponentProps<typeof Dialog
 export function SheetBody({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('flex-1 overflow-y-auto p-4', className)} {...props} />;
 }
+export function SheetFooter({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('flex shrink-0 justify-end gap-2 border-t p-4', className)} {...props} />;
+}

@@ -39,29 +39,40 @@ export function QuizListPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      {(q.data?.quizzes ?? []).map((quiz) => (
-        <Card key={quiz.id}>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between gap-2">
-              <span>{quiz.name}</span>
-              <Badge variant={quiz.window === 'live' ? 'success' : 'outline'}>{quiz.window}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">
-              {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
-              {' · '}{Math.round(quiz.durationSeconds / 60)} min · {quiz.questionCount} questions
-            </p>
-            {quiz.attempt && quiz.attempt.status !== 'in_progress' ? (
-              <p className="text-sm">Completed · {quiz.attempt.status.replace('_', ' ')}</p>
-            ) : (
-              <Button onClick={() => void start(quiz)}>
-                {quiz.attempt?.status === 'in_progress' ? 'Resume' : 'Participate now'}
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      ))}
+      {(q.data?.quizzes ?? []).map((quiz) => {
+        const inProgress = quiz.attempt?.status === 'in_progress';
+        const completed = quiz.attempt && !inProgress;
+        return (
+          <Card key={quiz.id}>
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-2">
+                <span>{quiz.name}</span>
+                <Badge variant={quiz.window === 'live' ? 'success' : 'outline'}>{quiz.window}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <p className="text-sm text-muted-foreground">
+                {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
+                {' · '}
+                {Math.round(quiz.durationSeconds / 60)} min · {quiz.questionCount} questions
+              </p>
+              {completed ? (
+                <p className="text-sm">Completed · {quiz.attempt!.status.replace('_', ' ')}</p>
+              ) : inProgress ? (
+                <Button onClick={() => void start(quiz)}>Resume</Button>
+              ) : quiz.window === 'live' ? (
+                <Button onClick={() => void start(quiz)}>Participate now</Button>
+              ) : quiz.window === 'upcoming' ? (
+                <p className="text-sm text-muted-foreground">
+                  Opens at {new Date(quiz.startsAt).toLocaleString()}
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">This quiz has ended.</p>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
       {(q.data?.quizzes ?? []).length === 0 ? (
         <p className="text-sm text-muted-foreground">No quizzes available.</p>
       ) : null}
