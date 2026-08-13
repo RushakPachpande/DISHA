@@ -70,7 +70,7 @@ function isSelf(row: IndividualRow | GroupRow, userId: string | undefined, group
 function rankChipClass(rank: number) {
   if (rank === 1) return 'bg-amber-400 text-amber-950';
   if (rank === 2) return 'bg-slate-300 text-slate-800';
-  if (rank === 3) return 'bg-amber-700 text-white';
+  if (rank === 3) return 'bg-orange-400 text-orange-950';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -115,7 +115,7 @@ function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
                   size,
                   rank === 1 && 'ring-2 ring-amber-400',
                   rank === 2 && 'ring-2 ring-slate-300',
-                  rank === 3 && 'ring-2 ring-amber-700',
+                  rank === 3 && 'ring-2 ring-orange-400',
                 )}
               >
                 {initials(name)}

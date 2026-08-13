@@ -66,7 +66,7 @@ function initials(name: string) {
 function rankChipClass(rank: number) {
   if (rank === 1) return 'bg-amber-400 text-amber-950';
   if (rank === 2) return 'bg-slate-300 text-slate-800';
-  if (rank === 3) return 'bg-amber-700 text-white';
+  if (rank === 3) return 'bg-orange-400 text-orange-950';
   return 'bg-muted text-muted-foreground';
 }
 
