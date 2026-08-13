@@ -21,27 +21,6 @@ const GROUP_NAMES = [
 
 const SPECIALIZATIONS = ['Marketing', 'Finance', 'Human Resource', 'Operations', 'Business Analytics'];
 
-const FIRST_NAMES = [
-  'Rahul',
-  'Priya',
-  'Amit',
-  'Sneha',
-  'Arjun',
-  'Neha',
-  'Vikram',
-  'Ananya',
-  'Karan',
-  'Isha',
-  'Rohit',
-  'Meera',
-  'Siddharth',
-  'Pooja',
-  'Aditya',
-  'Kavya',
-];
-
-const LAST_NAMES = ['Sharma', 'Patel', 'Kumar', 'Singh', 'Joshi', 'Nair', 'Reddy', 'Gupta'];
-
 function dateAt(daysOffset: number, hours: number, minutes = 0) {
   const d = new Date();
   d.setDate(d.getDate() + daysOffset);
@@ -190,9 +169,8 @@ async function main() {
     specs.push(await prisma.specialization.create({ data: { name } }));
   }
 
-  const groups = [];
   for (const [code, name] of GROUP_NAMES) {
-    groups.push(await prisma.group.create({ data: { code, name, capacity: 8 } }));
+    await prisma.group.create({ data: { code, name, capacity: 8 } });
   }
 
   await prisma.chairmanVideo.createMany({
@@ -203,43 +181,20 @@ async function main() {
     ],
   });
 
-  const named = [
-    { fullName: 'Rahul Sharma', email: 'rahul@asm.local', phone: '9876500001' },
-    { fullName: 'Priya Patel', email: 'priya@asm.local', phone: '9876500002' },
-    { fullName: 'Amit Kumar', email: 'amit@asm.local', phone: '9876500003' },
-  ];
+  await prisma.student.create({
+    data: {
+      email: 'rahul@asm.local',
+      phone: '9876500001',
+      passwordHash,
+      fullName: 'Rahul Sharma',
+      specializationId: specs[0]!.id,
+      chairmanVideoViewed: true,
+      chairmanVideoFilename: 'Rahul.mp4',
+      isActive: true,
+    },
+  });
 
-  const students = [];
-  let phone = 9876510000;
-  for (let g = 0; g < groups.length; g++) {
-    for (let i = 0; i < 8; i++) {
-      const idx = g * 8 + i;
-      const namedRow = named[idx];
-      const first = namedRow ? namedRow.fullName.split(' ')[0]! : FIRST_NAMES[idx % FIRST_NAMES.length]!;
-      const last = namedRow ? namedRow.fullName.split(' ').slice(1).join(' ') : LAST_NAMES[idx % LAST_NAMES.length]!;
-      const fullName = namedRow?.fullName ?? `${first} ${last}`;
-      const email = namedRow?.email ?? `student.g${String(g + 1).padStart(2, '0')}.${i + 1}@asm.local`;
-      const mobile = namedRow?.phone ?? String(phone++);
-      const created = await prisma.student.create({
-        data: {
-          email,
-          phone: mobile,
-          passwordHash,
-          fullName,
-          specializationId: specs[idx % specs.length]!.id,
-          groupId: groups[g]!.id,
-          groupSelectionLocked: true,
-          groupSelectedAt: new Date(),
-          chairmanVideoViewed: true,
-          chairmanVideoFilename: first.toLowerCase() === 'rahul' ? 'Rahul.mp4' : 'generic.mp4',
-          isActive: true,
-        },
-      });
-      students.push(created);
-    }
-  }
-
-  const yesterday = await createQuiz({
+  await createQuiz({
     name: 'Day 1 — Business Basics',
     dayOffset: -1,
     startHour: 11,
@@ -266,56 +221,10 @@ async function main() {
     status: 'draft',
   });
 
-  const yQuestions = await prisma.question.findMany({
-    where: { quizId: yesterday.id },
-    include: { options: true },
-    orderBy: { orderIndex: 'asc' },
-  });
-
-  for (const student of students) {
-    const score = 3 + (student.email.charCodeAt(0) + student.phone.charCodeAt(7)) % 6;
-    const startedAt = dateAt(-1, 11, 5);
-    const questionOrder = yQuestions.map((q) => q.id);
-    const optionOrders: Record<string, string[]> = {};
-    for (const q of yQuestions) optionOrders[q.id] = q.options.map((o) => o.id);
-
-    const attempt = await prisma.quizAttempt.create({
-      data: {
-        studentId: student.id,
-        quizId: yesterday.id,
-        startedAt,
-        deadlineAt: new Date(startedAt.getTime() + 15 * 60 * 1000),
-        submittedAt: new Date(startedAt.getTime() + 8 * 60 * 1000),
-        status: 'submitted',
-        score,
-        maxScore: yQuestions.length,
-        isAuthoritative: true,
-        questionOrder,
-        optionOrders,
-      },
-    });
-
-    for (let qi = 0; qi < yQuestions.length; qi++) {
-      const q = yQuestions[qi]!;
-      const correct = q.options.filter((o) => o.isCorrect).map((o) => o.id);
-      const pickCorrect = qi < score;
-      const selected = pickCorrect ? correct : [q.options.find((o) => !o.isCorrect)?.id ?? q.options[0]!.id];
-      await prisma.studentResponse.create({
-        data: {
-          attemptId: attempt.id,
-          questionId: q.id,
-          selectedOptionIds: selected,
-          isCorrect: pickCorrect,
-          marks: pickCorrect ? 1 : 0,
-        },
-      });
-    }
-  }
-
   const token = createOpaqueToken();
   const attStart = dateAt(0, 8);
   const attEnd = dateAt(0, 20);
-  const session = await prisma.attendanceSession.create({
+  await prisma.attendanceSession.create({
     data: {
       name: 'PGDM Induction — Day 1',
       date: dateOnly(new Date()),
@@ -330,25 +239,9 @@ async function main() {
     },
   });
 
-  for (const student of students.slice(0, 40)) {
-    await prisma.attendanceRecord.create({
-      data: {
-        studentId: student.id,
-        sessionId: session.id,
-        latitude: DEFAULT_SETTINGS.campusLatitude,
-        longitude: DEFAULT_SETTINGS.campusLongitude,
-        accuracy: 12,
-        distanceMeters: 8,
-        status: 'present',
-      },
-    });
-  }
-
   console.log('Seed complete.');
   console.log('Admin:   admin@asm.local / Admin@123');
   console.log('Student: rahul@asm.local / Student@123');
-  console.log('         priya@asm.local / Student@123');
-  console.log('         amit@asm.local  / Student@123');
   console.log(`Active attendance token (dev): ${token}`);
   console.log(`Today quiz id: ${today.id}`);
 }

@@ -13,7 +13,7 @@ Standalone induction apps: API, student portal, and admin portal. No shared pack
 ## Demo credentials
 
 - Admin: `admin@asm.local` / `Admin@123`
-- Students: `rahul@asm.local`, `priya@asm.local`, `amit@asm.local` / `Student@123`
+- Student: `rahul@asm.local` / `Student@123`
 
 Campus geofence defaults to Pimpri, Pune (`18.6298, 73.7997`, 150 m). Disable enforcement in Admin → Settings for remote demos.
 
