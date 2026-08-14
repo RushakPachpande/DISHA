@@ -21,6 +21,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -585,33 +586,31 @@ export function QuizDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <Button variant="ghost" size="sm" asChild className="-ml-2">
-            <Link to="/admin/quizzes">
-              <ArrowLeft className="size-4" />
-              Quizzes
-            </Link>
-          </Button>
+      <Button variant="ghost" size="sm" className="w-fit text-muted-foreground" asChild>
+        <Link to="/admin/quizzes">
+          <ArrowLeft />
+          Back to quizzes
+        </Link>
+      </Button>
+      <PageHeader
+        title={quiz.name}
+        actions={
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{quiz.name}</h1>
             <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
+            {quiz.status === 'published' ? (
+              <Button variant="outline" onClick={() => setStatusConfirm('close')}>
+                <PowerOff className="size-4" />
+                Close
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setStatusConfirm('publish')}>
+                <Power className="size-4" />
+                {quiz.status === 'closed' ? 'Republish' : 'Publish'}
+              </Button>
+            )}
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {quiz.status === 'published' ? (
-            <Button variant="outline" onClick={() => setStatusConfirm('close')}>
-              <PowerOff className="size-4" />
-              Close
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={() => setStatusConfirm('publish')}>
-              <Power className="size-4" />
-              {quiz.status === 'closed' ? 'Republish' : 'Publish'}
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -656,8 +655,12 @@ export function QuizDetailPage() {
           <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Card
-            className="flex min-h-24 flex-1 items-center justify-center border-dashed"
+          <Button
+            variant="outline"
+            className="border-dashed"
+            disabled={importing}
+            title="Import or drop .xlsx / .csv here"
+            onClick={() => void onImport()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -665,14 +668,9 @@ export function QuizDetailPage() {
               if (file) void importQuestions(file);
             }}
           >
-            <CardContent className="flex flex-wrap items-center justify-center gap-2 pt-4">
-              <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
-                {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                Import
-              </Button>
-              <p className="text-xs text-muted-foreground">or drop .xlsx / .csv here</p>
-            </CardContent>
-          </Card>
+            {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            Import
+          </Button>
           <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
             Sample Excel
           </Button>

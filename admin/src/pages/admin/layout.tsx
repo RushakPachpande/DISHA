@@ -67,7 +67,9 @@ const groups = [
     label: 'System',
     items: [
       { to: '/admin/settings', label: 'Settings', icon: Settings },
-      ...(import.meta.env.DEV ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench }] : []),
+      ...(import.meta.env.DEV
+        ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true }]
+        : []),
     ],
   },
 ];
@@ -84,11 +86,28 @@ function Nav() {
               {g.items.map((item) => {
                 const Icon = item.icon;
                 const active = item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to);
+                const danger = 'danger' in item && item.danger;
                 return (
                   <SidebarMenuItem key={item.to}>
-                    <SidebarMenuButton asChild isActive={active} className="relative">
+                    <SidebarMenuButton
+                      asChild
+                      isActive={active}
+                      className={
+                        danger
+                          ? 'relative text-destructive hover:bg-destructive/10 hover:text-destructive data-[active=true]:bg-destructive/15 data-[active=true]:text-destructive'
+                          : 'relative'
+                      }
+                    >
                       <Link to={item.to}>
-                        {active ? <span className="absolute inset-y-1.5 left-0 w-1 rounded-full bg-brand-green" /> : null}
+                        {active ? (
+                          <span
+                            className={
+                              danger
+                                ? 'absolute inset-y-1.5 left-0 w-1 rounded-full bg-destructive'
+                                : 'absolute inset-y-1.5 left-0 w-1 rounded-full bg-brand-green'
+                            }
+                          />
+                        ) : null}
                         <Icon />
                         <span>{item.label}</span>
                       </Link>
@@ -130,11 +149,14 @@ export function AdminLayout() {
         <SidebarContent>
           <Nav />
         </SidebarContent>
-        <SidebarFooter className="gap-1 p-2">
-          <ThemeToggle showLabel />
-          <Button variant="ghost" className="h-10 w-full justify-start gap-3 px-3" onClick={() => setLogoutOpen(true)}>
-            <LogOut /> Logout
-          </Button>
+        <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle showLabel variant="outline" />
+            <Button variant="outline" size="sm" className="h-9 gap-2 px-3" onClick={() => setLogoutOpen(true)}>
+              <LogOut className="size-4" />
+              Logout
+            </Button>
+          </div>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>

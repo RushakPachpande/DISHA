@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Search, UserCog, UserX, X, Eye } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, FilterX, Loader2, Pencil, Search, UserCog, UserX, X, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -111,6 +111,47 @@ function toEditForm(s: Student, mappings: Mapping[]): EditForm {
   };
 }
 
+type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'group' | 'video' | 'status';
+type SelectScope = 'none' | 'page' | 'all';
+
+function SortableHead({
+  label,
+  column,
+  sortBy,
+  sortDir,
+  onSort,
+  className,
+}: {
+  label: string;
+  column: SortKey;
+  sortBy: SortKey | '';
+  sortDir: 'asc' | 'desc';
+  onSort: (column: SortKey) => void;
+  className?: string;
+}) {
+  const active = sortBy === column;
+  return (
+    <TableHead className={className}>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+        onClick={() => onSort(column)}
+      >
+        {label}
+        {active ? (
+          sortDir === 'asc' ? (
+            <ArrowUp className="size-3.5" />
+          ) : (
+            <ArrowDown className="size-3.5" />
+          )
+        ) : (
+          <ArrowUpDown className="size-3.5 opacity-40" />
+        )}
+      </button>
+    </TableHead>
+  );
+}
+
 export function StudentsPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
@@ -118,7 +159,11 @@ export function StudentsPage() {
   const [groupFilter, setGroupFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [sortBy, setSortBy] = useState<SortKey | ''>('');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selectScope, setSelectScope] = useState<SelectScope>('none');
+  const [selectingAll, setSelectingAll] = useState(false);
   const [editTarget, setEditTarget] = useState<Student | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
@@ -135,11 +180,16 @@ export function StudentsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQ, groupFilter]);
+  }, [searchQ, groupFilter, sortBy, sortDir]);
 
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [searchQ, groupFilter, page, pageSize]);
+    setSelectScope('none');
+  }, [searchQ, groupFilter]);
+
+  useEffect(() => {
+    setSelectScope((scope) => (scope === 'page' ? 'none' : scope));
+  }, [page, pageSize]);
 
   const groups = useQuery({
     queryKey: ['groups-all'],
@@ -158,11 +208,15 @@ export function StudentsPage() {
     queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
   });
   const list = useQuery({
-    queryKey: ['students', searchQ, groupFilter, page, pageSize],
+    queryKey: ['students', searchQ, groupFilter, page, pageSize, sortBy, sortDir],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (searchQ) params.set('q', searchQ);
       if (groupFilter !== 'all') params.set('groupId', groupFilter);
+      if (sortBy) {
+        params.set('sortBy', sortBy);
+        params.set('sortDir', sortDir);
+      }
       return api<{ students: Student[]; total: number }>(`/api/students?${params}`);
     },
     placeholderData: keepPreviousData,
@@ -185,19 +239,56 @@ export function StudentsPage() {
       ? [form.chairmanVideo.slice(FILE_PREFIX.length), ...videoFiles]
       : videoFiles;
 
-  function togglePage() {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allPageSelected) {
-        for (const id of pageIds) next.delete(id);
-      } else {
-        for (const id of pageIds) next.add(id);
+  const allMatchingSelected = selectScope === 'all' && selectedCount > 0;
+  const headerChecked: boolean | 'indeterminate' =
+    selectScope === 'all' ? true : selectedCount > 0 ? 'indeterminate' : false;
+
+  function onSort(column: SortKey) {
+    if (sortBy === column) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(column);
+      setSortDir('asc');
+    }
+    setPage(1);
+  }
+
+  function filterParams() {
+    const params = new URLSearchParams();
+    if (searchQ) params.set('q', searchQ);
+    if (groupFilter !== 'all') params.set('groupId', groupFilter);
+    return params;
+  }
+
+  async function cycleHeaderSelect() {
+    if (selectScope === 'all') {
+      setSelectedIds(new Set());
+      setSelectScope('none');
+      return;
+    }
+    if (selectScope === 'page') {
+      setSelectingAll(true);
+      try {
+        const result = await api<{ ids: string[]; total: number }>(`/api/students/ids?${filterParams()}`);
+        setSelectedIds(new Set(result.ids));
+        setSelectScope('all');
+      } catch (err) {
+        toast.error(err instanceof ApiError ? err.message : 'Could not select all students');
+      } finally {
+        setSelectingAll(false);
       }
-      return next;
-    });
+      return;
+    }
+    setSelectedIds(new Set(pageIds));
+    setSelectScope('page');
+  }
+
+  function togglePage() {
+    void cycleHeaderSelect();
   }
 
   function toggleOne(id: string, checked: boolean) {
+    setSelectScope('none');
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (checked) next.add(id);
@@ -318,6 +409,7 @@ export function StudentsPage() {
       toast.success(`Updated ${result.updated} student${result.updated === 1 ? '' : 's'}`);
       setBulkEditOpen(false);
       setSelectedIds(new Set());
+      setSelectScope('none');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Bulk update failed');
     } finally {
@@ -335,6 +427,7 @@ export function StudentsPage() {
       toast.success(`Deactivated ${result.updated} student${result.updated === 1 ? '' : 's'}`);
       setBulkDeactivateOpen(false);
       setSelectedIds(new Set());
+      setSelectScope('none');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Bulk update failed');
     }
@@ -377,6 +470,36 @@ export function StudentsPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
+        <Select
+          value={sortBy || 'default'}
+          onValueChange={(value) => {
+            if (value === 'default') {
+              setSortBy('');
+              setSortDir('asc');
+            } else {
+              const key = value as SortKey;
+              if (sortBy === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+              else {
+                setSortBy(key);
+                setSortDir('asc');
+              }
+            }
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="sm:w-44 md:hidden">
+            <SelectValue placeholder="Sort" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="default">Newest first</SelectItem>
+              <SelectItem value="name">Name</SelectItem>
+              <SelectItem value="email">Email</SelectItem>
+              <SelectItem value="group">Group</SelectItem>
+              <SelectItem value="status">Status</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
         <Button
           type="button"
           variant="outline"
@@ -398,12 +521,19 @@ export function StudentsPage() {
         <div className="flex flex-col gap-3 rounded-xl border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm font-medium">
             {selectedCount.toLocaleString()} selected
-            {somePageSelected && !allPageSelected ? (
+            {allMatchingSelected ? (
+              <span className="font-normal text-muted-foreground"> · all matching</span>
+            ) : selectScope === 'page' ? (
+              <span className="font-normal text-muted-foreground"> · this page</span>
+            ) : somePageSelected && !allPageSelected ? (
               <span className="font-normal text-muted-foreground"> · partial page</span>
             ) : null}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => setSelectedIds(new Set())}>
+            <Button size="sm" variant="outline" onClick={() => {
+              setSelectedIds(new Set());
+              setSelectScope('none');
+            }}>
               <X className="size-4" />
               <span className="hidden sm:inline">Clear</span>
             </Button>
@@ -438,18 +568,46 @@ export function StudentsPage() {
                 <TableRow>
                   <TableHead className="w-10">
                     <Checkbox
-                      checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
+                      checked={headerChecked}
+                      disabled={selectingAll || pageIds.length === 0}
                       onCheckedChange={() => togglePage()}
-                      aria-label="Select page"
+                      aria-label={
+                        selectScope === 'all'
+                          ? 'Clear selection'
+                          : selectScope === 'page'
+                            ? 'Select all matching students'
+                            : 'Select this page'
+                      }
                     />
                   </TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead className="hidden md:table-cell">Phone</TableHead>
-                  <TableHead className="hidden lg:table-cell">Specialization</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead className="hidden xl:table-cell">Video</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead
+                    label="Phone"
+                    column="phone"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden md:table-cell"
+                  />
+                  <SortableHead
+                    label="Specialization"
+                    column="specialization"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden lg:table-cell"
+                  />
+                  <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead
+                    label="Video"
+                    column="video"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden xl:table-cell"
+                  />
+                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead className="w-28" />
                 </TableRow>
               </TableHeader>
@@ -532,7 +690,29 @@ export function StudentsPage() {
           </div>
         }
         cards={
-          list.isPending
+          <>
+            {pageIds.length > 0 ? (
+              <label className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+                <Checkbox
+                  checked={headerChecked}
+                  disabled={selectingAll}
+                  onCheckedChange={() => togglePage()}
+                  aria-label={
+                    selectScope === 'all'
+                      ? 'Clear selection'
+                      : selectScope === 'page'
+                        ? 'Select all matching students'
+                        : 'Select this page'
+                  }
+                />
+                {selectScope === 'all'
+                  ? 'All matching selected'
+                  : selectScope === 'page'
+                    ? 'This page selected'
+                    : 'Select page'}
+              </label>
+            ) : null}
+            {list.isPending
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
             : students.map((s) => (
                 <RecordCard key={s.id}>
@@ -571,6 +751,8 @@ export function StudentsPage() {
                   </div>
                 </RecordCard>
               ))
+            }
+          </>
         }
       />
 

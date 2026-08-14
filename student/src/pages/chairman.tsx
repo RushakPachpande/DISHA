@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Play } from 'lucide-react';
+import { toast } from 'sonner';
 import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
+import { ChairmanPlayer } from '@/components/chairman-player';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 type Playback = {
@@ -19,6 +21,7 @@ type Playback = {
 type ChairmanVideoResponse = {
   enabled: boolean;
   viewed: boolean;
+  playbackEnded: boolean;
   filename: string | null;
   playback: Playback | null;
 };
@@ -29,6 +32,7 @@ export function ChairmanPage() {
   const [fileSrc, setFileSrc] = useState<string | null>(null);
   const [fileFailed, setFileFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [localEnded, setLocalEnded] = useState(false);
   const q = useQuery({
     queryKey: ['chairman'],
     queryFn: () => api<ChairmanVideoResponse>('/api/students/me/chairman-video'),
@@ -59,12 +63,27 @@ export function ChairmanPage() {
     };
   }, [playback]);
 
+  async function markEnded() {
+    if (localEnded || q.data?.playbackEnded) return;
+    try {
+      await api('/api/students/me/chairman-video/progress', {
+        method: 'POST',
+        body: JSON.stringify({ ended: true }),
+      });
+      setLocalEnded(true);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not record that you finished the video. Play it through again.');
+    }
+  }
+
   async function complete() {
     setBusy(true);
     try {
       await api('/api/students/me/chairman-video/complete', { method: 'POST' });
       await refreshMe();
       navigate('/');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Watch the full video to continue');
     } finally {
       setBusy(false);
     }
@@ -72,9 +91,17 @@ export function ChairmanPage() {
 
   const videoSrc = playback?.mode === 'file' ? fileSrc : playback?.mode === 'direct' ? playback.url : null;
   const embedSrc = playback?.mode === 'embed' ? playback.url : null;
+  const watched = Boolean(q.data?.playbackEnded) || localEnded;
+  const waitingForFile = playback?.mode === 'file' && !fileSrc && !fileFailed;
+  const canContinue =
+    q.isPending || waitingForFile
+      ? false
+      : playback?.mode === 'file' || playback?.mode === 'direct'
+        ? fileFailed || !videoSrc || watched
+        : true;
 
   return (
-    <AuthShell wide>
+    <AuthShell player>
       <BrandMark variant="hero" subtitle="A welcome from the Chairman" />
       <Card className="mt-6">
         <CardHeader>
@@ -93,20 +120,21 @@ export function ChairmanPage() {
               />
             </div>
           ) : videoSrc ? (
-            <div className="overflow-hidden rounded-xl bg-tech-navy">
-              <video className="w-full" controls playsInline src={videoSrc} />
-            </div>
+            <ChairmanPlayer src={videoSrc} onEnded={() => void markEnded()} />
           ) : q.isPending || (playback?.mode === 'file' && !fileSrc && !fileFailed) ? (
-            <div className="flex h-48 items-center justify-center rounded-xl bg-muted">
+            <div className="flex aspect-video items-center justify-center rounded-xl bg-muted">
               <Spinner />
             </div>
           ) : (
-            <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
+            <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
               <Play />
               <p className="text-sm">A personalized video is not available. You can continue.</p>
             </div>
           )}
-          <Button variant="success" size="lg" onClick={() => void complete()} disabled={busy}>
+          {!canContinue ? (
+            <p className="text-center text-sm text-muted-foreground">Watch the full video to continue.</p>
+          ) : null}
+          <Button variant="success" size="lg" onClick={() => void complete()} disabled={busy || !canContinue}>
             {busy ? <Spinner data-icon="inline-start" /> : null}
             Continue to group selection
           </Button>

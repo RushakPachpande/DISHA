@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../lib/prisma.js';
@@ -27,6 +27,46 @@ const profileSchema = z.object({
 const groupSchema = z.object({
   groupId: z.string().uuid(),
 });
+
+const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'group', 'video', 'status'] as const;
+
+function studentListWhere(req: Request) {
+  const q = String(req.query.q ?? '').trim();
+  const groupId = typeof req.query.groupId === 'string' ? req.query.groupId : undefined;
+  return {
+    ...(q
+      ? {
+          OR: [
+            { email: { contains: q, mode: 'insensitive' as const } },
+            { fullName: { contains: q, mode: 'insensitive' as const } },
+            { phone: { contains: q } },
+          ],
+        }
+      : {}),
+    ...(groupId ? { groupId } : {}),
+  };
+}
+
+function studentListOrderBy(sortBy: string, sortDir: 'asc' | 'desc') {
+  switch (sortBy) {
+    case 'name':
+      return { fullName: sortDir };
+    case 'email':
+      return { email: sortDir };
+    case 'phone':
+      return { phone: sortDir };
+    case 'status':
+      return { isActive: sortDir };
+    case 'group':
+      return { group: { name: sortDir } };
+    case 'specialization':
+      return { specialization: { name: sortDir } };
+    case 'video':
+      return [{ chairmanVideoFilename: sortDir }, { chairmanVideoUrl: sortDir }];
+    default:
+      return { createdAt: 'desc' as const };
+  }
+}
 
 export const studentsRouter = Router();
 
@@ -254,6 +294,7 @@ studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req
     res.json({
       enabled: settings.chairmanVideoEnabled,
       viewed: student.chairmanVideoViewed,
+      playbackEnded: student.chairmanVideoPlaybackEnded,
       filename: student.chairmanVideoFilename,
       playback,
       url: playback?.mode === 'file' ? playback.url : null,
@@ -263,10 +304,39 @@ studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req
   }
 });
 
+studentsRouter.post(
+  '/me/chairman-video/progress',
+  requireAuth,
+  requireStudent,
+  validateBody(z.object({ ended: z.literal(true) })),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const student = await prisma.student.update({
+        where: { id: req.auth!.sub },
+        data: { chairmanVideoPlaybackEnded: true },
+        include: { specialization: true, group: true },
+      });
+      res.json({
+        playbackEnded: student.chairmanVideoPlaybackEnded,
+        user: publicStudent(student),
+        onboarding: await onboardingState(student),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
+    const existing = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
+    if (!existing) throw new AppError(404, 'Student not found');
+    const playback = chairmanPlaybackForStudent(existing);
+    if ((playback?.mode === 'file' || playback?.mode === 'direct') && !existing.chairmanVideoPlaybackEnded) {
+      throw new AppError(400, 'Watch the full video to continue');
+    }
     const student = await prisma.student.update({
-      where: { id: req.auth!.sub },
+      where: { id: existing.id },
       data: { chairmanVideoViewed: true },
       include: { specialization: true, group: true },
     });
@@ -279,28 +349,19 @@ studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, 
 // --- admin student management ---
 studentsRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const q = String(req.query.q ?? '').trim();
-    const groupId = typeof req.query.groupId === 'string' ? req.query.groupId : undefined;
     const page = Math.max(1, Number(req.query.page ?? 1));
     const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
-    const where = {
-      ...(q
-        ? {
-            OR: [
-              { email: { contains: q, mode: 'insensitive' as const } },
-              { fullName: { contains: q, mode: 'insensitive' as const } },
-              { phone: { contains: q } },
-            ],
-          }
-        : {}),
-      ...(groupId ? { groupId } : {}),
-    };
+    const sortBy = STUDENT_SORT.includes(req.query.sortBy as (typeof STUDENT_SORT)[number])
+      ? String(req.query.sortBy)
+      : '';
+    const sortDir = req.query.sortDir === 'asc' ? 'asc' : 'desc';
+    const where = studentListWhere(req);
     const [total, rows] = await Promise.all([
       prisma.student.count({ where }),
       prisma.student.findMany({
         where,
         include: { specialization: true, group: true },
-        orderBy: { createdAt: 'desc' },
+        orderBy: studentListOrderBy(sortBy, sortDir),
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -311,6 +372,16 @@ studentsRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
       pageSize,
       students: rows.map((s) => publicStudent(s)),
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/ids', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const where = studentListWhere(req);
+    const rows = await prisma.student.findMany({ where, select: { id: true } });
+    res.json({ ids: rows.map((r) => r.id), total: rows.length });
   } catch (err) {
     next(err);
   }
@@ -366,7 +437,7 @@ const adminPatchSchema = z
 
 const bulkUpdateSchema = z
   .object({
-    ids: z.array(z.string().uuid()).min(1).max(100),
+    ids: z.array(z.string().uuid()).min(1).max(2000),
     groupId: z.string().uuid().nullable().optional(),
     specializationId: z.string().uuid().nullable().optional(),
     isActive: z.boolean().optional(),
@@ -413,6 +484,7 @@ type AdminStudentPatch = {
   chairmanVideoFilename?: string | null;
   chairmanVideoUrl?: string | null;
   chairmanVideoViewed?: boolean;
+  chairmanVideoPlaybackEnded?: boolean;
   passwordHash?: string;
   sessionVersion?: { increment: number };
   groupId?: string | null;
@@ -454,10 +526,15 @@ async function buildAdminStudentPatch(
     if (!name) throw new AppError(400, 'Full name is required to resolve a video');
     const resolved = await resolveChairmanVideo(name);
     Object.assign(data, chairmanAssignment(resolved));
+    data.chairmanVideoPlaybackEnded = false;
   } else if (body.chairmanVideoFilename !== undefined || body.chairmanVideoUrl !== undefined) {
     Object.assign(data, videoAssignmentFromBody(body));
+    data.chairmanVideoPlaybackEnded = false;
   }
-  if (body.chairmanVideoViewed !== undefined) data.chairmanVideoViewed = body.chairmanVideoViewed;
+  if (body.chairmanVideoViewed !== undefined) {
+    data.chairmanVideoViewed = body.chairmanVideoViewed;
+    if (body.chairmanVideoViewed === false) data.chairmanVideoPlaybackEnded = false;
+  }
   if (body.password) {
     data.passwordHash = await bcrypt.hash(body.password, 10);
     data.sessionVersion = { increment: 1 };
@@ -509,8 +586,12 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       if (videoPatch) {
         data.chairmanVideoFilename = videoPatch.chairmanVideoFilename;
         data.chairmanVideoUrl = videoPatch.chairmanVideoUrl;
+        data.chairmanVideoPlaybackEnded = false;
       }
-      if (body.chairmanVideoViewed !== undefined) data.chairmanVideoViewed = body.chairmanVideoViewed;
+      if (body.chairmanVideoViewed !== undefined) {
+        data.chairmanVideoViewed = body.chairmanVideoViewed;
+        if (body.chairmanVideoViewed === false) data.chairmanVideoPlaybackEnded = false;
+      }
       if (body.groupId) {
         data.groupId = body.groupId;
         data.groupSelectionLocked = true;

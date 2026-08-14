@@ -220,7 +220,7 @@ chairmanRouter.post(
         data: {
           chairmanVideoFilename: video.sourceType === 'FILE' ? video.filename : null,
           chairmanVideoUrl: video.sourceType === 'URL' ? video.sourceUrl : null,
-          ...(resetViewed ? { chairmanVideoViewed: false } : {}),
+          ...(resetViewed ? { chairmanVideoViewed: false, chairmanVideoPlaybackEnded: false } : {}),
         },
       });
       res.json({ updated: result.count });

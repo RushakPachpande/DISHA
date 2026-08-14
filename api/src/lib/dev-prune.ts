@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
@@ -14,6 +15,19 @@ export function isPruneTarget(value: string): value is PruneTarget {
 export function assertDevMode() {
   if (process.env.NODE_ENV === 'production') {
     throw new AppError(403, 'Dev prune is disabled in production');
+  }
+}
+
+export function assertPrunePassword(provided: string | undefined) {
+  const expected = process.env.DEV_PRUNE_PASSWORD?.trim() ?? '';
+  if (!expected) {
+    throw new AppError(503, 'DEV_PRUNE_PASSWORD is not set');
+  }
+  const given = provided?.trim() ?? '';
+  const left = createHash('sha256').update(given).digest();
+  const right = createHash('sha256').update(expected).digest();
+  if (!timingSafeEqual(left, right)) {
+    throw new AppError(403, 'Invalid prune password', 'INVALID_PRUNE_PASSWORD');
   }
 }
 

@@ -36,7 +36,18 @@ export function SettingsPage() {
     if (q.data) setForm(q.data.settings);
   }, [q.data]);
 
-  if (!form) return <Skeleton className="h-64 max-w-xl" />;
+  if (!form) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-12 w-72" />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-56" />
+          <Skeleton className="h-56" />
+          <Skeleton className="h-56" />
+        </div>
+      </div>
+    );
+  }
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -49,80 +60,88 @@ export function SettingsPage() {
       : videoFiles;
 
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Settings" description="Campus geofence, group defaults, and chairman video fallback." />
-      <Card>
-        <CardHeader>
-          <CardTitle>Video</CardTitle>
-          <CardDescription>Chairman welcome playback.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <label className="flex items-center justify-between gap-3 text-sm">
-            Chairman video enabled
-            <Switch checked={form.chairmanVideoEnabled} onCheckedChange={(v) => set('chairmanVideoEnabled', v)} />
-          </label>
-          <label className="flex items-center justify-between gap-3 text-sm">
-            Generic video fallback
-            <Switch checked={form.genericFallbackEnabled} onCheckedChange={(v) => set('genericFallbackEnabled', v)} />
-          </label>
-          <Field>
-            <FieldLabel>Generic video filename</FieldLabel>
-            <Select value={form.genericVideoFilename || undefined} onValueChange={(value) => set('genericVideoFilename', value)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select fallback video" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {genericOptions.map((file) => (
-                    <SelectItem key={file} value={file}>
-                      {file}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Campus</CardTitle>
-          <CardDescription>Geofence used when students scan attendance.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <label className="flex items-center justify-between gap-3 text-sm">
-              Enforce geofence
-              <Switch checked={form.attendanceLocationEnabled} onCheckedChange={(v) => set('attendanceLocationEnabled', v)} />
-            </label>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Video</CardTitle>
+            <CardDescription>Chairman welcome playback.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <Field orientation="horizontal">
+                <FieldLabel>Chairman video enabled</FieldLabel>
+                <Switch checked={form.chairmanVideoEnabled} onCheckedChange={(v) => set('chairmanVideoEnabled', v)} />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel>Generic video fallback</FieldLabel>
+                <Switch checked={form.genericFallbackEnabled} onCheckedChange={(v) => set('genericFallbackEnabled', v)} />
+              </Field>
+              <Field>
+                <FieldLabel>Generic video filename</FieldLabel>
+                <Select value={form.genericVideoFilename || undefined} onValueChange={(value) => set('genericVideoFilename', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select fallback video" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {genericOptions.map((file) => (
+                        <SelectItem key={file} value={file}>
+                          {file}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Campus</CardTitle>
+            <CardDescription>Geofence used when students scan attendance.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <Field orientation="horizontal">
+                <FieldLabel>Enforce geofence</FieldLabel>
+                <Switch checked={form.attendanceLocationEnabled} onCheckedChange={(v) => set('attendanceLocationEnabled', v)} />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel>Campus latitude</FieldLabel>
+                  <Input type="number" value={form.campusLatitude} onChange={(e) => set('campusLatitude', Number(e.target.value))} />
+                </Field>
+                <Field>
+                  <FieldLabel>Campus longitude</FieldLabel>
+                  <Input type="number" value={form.campusLongitude} onChange={(e) => set('campusLongitude', Number(e.target.value))} />
+                </Field>
+                <Field className="sm:col-span-2">
+                  <FieldLabel>Radius (m)</FieldLabel>
+                  <Input type="number" value={form.geofenceRadiusMeters} onChange={(e) => set('geofenceRadiusMeters', Number(e.target.value))} />
+                </Field>
+              </div>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <Card className="md:col-span-2 xl:col-span-1">
+          <CardHeader>
+            <CardTitle>Groups</CardTitle>
+            <CardDescription>Default capacity for newly created groups.</CardDescription>
+          </CardHeader>
+          <CardContent>
             <Field>
-              <FieldLabel>Campus latitude</FieldLabel>
-              <Input type="number" value={form.campusLatitude} onChange={(e) => set('campusLatitude', Number(e.target.value))} />
+              <FieldLabel>Default group capacity</FieldLabel>
+              <Input type="number" value={form.defaultGroupCapacity} onChange={(e) => set('defaultGroupCapacity', Number(e.target.value))} />
             </Field>
-            <Field>
-              <FieldLabel>Campus longitude</FieldLabel>
-              <Input type="number" value={form.campusLongitude} onChange={(e) => set('campusLongitude', Number(e.target.value))} />
-            </Field>
-            <Field>
-              <FieldLabel>Radius (m)</FieldLabel>
-              <Input type="number" value={form.geofenceRadiusMeters} onChange={(e) => set('geofenceRadiusMeters', Number(e.target.value))} />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Groups</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Field>
-            <FieldLabel>Default group capacity</FieldLabel>
-            <Input type="number" value={form.defaultGroupCapacity} onChange={(e) => set('defaultGroupCapacity', Number(e.target.value))} />
-          </Field>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
       <Button
         size="lg"
+        className="w-full sm:w-auto"
         disabled={saving}
         onClick={async () => {
           setSaving(true);

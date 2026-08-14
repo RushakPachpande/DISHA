@@ -82,14 +82,24 @@ function formatDeleted(deleted: Record<string, number>) {
 export function DevToolsPage() {
   const qc = useQueryClient();
   const [pending, setPending] = useState<PruneTarget | null>(null);
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const action = actions.find((item) => item.target === pending) ?? null;
+
+  function closeDialog() {
+    if (loading) return;
+    setPending(null);
+    setPassword('');
+  }
 
   async function runPrune() {
     if (!pending) return;
     setLoading(true);
     try {
-      const data = await api<{ ok: true; result: PruneResult }>(`/api/dev/prune/${pending}`, { method: 'POST' });
+      const data = await api<{ ok: true; result: PruneResult }>(`/api/dev/prune/${pending}`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      });
       toast.success(`Pruned ${data.result.target} (${formatDeleted(data.result.deleted)})`);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['admin-dash'] }),
@@ -101,6 +111,7 @@ export function DevToolsPage() {
         qc.invalidateQueries({ queryKey: ['admin-quizzes-list'] }),
       ]);
       setPending(null);
+      setPassword('');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Prune failed');
     } finally {
@@ -109,7 +120,7 @@ export function DevToolsPage() {
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Dev Tools" description="Destructive prune actions for local testing. Hidden in production builds." />
       <Alert variant="warning">
         <CircleAlert className="mt-0.5 size-4 shrink-0" />
@@ -121,9 +132,9 @@ export function DevToolsPage() {
           </AlertDescription>
         </div>
       </Alert>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {actions.map((item) => (
-          <Card key={item.target} className={item.target === 'all' ? 'sm:col-span-2' : undefined}>
+          <Card key={item.target} className={item.target === 'all' ? 'sm:col-span-2 xl:col-span-2' : undefined}>
             <CardHeader>
               <CardTitle>{item.title}</CardTitle>
               <CardDescription>{item.description}</CardDescription>
@@ -139,13 +150,16 @@ export function DevToolsPage() {
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {
-          if (!open && !loading) setPending(null);
+          if (!open) closeDialog();
         }}
         title={action?.confirmTitle ?? 'Prune data?'}
         description={action?.confirmDescription ?? ''}
         confirmLabel={action?.confirmLabel ?? 'Prune'}
         variant="destructive"
         loading={loading}
+        requirePassword
+        password={password}
+        onPasswordChange={setPassword}
         onConfirm={() => void runPrune()}
       />
     </div>
