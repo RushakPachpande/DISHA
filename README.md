@@ -19,7 +19,7 @@ Default seed (`npm run prisma:seed`) is one admin and one unassigned student. Fo
 
 Campus geofence defaults to Pimpri, Pune (`18.6298, 73.7997`, 150 m). Disable enforcement in Admin → Settings for remote demos.
 
-Chairman videos: put `.mp4` files in `api/media/chairman/` (e.g. `Rahul.mp4`, `generic.mp4`). Mapping is first-name based.
+Chairman videos: put `.mp4` files in `api/media/chairman/` (e.g. `Rahul.mp4`, `generic.mp4`) **or** paste a public https link (Google Drive / OneDrive / YouTube / direct file) in Admin → Chairman. Mapping is first-name based and is applied automatically when a student saves their full name during profile setup. Google Drive links must be set to **Anyone with the link can view**.
 
 ## Run locally
 

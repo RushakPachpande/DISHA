@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -22,9 +23,12 @@ import { api, ApiError } from '@/lib/api';
 type Mapping = {
   id: string;
   firstNameKey: string;
-  filename: string;
+  sourceType: 'FILE' | 'URL';
+  filename: string | null;
+  sourceUrl: string | null;
   active: boolean;
   fileExists: boolean;
+  sourceReady: boolean;
 };
 
 type Student = {
@@ -32,22 +36,74 @@ type Student = {
   fullName: string | null;
   email: string;
   chairmanVideoFilename: string | null;
+  chairmanVideoUrl: string | null;
   chairmanVideoViewed: boolean;
   group: { name: string } | null;
 };
 
 const VIDEO_NONE = '__none__';
+const FILE_PREFIX = 'file:';
+const LINK_PREFIX = 'link:';
+
+function studentVideoValue(s: Student, mappings: Mapping[]) {
+  if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;
+  if (s.chairmanVideoUrl) {
+    const mapped = mappings.find((v) => v.sourceType === 'URL' && v.sourceUrl === s.chairmanVideoUrl);
+    return mapped ? `${LINK_PREFIX}${mapped.id}` : `url:${s.chairmanVideoUrl}`;
+  }
+  return VIDEO_NONE;
+}
+
+function assignmentPayload(value: string, mappings: Mapping[]) {
+  if (value === VIDEO_NONE) return { chairmanVideoFilename: null, chairmanVideoUrl: null };
+  if (value.startsWith(FILE_PREFIX)) {
+    return { chairmanVideoFilename: value.slice(FILE_PREFIX.length), chairmanVideoUrl: null };
+  }
+  if (value.startsWith(LINK_PREFIX)) {
+    const mapped = mappings.find((v) => v.id === value.slice(LINK_PREFIX.length));
+    return { chairmanVideoFilename: null, chairmanVideoUrl: mapped?.sourceUrl ?? null };
+  }
+  if (value.startsWith('url:')) {
+    return { chairmanVideoFilename: null, chairmanVideoUrl: value.slice(4) };
+  }
+  return { chairmanVideoFilename: value, chairmanVideoUrl: null };
+}
+
+function videoLabel(s: Student) {
+  if (s.chairmanVideoFilename) return s.chairmanVideoFilename;
+  if (s.chairmanVideoUrl) return 'External link';
+  return 'No video';
+}
+
+function mappingSourceLabel(v: Mapping) {
+  if (v.sourceType === 'URL') return v.sourceUrl ?? 'Link';
+  return v.filename ?? 'No file';
+}
+
+function studentVideoItems(s: Student | null, videoFiles: string[], mappings: Mapping[]) {
+  const currentFile = s?.chairmanVideoFilename;
+  const files =
+    currentFile && !videoFiles.includes(currentFile) ? [currentFile, ...videoFiles] : videoFiles;
+  const links = mappings.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
+  const orphanUrl =
+    s?.chairmanVideoUrl && !links.some((v) => v.sourceUrl === s.chairmanVideoUrl) ? s.chairmanVideoUrl : null;
+  return { files, links, orphanUrl };
+}
 
 export function ChairmanPage() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [firstNameKey, setFirstNameKey] = useState('');
+  const [sourceType, setSourceType] = useState<'FILE' | 'URL'>('FILE');
   const [filename, setFilename] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
   const [creating, setCreating] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [editTarget, setEditTarget] = useState<Mapping | null>(null);
   const [editKey, setEditKey] = useState('');
+  const [editSourceType, setEditSourceType] = useState<'FILE' | 'URL'>('FILE');
   const [editFile, setEditFile] = useState('');
+  const [editUrl, setEditUrl] = useState('');
   const [editActive, setEditActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Mapping | null>(null);
@@ -115,7 +171,11 @@ export function ChairmanPage() {
       const result = await api<{ filename: string }>('/api/chairman/upload', { method: 'POST', body });
       await qc.invalidateQueries({ queryKey: ['chairman-files'] });
       setFilename(result.filename);
-      if (editTarget) setEditFile(result.filename);
+      setSourceType('FILE');
+      if (editTarget) {
+        setEditFile(result.filename);
+        setEditSourceType('FILE');
+      }
       toast.success(`Uploaded ${result.filename}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Upload failed');
@@ -130,9 +190,16 @@ export function ChairmanPage() {
     try {
       await api('/api/chairman/videos', {
         method: 'POST',
-        body: JSON.stringify({ firstNameKey, filename, active: true }),
+        body: JSON.stringify({
+          firstNameKey,
+          sourceType,
+          filename: sourceType === 'FILE' ? filename : undefined,
+          sourceUrl: sourceType === 'URL' ? sourceUrl : undefined,
+          active: true,
+        }),
       });
       setFirstNameKey('');
+      setSourceUrl('');
       await qc.invalidateQueries({ queryKey: ['chairman-videos'] });
       toast.success('Mapping saved');
     } catch (err) {
@@ -148,7 +215,13 @@ export function ChairmanPage() {
     try {
       await api(`/api/chairman/videos/${editTarget.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ firstNameKey: editKey, filename: editFile, active: editActive }),
+        body: JSON.stringify({
+          firstNameKey: editKey,
+          sourceType: editSourceType,
+          filename: editSourceType === 'FILE' ? editFile : null,
+          sourceUrl: editSourceType === 'URL' ? editUrl : null,
+          active: editActive,
+        }),
       });
       await qc.invalidateQueries({ queryKey: ['chairman-videos'] });
       toast.success('Mapping updated');
@@ -205,7 +278,7 @@ export function ChairmanPage() {
     try {
       await api(`/api/students/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ chairmanVideoFilename: value === VIDEO_NONE ? null : value }),
+        body: JSON.stringify(assignmentPayload(value, videos)),
       });
       await qc.invalidateQueries({ queryKey: ['students'] });
       toast.success('Video assigned');
@@ -224,7 +297,7 @@ export function ChairmanPage() {
         method: 'POST',
         body: JSON.stringify({
           ids: [...selectedIds],
-          chairmanVideoFilename: bulkVideo === VIDEO_NONE ? null : bulkVideo,
+          ...assignmentPayload(bulkVideo, videos),
           ...(bulkResetViewed ? { chairmanVideoViewed: false } : {}),
         }),
       });
@@ -254,7 +327,7 @@ export function ChairmanPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Chairman videos"
-        description="Map first names to files, then assign or apply those videos to students."
+        description="Map first names to an uploaded file or a public video link. Students are assigned automatically from their first name after profile setup."
       />
 
       <input
@@ -275,34 +348,72 @@ export function ChairmanPage() {
         </TabsList>
 
         <TabsContent value="mappings" className="mt-4 flex flex-col gap-4">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              placeholder="First name key (e.g. rahul)"
-              value={firstNameKey}
-              onChange={(e) => setFirstNameKey(e.target.value)}
-            />
-            <Select value={filename || undefined} onValueChange={setFilename}>
-              <SelectTrigger className="sm:w-56">
-                <SelectValue placeholder="Select video file" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {videoFiles.map((file) => (
-                    <SelectItem key={file} value={file}>
-                      {file}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-              <span className="hidden sm:inline">Upload</span>
-            </Button>
-            <Button disabled={creating || !firstNameKey.trim() || !filename} onClick={() => void onCreate()}>
-              {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-              Save mapping
-            </Button>
+          <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                placeholder="First name (e.g. Venkatesh)"
+                value={firstNameKey}
+                onChange={(e) => setFirstNameKey(e.target.value)}
+              />
+              <Button
+                disabled={
+                  creating ||
+                  !firstNameKey.trim() ||
+                  (sourceType === 'FILE' ? !filename : !sourceUrl.trim())
+                }
+                onClick={() => void onCreate()}
+              >
+                {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                Save mapping
+              </Button>
+            </div>
+            <RadioGroup
+              className="flex flex-row gap-4"
+              value={sourceType}
+              onValueChange={(value) => setSourceType(value as 'FILE' | 'URL')}
+            >
+              <label className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value="FILE" id="src-file" />
+                Uploaded file
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value="URL" id="src-url" />
+                External link
+              </label>
+            </RadioGroup>
+            {sourceType === 'FILE' ? (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Select value={filename || undefined} onValueChange={setFilename}>
+                  <SelectTrigger className="sm:w-56">
+                    <SelectValue placeholder="Select video file" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {videoFiles.map((file) => (
+                        <SelectItem key={file} value={file}>
+                          {file}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                  {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                  <span className="hidden sm:inline">Upload</span>
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <Input
+                  placeholder="https://drive.google.com/... or YouTube / OneDrive / direct mp4"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Drive and OneDrive links must be set to anyone with the link can view.
+                </p>
+              </div>
+            )}
           </div>
 
           <ResponsiveRecordList
@@ -312,8 +423,8 @@ export function ChairmanPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>First name</TableHead>
-                      <TableHead>Filename</TableHead>
-                      <TableHead>File</TableHead>
+                      <TableHead>Source</TableHead>
+                      <TableHead>Ready</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="w-40" />
                     </TableRow>
@@ -330,10 +441,15 @@ export function ChairmanPage() {
                       : videos.map((v) => (
                           <TableRow key={v.id}>
                             <TableCell className="font-medium">{v.firstNameKey}</TableCell>
-                            <TableCell>{v.filename}</TableCell>
+                            <TableCell className="max-w-64 truncate" title={mappingSourceLabel(v)}>
+                              <span className="mr-2 text-xs text-muted-foreground">
+                                {v.sourceType === 'URL' ? 'Link' : 'File'}
+                              </span>
+                              {mappingSourceLabel(v)}
+                            </TableCell>
                             <TableCell>
-                              <Badge variant={v.fileExists ? 'success' : 'warning'}>
-                                {v.fileExists ? 'On disk' : 'Missing'}
+                              <Badge variant={v.sourceReady ? 'success' : 'warning'}>
+                                {v.sourceType === 'URL' ? (v.sourceReady ? 'Link' : 'Missing') : v.fileExists ? 'On disk' : 'Missing'}
                               </Badge>
                             </TableCell>
                             <TableCell>
@@ -348,7 +464,9 @@ export function ChairmanPage() {
                                   onClick={() => {
                                     setEditTarget(v);
                                     setEditKey(v.firstNameKey);
-                                    setEditFile(v.filename);
+                                    setEditSourceType(v.sourceType);
+                                    setEditFile(v.filename ?? '');
+                                    setEditUrl(v.sourceUrl ?? '');
                                     setEditActive(v.active);
                                   }}
                                 >
@@ -360,7 +478,7 @@ export function ChairmanPage() {
                                 <Button
                                   size="sm"
                                   variant="secondary"
-                                  disabled={!v.fileExists}
+                                  disabled={!v.sourceReady}
                                   onClick={() => {
                                     setApplyResetViewed(true);
                                     setApplyTarget(v);
@@ -392,7 +510,7 @@ export function ChairmanPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-medium">{v.firstNameKey}</p>
-                          <p className="text-xs text-muted-foreground">{v.filename}</p>
+                          <p className="text-xs text-muted-foreground">{mappingSourceLabel(v)}</p>
                         </div>
                         <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
                       </div>
@@ -403,7 +521,7 @@ export function ChairmanPage() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          disabled={!v.fileExists}
+                          disabled={!v.sourceReady}
                           onClick={() => {
                             setApplyResetViewed(true);
                             setApplyTarget(v);
@@ -459,10 +577,17 @@ export function ChairmanPage() {
                     <SelectGroup>
                       <SelectItem value={VIDEO_NONE}>No video</SelectItem>
                       {videoFiles.map((file) => (
-                        <SelectItem key={file} value={file}>
+                        <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
                           {file}
                         </SelectItem>
                       ))}
+                      {videos
+                        .filter((v) => v.sourceType === 'URL' && v.sourceUrl)
+                        .map((v) => (
+                          <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                            {v.firstNameKey} (link)
+                          </SelectItem>
+                        ))}
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -510,7 +635,9 @@ export function ChairmanPage() {
                       </TableCell>
                     </TableRow>
                   ))
-                : rows.map((s) => (
+                : rows.map((s) => {
+                    const items = studentVideoItems(s, videoFiles, videos);
+                    return (
                     <TableRow key={s.id}>
                       <TableCell>
                         <Checkbox
@@ -531,7 +658,7 @@ export function ChairmanPage() {
                       <TableCell className="hidden md:table-cell">{s.group?.name ?? '—'}</TableCell>
                       <TableCell>
                         <Select
-                          value={s.chairmanVideoFilename ?? VIDEO_NONE}
+                          value={studentVideoValue(s, videos)}
                           onValueChange={(value) => void assignStudent(s.id, value)}
                           disabled={rowSavingId === s.id}
                         >
@@ -541,20 +668,26 @@ export function ChairmanPage() {
                           <SelectContent>
                             <SelectGroup>
                               <SelectItem value={VIDEO_NONE}>No video</SelectItem>
-                              {(s.chairmanVideoFilename && !videoFiles.includes(s.chairmanVideoFilename)
-                                ? [s.chairmanVideoFilename, ...videoFiles]
-                                : videoFiles
-                              ).map((file) => (
-                                <SelectItem key={file} value={file}>
+                              {items.files.map((file) => (
+                                <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
                                   {file}
                                 </SelectItem>
                               ))}
+                              {items.links.map((v) => (
+                                <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                                  {v.firstNameKey} (link)
+                                </SelectItem>
+                              ))}
+                              {items.orphanUrl ? (
+                                <SelectItem value={`url:${items.orphanUrl}`}>{items.orphanUrl}</SelectItem>
+                              ) : null}
                             </SelectGroup>
                           </SelectContent>
                         </Select>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
             </TableBody>
           </Table>
               </div>
@@ -585,7 +718,7 @@ export function ChairmanPage() {
                         </div>
                       </div>
                       <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
-                      <p className="text-xs text-muted-foreground">{s.chairmanVideoFilename ?? 'No video'}</p>
+                      <p className="text-xs text-muted-foreground">{videoLabel(s)}</p>
                     </RecordCard>
                   ))
             }
@@ -622,34 +755,63 @@ export function ChairmanPage() {
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="map-key">First name key</Label>
+              <Label htmlFor="map-key">First name</Label>
               <Input id="map-key" value={editKey} onChange={(e) => setEditKey(e.target.value)} />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Filename</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Select value={editFile || undefined} onValueChange={setEditFile}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select video file" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {(editFile && !videoFiles.includes(editFile) ? [editFile, ...videoFiles] : videoFiles).map(
-                        (file) => (
-                          <SelectItem key={file} value={file}>
-                            {file}
-                          </SelectItem>
-                        ),
-                      )}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  <Upload className="size-4" />
-                  Upload
-                </Button>
+            <RadioGroup
+              className="flex flex-row gap-4"
+              value={editSourceType}
+              onValueChange={(value) => setEditSourceType(value as 'FILE' | 'URL')}
+            >
+              <label className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value="FILE" id="edit-src-file" />
+                Uploaded file
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value="URL" id="edit-src-url" />
+                External link
+              </label>
+            </RadioGroup>
+            {editSourceType === 'FILE' ? (
+              <div className="flex flex-col gap-1.5">
+                <Label>Filename</Label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Select value={editFile || undefined} onValueChange={setEditFile}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select video file" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {(editFile && !videoFiles.includes(editFile) ? [editFile, ...videoFiles] : videoFiles).map(
+                          (file) => (
+                            <SelectItem key={file} value={file}>
+                              {file}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                    <Upload className="size-4" />
+                    Upload
+                  </Button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-url">Video URL</Label>
+                <Input
+                  id="edit-url"
+                  placeholder="https://..."
+                  value={editUrl}
+                  onChange={(e) => setEditUrl(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Drive and OneDrive links must be set to anyone with the link can view.
+                </p>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={editActive} onCheckedChange={(c) => setEditActive(c === true)} />
               Active
@@ -659,7 +821,12 @@ export function ChairmanPage() {
             <Button variant="outline" onClick={() => setEditTarget(null)}>
               Cancel
             </Button>
-            <Button disabled={saving || !editKey.trim() || !editFile} onClick={() => void onSaveEdit()}>
+            <Button
+              disabled={
+                saving || !editKey.trim() || (editSourceType === 'FILE' ? !editFile : !editUrl.trim())
+              }
+              onClick={() => void onSaveEdit()}
+            >
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
               Save changes
             </Button>
@@ -673,7 +840,7 @@ export function ChairmanPage() {
           if (!open) setDeleteTarget(null);
         }}
         title="Delete mapping"
-        description={`Remove the ${deleteTarget?.firstNameKey} → ${deleteTarget?.filename} mapping? Student assignments are not changed.`}
+        description={`Remove the ${deleteTarget?.firstNameKey} mapping? Student assignments are not changed.`}
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => void onDelete()}
@@ -688,7 +855,7 @@ export function ChairmanPage() {
         description={
           <span className="flex flex-col gap-3">
             <span>
-              Set {applyTarget?.filename} on students whose first name matches “{applyTarget?.firstNameKey}”.
+              Set this video on students whose first name matches “{applyTarget?.firstNameKey}”.
             </span>
             <label className="flex items-center gap-2 text-sm text-foreground">
               <Checkbox checked={applyResetViewed} onCheckedChange={(c) => setApplyResetViewed(c === true)} />

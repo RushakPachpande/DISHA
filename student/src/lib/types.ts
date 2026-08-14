@@ -18,5 +18,6 @@ export type StudentUser = {
   groupSelectionLocked: boolean;
   chairmanVideoViewed: boolean;
   chairmanVideoFilename: string | null;
+  chairmanVideoUrl: string | null;
   role: 'student';
 };

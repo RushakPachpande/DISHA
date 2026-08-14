@@ -29,9 +29,18 @@ type Student = {
   specializationId: string | null;
   groupId: string | null;
   chairmanVideoFilename: string | null;
+  chairmanVideoUrl: string | null;
   chairmanVideoViewed: boolean;
   group: { id: string; name: string } | null;
   specialization: { id: string; name: string } | null;
+};
+
+type Mapping = {
+  id: string;
+  firstNameKey: string;
+  sourceType: 'FILE' | 'URL';
+  filename: string | null;
+  sourceUrl: string | null;
 };
 
 type Group = { id: string; name: string; code: string; active: boolean };
@@ -41,6 +50,40 @@ const UNASSIGNED = '__unassigned__';
 const VIDEO_NONE = '__none__';
 const NO_CHANGE = '__no_change__';
 const CLEAR = '__clear__';
+const FILE_PREFIX = 'file:';
+const LINK_PREFIX = 'link:';
+
+function studentVideoValue(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl'>, mappings: Mapping[]) {
+  if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;
+  if (s.chairmanVideoUrl) {
+    const mapped = mappings.find((v) => v.sourceType === 'URL' && v.sourceUrl === s.chairmanVideoUrl);
+    return mapped ? `${LINK_PREFIX}${mapped.id}` : `url:${s.chairmanVideoUrl}`;
+  }
+  return VIDEO_NONE;
+}
+
+function assignmentPayload(value: string, mappings: Mapping[]) {
+  if (value === VIDEO_NONE || value === CLEAR) {
+    return { chairmanVideoFilename: null, chairmanVideoUrl: null };
+  }
+  if (value.startsWith(FILE_PREFIX)) {
+    return { chairmanVideoFilename: value.slice(FILE_PREFIX.length), chairmanVideoUrl: null };
+  }
+  if (value.startsWith(LINK_PREFIX)) {
+    const mapped = mappings.find((v) => v.id === value.slice(LINK_PREFIX.length));
+    return { chairmanVideoFilename: null, chairmanVideoUrl: mapped?.sourceUrl ?? null };
+  }
+  if (value.startsWith('url:')) {
+    return { chairmanVideoFilename: null, chairmanVideoUrl: value.slice(4) };
+  }
+  return { chairmanVideoFilename: value, chairmanVideoUrl: null };
+}
+
+function videoLabel(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl'>) {
+  if (s.chairmanVideoFilename) return s.chairmanVideoFilename;
+  if (s.chairmanVideoUrl) return 'External link';
+  return '—';
+}
 
 type EditForm = {
   fullName: string;
@@ -48,20 +91,20 @@ type EditForm = {
   phone: string;
   specializationId: string;
   groupId: string;
-  chairmanVideoFilename: string;
+  chairmanVideo: string;
   chairmanVideoViewed: boolean;
   isActive: boolean;
   password: string;
 };
 
-function toEditForm(s: Student): EditForm {
+function toEditForm(s: Student, mappings: Mapping[]): EditForm {
   return {
     fullName: s.fullName ?? '',
     email: s.email,
     phone: s.phone,
     specializationId: s.specializationId ?? UNASSIGNED,
     groupId: s.groupId ?? UNASSIGNED,
-    chairmanVideoFilename: s.chairmanVideoFilename ?? VIDEO_NONE,
+    chairmanVideo: studentVideoValue(s, mappings),
     chairmanVideoViewed: s.chairmanVideoViewed,
     isActive: s.isActive,
     password: '',
@@ -110,6 +153,10 @@ export function StudentsPage() {
     queryKey: ['chairman-files'],
     queryFn: () => api<{ files: string[] }>('/api/chairman/files'),
   });
+  const mappings = useQuery({
+    queryKey: ['chairman-videos'],
+    queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
+  });
   const list = useQuery({
     queryKey: ['students', searchQ, groupFilter, page, pageSize],
     queryFn: () => {
@@ -130,11 +177,12 @@ export function StudentsPage() {
   const activeGroups = (groups.data?.groups ?? []).filter((g) => g.active);
   const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
   const videoFiles = files.data?.files ?? [];
+  const videos = mappings.data?.videos ?? [];
+  const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
   const editVideoFiles =
-    form?.chairmanVideoFilename &&
-    form.chairmanVideoFilename !== VIDEO_NONE &&
-    !videoFiles.includes(form.chairmanVideoFilename)
-      ? [form.chairmanVideoFilename, ...videoFiles]
+    form?.chairmanVideo.startsWith(FILE_PREFIX) &&
+    !videoFiles.includes(form.chairmanVideo.slice(FILE_PREFIX.length))
+      ? [form.chairmanVideo.slice(FILE_PREFIX.length), ...videoFiles]
       : videoFiles;
 
   function togglePage() {
@@ -172,7 +220,7 @@ export function StudentsPage() {
         phone: form.phone.trim(),
         specializationId: form.specializationId === UNASSIGNED ? null : form.specializationId,
         groupId: form.groupId === UNASSIGNED ? null : form.groupId,
-        chairmanVideoFilename: form.chairmanVideoFilename === VIDEO_NONE ? null : form.chairmanVideoFilename,
+        ...assignmentPayload(form.chairmanVideo, videos),
         chairmanVideoViewed: form.chairmanVideoViewed,
         isActive: form.isActive,
       };
@@ -216,7 +264,7 @@ export function StudentsPage() {
       setForm({
         ...form,
         fullName: updated.student.fullName ?? form.fullName,
-        chairmanVideoFilename: updated.student.chairmanVideoFilename ?? VIDEO_NONE,
+        chairmanVideo: studentVideoValue(updated.student, videos),
       });
       setEditTarget(updated.student);
       toast.success('Video resolved from first name');
@@ -255,8 +303,12 @@ export function StudentsPage() {
       if (bulkSpecId === CLEAR) body.specializationId = null;
       else if (bulkSpecId !== NO_CHANGE) body.specializationId = bulkSpecId;
       if (bulkStatus !== NO_CHANGE) body.isActive = bulkStatus === 'active';
-      if (bulkVideo === CLEAR) body.chairmanVideoFilename = null;
-      else if (bulkVideo !== NO_CHANGE) body.chairmanVideoFilename = bulkVideo;
+      if (bulkVideo === CLEAR) {
+        body.chairmanVideoFilename = null;
+        body.chairmanVideoUrl = null;
+      } else if (bulkVideo !== NO_CHANGE) {
+        Object.assign(body, assignmentPayload(bulkVideo, videos));
+      }
       if (bulkViewed !== NO_CHANGE) body.chairmanVideoViewed = bulkViewed === 'viewed';
       const result = await api<{ updated: number }>('/api/students/bulk-update', {
         method: 'POST',
@@ -424,7 +476,7 @@ export function StudentsPage() {
                         <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
                         <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
                         <TableCell>{s.group?.name ?? '—'}</TableCell>
-                        <TableCell className="hidden xl:table-cell">{s.chairmanVideoFilename ?? '—'}</TableCell>
+                        <TableCell className="hidden xl:table-cell">{videoLabel(s)}</TableCell>
                         <TableCell>
                           <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                         </TableCell>
@@ -441,7 +493,7 @@ export function StudentsPage() {
                               aria-label="Edit student"
                               onClick={() => {
                                 setEditTarget(s);
-                                setForm(toEditForm(s));
+                                setForm(toEditForm(s, videos));
                               }}
                             >
                               <Pencil />
@@ -511,7 +563,7 @@ export function StudentsPage() {
                       aria-label="Edit student"
                       onClick={() => {
                         setEditTarget(s);
-                        setForm(toEditForm(s));
+                        setForm(toEditForm(s, videos));
                       }}
                     >
                       <Pencil />
@@ -624,8 +676,8 @@ export function StudentsPage() {
                 <Label>Chairman video</Label>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Select
-                    value={form.chairmanVideoFilename}
-                    onValueChange={(value) => setForm({ ...form, chairmanVideoFilename: value })}
+                    value={form.chairmanVideo}
+                    onValueChange={(value) => setForm({ ...form, chairmanVideo: value })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="No video" />
@@ -634,10 +686,18 @@ export function StudentsPage() {
                       <SelectGroup>
                         <SelectItem value={VIDEO_NONE}>No video</SelectItem>
                         {editVideoFiles.map((file) => (
-                          <SelectItem key={file} value={file}>
+                          <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
                             {file}
                           </SelectItem>
                         ))}
+                        {urlMappings.map((v) => (
+                          <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                            {v.firstNameKey} (link)
+                          </SelectItem>
+                        ))}
+                        {form.chairmanVideo.startsWith('url:') ? (
+                          <SelectItem value={form.chairmanVideo}>{form.chairmanVideo.slice(4)}</SelectItem>
+                        ) : null}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -767,8 +827,13 @@ export function StudentsPage() {
                     <SelectItem value={NO_CHANGE}>No change</SelectItem>
                     <SelectItem value={CLEAR}>Clear video</SelectItem>
                     {videoFiles.map((file) => (
-                      <SelectItem key={file} value={file}>
+                      <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
                         {file}
+                      </SelectItem>
+                    ))}
+                    {urlMappings.map((v) => (
+                      <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                        {v.firstNameKey} (link)
                       </SelectItem>
                     ))}
                   </SelectGroup>

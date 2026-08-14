@@ -9,6 +9,7 @@ import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
 import {
   assertChairmanFilename,
+  assertChairmanVideoUrl,
   chairmanDir,
   chairmanFileExists,
   chairmanFilePath,
@@ -16,6 +17,7 @@ import {
   normalizeFirstNameKey,
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
+import type { ChairmanVideo, ChairmanVideoSource } from '@prisma/client';
 
 fs.mkdirSync(chairmanDir(), { recursive: true });
 
@@ -34,21 +36,42 @@ const upload = multer({
   },
 });
 
-const mapSchema = z.object({
-  firstNameKey: z.string().trim().min(1).max(40),
-  filename: z.string().trim().min(1),
-  active: z.boolean().optional(),
-});
+const sourceTypeSchema = z.enum(['FILE', 'URL']);
+
+const mapSchema = z
+  .object({
+    firstNameKey: z.string().trim().min(1).max(40),
+    sourceType: sourceTypeSchema.default('FILE'),
+    filename: z.string().trim().min(1).optional(),
+    sourceUrl: z.string().trim().min(1).max(2000).optional(),
+    active: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.sourceType === 'FILE' && !v.filename) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Select a video file', path: ['filename'] });
+    }
+    if (v.sourceType === 'URL' && !v.sourceUrl) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Enter a video URL', path: ['sourceUrl'] });
+    }
+  });
 
 const patchSchema = z
   .object({
     firstNameKey: z.string().trim().min(1).max(40).optional(),
-    filename: z.string().trim().min(1).optional(),
+    sourceType: sourceTypeSchema.optional(),
+    filename: z.string().trim().min(1).nullable().optional(),
+    sourceUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     active: z.boolean().optional(),
   })
-  .refine((v) => v.firstNameKey !== undefined || v.filename !== undefined || v.active !== undefined, {
-    message: 'No fields to update',
-  });
+  .refine(
+    (v) =>
+      v.firstNameKey !== undefined ||
+      v.sourceType !== undefined ||
+      v.filename !== undefined ||
+      v.sourceUrl !== undefined ||
+      v.active !== undefined,
+    { message: 'No fields to update' },
+  );
 
 const applySchema = z.object({
   resetViewed: z.boolean().optional(),
@@ -60,8 +83,32 @@ function normalizeMappingKey(raw: string) {
   return key;
 }
 
-function publicVideo<T extends { filename: string }>(video: T) {
-  return { ...video, fileExists: chairmanFileExists(video.filename) };
+function mappingSource(video: Pick<ChairmanVideo, 'sourceType' | 'filename' | 'sourceUrl'>) {
+  const fileExists = Boolean(video.filename && chairmanFileExists(video.filename));
+  const sourceReady =
+    video.sourceType === 'URL' ? Boolean(video.sourceUrl) : fileExists;
+  return { fileExists, sourceReady };
+}
+
+function publicVideo(video: ChairmanVideo) {
+  return { ...video, ...mappingSource(video) };
+}
+
+function sourceFields(sourceType: ChairmanVideoSource, filename?: string | null, sourceUrl?: string | null) {
+  if (sourceType === 'URL') {
+    if (!sourceUrl) throw new AppError(400, 'Enter a video URL');
+    return {
+      sourceType,
+      filename: null as string | null,
+      sourceUrl: assertChairmanVideoUrl(sourceUrl),
+    };
+  }
+  if (!filename) throw new AppError(400, 'Select a video file');
+  return {
+    sourceType,
+    filename: assertChairmanFilename(filename),
+    sourceUrl: null as string | null,
+  };
 }
 
 export const chairmanRouter = Router();
@@ -87,15 +134,15 @@ chairmanRouter.post('/videos', requireAuth, requireAdmin, validateBody(mapSchema
   try {
     const body = req.body as z.infer<typeof mapSchema>;
     const firstNameKey = normalizeMappingKey(body.firstNameKey);
-    const filename = assertChairmanFilename(body.filename);
+    const source = sourceFields(body.sourceType, body.filename, body.sourceUrl);
     const created = await prisma.chairmanVideo.upsert({
       where: { firstNameKey },
       create: {
         firstNameKey,
-        filename,
+        ...source,
         active: body.active ?? true,
       },
-      update: { filename, active: body.active ?? true },
+      update: { ...source, active: body.active ?? true },
     });
     res.status(201).json({ video: publicVideo(created) });
   } catch (err) {
@@ -110,13 +157,17 @@ chairmanRouter.patch('/videos/:id', requireAuth, requireAdmin, validateBody(patc
     if (!existing) throw new AppError(404, 'Mapping not found');
 
     const firstNameKey = body.firstNameKey !== undefined ? normalizeMappingKey(body.firstNameKey) : undefined;
-    const filename = body.filename !== undefined ? assertChairmanFilename(body.filename) : undefined;
+    const sourceTouched =
+      body.sourceType !== undefined || body.filename !== undefined || body.sourceUrl !== undefined;
+    const sourceType = body.sourceType ?? existing.sourceType;
+    const filename = body.filename !== undefined ? body.filename : existing.filename;
+    const sourceUrl = body.sourceUrl !== undefined ? body.sourceUrl : existing.sourceUrl;
 
     const updated = await prisma.chairmanVideo.update({
       where: { id: existing.id },
       data: {
         ...(firstNameKey !== undefined ? { firstNameKey } : {}),
-        ...(filename !== undefined ? { filename } : {}),
+        ...(sourceTouched ? sourceFields(sourceType, filename, sourceUrl) : {}),
         ...(body.active !== undefined ? { active: body.active } : {}),
       },
     });
@@ -146,7 +197,9 @@ chairmanRouter.post(
     try {
       const video = await prisma.chairmanVideo.findUnique({ where: { id: req.params.id } });
       if (!video) throw new AppError(404, 'Mapping not found');
-      if (!chairmanFileExists(video.filename)) throw new AppError(400, 'Video file not found');
+      if (!mappingSource(video).sourceReady) {
+        throw new AppError(400, video.sourceType === 'URL' ? 'Video URL is missing' : 'Video file not found');
+      }
 
       const { resetViewed } = req.body as z.infer<typeof applySchema>;
       const students = await prisma.student.findMany({
@@ -165,7 +218,8 @@ chairmanRouter.post(
       const result = await prisma.student.updateMany({
         where: { id: { in: ids } },
         data: {
-          chairmanVideoFilename: video.filename,
+          chairmanVideoFilename: video.sourceType === 'FILE' ? video.filename : null,
+          chairmanVideoUrl: video.sourceType === 'URL' ? video.sourceUrl : null,
           ...(resetViewed ? { chairmanVideoViewed: false } : {}),
         },
       });

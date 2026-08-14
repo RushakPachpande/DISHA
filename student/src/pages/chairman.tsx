@@ -10,35 +10,54 @@ import { Spinner } from '@/components/ui/spinner';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
+type Playback = {
+  mode: 'file' | 'embed' | 'direct';
+  url: string;
+  provider: 'file' | 'youtube' | 'gdrive' | 'onedrive' | 'direct';
+};
+
+type ChairmanVideoResponse = {
+  enabled: boolean;
+  viewed: boolean;
+  filename: string | null;
+  playback: Playback | null;
+};
+
 export function ChairmanPage() {
   const { user, refreshMe } = useAuth();
   const navigate = useNavigate();
-  const [src, setSrc] = useState<string | null>(null);
+  const [fileSrc, setFileSrc] = useState<string | null>(null);
+  const [fileFailed, setFileFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const q = useQuery({
     queryKey: ['chairman'],
-    queryFn: () =>
-      api<{ enabled: boolean; viewed: boolean; filename: string | null; url: string | null }>(
-        '/api/students/me/chairman-video',
-      ),
+    queryFn: () => api<ChairmanVideoResponse>('/api/students/me/chairman-video'),
   });
 
+  const playback = q.data?.playback ?? null;
+
   useEffect(() => {
-    if (!q.data?.url) return;
+    if (playback?.mode !== 'file') {
+      setFileSrc(null);
+      setFileFailed(false);
+      return;
+    }
     let objectUrl: string | null = null;
+    setFileFailed(false);
     void (async () => {
       try {
-        const blob = await api<Blob>(q.data.url!);
+        const blob = await api<Blob>(playback.url);
         objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
+        setFileSrc(objectUrl);
       } catch {
-        setSrc(null);
+        setFileSrc(null);
+        setFileFailed(true);
       }
     })();
     return () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [q.data?.url]);
+  }, [playback]);
 
   async function complete() {
     setBusy(true);
@@ -51,6 +70,9 @@ export function ChairmanPage() {
     }
   }
 
+  const videoSrc = playback?.mode === 'file' ? fileSrc : playback?.mode === 'direct' ? playback.url : null;
+  const embedSrc = playback?.mode === 'embed' ? playback.url : null;
+
   return (
     <AuthShell wide>
       <BrandMark variant="hero" subtitle="A welcome from the Chairman" />
@@ -60,11 +82,21 @@ export function ChairmanPage() {
           <CardDescription>Welcome to the PGDM Induction Program.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {src ? (
-            <div className="overflow-hidden rounded-xl bg-tech-navy">
-              <video className="w-full" controls playsInline poster="" src={src} />
+          {embedSrc ? (
+            <div className="aspect-video overflow-hidden rounded-xl bg-tech-navy">
+              <iframe
+                className="h-full w-full"
+                src={embedSrc}
+                title="Chairman welcome"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
             </div>
-          ) : q.isPending ? (
+          ) : videoSrc ? (
+            <div className="overflow-hidden rounded-xl bg-tech-navy">
+              <video className="w-full" controls playsInline src={videoSrc} />
+            </div>
+          ) : q.isPending || (playback?.mode === 'file' && !fileSrc && !fileFailed) ? (
             <div className="flex h-48 items-center justify-center rounded-xl bg-muted">
               <Spinner />
             </div>

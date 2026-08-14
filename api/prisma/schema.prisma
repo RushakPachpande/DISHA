@@ -29,6 +29,11 @@ enum AttendanceRecordStatus {
   present
 }
 
+enum ChairmanVideoSource {
+  FILE
+  URL
+}
+
 model AdminUser {
   id             String    @id @default(uuid())
   email          String    @unique
@@ -57,6 +62,7 @@ model Student {
   groupSelectedAt        DateTime? @map("group_selected_at")
   chairmanVideoViewed    Boolean   @default(false) @map("chairman_video_viewed")
   chairmanVideoFilename  String?   @map("chairman_video_filename")
+  chairmanVideoUrl       String?   @map("chairman_video_url")
   isActive               Boolean   @default(true) @map("is_active")
   sessionVersion         Int       @default(0) @map("session_version")
   lastLoginAt            DateTime? @map("last_login_at")
@@ -129,12 +135,14 @@ model Group {
 }
 
 model ChairmanVideo {
-  id           String   @id @default(uuid())
-  firstNameKey String   @unique @map("first_name_key")
-  filename     String
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id           String               @id @default(uuid())
+  firstNameKey String               @unique @map("first_name_key")
+  sourceType   ChairmanVideoSource  @default(FILE) @map("source_type")
+  filename     String?
+  sourceUrl    String?              @map("source_url")
+  active       Boolean              @default(true)
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
 
   @@map("chairman_videos")
 }

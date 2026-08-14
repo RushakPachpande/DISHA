@@ -6,7 +6,13 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
-import { assertChairmanFilename, resolveChairmanVideo } from '../../lib/chairman.js';
+import {
+  assertChairmanFilename,
+  assertChairmanVideoUrl,
+  chairmanAssignment,
+  chairmanPlaybackForStudent,
+  resolveChairmanVideo,
+} from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 import { dailyGroup, dailyIndividual } from '../../lib/leaderboard.js';
 import { studentAttendanceContext } from '../../lib/attendance.js';
@@ -51,7 +57,7 @@ studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchem
       data: {
         fullName,
         specializationId,
-        chairmanVideoFilename: resolved.filename,
+        ...chairmanAssignment(resolved),
       },
       include: { specialization: true, group: true },
     });
@@ -244,11 +250,13 @@ studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req
     const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
     if (!student) throw new AppError(404, 'Student not found');
     const settings = await getSettings();
+    const playback = chairmanPlaybackForStudent(student);
     res.json({
       enabled: settings.chairmanVideoEnabled,
       viewed: student.chairmanVideoViewed,
       filename: student.chairmanVideoFilename,
-      url: student.chairmanVideoFilename ? `/api/chairman/media/${encodeURIComponent(student.chairmanVideoFilename)}` : null,
+      playback,
+      url: playback?.mode === 'file' ? playback.url : null,
     });
   } catch (err) {
     next(err);
@@ -336,6 +344,7 @@ const adminPatchSchema = z
     phone: z.string().min(10).optional(),
     specializationId: z.string().uuid().nullable().optional(),
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
+    chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     chairmanVideoViewed: z.boolean().optional(),
     reResolveVideo: z.boolean().optional(),
   })
@@ -349,6 +358,7 @@ const adminPatchSchema = z
       v.phone !== undefined ||
       v.specializationId !== undefined ||
       v.chairmanVideoFilename !== undefined ||
+      v.chairmanVideoUrl !== undefined ||
       v.chairmanVideoViewed !== undefined ||
       v.reResolveVideo === true,
     { message: 'No fields to update' },
@@ -361,6 +371,7 @@ const bulkUpdateSchema = z
     specializationId: z.string().uuid().nullable().optional(),
     isActive: z.boolean().optional(),
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
+    chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     chairmanVideoViewed: z.boolean().optional(),
   })
   .refine(
@@ -369,9 +380,29 @@ const bulkUpdateSchema = z
       v.specializationId !== undefined ||
       v.isActive !== undefined ||
       v.chairmanVideoFilename !== undefined ||
+      v.chairmanVideoUrl !== undefined ||
       v.chairmanVideoViewed !== undefined,
     { message: 'At least one field is required' },
   );
+
+function videoAssignmentFromBody(body: {
+  chairmanVideoFilename?: string | null;
+  chairmanVideoUrl?: string | null;
+}): Pick<AdminStudentPatch, 'chairmanVideoFilename' | 'chairmanVideoUrl'> {
+  if (body.chairmanVideoUrl) {
+    return {
+      chairmanVideoFilename: null,
+      chairmanVideoUrl: assertChairmanVideoUrl(body.chairmanVideoUrl),
+    };
+  }
+  if (body.chairmanVideoFilename) {
+    return {
+      chairmanVideoFilename: assertChairmanFilename(body.chairmanVideoFilename),
+      chairmanVideoUrl: null,
+    };
+  }
+  return { chairmanVideoFilename: null, chairmanVideoUrl: null };
+}
 
 type AdminStudentPatch = {
   isActive?: boolean;
@@ -380,6 +411,7 @@ type AdminStudentPatch = {
   phone?: string;
   specializationId?: string | null;
   chairmanVideoFilename?: string | null;
+  chairmanVideoUrl?: string | null;
   chairmanVideoViewed?: boolean;
   passwordHash?: string;
   sessionVersion?: { increment: number };
@@ -421,11 +453,9 @@ async function buildAdminStudentPatch(
     const name = body.fullName ?? student.fullName;
     if (!name) throw new AppError(400, 'Full name is required to resolve a video');
     const resolved = await resolveChairmanVideo(name);
-    data.chairmanVideoFilename = resolved.filename;
-  } else if (body.chairmanVideoFilename !== undefined) {
-    data.chairmanVideoFilename = body.chairmanVideoFilename
-      ? assertChairmanFilename(body.chairmanVideoFilename)
-      : null;
+    Object.assign(data, chairmanAssignment(resolved));
+  } else if (body.chairmanVideoFilename !== undefined || body.chairmanVideoUrl !== undefined) {
+    Object.assign(data, videoAssignmentFromBody(body));
   }
   if (body.chairmanVideoViewed !== undefined) data.chairmanVideoViewed = body.chairmanVideoViewed;
   if (body.password) {
@@ -455,12 +485,10 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       if (!spec) throw new AppError(400, 'Select a valid specialization');
     }
 
-    const filename =
-      body.chairmanVideoFilename === undefined
+    const videoPatch =
+      body.chairmanVideoFilename === undefined && body.chairmanVideoUrl === undefined
         ? undefined
-        : body.chairmanVideoFilename
-          ? assertChairmanFilename(body.chairmanVideoFilename)
-          : null;
+        : videoAssignmentFromBody(body);
 
     const updated = await prisma.$transaction(async (tx) => {
       if (body.groupId) {
@@ -478,7 +506,10 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       const data: AdminStudentPatch = {};
       if (body.isActive !== undefined) data.isActive = body.isActive;
       if (body.specializationId !== undefined) data.specializationId = body.specializationId;
-      if (filename !== undefined) data.chairmanVideoFilename = filename;
+      if (videoPatch) {
+        data.chairmanVideoFilename = videoPatch.chairmanVideoFilename;
+        data.chairmanVideoUrl = videoPatch.chairmanVideoUrl;
+      }
       if (body.chairmanVideoViewed !== undefined) data.chairmanVideoViewed = body.chairmanVideoViewed;
       if (body.groupId) {
         data.groupId = body.groupId;

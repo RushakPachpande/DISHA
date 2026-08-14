@@ -10,7 +10,7 @@ export async function onboardingState(student: Student) {
     settings.chairmanVideoEnabled &&
     profileComplete &&
     !student.chairmanVideoViewed &&
-    Boolean(student.chairmanVideoFilename);
+    Boolean(student.chairmanVideoFilename || student.chairmanVideoUrl);
   const groupNeeded = !student.groupId || !student.groupSelectionLocked;
 
   let nextStep: OnboardingStep = 'dashboard';
@@ -40,6 +40,7 @@ export function publicStudent(student: Student & { specialization?: { id: string
     groupSelectionLocked: student.groupSelectionLocked,
     chairmanVideoViewed: student.chairmanVideoViewed,
     chairmanVideoFilename: student.chairmanVideoFilename,
+    chairmanVideoUrl: student.chairmanVideoUrl,
     isActive: student.isActive,
     role: 'student' as const,
   };
