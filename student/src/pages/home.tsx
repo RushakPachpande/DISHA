@@ -1,7 +1,9 @@
-import { Link } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, QrCode, Trophy, Users } from 'lucide-react';
 import { ActionCard } from '@/components/action-cards';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HomeSkeleton, PageError } from '@/components/page-state';
 import { ProgramHero } from '@/components/program-hero';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +14,7 @@ import { useAuth } from '@/lib/auth';
 type Dashboard = {
   group: { id: string; name: string; memberCount: number; capacity: number } | null;
   attendance: { sessionId: string; name: string; status: string; startsAt: string; endsAt: string } | null;
+  attendanceMarkedToday: boolean;
   quiz: {
     id: string;
     name: string;
@@ -25,6 +28,8 @@ type Dashboard = {
 
 export function HomePage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [attendanceBlock, setAttendanceBlock] = useState(false);
   const q = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api<Dashboard>('/api/students/me/dashboard'),
@@ -39,7 +44,9 @@ export function HomePage() {
   const att = d?.attendance;
   const quiz = d?.quiz;
   const attPending = att?.status === 'pending';
-  const quizLive = quiz && (!quiz.attempt || quiz.attempt.status === 'in_progress');
+  const quizInProgress = quiz?.attempt?.status === 'in_progress';
+  const quizLive = quiz && (!quiz.attempt || quizInProgress);
+  const quizNeedsAttendance = Boolean(quiz) && !quizInProgress && !d?.attendanceMarkedToday;
 
   return (
     <div className="enter-up flex flex-col gap-4">
@@ -80,12 +87,19 @@ export function HomePage() {
                 {' · '}
                 {Math.round(quiz.durationSeconds / 60)} min
               </p>
-              <Button variant={quizLive ? 'success' : 'default'} size="lg" asChild>
-                <Link to="/quiz">
+              {quizNeedsAttendance ? (
+                <Button variant={quizLive ? 'success' : 'default'} size="lg" onClick={() => setAttendanceBlock(true)}>
                   <ClipboardList data-icon="inline-start" />
-                  {quiz.attempt?.status === 'in_progress' ? 'Resume quiz' : 'Open quiz'}
-                </Link>
-              </Button>
+                  Open quiz
+                </Button>
+              ) : (
+                <Button variant={quizLive ? 'success' : 'default'} size="lg" asChild>
+                  <Link to="/quiz">
+                    <ClipboardList data-icon="inline-start" />
+                    {quizInProgress ? 'Resume quiz' : 'Open quiz'}
+                  </Link>
+                </Button>
+              )}
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Today's challenge hasn't been published.</p>
@@ -122,6 +136,20 @@ export function HomePage() {
           <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
         </ActionCard>
       </div>
+
+      <ConfirmDialog
+        open={attendanceBlock}
+        onOpenChange={setAttendanceBlock}
+        title="Attendance required"
+        description="You must mark today's attendance before starting the quiz. Scan the QR displayed in the hall, then return here."
+        confirmLabel="Mark attendance"
+        cancelLabel="Close"
+        variant="warning"
+        onConfirm={() => {
+          setAttendanceBlock(false);
+          navigate('/attendance');
+        }}
+      />
     </div>
   );
 }

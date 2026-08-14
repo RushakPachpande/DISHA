@@ -189,6 +189,21 @@ export async function validateAndMark(
   };
 }
 
+export async function hasTodayAttendanceMarked(studentId: string) {
+  const { start, end } = istDayBounds();
+  const record = await prisma.attendanceRecord.findFirst({
+    where: { studentId, session: { date: { gte: start, lt: end } }, status: 'present' },
+    select: { id: true },
+  });
+  return Boolean(record);
+}
+
+export async function assertTodayAttendanceMarked(studentId: string) {
+  if (!(await hasTodayAttendanceMarked(studentId))) {
+    throw new AppError(403, "Mark today's attendance before starting the quiz.", 'ATTENDANCE_REQUIRED');
+  }
+}
+
 export function studentAttendanceDeepLink() {
   return `${resolveStudentAppUrl()}/attendance`;
 }

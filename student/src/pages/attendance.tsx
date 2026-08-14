@@ -37,21 +37,16 @@ function locationErrorMessage(err: GeolocationPositionError): string {
   return 'Could not determine your location. Try again.';
 }
 
-const REAR_CAMERA = {
-  facingMode: { ideal: 'environment' },
-  width: { ideal: 1920 },
-  height: { ideal: 1080 },
-};
-
-const FRONT_CAMERA = {
-  facingMode: { ideal: 'user' },
-  width: { ideal: 1920 },
-  height: { ideal: 1080 },
-};
+const CAMERA_ATTEMPTS: MediaTrackConstraints[] = [
+  { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+  { facingMode: 'environment' },
+  { facingMode: { ideal: 'user' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+  { facingMode: 'user' },
+];
 
 function scanQrbox(viewfinderWidth: number, viewfinderHeight: number) {
   const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-  const size = Math.max(Math.floor(minEdge * 0.9), 200);
+  const size = Math.max(Math.min(Math.floor(minEdge * 0.85), 480), 200);
   return { width: size, height: size };
 }
 
@@ -200,32 +195,34 @@ export function AttendancePage() {
     setCameraError(null);
     setScanning(true);
 
-    const scanner = new Html5Qrcode('qr-reader');
-    scannerRef.current = scanner;
-
     const onDecoded = (decoded: string) => {
       void stopScan();
       void submitMark(decoded.trim());
     };
 
-    void scanner
-      .start(REAR_CAMERA, SCAN_CONFIG, onDecoded, () => undefined)
-      .catch(async (err: unknown) => {
+    void (async () => {
+      let lastError: unknown;
+      for (const constraints of CAMERA_ATTEMPTS) {
+        const scanner = new Html5Qrcode('qr-reader');
+        scannerRef.current = scanner;
         try {
-          if (scanner.isScanning) await scanner.stop();
-          scanner.clear();
-        } catch {
-          /* retry front camera */
-        }
-        try {
-          await scanner.start(FRONT_CAMERA, SCAN_CONFIG, onDecoded, () => undefined);
-        } catch (err2: unknown) {
-          scanningRef.current = false;
+          await scanner.start(constraints, SCAN_CONFIG, onDecoded, () => undefined);
+          return;
+        } catch (err) {
+          lastError = err;
+          try {
+            if (scanner.isScanning) await scanner.stop();
+            scanner.clear();
+          } catch {
+            /* try next camera config */
+          }
           scannerRef.current = null;
-          setScanning(false);
-          setCameraError(cameraErrorMessage(err2 ?? err));
         }
-      });
+      }
+      scanningRef.current = false;
+      setScanning(false);
+      setCameraError(cameraErrorMessage(lastError));
+    })();
   }
 
   async function submitMark(token: string) {
@@ -354,10 +351,7 @@ export function AttendancePage() {
           </div>
 
           <div className="relative mx-auto w-full max-w-[min(70dvh,100%)] overflow-hidden rounded-xl border bg-tech-navy">
-            <div
-              id="qr-reader"
-              className="aspect-square min-h-[min(70dvh,calc(100vw-2rem))] w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover"
-            />
+            <div id="qr-reader" className="aspect-square w-full max-h-[70dvh]" />
           </div>
 
           {cameraError ? <p className="text-sm text-destructive">{cameraError}</p> : null}

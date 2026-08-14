@@ -132,6 +132,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
           }
         : null,
+      attendanceMarkedToday: attendanceCtx.status === 'present',
       ranks: { individualRank, groupRank },
     });
   } catch (err) {
