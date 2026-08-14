@@ -1,0 +1,40 @@
+name: Deploy Student Portal to Azure SWA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build_and_deploy:
+    environment: production
+    runs-on: ubuntu-latest
+    name: Build and Deploy Student Portal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          lfs: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: student/package-lock.json
+
+      - name: Install and build
+        working-directory: student
+        env:
+          VITE_API_URL: https://api.pgdminduction.nextgeninnov8.com
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_STUDENT }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          skip_app_build: true
+          app_location: student/dist
+          api_location: ''
+          output_location: ''

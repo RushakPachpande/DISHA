@@ -81,11 +81,15 @@ Student and admin follow the same names: copy `.env.example` to `.env.dev` local
 
 ### Production CORS / host
 
+API on the VPS (`https://api.pgdminduction.nextgeninnov8.com`, port 3001). Student and admin on Azure Static Web Apps. See `deploy/README.md`.
+
 ```env
-CORS_ORIGIN=https://student.example.com,https://admin.example.com
+HOST=127.0.0.1
+PORT=3001
+CORS_ORIGIN=https://pgdminduction.nextgeninnov8.com,https://admin.pgdminduction.nextgeninnov8.com
 CORS_ALLOW_PRIVATE_NETWORK=false
-STUDENT_APP_URL=https://student.example.com
-ADMIN_APP_URL=https://admin.example.com
+STUDENT_APP_URL=https://pgdminduction.nextgeninnov8.com
+ADMIN_APP_URL=https://admin.pgdminduction.nextgeninnov8.com
 ```
 
 ## Architecture

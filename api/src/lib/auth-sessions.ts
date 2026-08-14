@@ -64,23 +64,26 @@ function cookieSecure() {
   return process.env.NODE_ENV === 'production';
 }
 
+function refreshCookieBase() {
+  const production = cookieSecure();
+  return {
+    httpOnly: true,
+    secure: production,
+    // SWA student/admin origins are cross-site to the API; Lax would drop the cookie.
+    sameSite: (production ? 'none' : 'lax') as 'none' | 'lax',
+    path: '/',
+  };
+}
+
 export function setRefreshCookie(res: Response, rawToken: string, audience: RefreshAudience) {
   res.cookie(refreshCookieName(audience), rawToken, {
-    httpOnly: true,
-    secure: cookieSecure(),
-    sameSite: 'lax',
-    path: '/',
+    ...refreshCookieBase(),
     maxAge: REFRESH_ABS_MS,
   });
 }
 
 export function clearRefreshCookie(res: Response, audience?: RefreshAudience) {
-  const opts = {
-    httpOnly: true,
-    secure: cookieSecure(),
-    sameSite: 'lax' as const,
-    path: '/',
-  };
+  const opts = refreshCookieBase();
   if (audience) {
     res.clearCookie(refreshCookieName(audience), opts);
   } else {
