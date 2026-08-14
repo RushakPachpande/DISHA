@@ -22,6 +22,9 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -65,8 +68,19 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import { sortRecords } from '@/lib/sort-records';
 import { randomId } from '@/lib/utils';
+
+type QuestionSortKey = 'text' | 'type' | 'status';
+
+const QUESTION_SORT_OPTIONS: { value: QuestionSortKey; label: string }[] = [
+  { value: 'text', label: 'Question' },
+  { value: 'type', label: 'Type' },
+  { value: 'status', label: 'Status' },
+];
 
 const QUESTION_TYPES = [
   { value: 'single_mcq', label: 'Single choice' },
@@ -289,6 +303,7 @@ export function QuizDetailPage() {
   const searchQ = useDebounce(q, 1000).trim();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<QuestionSortKey>();
   const [questionOpen, setQuestionOpen] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [questionForm, setQuestionForm] = useState<QuestionForm>(emptyQuestionForm);
@@ -296,6 +311,8 @@ export function QuizDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Question | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [bulkActiveOpen, setBulkActiveOpen] = useState(false);
+  const [bulkInactiveOpen, setBulkInactiveOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [sampleConfirmOpen, setSampleConfirmOpen] = useState(false);
@@ -307,7 +324,7 @@ export function QuizDetailPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQ]);
+  }, [searchQ, sortBy, sortDir]);
 
   const quizQuery = useQuery({
     queryKey: ['quiz', id],
@@ -327,8 +344,27 @@ export function QuizDetailPage() {
     );
   }, [quiz?.questions, searchQ]);
 
-  const total = filtered.length;
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const sorted = useMemo(
+    () =>
+      sortBy
+        ? sortRecords(filtered, sortBy, sortDir, {
+            text: (question) => question.text,
+            type: (question) => questionTypeLabel(question.type),
+            status: (question) => question.active,
+          })
+        : filtered,
+    [filtered, sortBy, sortDir],
+  );
+  const total = sorted.length;
+  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = useMemo(() => pageRows.map((question) => question.id), [pageRows]);
+  const allIds = useMemo(() => sorted.map((question) => question.id), [sorted]);
+  const selection = useTableSelection({
+    pageIds,
+    allIds,
+    filterKey: searchQ,
+    pageKey: `${page}|${pageSize}`,
+  });
   const multiCorrect = questionForm.type === 'multiple_mcq';
 
   async function invalidate() {
@@ -458,6 +494,32 @@ export function QuizDetailPage() {
       toast.error(err instanceof ApiError ? err.message : 'Delete failed');
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function bulkSetQuestionActive(active: boolean) {
+    if (!id) return;
+    const ids = [...selection.selectedIds];
+    try {
+      await Promise.all(
+        ids.map((questionId) =>
+          api(`/api/quizzes/${id}/questions/${questionId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ active }),
+          }),
+        ),
+      );
+      await invalidate();
+      toast.success(
+        active
+          ? `Activated ${ids.length} question${ids.length === 1 ? '' : 's'}`
+          : `Deactivated ${ids.length} question${ids.length === 1 ? '' : 's'}`,
+      );
+      selection.clear();
+      setBulkActiveOpen(false);
+      setBulkInactiveOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
     }
   }
 
@@ -696,22 +758,43 @@ export function QuizDetailPage() {
             <FilterX className="size-4" />
           </Button>
         ) : null}
+        <TableSortSelect
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSort={onSort}
+          onClear={() => setSort('')}
+          options={QUESTION_SORT_OPTIONS}
+        />
       </div>
+
+      <TableSelectBar selection={selection}>
+        <Button size="sm" variant="secondary" onClick={() => setBulkActiveOpen(true)}>
+          <Power className="size-4" />
+          <span className="hidden sm:inline">Activate</span>
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setBulkInactiveOpen(true)}>
+          <PowerOff className="size-4" />
+          <span className="hidden sm:inline">Deactivate</span>
+        </Button>
+      </TableSelectBar>
 
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Question</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead className="w-10">
+                <TableSelectCheckbox selection={selection} entityLabel="questions" />
+              </TableHead>
+              <SortableHead label="Question" column="text" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {pageRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
                   {quiz.questions.length === 0
                     ? 'No questions yet.'
                     : 'No questions match this search.'}
@@ -720,6 +803,13 @@ export function QuizDetailPage() {
             ) : null}
             {pageRows.map((question) => (
               <TableRow key={question.id}>
+                <TableCell>
+                  <Checkbox
+                    checked={selection.selectedIds.has(question.id)}
+                    onCheckedChange={(checked) => selection.toggleOne(question.id, checked === true)}
+                    aria-label={`Select ${question.text}`}
+                  />
+                </TableCell>
                 <TableCell className="max-w-xl">
                   <p className="line-clamp-2 font-medium">{question.text}</p>
                 </TableCell>
@@ -1225,6 +1315,25 @@ export function QuizDetailPage() {
         variant={statusConfirm === 'close' ? 'warning' : 'default'}
         loading={statusSaving}
         onConfirm={() => void onStatusConfirm()}
+      />
+
+      <ConfirmDialog
+        open={bulkActiveOpen}
+        onOpenChange={setBulkActiveOpen}
+        title="Activate selected questions?"
+        description={`${selection.selectedCount} question${selection.selectedCount === 1 ? '' : 's'} will be included in the quiz.`}
+        confirmLabel="Activate"
+        onConfirm={() => void bulkSetQuestionActive(true)}
+      />
+
+      <ConfirmDialog
+        open={bulkInactiveOpen}
+        onOpenChange={setBulkInactiveOpen}
+        title="Deactivate selected questions?"
+        description={`${selection.selectedCount} question${selection.selectedCount === 1 ? '' : 's'} will be hidden from the quiz.`}
+        confirmLabel="Deactivate"
+        variant="warning"
+        onConfirm={() => void bulkSetQuestionActive(false)}
       />
     </div>
   );

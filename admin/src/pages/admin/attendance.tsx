@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -7,8 +7,12 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import {
   Dialog,
@@ -28,7 +32,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { sortRecords } from '@/lib/sort-records';
 
 type Session = {
   id: string;
@@ -47,6 +54,16 @@ type FormState = {
   startTime: string;
   endTime: string;
 };
+
+type SortKey = 'name' | 'date' | 'window' | 'status' | 'present';
+
+const ATT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'date', label: 'Date' },
+  { value: 'window', label: 'Window' },
+  { value: 'status', label: 'Status' },
+  { value: 'present', label: 'Present' },
+];
 
 function parseLocalDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
@@ -95,7 +112,9 @@ export function AttendancePage() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>();
   const list = useQuery({
     queryKey: ['att-admin'],
     queryFn: () => api<{ sessions: Session[] }>('/api/attendance/admin'),
@@ -148,7 +167,41 @@ export function AttendancePage() {
     }
   }
 
+  async function onBulkDeleteConfirm() {
+    const ids = [...selection.selectedIds];
+    setDeleting(true);
+    try {
+      await Promise.all(ids.map((id) => api(`/api/attendance/admin/${id}`, { method: 'DELETE' })));
+      await qc.invalidateQueries({ queryKey: ['att-admin'] });
+      toast.success(`Deleted ${ids.length} session${ids.length === 1 ? '' : 's'}`);
+      selection.clear();
+      setBulkDeleteOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const sessions = list.data?.sessions ?? [];
+  const rows = useMemo(
+    () =>
+      sortBy
+        ? sortRecords(sessions, sortBy, sortDir, {
+            name: (s) => s.name,
+            date: (s) => s.date,
+            window: (s) => s.startsAt,
+            status: (s) => s.status,
+            present: (s) => s.presentCount,
+          })
+        : sessions,
+    [sessions, sortBy, sortDir],
+  );
+  const pageIds = useMemo(() => rows.map((s) => s.id), [rows]);
+  const selection = useTableSelection({
+    pageIds,
+    filterKey: 'attendance',
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -156,10 +209,20 @@ export function AttendancePage() {
         title="Attendance"
         description="Create sessions, activate QR codes, and monitor present counts."
         actions={
-          <Button onClick={openCreate}>
-            <Plus />
-            Create session
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <TableSortSelect
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+              onClear={() => setSort('')}
+              options={ATT_SORT_OPTIONS}
+              className="w-40 md:hidden"
+            />
+            <Button onClick={openCreate}>
+              <Plus />
+              Create session
+            </Button>
+          </div>
         }
       />
 
@@ -178,23 +241,40 @@ export function AttendancePage() {
           </Button>
         </Empty>
       ) : (
+        <>
+        <TableSelectBar selection={selection}>
+          <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
+            <Trash2 className="size-4" />
+            <span className="hidden sm:inline">Delete</span>
+          </Button>
+        </TableSelectBar>
         <ResponsiveRecordList
           table={
             <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Window</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Present</TableHead>
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={selection} entityLabel="sessions" />
+                    </TableHead>
+                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sessions.map((s) => (
+                  {rows.map((s) => (
                     <TableRow key={s.id}>
+                      <TableCell>
+                        <Checkbox
+                          checked={selection.selectedIds.has(s.id)}
+                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                          aria-label={`Select ${s.name}`}
+                        />
+                      </TableCell>
                       <TableCell className="font-medium">{s.name}</TableCell>
                       <TableCell>{formatSessionDate(s.date)}</TableCell>
                       <TableCell>
@@ -226,10 +306,20 @@ export function AttendancePage() {
               </Table>
             </div>
           }
-          cards={sessions.map((s) => (
+          cards={
+            <>
+              <TableSelectPageLabel selection={selection} entityLabel="sessions" />
+              {rows.map((s) => (
             <RecordCard key={s.id}>
               <div className="flex items-start justify-between gap-2">
-                <p className="font-medium">{s.name}</p>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    checked={selection.selectedIds.has(s.id)}
+                    onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                    aria-label={`Select ${s.name}`}
+                  />
+                  <p className="font-medium">{s.name}</p>
+                </div>
                 <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -247,8 +337,11 @@ export function AttendancePage() {
                 </Button>
               </div>
             </RecordCard>
-          ))}
+              ))}
+            </>
+          }
         />
+        </>
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -327,6 +420,17 @@ export function AttendancePage() {
         variant="destructive"
         loading={deleting}
         onConfirm={() => void onDeleteConfirm()}
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        title="Delete selected sessions?"
+        description={`${selection.selectedCount} attendance session${selection.selectedCount === 1 ? '' : 's'} and their records will be permanently deleted. This cannot be undone.`}
+        confirmLabel="Delete sessions"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={() => void onBulkDeleteConfirm()}
       />
     </div>
   );

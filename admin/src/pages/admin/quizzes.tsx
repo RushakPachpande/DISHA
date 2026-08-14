@@ -8,8 +8,12 @@ import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -42,7 +46,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { sortRecords } from '@/lib/sort-records';
 
 type Quiz = {
   id: string;
@@ -78,6 +85,15 @@ type FormState = {
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
 };
+
+type SortKey = 'name' | 'status' | 'config' | 'window';
+
+const QUIZ_SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'status', label: 'Status' },
+  { value: 'config', label: 'Questions' },
+  { value: 'window', label: 'Window' },
+];
 
 function toDateInput(value: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
@@ -215,6 +231,7 @@ export function QuizzesPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -225,10 +242,11 @@ export function QuizzesPage() {
     label: string;
   } | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState<'publish' | 'close' | null>(null);
 
   useEffect(() => {
     setPage(1);
-  }, [searchQ, statusFilter]);
+  }, [searchQ, statusFilter, sortBy, sortDir]);
 
   const list = useQuery({
     queryKey: ['quizzes'],
@@ -248,8 +266,28 @@ export function QuizzesPage() {
     return rows;
   }, [list.data?.quizzes, searchQ, statusFilter]);
 
-  const total = filtered.length;
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const sorted = useMemo(
+    () =>
+      sortBy
+        ? sortRecords(filtered, sortBy, sortDir, {
+            name: (quiz) => quiz.name,
+            status: (quiz) => quiz.status,
+            config: (quiz) => quiz._count.questions,
+            window: (quiz) => quiz.startsAt,
+          })
+        : filtered,
+    [filtered, sortBy, sortDir],
+  );
+  const total = sorted.length;
+  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = useMemo(() => pageRows.map((quiz) => quiz.id), [pageRows]);
+  const allIds = useMemo(() => sorted.map((quiz) => quiz.id), [sorted]);
+  const selection = useTableSelection({
+    pageIds,
+    allIds,
+    filterKey: `${searchQ}|${statusFilter}`,
+    pageKey: `${page}|${pageSize}`,
+  });
 
   function openCreate() {
     setEditingId(null);
@@ -341,6 +379,34 @@ export function QuizzesPage() {
     }
   }
 
+  async function onBulkStatusConfirm() {
+    if (!bulkStatus) return;
+    setStatusSaving(true);
+    try {
+      const ids = [...selection.selectedIds];
+      await Promise.all(
+        ids.map((id) =>
+          api(`/api/quizzes/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: bulkStatus === 'publish' ? 'published' : 'closed' }),
+          }),
+        ),
+      );
+      await qc.invalidateQueries({ queryKey: ['quizzes'] });
+      toast.success(
+        bulkStatus === 'publish'
+          ? `Published ${ids.length} quiz${ids.length === 1 ? '' : 'zes'}`
+          : `Closed ${ids.length} quiz${ids.length === 1 ? '' : 'zes'}`,
+      );
+      selection.clear();
+      setBulkStatus(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
   const filtersActive = q.length > 0 || statusFilter !== 'all';
 
   return (
@@ -392,7 +458,25 @@ export function QuizzesPage() {
             <FilterX className="size-4" />
           </Button>
         ) : null}
+        <TableSortSelect
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSort={onSort}
+          onClear={() => setSort('')}
+          options={QUIZ_SORT_OPTIONS}
+        />
       </div>
+
+      <TableSelectBar selection={selection}>
+        <Button size="sm" variant="secondary" onClick={() => setBulkStatus('publish')}>
+          <Power className="size-4" />
+          <span className="hidden sm:inline">Publish</span>
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setBulkStatus('close')}>
+          <PowerOff className="size-4" />
+          <span className="hidden sm:inline">Close</span>
+        </Button>
+      </TableSelectBar>
 
       <ResponsiveRecordList
         table={
@@ -400,10 +484,13 @@ export function QuizzesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Config</TableHead>
-                  <TableHead>Window</TableHead>
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
+                  </TableHead>
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -411,7 +498,7 @@ export function QuizzesPage() {
                 {list.isLoading
                   ? Array.from({ length: 5 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={5}>
+                        <TableCell colSpan={6}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -419,7 +506,7 @@ export function QuizzesPage() {
                   : null}
                 {!list.isLoading && pageRows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
                       {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
                     </TableCell>
                   </TableRow>
@@ -430,6 +517,13 @@ export function QuizzesPage() {
                     className="cursor-pointer"
                     onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
                   >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selection.selectedIds.has(quiz.id)}
+                        onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
+                        aria-label={`Select ${quiz.name}`}
+                      />
+                    </TableCell>
                     <TableCell className="font-medium">{quiz.name}</TableCell>
                     <TableCell>
                       <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
@@ -451,31 +545,41 @@ export function QuizzesPage() {
           </div>
         }
         cards={
-          list.isLoading ? (
-            Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
-          ) : pageRows.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
-            </p>
-          ) : (
-            pageRows.map((quiz) => (
-              <RecordCard key={quiz.id}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{quiz.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
-                    </p>
+          <>
+            <TableSelectPageLabel selection={selection} entityLabel="quizzes" />
+            {list.isLoading ? (
+              Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
+            ) : pageRows.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
+              </p>
+            ) : (
+              pageRows.map((quiz) => (
+                <RecordCard key={quiz.id}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        checked={selection.selectedIds.has(quiz.id)}
+                        onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
+                        aria-label={`Select ${quiz.name}`}
+                      />
+                      <div>
+                        <p className="font-medium">{quiz.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
                   </div>
-                  <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
-                </p>
-                {quizRowActions(quiz)}
-              </RecordCard>
-            ))
-          )
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
+                  </p>
+                  {quizRowActions(quiz)}
+                </RecordCard>
+              ))
+            )}
+          </>
         }
       />
 
@@ -671,6 +775,23 @@ export function QuizzesPage() {
         variant={statusConfirm?.action === 'close' ? 'warning' : 'default'}
         loading={statusSaving}
         onConfirm={() => void onStatusConfirm()}
+      />
+
+      <ConfirmDialog
+        open={!!bulkStatus}
+        onOpenChange={(next) => {
+          if (!next) setBulkStatus(null);
+        }}
+        title={bulkStatus === 'close' ? 'Close selected quizzes?' : 'Publish selected quizzes?'}
+        description={
+          bulkStatus === 'close'
+            ? `${selection.selectedCount} quiz${selection.selectedCount === 1 ? '' : 'zes'} will no longer accept new attempts. In-progress attempts continue until their timer ends.`
+            : `${selection.selectedCount} quiz${selection.selectedCount === 1 ? '' : 'zes'} will be available during their scheduled windows.`
+        }
+        confirmLabel={bulkStatus === 'close' ? 'Close quizzes' : 'Publish'}
+        variant={bulkStatus === 'close' ? 'warning' : 'default'}
+        loading={statusSaving}
+        onConfirm={() => void onBulkStatusConfirm()}
       />
     </div>
   );

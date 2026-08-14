@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { FilterX, Loader2, Pencil, Plus, Search, Trash2, Upload, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -18,7 +21,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { sortRecords } from '@/lib/sort-records';
 
 type Mapping = {
   id: string;
@@ -44,6 +50,23 @@ type Student = {
 const VIDEO_NONE = '__none__';
 const FILE_PREFIX = 'file:';
 const LINK_PREFIX = 'link:';
+
+type MappingSortKey = 'firstName' | 'source' | 'ready' | 'status';
+type StudentSortKey = 'name' | 'email' | 'group' | 'video';
+
+const MAPPING_SORT_OPTIONS: { value: MappingSortKey; label: string }[] = [
+  { value: 'firstName', label: 'First name' },
+  { value: 'source', label: 'Source' },
+  { value: 'ready', label: 'Ready' },
+  { value: 'status', label: 'Status' },
+];
+
+const CHAIRMAN_STUDENT_SORT_OPTIONS: { value: StudentSortKey; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'email', label: 'Email' },
+  { value: 'group', label: 'Group' },
+  { value: 'video', label: 'Video' },
+];
 
 function studentVideoValue(s: Student, mappings: Mapping[]) {
   if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;
@@ -114,7 +137,8 @@ export function ChairmanPage() {
   const searchQ = useDebounce(q, 1000).trim();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const mappingSort = useTableSort<MappingSortKey>('firstName');
+  const studentSort = useTableSort<StudentSortKey>();
   const [bulkVideo, setBulkVideo] = useState('');
   const [bulkResetViewed, setBulkResetViewed] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
@@ -122,11 +146,7 @@ export function ChairmanPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQ]);
-
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [searchQ, page, pageSize]);
+  }, [searchQ, studentSort.sortBy, studentSort.sortDir]);
 
   const files = useQuery({
     queryKey: ['chairman-files'],
@@ -137,10 +157,14 @@ export function ChairmanPage() {
     queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
   });
   const students = useQuery({
-    queryKey: ['students', searchQ, page, pageSize, 'chairman'],
+    queryKey: ['students', searchQ, page, pageSize, studentSort.sortBy, studentSort.sortDir, 'chairman'],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (searchQ) params.set('q', searchQ);
+      if (studentSort.sortBy) {
+        params.set('sortBy', studentSort.sortBy);
+        params.set('sortDir', studentSort.sortDir);
+      }
       return api<{ students: Student[]; total: number }>(`/api/students?${params}`);
     },
     placeholderData: keepPreviousData,
@@ -148,12 +172,39 @@ export function ChairmanPage() {
 
   const videoFiles = files.data?.files ?? [];
   const videos = mappings.data?.videos ?? [];
+  const mappingRows = useMemo(
+    () =>
+      sortRecords(videos, mappingSort.sortBy || 'firstName', mappingSort.sortDir, {
+        firstName: (v) => v.firstNameKey,
+        source: (v) => mappingSourceLabel(v),
+        ready: (v) => v.sourceReady,
+        status: (v) => v.active,
+      }),
+    [videos, mappingSort.sortBy, mappingSort.sortDir],
+  );
+  const mappingIds = useMemo(() => mappingRows.map((v) => v.id), [mappingRows]);
+  const mappingSelection = useTableSelection({
+    pageIds: mappingIds,
+    filterKey: 'chairman-mappings',
+  });
   const rows = students.data?.students ?? [];
   const total = students.data?.total ?? 0;
   const pageIds = useMemo(() => rows.map((s) => s.id), [rows]);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
-  const somePageSelected = pageIds.some((id) => selectedIds.has(id));
-  const selectedCount = selectedIds.size;
+  const studentSelection = useTableSelection({
+    pageIds,
+    fetchAllIds: async () => {
+      const params = new URLSearchParams();
+      if (searchQ) params.set('q', searchQ);
+      const result = await api<{ ids: string[]; total: number }>(`/api/students/ids?${params}`);
+      return result.ids;
+    },
+    filterKey: searchQ,
+    pageKey: `${page}|${pageSize}`,
+    onFetchError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not select all students'),
+  });
+  const selectedIds = studentSelection.selectedIds;
+  const selectedCount = studentSelection.selectedCount;
 
   async function invalidateAll() {
     await Promise.all([
@@ -303,7 +354,7 @@ export function ChairmanPage() {
       });
       await qc.invalidateQueries({ queryKey: ['students'] });
       toast.success(`Updated ${result.updated} student${result.updated === 1 ? '' : 's'}`);
-      setSelectedIds(new Set());
+      studentSelection.clear();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Bulk update failed');
     } finally {
@@ -311,16 +362,23 @@ export function ChairmanPage() {
     }
   }
 
-  function togglePage() {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allPageSelected) {
-        for (const id of pageIds) next.delete(id);
-      } else {
-        for (const id of pageIds) next.add(id);
-      }
-      return next;
-    });
+  async function bulkSetMappingActive(active: boolean) {
+    const ids = [...mappingSelection.selectedIds];
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          api(`/api/chairman/videos/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ active }),
+          }),
+        ),
+      );
+      await qc.invalidateQueries({ queryKey: ['chairman-videos'] });
+      toast.success(active ? `Activated ${ids.length} mapping${ids.length === 1 ? '' : 's'}` : `Deactivated ${ids.length} mapping${ids.length === 1 ? '' : 's'}`);
+      mappingSelection.clear();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    }
   }
 
   return (
@@ -416,16 +474,65 @@ export function ChairmanPage() {
             )}
           </div>
 
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <TableSortSelect
+              sortBy={mappingSort.sortBy}
+              sortDir={mappingSort.sortDir}
+              onSort={mappingSort.onSort}
+              onClear={() => mappingSort.setSort('firstName')}
+              options={MAPPING_SORT_OPTIONS}
+              defaultLabel="First name"
+            />
+          </div>
+
+          <TableSelectBar selection={mappingSelection}>
+            <Button size="sm" variant="secondary" onClick={() => void bulkSetMappingActive(true)}>
+              <UserCog className="size-4" />
+              <span className="hidden sm:inline">Activate</span>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void bulkSetMappingActive(false)}>
+              <UserX className="size-4" />
+              <span className="hidden sm:inline">Deactivate</span>
+            </Button>
+          </TableSelectBar>
+
           <ResponsiveRecordList
             table={
               <div className="overflow-x-auto rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>First name</TableHead>
-                      <TableHead>Source</TableHead>
-                      <TableHead>Ready</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead className="w-10">
+                        <TableSelectCheckbox selection={mappingSelection} entityLabel="mappings" />
+                      </TableHead>
+                      <SortableHead
+                        label="First name"
+                        column="firstName"
+                        sortBy={mappingSort.sortBy}
+                        sortDir={mappingSort.sortDir}
+                        onSort={mappingSort.onSort}
+                      />
+                      <SortableHead
+                        label="Source"
+                        column="source"
+                        sortBy={mappingSort.sortBy}
+                        sortDir={mappingSort.sortDir}
+                        onSort={mappingSort.onSort}
+                      />
+                      <SortableHead
+                        label="Ready"
+                        column="ready"
+                        sortBy={mappingSort.sortBy}
+                        sortDir={mappingSort.sortDir}
+                        onSort={mappingSort.onSort}
+                      />
+                      <SortableHead
+                        label="Status"
+                        column="status"
+                        sortBy={mappingSort.sortBy}
+                        sortDir={mappingSort.sortDir}
+                        onSort={mappingSort.onSort}
+                      />
                       <TableHead className="w-40" />
                     </TableRow>
                   </TableHeader>
@@ -433,13 +540,20 @@ export function ChairmanPage() {
                     {mappings.isPending
                       ? Array.from({ length: 4 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={5}>
+                            <TableCell colSpan={6}>
                               <Skeleton className="h-8 w-full" />
                             </TableCell>
                           </TableRow>
                         ))
-                      : videos.map((v) => (
+                      : mappingRows.map((v) => (
                           <TableRow key={v.id}>
+                            <TableCell>
+                              <Checkbox
+                                checked={mappingSelection.selectedIds.has(v.id)}
+                                onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
+                                aria-label={`Select ${v.firstNameKey}`}
+                              />
+                            </TableCell>
                             <TableCell className="font-medium">{v.firstNameKey}</TableCell>
                             <TableCell className="max-w-64 truncate" title={mappingSourceLabel(v)}>
                               <span className="mr-2 text-xs text-muted-foreground">
@@ -505,12 +619,22 @@ export function ChairmanPage() {
             cards={
               mappings.isPending
                 ? Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)
-                : videos.map((v) => (
+                : (
+                  <>
+                    <TableSelectPageLabel selection={mappingSelection} entityLabel="mappings" />
+                    {mappingRows.map((v) => (
                     <RecordCard key={v.id}>
                       <div className="flex items-start justify-between gap-2">
-                        <div>
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            checked={mappingSelection.selectedIds.has(v.id)}
+                            onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
+                            aria-label={`Select ${v.firstNameKey}`}
+                          />
+                          <div>
                           <p className="font-medium">{v.firstNameKey}</p>
                           <p className="text-xs text-muted-foreground">{mappingSourceLabel(v)}</p>
+                          </div>
                         </div>
                         <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
                       </div>
@@ -531,7 +655,9 @@ export function ChairmanPage() {
                         </Button>
                       </div>
                     </RecordCard>
-                  ))
+                  ))}
+                  </>
+                )
             }
           />
 
@@ -563,12 +689,17 @@ export function ChairmanPage() {
             >
               <FilterX className="size-4" />
             </Button>
+            <TableSortSelect
+              sortBy={studentSort.sortBy}
+              sortDir={studentSort.sortDir}
+              onSort={studentSort.onSort}
+              onClear={() => studentSort.setSort('')}
+              options={CHAIRMAN_STUDENT_SORT_OPTIONS}
+              defaultLabel="Newest first"
+            />
           </div>
 
-          {selectedCount > 0 ? (
-            <div className="flex flex-col gap-3 rounded-xl border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm font-medium">{selectedCount.toLocaleString()} selected</p>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <TableSelectBar selection={studentSelection}>
                 <Select value={bulkVideo || undefined} onValueChange={setBulkVideo}>
                   <SelectTrigger className="sm:w-52">
                     <SelectValue placeholder="Set video" />
@@ -595,17 +726,11 @@ export function ChairmanPage() {
                   <Checkbox checked={bulkResetViewed} onCheckedChange={(c) => setBulkResetViewed(c === true)} />
                   Require re-watch
                 </label>
-                <Button size="sm" variant="outline" onClick={() => setSelectedIds(new Set())}>
-                  <X className="size-4" />
-                  Clear
-                </Button>
                 <Button size="sm" disabled={!bulkVideo || bulkSaving} onClick={() => void onBulkAssign()}>
                   {bulkSaving ? <Loader2 className="size-4 animate-spin" /> : null}
                   Set video
                 </Button>
-              </div>
-            </div>
-          ) : null}
+          </TableSelectBar>
 
           <ResponsiveRecordList
             table={
@@ -614,16 +739,38 @@ export function ChairmanPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10">
-                  <Checkbox
-                    checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
-                    onCheckedChange={() => togglePage()}
-                    aria-label="Select page"
-                  />
+                  <TableSelectCheckbox selection={studentSelection} entityLabel="students" />
                 </TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Email</TableHead>
-                <TableHead className="hidden md:table-cell">Group</TableHead>
-                <TableHead>Video</TableHead>
+                <SortableHead
+                  label="Name"
+                  column="name"
+                  sortBy={studentSort.sortBy}
+                  sortDir={studentSort.sortDir}
+                  onSort={studentSort.onSort}
+                />
+                <SortableHead
+                  label="Email"
+                  column="email"
+                  sortBy={studentSort.sortBy}
+                  sortDir={studentSort.sortDir}
+                  onSort={studentSort.onSort}
+                  className="hidden sm:table-cell"
+                />
+                <SortableHead
+                  label="Group"
+                  column="group"
+                  sortBy={studentSort.sortBy}
+                  sortDir={studentSort.sortDir}
+                  onSort={studentSort.onSort}
+                  className="hidden md:table-cell"
+                />
+                <SortableHead
+                  label="Video"
+                  column="video"
+                  sortBy={studentSort.sortBy}
+                  sortDir={studentSort.sortDir}
+                  onSort={studentSort.onSort}
+                />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -641,15 +788,8 @@ export function ChairmanPage() {
                     <TableRow key={s.id}>
                       <TableCell>
                         <Checkbox
-                          checked={selectedIds.has(s.id)}
-                          onCheckedChange={(checked) => {
-                            setSelectedIds((prev) => {
-                              const next = new Set(prev);
-                              if (checked === true) next.add(s.id);
-                              else next.delete(s.id);
-                              return next;
-                            });
-                          }}
+                          checked={studentSelection.selectedIds.has(s.id)}
+                          onCheckedChange={(checked) => studentSelection.toggleOne(s.id, checked === true)}
                           aria-label={`Select ${s.fullName ?? s.email}`}
                         />
                       </TableCell>
@@ -695,20 +835,16 @@ export function ChairmanPage() {
             cards={
               students.isPending
                 ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)
-                : rows.map((s) => (
+                : (
+                  <>
+                    <TableSelectPageLabel selection={studentSelection} entityLabel="students" />
+                    {rows.map((s) => (
                     <RecordCard key={s.id}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Checkbox
-                            checked={selectedIds.has(s.id)}
-                            onCheckedChange={(checked) => {
-                              setSelectedIds((prev) => {
-                                const next = new Set(prev);
-                                if (checked === true) next.add(s.id);
-                                else next.delete(s.id);
-                                return next;
-                              });
-                            }}
+                            checked={studentSelection.selectedIds.has(s.id)}
+                            onCheckedChange={(checked) => studentSelection.toggleOne(s.id, checked === true)}
                             aria-label={`Select ${s.fullName ?? s.email}`}
                           />
                           <div>
@@ -720,7 +856,9 @@ export function ChairmanPage() {
                       <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
                       <p className="text-xs text-muted-foreground">{videoLabel(s)}</p>
                     </RecordCard>
-                  ))
+                  ))}
+                  </>
+                )
             }
           />
 

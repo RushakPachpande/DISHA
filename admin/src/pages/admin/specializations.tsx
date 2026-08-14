@@ -1,19 +1,32 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Pencil, Plus } from 'lucide-react';
+import { Loader2, Pencil, Plus, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { sortRecords } from '@/lib/sort-records';
 
 type Spec = { id: string; name: string; active: boolean };
+type SortKey = 'name' | 'status';
+
+const SPEC_SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'status', label: 'Status' },
+];
 
 export function SpecializationsPage() {
   const qc = useQueryClient();
@@ -23,10 +36,27 @@ export function SpecializationsPage() {
   const [editName, setEditName] = useState('');
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Spec | null>(null);
+  const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('name');
 
   const list = useQuery({
     queryKey: ['specs-all'],
     queryFn: () => api<{ specializations: Spec[] }>('/api/specializations/all'),
+  });
+
+  const specs = list.data?.specializations ?? [];
+  const rows = useMemo(
+    () =>
+      sortRecords(specs, sortBy || 'name', sortDir, {
+        name: (s) => s.name,
+        status: (s) => s.active,
+      }),
+    [specs, sortBy, sortDir],
+  );
+  const pageIds = useMemo(() => rows.map((s) => s.id), [rows]);
+  const selection = useTableSelection({
+    pageIds,
+    filterKey: 'specs',
   });
 
   async function create() {
@@ -79,6 +109,29 @@ export function SpecializationsPage() {
     }
   }
 
+  async function bulkSetActive(active: boolean) {
+    const ids = [...selection.selectedIds];
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          active
+            ? api(`/api/specializations/${id}`, { method: 'PATCH', body: JSON.stringify({ active: true }) })
+            : api(`/api/specializations/${id}`, { method: 'DELETE' }),
+        ),
+      );
+      await qc.invalidateQueries({ queryKey: ['specs-all'] });
+      toast.success(
+        active
+          ? `Activated ${ids.length} specialization${ids.length === 1 ? '' : 's'}`
+          : `Deactivated ${ids.length} specialization${ids.length === 1 ? '' : 's'}`,
+      );
+      selection.clear();
+      setBulkDeactivateOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Specializations" description="Rename specializations and activate or deactivate them." />
@@ -88,21 +141,49 @@ export function SpecializationsPage() {
           {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
           Add
         </Button>
+        <TableSortSelect
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSort={onSort}
+          onClear={() => setSort('name')}
+          options={SPEC_SORT_OPTIONS}
+          defaultLabel="Name"
+        />
       </div>
+      <TableSelectBar selection={selection}>
+        <Button size="sm" variant="secondary" onClick={() => void bulkSetActive(true)}>
+          <UserCog className="size-4" />
+          <span className="hidden sm:inline">Activate</span>
+        </Button>
+        <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
+          <UserX className="size-4" />
+          <span className="hidden sm:inline">Deactivate</span>
+        </Button>
+      </TableSelectBar>
       <ResponsiveRecordList
         table={
           <div className="overflow-x-auto rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={selection} entityLabel="specializations" />
+                  </TableHead>
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead className="w-40" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(list.data?.specializations ?? []).map((s) => (
+                {rows.map((s) => (
                   <TableRow key={s.id}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selection.selectedIds.has(s.id)}
+                        onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                        aria-label={`Select ${s.name}`}
+                      />
+                    </TableCell>
                     <TableCell className="font-medium">{s.name}</TableCell>
                     <TableCell>
                       <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
@@ -137,10 +218,20 @@ export function SpecializationsPage() {
             </Table>
           </div>
         }
-        cards={(list.data?.specializations ?? []).map((s) => (
+        cards={
+          <>
+            <TableSelectPageLabel selection={selection} entityLabel="specializations" />
+            {rows.map((s) => (
           <RecordCard key={s.id}>
             <div className="flex items-start justify-between gap-2">
-              <p className="font-medium">{s.name}</p>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  checked={selection.selectedIds.has(s.id)}
+                  onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                  aria-label={`Select ${s.name}`}
+                />
+                <p className="font-medium">{s.name}</p>
+              </div>
               <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
             </div>
             <div className="flex justify-end gap-1">
@@ -166,7 +257,9 @@ export function SpecializationsPage() {
               )}
             </div>
           </RecordCard>
-        ))}
+            ))}
+          </>
+        }
       />
 
       <Dialog
@@ -207,6 +300,16 @@ export function SpecializationsPage() {
         onConfirm={() => {
           if (deactivateTarget) void setActive(deactivateTarget, false);
         }}
+      />
+
+      <ConfirmDialog
+        open={bulkDeactivateOpen}
+        onOpenChange={setBulkDeactivateOpen}
+        title="Deactivate selected specializations"
+        description={`${selection.selectedCount} specialization${selection.selectedCount === 1 ? '' : 's'} will no longer be available for new students.`}
+        confirmLabel="Deactivate"
+        variant="destructive"
+        onConfirm={() => void bulkSetActive(false)}
       />
     </div>
   );

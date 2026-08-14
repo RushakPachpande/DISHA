@@ -42,7 +42,15 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/lib/auth';
 
-const groups = [
+type NavItem = {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+  danger?: boolean;
+};
+
+const groups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Main',
     items: [

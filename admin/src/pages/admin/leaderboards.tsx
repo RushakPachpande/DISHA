@@ -5,19 +5,40 @@ import { AdminPagination } from '@/components/admin-pagination';
 import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useTableSort } from '@/hooks/use-table-sort';
+import { sortRecords } from '@/lib/sort-records';
 
 type Kind = 'individual' | 'group';
 type Period = 'daily' | 'overall';
+type LbSortKey = 'rank' | 'name' | 'group' | 'specialization' | 'members' | 'attempted' | 'score';
+
+const INDIVIDUAL_SORT_OPTIONS: { value: LbSortKey; label: string }[] = [
+  { value: 'rank', label: 'Rank' },
+  { value: 'name', label: 'Student' },
+  { value: 'group', label: 'Group' },
+  { value: 'specialization', label: 'Specialization' },
+  { value: 'attempted', label: 'Attempted' },
+  { value: 'score', label: 'Score' },
+];
+const GROUP_SORT_OPTIONS: { value: LbSortKey; label: string }[] = [
+  { value: 'rank', label: 'Rank' },
+  { value: 'name', label: 'Group' },
+  { value: 'members', label: 'Members' },
+  { value: 'attempted', label: 'Attempted' },
+  { value: 'score', label: 'Score' },
+];
 
 type IndividualRow = {
   studentId: string;
@@ -99,6 +120,7 @@ export function LeaderboardsPage() {
   const [specFilter, setSpecFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<LbSortKey>();
 
   const dailyPath =
     kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
@@ -130,13 +152,14 @@ export function LeaderboardsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [kind, period, search, groupFilter, specFilter, pageSize]);
+  }, [kind, period, search, groupFilter, specFilter, pageSize, sortBy, sortDir]);
 
   useEffect(() => {
     setSearch('');
     setGroupFilter('all');
     setSpecFilter('all');
-  }, [kind, period]);
+    setSort('');
+  }, [kind, period, setSort]);
 
 
   const boardQuery = period === 'daily' ? daily : overall;
@@ -179,7 +202,28 @@ export function LeaderboardsPage() {
     });
   }, [rows, kind, search, groupFilter, specFilter]);
 
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const sorted = useMemo(() => {
+    if (!sortBy) return filtered;
+    if (kind === 'individual') {
+      return sortRecords(filtered as IndividualRow[], sortBy, sortDir, {
+        rank: (r) => r.rank,
+        name: (r) => r.fullName,
+        group: (r) => r.groupName,
+        specialization: (r) => r.specializationName,
+        attempted: (r) => (period === 'daily' ? Number(r.attempted) : r.quizzesAttempted ?? 0),
+        score: (r) => r.score,
+      });
+    }
+    return sortRecords(filtered as GroupRow[], sortBy, sortDir, {
+      rank: (r) => r.rank,
+      name: (r) => r.groupName,
+      members: (r) => r.memberCount,
+      attempted: (r) => r.attemptedCount ?? 0,
+      score: (r) => r.score,
+    });
+  }, [filtered, kind, period, sortBy, sortDir]);
+
+  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize);
 
   const attemptedIndividuals =
     kind === 'individual' ? (rows as IndividualRow[]).filter((r) => r.attempted) : [];
@@ -436,6 +480,15 @@ export function LeaderboardsPage() {
                     </Select>
                   </>
                 ) : null}
+                <TableSortSelect
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  onClear={() => setSort('')}
+                  options={kind === 'individual' ? INDIVIDUAL_SORT_OPTIONS : GROUP_SORT_OPTIONS}
+                  defaultLabel="Rank"
+                  className="lg:w-44 md:hidden"
+                />
               </div>
 
               {rows.length === 0 && !board?.pending ? (
@@ -452,18 +505,30 @@ export function LeaderboardsPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Rank</TableHead>
-                        <TableHead>{kind === 'individual' ? 'Student' : 'Group'}</TableHead>
+                        <SortableHead label="Rank" column="rank" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                        <SortableHead
+                          label={kind === 'individual' ? 'Student' : 'Group'}
+                          column="name"
+                          sortBy={sortBy}
+                          sortDir={sortDir}
+                          onSort={onSort}
+                        />
                         {kind === 'individual' ? (
                           <>
-                            <TableHead>Group</TableHead>
-                            <TableHead>Specialization</TableHead>
+                            <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                            <SortableHead
+                              label="Specialization"
+                              column="specialization"
+                              sortBy={sortBy}
+                              sortDir={sortDir}
+                              onSort={onSort}
+                            />
                           </>
                         ) : (
-                          <TableHead>Members</TableHead>
+                          <SortableHead label="Members" column="members" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                         )}
-                        <TableHead>Attempted</TableHead>
-                        <TableHead>Score</TableHead>
+                        <SortableHead label="Attempted" column="attempted" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                        <SortableHead label="Score" column="score" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                       </TableRow>
                     </TableHeader>
                     <TableBody>
