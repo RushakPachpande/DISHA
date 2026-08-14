@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { CircleAlert } from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { api, ApiError } from '@/lib/api';
+
+type PruneTarget = 'reports' | 'attendance' | 'leaderboards' | 'reattempts' | 'all';
+
+type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
+
+const actions: {
+  target: PruneTarget;
+  title: string;
+  description: string;
+  confirmTitle: string;
+  confirmDescription: string;
+  confirmLabel: string;
+}[] = [
+  {
+    target: 'reports',
+    title: 'Prune reports',
+    description:
+      'Deletes attendance sessions/records, quiz attempts, answers, and re-attempt grants. Reports and dashboard activity go empty.',
+    confirmTitle: 'Prune reports data?',
+    confirmDescription:
+      'This deletes all attendance records and quiz activity used by reports. Students, groups, specializations, chairman mappings, and quiz definitions are kept.',
+    confirmLabel: 'Prune reports',
+  },
+  {
+    target: 'attendance',
+    title: 'Prune attendance',
+    description: 'Deletes all attendance sessions and present/absent records. Quiz scores are kept.',
+    confirmTitle: 'Prune attendance?',
+    confirmDescription:
+      'This deletes every attendance session and record. Students and quiz data are kept. Students will need to mark attendance again before starting a quiz.',
+    confirmLabel: 'Prune attendance',
+  },
+  {
+    target: 'leaderboards',
+    title: 'Prune leaderboards',
+    description:
+      'Deletes all quiz attempts and answers, then resets leaderboard visibility/release flags. Attendance and re-attempt grants stay.',
+    confirmTitle: 'Prune leaderboards?',
+    confirmDescription:
+      'This deletes all quiz attempts and answers, and resets leaderboard release flags. Attendance, re-attempt grants, students, and quiz definitions are kept.',
+    confirmLabel: 'Prune leaderboards',
+  },
+  {
+    target: 'reattempts',
+    title: 'Prune re-attempts',
+    description:
+      'Deletes re-attempt grants and re-attempt attempts, then restores the original authoritative scores.',
+    confirmTitle: 'Prune re-attempts?',
+    confirmDescription:
+      'This deletes re-attempt grants and any re-attempt attempts, then restores original quiz scores as authoritative. Attendance and primary attempts are kept.',
+    confirmLabel: 'Prune re-attempts',
+  },
+  {
+    target: 'all',
+    title: 'Prune all',
+    description:
+      'Runs reports, attendance, leaderboards, and re-attempts together: full transactional reset plus leaderboard flag reset.',
+    confirmTitle: 'Prune all test data?',
+    confirmDescription:
+      'This deletes attendance, quiz attempts, answers, and re-attempt grants, and resets leaderboard flags. Students, groups, specializations, chairman mappings, and quiz definitions are kept.',
+    confirmLabel: 'Prune all',
+  },
+];
+
+function formatDeleted(deleted: Record<string, number>) {
+  const parts = Object.entries(deleted)
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => `${key}: ${count}`);
+  return parts.length > 0 ? parts.join(', ') : 'nothing to delete';
+}
+
+export function DevToolsPage() {
+  const qc = useQueryClient();
+  const [pending, setPending] = useState<PruneTarget | null>(null);
+  const [loading, setLoading] = useState(false);
+  const action = actions.find((item) => item.target === pending) ?? null;
+
+  async function runPrune() {
+    if (!pending) return;
+    setLoading(true);
+    try {
+      const data = await api<{ ok: true; result: PruneResult }>(`/api/dev/prune/${pending}`, { method: 'POST' });
+      toast.success(`Pruned ${data.result.target} (${formatDeleted(data.result.deleted)})`);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['admin-dash'] }),
+        qc.invalidateQueries({ queryKey: ['reports-overview'] }),
+        qc.invalidateQueries({ queryKey: ['admin-lb'] }),
+        qc.invalidateQueries({ queryKey: ['att-admin'] }),
+        qc.invalidateQueries({ queryKey: ['att-status'] }),
+        qc.invalidateQueries({ queryKey: ['quizzes'] }),
+        qc.invalidateQueries({ queryKey: ['admin-quizzes-list'] }),
+      ]);
+      setPending(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Prune failed');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <PageHeader title="Dev Tools" description="Destructive prune actions for local testing. Hidden in production builds." />
+      <Alert variant="warning">
+        <CircleAlert className="mt-0.5 size-4 shrink-0" />
+        <div>
+          <AlertTitle>Development only — destructive actions</AlertTitle>
+          <AlertDescription>
+            These buttons permanently delete transactional data. Students, groups, specializations, and chairman video
+            mappings are never pruned.
+          </AlertDescription>
+        </div>
+      </Alert>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {actions.map((item) => (
+          <Card key={item.target} className={item.target === 'all' ? 'sm:col-span-2' : undefined}>
+            <CardHeader>
+              <CardTitle>{item.title}</CardTitle>
+              <CardDescription>{item.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button variant="destructive" onClick={() => setPending(item.target)}>
+                {item.title}
+              </Button>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open && !loading) setPending(null);
+        }}
+        title={action?.confirmTitle ?? 'Prune data?'}
+        description={action?.confirmDescription ?? ''}
+        confirmLabel={action?.confirmLabel ?? 'Prune'}
+        variant="destructive"
+        loading={loading}
+        onConfirm={() => void runPrune()}
+      />
+    </div>
+  );
+}
