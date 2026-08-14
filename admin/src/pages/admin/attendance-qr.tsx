@@ -1,57 +1,132 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Trash2 } from 'lucide-react';
+import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { BrandMark } from '@/components/brand';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
+type SessionInfo = {
+  name: string;
+  date: string;
+  active: boolean;
+  presentCount: number;
+  startsAt: string;
+  endsAt: string;
+  status: 'inactive' | 'active' | 'closed';
+};
+
+function statusVariant(status: SessionInfo['status']): 'success' | 'warning' | 'outline' {
+  if (status === 'active') return 'success';
+  if (status === 'inactive') return 'warning';
+  return 'outline';
+}
+
+function statusLabel(status: SessionInfo['status']) {
+  if (status === 'active') return 'Active';
+  if (status === 'inactive') return 'Inactive';
+  return 'Closed';
+}
+
 export function AttendanceQrPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
   const [qr, setQr] = useState<string | null>(null);
+  const [deepLink, setDeepLink] = useState<string | null>(null);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [present, setPresent] = useState(false);
+  const [activating, setActivating] = useState(false);
+
   const q = useQuery({
-    queryKey: ['att-qr', id],
-    queryFn: () =>
-      api<{ session: { name: string; active: boolean; presentCount: number; endsAt?: string } }>(
-        `/api/attendance/admin/${id}/qr`,
-      ),
-    refetchInterval: 5000,
+    queryKey: ['att-status', id],
+    queryFn: () => api<{ session: SessionInfo }>(`/api/attendance/admin/${id}/status`),
+    refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
   });
 
+  const session = q.data?.session;
+
   async function activate() {
+    setActivating(true);
     try {
-      const res = await api<{ qrDataUrl: string }>(`/api/attendance/admin/${id}/activate`, { method: 'POST' });
+      const res = await api<{ qrDataUrl: string; deepLink?: string }>(
+        `/api/attendance/admin/${id}/activate`,
+        { method: 'POST' },
+      );
       setQr(res.qrDataUrl);
+      setDeepLink(res.deepLink ?? null);
+      await qc.invalidateQueries({ queryKey: ['att-status', id] });
+      await qc.invalidateQueries({ queryKey: ['att-admin'] });
+      toast.success('QR activated — students can scan now');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Activate failed');
+    } finally {
+      setActivating(false);
     }
   }
 
   async function deactivate() {
-    await api(`/api/attendance/admin/${id}/deactivate`, { method: 'POST' });
-    setQr(null);
-    setDeactivateOpen(false);
+    try {
+      await api(`/api/attendance/admin/${id}/deactivate`, { method: 'POST' });
+      setQr(null);
+      setDeepLink(null);
+      setDeactivateOpen(false);
+      await qc.invalidateQueries({ queryKey: ['att-status', id] });
+      await qc.invalidateQueries({ queryKey: ['att-admin'] });
+      toast.success('Session deactivated');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Deactivate failed');
+    }
+  }
+
+  async function onDelete() {
+    setDeleting(true);
+    try {
+      await api(`/api/attendance/admin/${id}`, { method: 'DELETE' });
+      await qc.invalidateQueries({ queryKey: ['att-admin'] });
+      toast.success('Attendance session deleted');
+      setDeleteOpen(false);
+      void navigate('/admin/attendance');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   if (present) {
     return (
-      <div className="hero-mesh-dark fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 p-6 text-white">
+      <div className="hero-mesh-dark fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 p-4 text-white">
         <BrandMark variant="hero" inverted subtitle="PGDM Induction" />
-        <p className="font-display text-2xl font-bold tracking-wide uppercase">{q.data?.session.name ?? 'Attendance'}</p>
+        <p className="font-display text-xl font-bold tracking-wide uppercase md:text-2xl">
+          {session?.name ?? 'Attendance'}
+        </p>
+        {session ? (
+          <p className="text-sm text-white/70">
+            {format(new Date(session.startsAt), 'HH:mm')} – {format(new Date(session.endsAt), 'HH:mm')}
+          </p>
+        ) : null}
         {qr ? (
-          <img src={qr} alt="Attendance QR" className="w-full max-w-md rounded-2xl bg-white p-4" />
+          <img
+            src={qr}
+            alt="Attendance QR"
+            className="w-[min(85vmin,90vw)] max-w-none rounded-2xl bg-white p-4"
+          />
         ) : (
-          <p>Activate to display a live QR.</p>
+          <p className="text-center text-white/80">Activate to display a live QR.</p>
         )}
-        <p className="text-lg">Scan to mark attendance</p>
+        <p className="text-base md:text-lg">Scan in the student app to mark attendance</p>
         <p className="flex items-center gap-2 text-sm text-white/70">
-          <Spinner /> {q.data?.session.presentCount ?? 0} present
+          <Spinner /> {session?.presentCount ?? 0} present
         </p>
         <Button variant="outline" onClick={() => setPresent(false)}>
           Exit present mode
@@ -61,32 +136,110 @@ export function AttendanceQrPage() {
   }
 
   return (
-    <Card className={cn('mx-auto max-w-lg')}>
-      <CardHeader>
-        <CardTitle>{q.data?.session.name ?? 'Attendance QR'}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-4">
-        <p className="text-sm text-muted-foreground">Present: {q.data?.session.presentCount ?? 0}</p>
-        {qr ? <img src={qr} alt="Attendance QR" className="w-72 rounded-xl bg-white p-2" /> : <p>Activate to display a live QR.</p>}
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button onClick={() => void activate()}>Activate / refresh QR</Button>
-          <Button variant="outline" disabled={!qr} onClick={() => setPresent(true)}>
-            Present mode
-          </Button>
-          <Button variant="warning" onClick={() => setDeactivateOpen(true)}>
-            Deactivate
-          </Button>
-        </div>
-      </CardContent>
+    <div className="mx-auto flex max-w-lg flex-col gap-4">
+      <Button variant="ghost" size="sm" className="w-fit" asChild>
+        <Link to="/admin/attendance">
+          <ArrowLeft data-icon="inline-start" />
+          Back to sessions
+        </Link>
+      </Button>
+
+      <Card className={cn('w-full')}>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <CardTitle>{session?.name ?? 'Attendance session'}</CardTitle>
+              {session ? (
+                <CardDescription>
+                  {format(new Date(session.date), 'dd MMM yyyy')} ·{' '}
+                  {format(new Date(session.startsAt), 'HH:mm')} – {format(new Date(session.endsAt), 'HH:mm')}
+                </CardDescription>
+              ) : null}
+            </div>
+            {session ? <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge> : null}
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-col items-center gap-4">
+          <div className="w-full rounded-lg border bg-muted/30 p-4 text-center">
+            <p className="text-3xl font-bold tabular-nums">{session?.presentCount ?? 0}</p>
+            <p className="text-sm text-muted-foreground">students present</p>
+          </div>
+
+          {qr ? (
+            <img src={qr} alt="Attendance QR" className="w-72 rounded-xl bg-white p-2" />
+          ) : (
+            <div className="flex h-72 w-72 items-center justify-center rounded-xl border border-dashed bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+              {session?.active
+                ? 'Session is active. Activate again to display a fresh QR code.'
+                : 'Activate to generate the attendance QR code.'}
+            </div>
+          )}
+
+          <p className="text-center text-sm text-muted-foreground">
+            Students scan this code in the student app. The QR contains the session token only.
+          </p>
+
+          {deepLink && !deepLink.includes('localhost') && !deepLink.includes('127.0.0.1') ? (
+            <p className="w-full rounded-lg border border-warning/30 bg-warning-muted/30 p-3 text-center text-sm text-warning-muted-foreground">
+              On mobile, open the student app at{' '}
+              <span className="font-mono font-medium">{deepLink}</span> (same WiFi) before scanning.
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={() => void activate()} disabled={activating}>
+              {activating ? <Spinner data-icon="inline-start" /> : null}
+              {activating ? 'Activating…' : qr ? 'Refresh QR' : 'Activate QR'}
+            </Button>
+            <Button variant="outline" disabled={!qr} onClick={() => setPresent(true)}>
+              Present mode
+            </Button>
+            <Button variant="warning" disabled={!session?.active} onClick={() => setDeactivateOpen(true)}>
+              Deactivate
+            </Button>
+            <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
+              <Trash2 data-icon="inline-start" />
+              Delete session
+            </Button>
+          </div>
+
+          {!session?.active && qr ? (
+            <p className="text-center text-xs text-muted-foreground">
+              After a page refresh, re-activate to display the QR again. Present count is always loaded from the server.
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
       <ConfirmDialog
         open={deactivateOpen}
         onOpenChange={setDeactivateOpen}
-        title="Deactivate this QR session?"
-        description="Students will no longer be able to mark attendance with the current code until you activate a new QR."
+        title="Deactivate this session?"
+        description="Students will no longer be able to mark attendance until you activate a new QR."
         confirmLabel="Deactivate"
         variant="warning"
         onConfirm={() => void deactivate()}
       />
-    </Card>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete attendance session?"
+        description={
+          session ? (
+            <>
+              Permanently delete <span className="font-medium">{session.name}</span>? This removes the session and
+              all {session.presentCount} attendance record{session.presentCount === 1 ? '' : 's'}. This cannot be
+              undone.
+            </>
+          ) : (
+            'Permanently delete this session and all attendance records?'
+          )
+        }
+        confirmLabel="Delete session"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={() => void onDelete()}
+      />
+    </div>
   );
 }

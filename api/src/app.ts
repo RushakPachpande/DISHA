@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { env } from './config/env.js';
+import { corsOriginCallback } from './lib/cors-origin.js';
 import { errorHandler } from './lib/errors.js';
 import { authRouter } from './modules/auth/routes.js';
 import { studentsRouter } from './modules/students/routes.js';
@@ -25,9 +26,7 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      origin: corsOriginCallback,
       credentials: true,
       exposedHeaders: ['Content-Disposition'],
     }),

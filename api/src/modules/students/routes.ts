@@ -9,7 +9,7 @@ import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { assertChairmanFilename, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 import { dailyGroup, dailyIndividual } from '../../lib/leaderboard.js';
-import { istDayBounds } from '../../lib/ist-date.js';
+import { studentAttendanceContext } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 
@@ -69,12 +69,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
     });
     if (!student) throw new AppError(404, 'Student not found');
 
-    const { start, end } = istDayBounds();
-
-    const attendance = await prisma.attendanceSession.findFirst({
-      where: { date: { gte: start, lt: end } },
-      include: { records: { where: { studentId: student.id } } },
-    });
+    const attendanceCtx = await studentAttendanceContext(student.id);
 
     const studentTodayQuizId = await resolveStudentTodayQuizId();
     const todayQuiz = studentTodayQuizId
@@ -104,17 +99,6 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
       }
     }
 
-    const now = new Date();
-    const attendanceStatus = !attendance
-      ? 'unavailable'
-      : attendance.records.length > 0
-        ? 'present'
-        : now < attendance.startsAt
-          ? 'upcoming'
-          : now > attendance.endsAt || !attendance.active
-            ? 'closed'
-            : 'pending';
-
     res.json({
       student: publicStudent(student),
       onboarding: await onboardingState(student),
@@ -127,14 +111,14 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             memberCount: student.group.students.length,
           }
         : null,
-      attendance: attendance
+      attendance: attendanceCtx.session
         ? {
-            sessionId: attendance.id,
-            name: attendance.name,
-            startsAt: attendance.startsAt,
-            endsAt: attendance.endsAt,
-            status: attendanceStatus,
-            active: attendance.active,
+            sessionId: attendanceCtx.session.id,
+            name: attendanceCtx.session.name,
+            startsAt: attendanceCtx.session.startsAt,
+            endsAt: attendanceCtx.session.endsAt,
+            status: attendanceCtx.status,
+            active: attendanceCtx.session.active,
           }
         : null,
       quiz: todayQuiz
