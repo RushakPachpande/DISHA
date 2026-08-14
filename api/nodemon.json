@@ -1,5 +1,5 @@
 {
-  "watch": ["src", ".env"],
+  "watch": ["src", ".env", ".env.dev", ".env.prod"],
   "ext": "ts,json",
   "ignore": ["node_modules", "dist", "uploads", "media"],
   "exec": "tsx src/index.ts",

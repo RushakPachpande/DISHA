@@ -16,6 +16,7 @@ type Playback = {
   mode: 'file' | 'embed' | 'direct';
   url: string;
   provider: 'file' | 'youtube' | 'gdrive' | 'onedrive' | 'direct';
+  videoId?: string;
 };
 
 type ChairmanVideoResponse = {
@@ -31,6 +32,7 @@ export function ChairmanPage() {
   const navigate = useNavigate();
   const [fileSrc, setFileSrc] = useState<string | null>(null);
   const [fileFailed, setFileFailed] = useState(false);
+  const [playError, setPlayError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localEnded, setLocalEnded] = useState(false);
   const q = useQuery({
@@ -41,6 +43,7 @@ export function ChairmanPage() {
   const playback = q.data?.playback ?? null;
 
   useEffect(() => {
+    setPlayError(false);
     if (playback?.mode !== 'file') {
       setFileSrc(null);
       setFileFailed(false);
@@ -72,7 +75,9 @@ export function ChairmanPage() {
       });
       setLocalEnded(true);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not record that you finished the video. Play it through again.');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not record that you finished the video. Play it through again.',
+      );
     }
   }
 
@@ -89,15 +94,18 @@ export function ChairmanPage() {
     }
   }
 
-  const videoSrc = playback?.mode === 'file' ? fileSrc : playback?.mode === 'direct' ? playback.url : null;
-  const embedSrc = playback?.mode === 'embed' ? playback.url : null;
+  const nativeSrc = playback?.mode === 'file' ? fileSrc : playback?.mode === 'direct' ? playback.url : null;
+  const youtubeId = playback?.provider === 'youtube' ? playback.videoId : undefined;
+  const driveEmbed =
+    playback?.provider === 'gdrive' || playback?.provider === 'onedrive' ? playback.url : null;
+  const youtubeFallbackEmbed = playback?.provider === 'youtube' && !youtubeId ? playback.url : null;
   const watched = Boolean(q.data?.playbackEnded) || localEnded;
   const waitingForFile = playback?.mode === 'file' && !fileSrc && !fileFailed;
   const canContinue =
     q.isPending || waitingForFile
       ? false
       : playback?.mode === 'file' || playback?.mode === 'direct'
-        ? fileFailed || !videoSrc || watched
+        ? fileFailed || playError || !nativeSrc || watched
         : true;
 
   return (
@@ -109,26 +117,35 @@ export function ChairmanPage() {
           <CardDescription>Welcome to the PGDM Induction Program.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {embedSrc ? (
+          {youtubeId ? (
+            <ChairmanPlayer provider="youtube" videoId={youtubeId} />
+          ) : nativeSrc && (playback?.mode === 'file' || playback?.mode === 'direct') ? (
+            <ChairmanPlayer
+              provider={playback.mode}
+              src={nativeSrc}
+              onEnded={() => void markEnded()}
+              onError={() => setPlayError(true)}
+            />
+          ) : driveEmbed || youtubeFallbackEmbed ? (
             <div className="aspect-video overflow-hidden rounded-xl bg-tech-navy">
               <iframe
                 className="h-full w-full"
-                src={embedSrc}
+                src={driveEmbed ?? youtubeFallbackEmbed ?? ''}
                 title="Chairman welcome"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               />
             </div>
-          ) : videoSrc ? (
-            <ChairmanPlayer src={videoSrc} onEnded={() => void markEnded()} />
-          ) : q.isPending || (playback?.mode === 'file' && !fileSrc && !fileFailed) ? (
+          ) : q.isPending || waitingForFile ? (
             <div className="flex aspect-video items-center justify-center rounded-xl bg-muted">
               <Spinner />
             </div>
           ) : (
             <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
               <Play />
-              <p className="text-sm">A personalized video is not available. You can continue.</p>
+              <p className="text-sm">
+                {playback ? 'Unable to play this video.' : 'A personalized video is not available. You can continue.'}
+              </p>
             </div>
           )}
           {!canContinue ? (

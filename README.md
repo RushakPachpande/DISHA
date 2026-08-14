@@ -31,7 +31,7 @@ docker compose up -d db
 
 # 2. API
 cd api
-copy .env.example .env   # Windows
+copy .env.example .env.dev   # Windows
 npm install
 npx prisma migrate dev --name init
 npx prisma db seed
@@ -62,11 +62,22 @@ Camera and location prompts **require HTTPS**. The student Vite server uses HTTP
 6. For a hall or classroom, use **Present mode** on the projector so the QR fills the screen. The student camera viewfinder is large and requests HD from the rear camera; 15–20 m still depends on projector size, lighting, and the phone’s rear camera — it is not guaranteed on every device.
 7. If geofence blocks you remotely, disable location enforcement in Admin → Settings or adjust campus coordinates.
 
-Keep `VITE_API_URL` empty in student and admin `.env` files so the Vite proxy handles `/api`. If it is set to `http://localhost:3000`, a phone will try to reach itself and assets/API calls will time out.
+Keep `VITE_API_URL` empty in student and admin `.env.dev` (or `.env`) files so the Vite proxy handles `/api`. If it is set to `http://localhost:3000`, a phone will try to reach itself and assets/API calls will time out.
 
 Windows firewall: allow inbound TCP on ports **3000**, **5173**, and **5174**.
 
 Production already uses HTTPS; `@vitejs/plugin-basic-ssl` is for local/LAN testing only and is not used in `vite build`.
+
+### Env files
+
+| Mode | API (`NODE_ENV`) | Student / Admin (Vite) |
+|------|------------------|------------------------|
+| Development | `.env.dev`, else `.env` | `.env` then `.env.dev` |
+| Production | `.env.prod`, else `.env` | `.env` then `.env.prod` |
+
+Copy `api/.env.example` to `api/.env.dev` for local work. For production, use `api/.env.prod` or `api/.env`. Host / Docker environment variables always win over file values.
+
+Student and admin follow the same names: copy `.env.example` to `.env.dev` locally, and set `VITE_API_URL` in `.env.prod` when the API is on another host.
 
 ### Production CORS / host
 

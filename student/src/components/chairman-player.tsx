@@ -1,89 +1,378 @@
-import { useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Maximize, Minimize, Pause, Play } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { loadYoutubeApi, type YoutubePlayer } from '@/lib/youtube-iframe';
 
-async function enterLandscapeFullscreen(host: HTMLElement, video: HTMLVideoElement) {
-  try {
-    if (!document.fullscreenElement) {
-      if (host.requestFullscreen) {
-        await host.requestFullscreen();
-      } else {
-        const webkitVideo = video as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-        webkitVideo.webkitEnterFullscreen?.();
-      }
-    }
-  } catch {
-    try {
-      await video.requestFullscreen();
-    } catch {
-      /* play in-page if fullscreen is blocked */
-    }
-  }
-  try {
-    await screen.orientation.lock('landscape');
-  } catch {
-    /* orientation lock is optional */
-  }
+export type ChairmanPlayerProvider = 'file' | 'direct' | 'youtube';
+
+type ChromeProps = {
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+  fullscreen: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+  onSeek: (time: number) => void;
+  onFullscreen: () => void;
+};
+
+function PlayerChrome({
+  playing,
+  currentTime,
+  duration,
+  fullscreen,
+  disabled,
+  onToggle,
+  onSeek,
+  onFullscreen,
+}: ChromeProps) {
+  const max = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const value = max > 0 ? Math.min(Math.max(currentTime, 0), max) : 0;
+
+  return (
+    <div className="flex items-center gap-2 bg-black/80 px-3 py-2">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="text-white hover:bg-white/10 hover:text-white"
+        aria-label={playing ? 'Pause video' : 'Play video'}
+        disabled={disabled}
+        onClick={onToggle}
+      >
+        {playing ? <Pause /> : <Play />}
+      </Button>
+      <Slider
+        className="min-w-0 flex-1"
+        min={0}
+        max={max || 1}
+        step={0.1}
+        value={[value]}
+        disabled={disabled || max <= 0}
+        aria-label="Seek video"
+        onValueChange={(next) => {
+          const time = next[0];
+          if (typeof time === 'number') onSeek(time);
+        }}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="text-white hover:bg-white/10 hover:text-white"
+        aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+        onClick={onFullscreen}
+      >
+        {fullscreen ? <Minimize /> : <Maximize />}
+      </Button>
+    </div>
+  );
 }
 
-export function ChairmanPlayer({ src, onEnded }: { src: string; onEnded: () => void }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-
-  async function toggle() {
-    const video = videoRef.current;
-    const host = wrapRef.current;
-    if (!video || !host) return;
-    if (video.paused) {
-      await enterLandscapeFullscreen(host, video);
+async function toggleContainerFullscreen(host: HTMLElement) {
+  try {
+    if (!document.fullscreenElement) {
+      await host.requestFullscreen();
       try {
-        await video.play();
+        await screen.orientation.lock('landscape');
       } catch {
-        /* autoplay/fullscreen may still require another tap */
+        /* orientation lock is optional */
       }
       return;
     }
-    video.pause();
+    await document.exitFullscreen();
+  } catch {
+    /* fullscreen is optional */
   }
+}
+
+function Html5Stage({
+  src,
+  onEnded,
+  onState,
+}: {
+  src: string;
+  onEnded?: () => void;
+  onState: (state: { playing: boolean; currentTime: number; duration: number; error: boolean; ready: boolean }) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const endedRef = useRef(onEnded);
+  endedRef.current = onEnded;
+
+  function publish(video: HTMLVideoElement, extra?: { error?: boolean }) {
+    onState({
+      playing: !video.paused && !video.ended,
+      currentTime: video.currentTime || 0,
+      duration: Number.isFinite(video.duration) ? video.duration : 0,
+      error: extra?.error ?? false,
+      ready: video.readyState >= 1,
+    });
+  }
+
+  return (
+    <video
+      ref={videoRef}
+      className="absolute inset-0 h-full w-full object-contain"
+      src={src}
+      playsInline
+      preload="metadata"
+      disablePictureInPicture
+      controlsList="nodownload nofullscreen noremoteplayback"
+      onContextMenu={(event) => event.preventDefault()}
+      onLoadedMetadata={(event) => publish(event.currentTarget)}
+      onTimeUpdate={(event) => publish(event.currentTarget)}
+      onPlay={(event) => publish(event.currentTarget)}
+      onPause={(event) => publish(event.currentTarget)}
+      onEnded={(event) => {
+        publish(event.currentTarget);
+        endedRef.current?.();
+      }}
+      onError={(event) => publish(event.currentTarget, { error: true })}
+    />
+  );
+}
+
+function YoutubeStage({
+  videoId,
+  onEnded,
+  onState,
+  commandRef,
+}: {
+  videoId: string;
+  onEnded?: () => void;
+  onState: (state: { playing: boolean; currentTime: number; duration: number; error: boolean; ready: boolean }) => void;
+  commandRef: React.MutableRefObject<{
+    play: () => void;
+    pause: () => void;
+    seek: (time: number) => void;
+  } | null>;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<YoutubePlayer | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const endedRef = useRef(onEnded);
+  const onStateRef = useRef(onState);
+  endedRef.current = onEnded;
+  onStateRef.current = onState;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+
+    function stopPoll() {
+      if (pollRef.current != null) {
+        window.clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    }
+
+    function sync(player: YoutubePlayer, playing: boolean) {
+      onStateRef.current({
+        playing,
+        currentTime: player.getCurrentTime() || 0,
+        duration: player.getDuration() || 0,
+        error: false,
+        ready: true,
+      });
+    }
+
+    void loadYoutubeApi()
+      .then((YT) => {
+        if (cancelled || !hostRef.current) return;
+        const player = new YT.Player(hostRef.current, {
+          videoId,
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            modestbranding: 1,
+            rel: 0,
+            playsinline: 1,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: (event) => {
+              playerRef.current = event.target;
+              commandRef.current = {
+                play: () => event.target.playVideo(),
+                pause: () => event.target.pauseVideo(),
+                seek: (time) => event.target.seekTo(time, true),
+              };
+              sync(event.target, false);
+            },
+            onStateChange: (event) => {
+              const playing = event.data === YT.PlayerState.PLAYING;
+              if (playing) {
+                stopPoll();
+                pollRef.current = window.setInterval(() => sync(event.target, true), 250);
+              } else {
+                stopPoll();
+              }
+              if (event.data === YT.PlayerState.ENDED) {
+                endedRef.current?.();
+              }
+              sync(event.target, playing);
+            },
+            onError: () => {
+              stopPoll();
+              onStateRef.current({
+                playing: false,
+                currentTime: 0,
+                duration: 0,
+                error: true,
+                ready: true,
+              });
+            },
+          },
+        });
+        playerRef.current = player;
+      })
+      .catch(() => {
+        if (cancelled) return;
+        onStateRef.current({
+          playing: false,
+          currentTime: 0,
+          duration: 0,
+          error: true,
+          ready: true,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+      stopPoll();
+      commandRef.current = null;
+      try {
+        playerRef.current?.destroy();
+      } catch {
+        /* player may already be gone */
+      }
+      playerRef.current = null;
+    };
+  }, [commandRef, videoId]);
+
+  return (
+    <div className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0">
+      <div ref={hostRef} className="h-full w-full" />
+    </div>
+  );
+}
+
+export function ChairmanPlayer({
+  src,
+  videoId,
+  provider,
+  onEnded,
+  onError,
+}: {
+  src?: string;
+  videoId?: string;
+  provider: ChairmanPlayerProvider;
+  onEnded?: () => void;
+  onError?: () => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const youtubeCommands = useRef<{ play: () => void; pause: () => void; seek: (time: number) => void } | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [error, setError] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  const applyState = useCallback(
+    (state: { playing: boolean; currentTime: number; duration: number; error: boolean; ready: boolean }) => {
+      setPlaying(state.playing);
+      setCurrentTime(state.currentTime);
+      setDuration(state.duration);
+      setError(state.error);
+      setReady(state.ready);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (error) onError?.();
+  }, [error, onError]);
+
+  useEffect(() => {
+    function onChange() {
+      setFullscreen(document.fullscreenElement === wrapRef.current);
+    }
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  function togglePlay() {
+    if (provider === 'youtube') {
+      if (playing) youtubeCommands.current?.pause();
+      else youtubeCommands.current?.play();
+      return;
+    }
+    const video = wrapRef.current?.querySelector('video');
+    if (!video) return;
+    if (video.paused) void video.play();
+    else video.pause();
+  }
+
+  function seek(time: number) {
+    if (provider === 'youtube') {
+      youtubeCommands.current?.seek(time);
+      setCurrentTime(time);
+      return;
+    }
+    const video = wrapRef.current?.querySelector('video');
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    video.currentTime = time;
+    setCurrentTime(time);
+  }
+
+  const html5 = provider === 'file' || provider === 'direct';
 
   return (
     <div
       ref={wrapRef}
-      className="relative aspect-video overflow-hidden rounded-xl bg-black"
+      className={cn(
+        'relative flex flex-col overflow-hidden bg-black',
+        fullscreen ? 'h-full w-full rounded-none' : 'aspect-video rounded-xl',
+      )}
     >
-      <video
-        ref={videoRef}
-        className="h-full w-full object-contain"
-        src={src}
-        playsInline
-        preload="auto"
-        disablePictureInPicture
-        controlsList="nodownload nofullscreen noremoteplayback"
-        onContextMenu={(event) => event.preventDefault()}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => {
-          setPlaying(false);
-          if (document.fullscreenElement) void document.exitFullscreen();
-          onEnded();
+      <div className="relative min-h-0 flex-1">
+        {html5 && src ? (
+          <Html5Stage src={src} onEnded={onEnded} onState={applyState} />
+        ) : null}
+        {provider === 'youtube' && videoId ? (
+          <YoutubeStage videoId={videoId} onEnded={onEnded} onState={applyState} commandRef={youtubeCommands} />
+        ) : null}
+        {!ready && !error ? (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Spinner />
+          </div>
+        ) : null}
+        {error ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-black px-4 text-center text-sm text-white/80">
+            Unable to play this video.
+          </div>
+        ) : null}
+      </div>
+      <PlayerChrome
+        playing={playing}
+        currentTime={currentTime}
+        duration={duration}
+        fullscreen={fullscreen}
+        disabled={error || (!html5 && !videoId)}
+        onToggle={togglePlay}
+        onSeek={seek}
+        onFullscreen={() => {
+          if (wrapRef.current) void toggleContainerFullscreen(wrapRef.current);
         }}
       />
-      <button
-        type="button"
-        className="absolute inset-0 flex items-center justify-center"
-        aria-label={playing ? 'Pause' : 'Play'}
-        onClick={() => void toggle()}
-      >
-        <span
-          className={cn(
-            'rounded-full bg-black/55 p-4 text-white shadow-lg transition-opacity',
-            playing ? 'opacity-0 hover:opacity-100' : 'opacity-100',
-          )}
-        >
-          {playing ? <Pause className="size-10" /> : <Play className="size-10" />}
-        </span>
-      </button>
     </div>
   );
 }

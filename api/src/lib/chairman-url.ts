@@ -7,6 +7,7 @@ export type ChairmanPlayback = {
   mode: ChairmanPlaybackMode;
   url: string;
   provider: ChairmanPlaybackProvider;
+  videoId?: string;
 };
 
 const YOUTUBE_ID = /^[a-zA-Z0-9_-]{11}$/;
@@ -93,6 +94,7 @@ export function parseChairmanVideoUrl(raw: string): ChairmanPlayback {
       mode: 'embed',
       url: `https://www.youtube.com/embed/${youtubeId}`,
       provider: 'youtube',
+      videoId: youtubeId,
     };
   }
 

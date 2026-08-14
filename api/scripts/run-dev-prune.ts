@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/config/load-env.js';
 import { stdin, stdout } from 'node:process';
 import { prisma } from '../src/lib/prisma.js';
 import { assertPrunePassword, formatPruneCliError, runPrune, type PruneTarget } from '../src/lib/dev-prune.js';
