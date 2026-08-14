@@ -2,8 +2,15 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import http from 'node:http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+const apiProxy = {
+  target: 'http://127.0.0.1:3000',
+  changeOrigin: true,
+  agent: new http.Agent({ keepAlive: false }),
+};
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), basicSsl()],
@@ -19,8 +26,8 @@ export default defineConfig({
     allowedHosts: true,
     hmr: { protocol: 'wss', clientPort: 5173 },
     proxy: {
-      '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true },
-      '/uploads': { target: 'http://127.0.0.1:3000', changeOrigin: true },
+      '/api': apiProxy,
+      '/uploads': apiProxy,
     },
   },
 });

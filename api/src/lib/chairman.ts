@@ -81,19 +81,45 @@ function assignmentFromMapping(mapping: {
   return null;
 }
 
+export type ChairmanAutoMapMode = 'overwrite' | 'unassigned';
+
+export type ChairmanAutoMapResult = {
+  mappingsCreated: number;
+  mappingsUpdated: number;
+  studentsUpdated: number;
+  unmatchedFiles: string[];
+  unmatchedStudents: string[];
+};
+
+type NamedStudent = {
+  id: string;
+  fullName: string;
+  firstNameKey: string;
+  chairmanVideoFilename: string | null;
+  chairmanVideoUrl: string | null;
+};
+
+function fileStemToFirstNameKey(filename: string) {
+  return path.parse(filename).name.toLowerCase().replace(/[^a-z]/g, '');
+}
+
 function isFreeOpenRouterModel(model: string) {
   const id = model.trim();
   return id === 'openrouter/free' || id.endsWith(':free');
 }
 
-async function matchFirstNameKeyWithLlm(firstName: string, keys: string[]): Promise<string | null> {
+async function openRouterChatJson(opts: {
+  system: string;
+  user: string;
+  maxTokens: number;
+  timeoutMs: number;
+}): Promise<unknown | null> {
   const apiKey = env.OPENROUTER_API_KEY?.trim();
   const model = env.OPENROUTER_MODEL.trim();
-  if (!apiKey || keys.length === 0 || !isFreeOpenRouterModel(model)) return null;
+  if (!apiKey || !isFreeOpenRouterModel(model)) return null;
 
-  const allowed = new Set(keys);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
   try {
     const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -104,17 +130,10 @@ async function matchFirstNameKeyWithLlm(firstName: string, keys: string[]): Prom
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 64,
+        max_tokens: opts.maxTokens,
         messages: [
-          {
-            role: 'system',
-            content:
-              'Match a student first name to one catalog key. Return JSON only: {"key":"<exact catalog key>"} or {"key":null}. Use a key only for nicknames, spelling variants, or the same given name. Never invent a key.',
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({ firstName, catalogKeys: keys }),
-          },
+          { role: 'system', content: opts.system },
+          { role: 'user', content: opts.user },
         ],
       }),
       signal: controller.signal,
@@ -123,16 +142,65 @@ async function matchFirstNameKeyWithLlm(firstName: string, keys: string[]): Prom
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
     const text = data.choices?.[0]?.message?.content?.trim() ?? '';
     const jsonText = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
-    const parsed = JSON.parse(jsonText) as { key?: unknown };
-    const key =
-      typeof parsed.key === 'string' ? parsed.key.trim().toLowerCase().replace(/[^a-z]/g, '') : null;
-    if (key && allowed.has(key)) return key;
-    return null;
+    return JSON.parse(jsonText) as unknown;
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function lettersOnly(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z]/g, '');
+}
+
+async function matchFirstNameKeyWithLlm(firstName: string, keys: string[]): Promise<string | null> {
+  if (keys.length === 0) return null;
+  const allowed = new Set(keys);
+  const parsed = await openRouterChatJson({
+    system:
+      'Match a student first name to one catalog key. Return JSON only: {"key":"<exact catalog key>"} or {"key":null}. Use a key only for nicknames, spelling variants, or the same given name. Never invent a key.',
+    user: JSON.stringify({ firstName, catalogKeys: keys }),
+    maxTokens: 64,
+    timeoutMs: 4000,
+  });
+  if (!parsed || typeof parsed !== 'object' || !('key' in parsed)) return null;
+  const raw = (parsed as { key?: unknown }).key;
+  const key = typeof raw === 'string' ? lettersOnly(raw) : null;
+  if (key && allowed.has(key)) return key;
+  return null;
+}
+
+async function matchFilesToFirstNameKeysWithLlm(files: string[], keys: string[]) {
+  if (files.length === 0 || keys.length === 0) return [] as { file: string; key: string }[];
+  const allowedFiles = new Map(files.map((file) => [file.toLowerCase(), file]));
+  const allowedKeys = new Set(keys);
+  const parsed = await openRouterChatJson({
+    system:
+      'Map video filenames to student first-name keys. Return JSON only: {"matches":[{"file":"<exact filename>","key":"<exact first-name key>"}]}. Map a file only when it is clearly that given name (nickname or spelling variant). Skip non-names. Never invent a key or filename. Each file and each key at most once.',
+    user: JSON.stringify({ files, firstNameKeys: keys }),
+    maxTokens: 1024,
+    timeoutMs: 12000,
+  });
+  if (!parsed || typeof parsed !== 'object' || !('matches' in parsed)) return [];
+  const rows = (parsed as { matches?: unknown }).matches;
+  if (!Array.isArray(rows)) return [];
+
+  const usedFiles = new Set<string>();
+  const usedKeys = new Set<string>();
+  const matches: { file: string; key: string }[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const fileRaw = 'file' in row && typeof row.file === 'string' ? row.file.trim() : '';
+    const keyRaw = 'key' in row && typeof row.key === 'string' ? lettersOnly(row.key) : '';
+    const file = allowedFiles.get(fileRaw.toLowerCase());
+    if (!file || !keyRaw || !allowedKeys.has(keyRaw)) continue;
+    if (usedFiles.has(file) || usedKeys.has(keyRaw)) continue;
+    usedFiles.add(file);
+    usedKeys.add(keyRaw);
+    matches.push({ file, key: keyRaw });
+  }
+  return matches;
 }
 
 export async function resolveChairmanVideo(fullName: string): Promise<ResolvedChairmanVideo> {
@@ -201,6 +269,158 @@ export function chairmanPlaybackForStudent(student: {
     };
   }
   return null;
+}
+
+function groupStudentsByFirstName(students: NamedStudent[]) {
+  const byKey = new Map<string, NamedStudent[]>();
+  for (const student of students) {
+    const list = byKey.get(student.firstNameKey) ?? [];
+    list.push(student);
+    byKey.set(student.firstNameKey, list);
+  }
+  return byKey;
+}
+
+function exactFileMatches(files: string[], studentKeys: Set<string>) {
+  const keyToFile = new Map<string, string>();
+  const leftoverFiles: string[] = [];
+  const unmatchedFiles: string[] = [];
+  for (const file of files) {
+    const key = fileStemToFirstNameKey(file);
+    if (!key) {
+      unmatchedFiles.push(file);
+      continue;
+    }
+    if (!studentKeys.has(key)) {
+      leftoverFiles.push(file);
+      continue;
+    }
+    if (keyToFile.has(key)) {
+      unmatchedFiles.push(file);
+      continue;
+    }
+    keyToFile.set(key, file);
+  }
+  return { keyToFile, leftoverFiles, unmatchedFiles };
+}
+
+async function applyLlmFileMatches(
+  leftoverFiles: string[],
+  leftoverKeys: string[],
+  keyToFile: Map<string, string>,
+  unmatchedFiles: string[],
+) {
+  if (leftoverFiles.length === 0) return;
+  const llmMatches = await matchFilesToFirstNameKeysWithLlm(leftoverFiles, leftoverKeys);
+  const matchedFiles = new Set<string>();
+  for (const file of leftoverFiles) {
+    const match = llmMatches.find((row) => row.file === file);
+    if (!match || keyToFile.has(match.key)) continue;
+    keyToFile.set(match.key, file);
+    matchedFiles.add(file);
+  }
+  for (const file of leftoverFiles) {
+    if (!matchedFiles.has(file)) unmatchedFiles.push(file);
+  }
+}
+
+async function persistAutoMap(
+  mode: ChairmanAutoMapMode,
+  keyToFile: Map<string, string>,
+  studentsByKey: Map<string, NamedStudent[]>,
+) {
+  const existing = await prisma.chairmanVideo.findMany({ select: { firstNameKey: true } });
+  const existingKeys = new Set(existing.map((row) => row.firstNameKey));
+  let mappingsCreated = 0;
+  let mappingsUpdated = 0;
+  let studentsUpdated = 0;
+
+  for (const [key, filename] of keyToFile) {
+    const exists = existingKeys.has(key);
+    if (mode === 'overwrite') {
+      await prisma.chairmanVideo.upsert({
+        where: { firstNameKey: key },
+        create: {
+          firstNameKey: key,
+          filename,
+          sourceType: 'FILE',
+          sourceUrl: null,
+          active: true,
+        },
+        update: { filename, sourceType: 'FILE', sourceUrl: null, active: true },
+      });
+      if (exists) mappingsUpdated += 1;
+      else mappingsCreated += 1;
+    } else if (!exists) {
+      await prisma.chairmanVideo.create({
+        data: {
+          firstNameKey: key,
+          filename,
+          sourceType: 'FILE',
+          sourceUrl: null,
+          active: true,
+        },
+      });
+      mappingsCreated += 1;
+    }
+
+    const candidates = studentsByKey.get(key) ?? [];
+    const ids =
+      mode === 'overwrite'
+        ? candidates.map((student) => student.id)
+        : candidates
+            .filter((student) => !student.chairmanVideoFilename && !student.chairmanVideoUrl)
+            .map((student) => student.id);
+    if (ids.length === 0) continue;
+    const result = await prisma.student.updateMany({
+      where: { id: { in: ids } },
+      data: { chairmanVideoFilename: filename, chairmanVideoUrl: null },
+    });
+    studentsUpdated += result.count;
+  }
+
+  return { mappingsCreated, mappingsUpdated, studentsUpdated };
+}
+
+export async function autoMapChairmanVideos(opts: {
+  mode: ChairmanAutoMapMode;
+}): Promise<ChairmanAutoMapResult> {
+  const settings = await getSettings();
+  const generic = settings.genericVideoFilename.toLowerCase();
+  const files = listChairmanVideoFiles().filter((name) => name.toLowerCase() !== generic);
+
+  const rows = await prisma.student.findMany({
+    where: { fullName: { not: null } },
+    select: {
+      id: true,
+      fullName: true,
+      chairmanVideoFilename: true,
+      chairmanVideoUrl: true,
+    },
+  });
+  const students: NamedStudent[] = rows.flatMap((row) => {
+    if (!row.fullName) return [];
+    const firstNameKey = normalizeFirstNameKey(row.fullName);
+    if (!firstNameKey) return [];
+    return [{ ...row, fullName: row.fullName, firstNameKey }];
+  });
+
+  const studentsByKey = groupStudentsByFirstName(students);
+  const studentKeys = new Set(studentsByKey.keys());
+  const { keyToFile, leftoverFiles, unmatchedFiles } = exactFileMatches(files, studentKeys);
+  const leftoverKeys = [...studentKeys].filter((key) => !keyToFile.has(key));
+  await applyLlmFileMatches(leftoverFiles, leftoverKeys, keyToFile, unmatchedFiles);
+
+  const persisted = await persistAutoMap(opts.mode, keyToFile, studentsByKey);
+  const unmatchedStudents = [
+    ...new Set(students.filter((s) => !keyToFile.has(s.firstNameKey)).map((s) => s.fullName)),
+  ].sort((a, b) => a.localeCompare(b));
+
+  return {
+    ...persisted,
+    unmatchedFiles: [...new Set(unmatchedFiles)].sort((a, b) => a.localeCompare(b)),
+    unmatchedStudents,
+  };
 }
 
 export { assertChairmanVideoUrl };

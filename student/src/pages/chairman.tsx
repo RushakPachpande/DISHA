@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Play } from 'lucide-react';
@@ -19,6 +19,11 @@ type Playback = {
   videoId?: string;
 };
 
+function mediaSrcWithToken(url: string, token: string) {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}access_token=${encodeURIComponent(token)}`;
+}
+
 type ChairmanVideoResponse = {
   enabled: boolean;
   viewed: boolean;
@@ -28,13 +33,12 @@ type ChairmanVideoResponse = {
 };
 
 export function ChairmanPage() {
-  const { user, refreshMe } = useAuth();
+  const { user, refreshMe, token } = useAuth();
   const navigate = useNavigate();
-  const [fileSrc, setFileSrc] = useState<string | null>(null);
-  const [fileFailed, setFileFailed] = useState(false);
   const [playError, setPlayError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localEnded, setLocalEnded] = useState(false);
+  const markingEnded = useRef(false);
   const q = useQuery({
     queryKey: ['chairman'],
     queryFn: () => api<ChairmanVideoResponse>('/api/students/me/chairman-video'),
@@ -42,42 +46,33 @@ export function ChairmanPage() {
 
   const playback = q.data?.playback ?? null;
 
-  useEffect(() => {
-    setPlayError(false);
-    if (playback?.mode !== 'file') {
-      setFileSrc(null);
-      setFileFailed(false);
-      return;
-    }
-    let objectUrl: string | null = null;
-    setFileFailed(false);
-    void (async () => {
-      try {
-        const blob = await api<Blob>(playback.url);
-        objectUrl = URL.createObjectURL(blob);
-        setFileSrc(objectUrl);
-      } catch {
-        setFileSrc(null);
-        setFileFailed(true);
-      }
-    })();
-    return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [playback]);
-
   async function markEnded() {
-    if (localEnded || q.data?.playbackEnded) return;
+    if (localEnded || q.data?.playbackEnded || markingEnded.current) return;
+    markingEnded.current = true;
     try {
-      await api('/api/students/me/chairman-video/progress', {
-        method: 'POST',
-        body: JSON.stringify({ ended: true }),
-      });
-      setLocalEnded(true);
-    } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.message : 'Could not record that you finished the video. Play it through again.',
-      );
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await api('/api/students/me/chairman-video/progress', {
+            method: 'POST',
+            body: JSON.stringify({ ended: true }),
+          });
+          setLocalEnded(true);
+          return;
+        } catch (err) {
+          const retryable = !(err instanceof ApiError) || err.status >= 500;
+          if (!retryable || attempt === 2) {
+            toast.error(
+              err instanceof ApiError
+                ? err.message
+                : 'Could not record that you finished the video. Play it through again.',
+            );
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+    } finally {
+      markingEnded.current = false;
     }
   }
 
@@ -94,18 +89,22 @@ export function ChairmanPage() {
     }
   }
 
-  const nativeSrc = playback?.mode === 'file' ? fileSrc : playback?.mode === 'direct' ? playback.url : null;
+  const nativeSrc =
+    playback?.mode === 'file' && token
+      ? mediaSrcWithToken(playback.url, token)
+      : playback?.mode === 'direct'
+        ? playback.url
+        : null;
   const youtubeId = playback?.provider === 'youtube' ? playback.videoId : undefined;
   const driveEmbed =
     playback?.provider === 'gdrive' || playback?.provider === 'onedrive' ? playback.url : null;
   const youtubeFallbackEmbed = playback?.provider === 'youtube' && !youtubeId ? playback.url : null;
   const watched = Boolean(q.data?.playbackEnded) || localEnded;
-  const waitingForFile = playback?.mode === 'file' && !fileSrc && !fileFailed;
   const canContinue =
-    q.isPending || waitingForFile
+    q.isPending
       ? false
       : playback?.mode === 'file' || playback?.mode === 'direct'
-        ? fileFailed || playError || !nativeSrc || watched
+        ? playError || !nativeSrc || watched
         : true;
 
   return (
@@ -136,7 +135,7 @@ export function ChairmanPage() {
                 allowFullScreen
               />
             </div>
-          ) : q.isPending || waitingForFile ? (
+          ) : q.isPending ? (
             <div className="flex aspect-video items-center justify-center rounded-xl bg-muted">
               <Spinner />
             </div>

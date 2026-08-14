@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Plus, Search, Trash2, Upload, UserCog, UserX } from 'lucide-react';
+import { FilterX, Loader2, Pencil, Plus, ScanSearch, Search, Trash2, Upload, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -9,6 +9,16 @@ import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,6 +45,14 @@ type Mapping = {
   active: boolean;
   fileExists: boolean;
   sourceReady: boolean;
+};
+
+type AutoMapResult = {
+  mappingsCreated: number;
+  mappingsUpdated: number;
+  studentsUpdated: number;
+  unmatchedFiles: string[];
+  unmatchedStudents: string[];
 };
 
 type Student = {
@@ -103,6 +121,30 @@ function mappingSourceLabel(v: Mapping) {
   return v.filename ?? 'No file';
 }
 
+function autoMapToast(result: AutoMapResult) {
+  const studentWord = result.studentsUpdated === 1 ? '' : 's';
+  const createdWord = result.mappingsCreated === 1 ? '' : 's';
+  const parts = [
+    `Updated ${result.studentsUpdated} student${studentWord}`,
+    `${result.mappingsCreated} mapping${createdWord} created`,
+  ];
+  if (result.mappingsUpdated) {
+    const updatedWord = result.mappingsUpdated === 1 ? '' : 's';
+    parts.push(`${result.mappingsUpdated} mapping${updatedWord} updated`);
+  }
+  let message = parts.join(', ');
+  if (result.unmatchedFiles.length) {
+    message += `. Unmatched files: ${result.unmatchedFiles.join(', ')}`;
+  }
+  if (result.unmatchedStudents.length) {
+    const shown = result.unmatchedStudents.slice(0, 8).join(', ');
+    const extra =
+      result.unmatchedStudents.length > 8 ? ` +${result.unmatchedStudents.length - 8} more` : '';
+    message += `. No video for: ${shown}${extra}`;
+  }
+  return message;
+}
+
 function studentVideoItems(s: Student | null, videoFiles: string[], mappings: Mapping[]) {
   const currentFile = s?.chairmanVideoFilename;
   const files =
@@ -132,6 +174,8 @@ export function ChairmanPage() {
   const [deleteTarget, setDeleteTarget] = useState<Mapping | null>(null);
   const [applyTarget, setApplyTarget] = useState<Mapping | null>(null);
   const [applyResetViewed, setApplyResetViewed] = useState(true);
+  const [autoMapOpen, setAutoMapOpen] = useState(false);
+  const [autoMapping, setAutoMapping] = useState(false);
 
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -324,6 +368,23 @@ export function ChairmanPage() {
     }
   }
 
+  async function onAutoMap(mode: 'overwrite' | 'unassigned') {
+    setAutoMapping(true);
+    try {
+      const result = await api<AutoMapResult>('/api/chairman/auto-map', {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+      });
+      await invalidateAll();
+      toast.success(autoMapToast(result));
+      setAutoMapOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Auto-map failed');
+    } finally {
+      setAutoMapping(false);
+    }
+  }
+
   async function assignStudent(id: string, value: string) {
     setRowSavingId(id);
     try {
@@ -423,6 +484,10 @@ export function ChairmanPage() {
               >
                 {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                 Save mapping
+              </Button>
+              <Button variant="outline" disabled={autoMapping} onClick={() => setAutoMapOpen(true)}>
+                {autoMapping ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" />}
+                Auto-map from files
               </Button>
             </div>
             <RadioGroup
@@ -697,6 +762,10 @@ export function ChairmanPage() {
               options={CHAIRMAN_STUDENT_SORT_OPTIONS}
               defaultLabel="Newest first"
             />
+            <Button variant="outline" disabled={autoMapping} onClick={() => setAutoMapOpen(true)}>
+              {autoMapping ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" />}
+              Auto-map from files
+            </Button>
           </div>
 
           <TableSelectBar selection={studentSelection}>
@@ -1004,6 +1073,49 @@ export function ChairmanPage() {
         confirmLabel="Apply"
         onConfirm={() => void onApply()}
       />
+
+      <AlertDialog
+        open={autoMapOpen}
+        onOpenChange={(open) => {
+          if (autoMapping) return;
+          setAutoMapOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Auto-map from files</AlertDialogTitle>
+            <AlertDialogDescription>
+              Scan uploaded videos and assign each file to students who share that first name (for
+              example Rahul.mp4 → Rahul Patil, Rahul Jain). Overwrite remaps everyone who matches.
+              Pass only fills students who currently have no video.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-wrap">
+            <AlertDialogCancel disabled={autoMapping}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="outline"
+              disabled={autoMapping}
+              onClick={(e) => {
+                e.preventDefault();
+                void onAutoMap('unassigned');
+              }}
+            >
+              {autoMapping ? <Loader2 className="size-4 animate-spin" /> : null}
+              Pass
+            </AlertDialogAction>
+            <AlertDialogAction
+              disabled={autoMapping}
+              onClick={(e) => {
+                e.preventDefault();
+                void onAutoMap('overwrite');
+              }}
+            >
+              {autoMapping ? <Loader2 className="size-4 animate-spin" /> : null}
+              Overwrite
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

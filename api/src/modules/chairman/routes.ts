@@ -6,10 +6,11 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireMediaAuth } from '../../middleware/auth.js';
 import {
   assertChairmanFilename,
   assertChairmanVideoUrl,
+  autoMapChairmanVideos,
   chairmanDir,
   chairmanFileExists,
   chairmanFilePath,
@@ -77,6 +78,10 @@ const applySchema = z.object({
   resetViewed: z.boolean().optional(),
 });
 
+const autoMapSchema = z.object({
+  mode: z.enum(['overwrite', 'unassigned']),
+});
+
 function normalizeMappingKey(raw: string) {
   const key = normalizeFirstNameKey(raw);
   if (!key) throw new AppError(400, 'Enter a valid first name key');
@@ -129,6 +134,22 @@ chairmanRouter.get('/files', requireAuth, requireAdmin, async (_req, res, next) 
     next(err);
   }
 });
+
+chairmanRouter.post(
+  '/auto-map',
+  requireAuth,
+  requireAdmin,
+  validateBody(autoMapSchema),
+  async (req, res, next) => {
+    try {
+      const { mode } = req.body as z.infer<typeof autoMapSchema>;
+      const result = await autoMapChairmanVideos({ mode });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 chairmanRouter.post('/videos', requireAuth, requireAdmin, validateBody(mapSchema), async (req, res, next) => {
   try {
@@ -239,7 +260,7 @@ chairmanRouter.post('/upload', requireAuth, requireAdmin, upload.single('file'),
   }
 });
 
-chairmanRouter.get('/media/:filename', requireAuth, async (req: AuthedRequest, res, next) => {
+chairmanRouter.get('/media/:filename', requireMediaAuth, async (req: AuthedRequest, res, next) => {
   try {
     const filename = path.basename(req.params.filename);
     const filePath = chairmanFilePath(filename);
@@ -253,7 +274,7 @@ chairmanRouter.get('/media/:filename', requireAuth, async (req: AuthedRequest, r
         student?.chairmanVideoFilename === filename || filename === settings.genericVideoFilename;
       if (!allowed) throw new AppError(403, 'Forbidden');
     }
-    res.sendFile(filePath);
+    res.sendFile(filePath, { acceptRanges: true });
   } catch (err) {
     next(err);
   }

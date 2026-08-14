@@ -89,6 +89,37 @@ async function toggleContainerFullscreen(host: HTMLElement) {
   }
 }
 
+type WebkitVideo = HTMLVideoElement & {
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+  webkitDisplayingFullscreen?: boolean;
+};
+
+function asWebkitVideo(video: HTMLVideoElement | null): WebkitVideo | null {
+  return video;
+}
+
+function toggleFullscreen(host: HTMLElement) {
+  const video = asWebkitVideo(host.querySelector('video'));
+  if (video && typeof video.webkitEnterFullscreen === 'function') {
+    try {
+      if (video.webkitDisplayingFullscreen) {
+        video.webkitExitFullscreen?.();
+        return;
+      }
+      if (video.paused) {
+        void video.play().then(() => video.webkitEnterFullscreen?.());
+        return;
+      }
+      video.webkitEnterFullscreen();
+    } catch {
+      /* iOS may reject fullscreen if metadata is not ready */
+    }
+    return;
+  }
+  void toggleContainerFullscreen(host);
+}
+
 function Html5Stage({
   src,
   onEnded,
@@ -118,7 +149,7 @@ function Html5Stage({
       className="absolute inset-0 h-full w-full object-contain"
       src={src}
       playsInline
-      preload="metadata"
+      preload="auto"
       disablePictureInPicture
       controlsList="nodownload nofullscreen noremoteplayback"
       onContextMenu={(event) => event.preventDefault()}
@@ -302,12 +333,23 @@ export function ChairmanPlayer({
   }, [error, onError]);
 
   useEffect(() => {
-    function onChange() {
-      setFullscreen(document.fullscreenElement === wrapRef.current);
+    const host = wrapRef.current;
+    function syncFullscreen() {
+      const video = asWebkitVideo(host?.querySelector('video') ?? null);
+      setFullscreen(
+        Boolean(video?.webkitDisplayingFullscreen) || document.fullscreenElement === host,
+      );
     }
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    const video = host?.querySelector('video');
+    video?.addEventListener('webkitbeginfullscreen', syncFullscreen);
+    video?.addEventListener('webkitendfullscreen', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      video?.removeEventListener('webkitbeginfullscreen', syncFullscreen);
+      video?.removeEventListener('webkitendfullscreen', syncFullscreen);
+    };
+  }, [src]);
 
   function togglePlay() {
     if (provider === 'youtube') {
@@ -370,7 +412,7 @@ export function ChairmanPlayer({
         onToggle={togglePlay}
         onSeek={seek}
         onFullscreen={() => {
-          if (wrapRef.current) void toggleContainerFullscreen(wrapRef.current);
+          if (wrapRef.current) toggleFullscreen(wrapRef.current);
         }}
       />
     </div>

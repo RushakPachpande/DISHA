@@ -40,6 +40,8 @@ export function createApp() {
     max: 180,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) =>
+      req.method === 'GET' && req.originalUrl.split('?')[0].includes('/chairman/media/'),
   });
   const authLimiter = rateLimit({
     windowMs: 60_000,
