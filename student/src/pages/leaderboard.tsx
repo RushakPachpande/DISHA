@@ -21,6 +21,7 @@ type IndividualRow = {
   specializationName: string | null;
   score: number;
   attempted: boolean;
+  status?: string;
   rank: number;
 };
 
@@ -38,6 +39,7 @@ type Board = {
   reason?: string;
   quizId?: string;
   quizName?: string;
+  updatedAt?: string | null;
   releasedAt?: string | null;
   quizCount?: number;
   rows: IndividualRow[] | GroupRow[];
@@ -85,8 +87,6 @@ function formatUpdated(iso?: string | null) {
 }
 
 function pendingCopy(reason?: string) {
-  if (reason === 'active_attempts') return 'Leaderboard is pending — waiting for active attempts to finish.';
-  if (reason === 'before_end') return 'Leaderboard will be available after the quiz ends.';
   if (reason === 'no_quiz') return 'No quiz is scheduled yet.';
   return 'Leaderboard is pending.';
 }
@@ -207,6 +207,8 @@ function RankList({
               <p className={cn('truncate text-sm font-medium', mine && 'font-semibold text-foreground')}>{name}</p>
               {'groupName' in r && 'studentId' in r && r.groupName ? (
                 <p className="truncate text-xs text-muted-foreground">{r.groupName}</p>
+              ) : 'studentId' in r && r.status === 'in_progress' ? (
+                <p className="text-xs text-muted-foreground">In progress</p>
               ) : 'memberCount' in r ? (
                 <p className="text-xs text-muted-foreground">
                   {r.memberCount} member{r.memberCount === 1 ? '' : 's'}
@@ -254,7 +256,7 @@ export function LeaderboardPage() {
   const board = boardQuery.data;
   const rows = useMemo(() => (board?.rows ?? []) as (IndividualRow | GroupRow)[], [board]);
   const selfRow = rows.find((r) => isSelf(r, user?.id, user?.groupId));
-  const updated = formatUpdated(board?.releasedAt);
+  const updated = formatUpdated(board?.updatedAt ?? board?.releasedAt);
 
   return (
     <div className="flex flex-col gap-4">
@@ -327,7 +329,11 @@ export function LeaderboardPage() {
                 Full leaderboard
               </p>
               {rows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No rankings yet.</p>
+                <p className="text-sm text-muted-foreground">
+                  {period === 'daily'
+                    ? 'No attempts yet — rankings appear as students start the quiz.'
+                    : 'No rankings yet.'}
+                </p>
               ) : (
                 <RankList rows={rows} userId={user?.id} groupId={user?.groupId} />
               )}

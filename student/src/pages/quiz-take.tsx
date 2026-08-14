@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { QuizOption, QuizProgress, QuizTimer } from '@/components/quiz-kit';
@@ -34,6 +34,7 @@ type Attempt = {
 export function QuizTakePage() {
   const { attemptId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [index, setIndex] = useState(0);
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
@@ -80,6 +81,13 @@ export function QuizTakePage() {
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [attempt?.deadlineAt, attempt?.status, clockOffset, refetch]);
+
+  const attemptStatus = attempt?.status;
+  useEffect(() => {
+    if (!attemptStatus || attemptStatus === 'in_progress') return;
+    void queryClient.invalidateQueries({ queryKey: ['lb'] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+  }, [attemptStatus, queryClient]);
 
   useEffect(() => {
     const onVis = () => {
@@ -133,6 +141,8 @@ export function QuizTakePage() {
     setSubmitting(true);
     try {
       await api(`/api/attempts/${attempt.id}/submit`, { method: 'POST' });
+      await queryClient.invalidateQueries({ queryKey: ['lb'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       await refetch();
       setSubmitOpen(false);
       toast.success('Quiz completed');
@@ -198,13 +208,18 @@ export function QuizTakePage() {
             </>
           ) : (
             <p className="text-sm">
-              Your attempt has been recorded. Results will be available according to the program settings.
-              Leaderboard will be available after the quiz closes.
+              Your attempt has been recorded. Rankings update as soon as you submit — refresh the leaderboard to see
+              your place.
             </p>
           )}
-          <Button size="lg" onClick={() => navigate('/')}>
-            Back to Home
-          </Button>
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+            <Button size="lg" variant="outline" onClick={() => navigate('/')}>
+              Back to Home
+            </Button>
+            <Button size="lg" onClick={() => navigate('/leaderboard')}>
+              View leaderboard
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );

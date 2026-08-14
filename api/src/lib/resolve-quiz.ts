@@ -1,0 +1,71 @@
+import { prisma } from './prisma.js';
+import { istDayBounds } from './ist-date.js';
+
+export const LEADERBOARD_ATTEMPT_STATUSES = ['in_progress', 'submitted', 'auto_submitted'] as const;
+
+const publishedStatuses = ['published', 'closed'] as const;
+
+function boardAttemptWhere() {
+  return {
+    isAuthoritative: true,
+    status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] as ('in_progress' | 'submitted' | 'auto_submitted')[] },
+  };
+}
+
+export async function resolveDailyQuizId(explicitQuizId?: string) {
+  if (explicitQuizId) return explicitQuizId;
+
+  const { start, end } = istDayBounds();
+
+  const todayQuizzes = await prisma.quiz.findMany({
+    where: {
+      status: { in: [...publishedStatuses] },
+      scheduledDate: { gte: start, lt: end },
+    },
+    orderBy: { startsAt: 'desc' },
+    include: {
+      attempts: {
+        where: boardAttemptWhere(),
+        orderBy: { updatedAt: 'desc' },
+        take: 1,
+      },
+    },
+  });
+
+  const todayWithAttempts = todayQuizzes.filter((q) => q.attempts.length > 0);
+  if (todayWithAttempts.length > 0) {
+    todayWithAttempts.sort((a, b) => {
+      const countDiff = b.attempts.length - a.attempts.length;
+      if (countDiff !== 0) return countDiff;
+      return b.attempts[0]!.updatedAt.getTime() - a.attempts[0]!.updatedAt.getTime();
+    });
+    return todayWithAttempts[0]!.id;
+  }
+
+  const latestWithAttempts = await prisma.quiz.findFirst({
+    where: {
+      status: { in: [...publishedStatuses] },
+      attempts: { some: boardAttemptWhere() },
+    },
+    orderBy: { scheduledDate: 'desc' },
+  });
+  if (latestWithAttempts) return latestWithAttempts.id;
+
+  const latest = await prisma.quiz.findFirst({
+    where: { status: { in: [...publishedStatuses] } },
+    orderBy: { scheduledDate: 'desc' },
+  });
+  return latest?.id ?? null;
+}
+
+export async function resolveStudentTodayQuizId() {
+  const { start, end } = istDayBounds();
+  const quiz = await prisma.quiz.findFirst({
+    where: {
+      status: 'published',
+      scheduledDate: { gte: start, lt: end },
+    },
+    orderBy: { startsAt: 'desc' },
+  });
+  return quiz?.id ?? null;
+}

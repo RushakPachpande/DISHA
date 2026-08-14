@@ -29,9 +29,12 @@ type IndividualRow = {
   specializationName: string | null;
   score: number;
   attempted: boolean;
+  status?: string;
   quizzesAttempted?: number;
   rank: number;
 };
+
+type QuizOption = { id: string; name: string; scheduledDate: string; status: string };
 
 type GroupRow = {
   groupId: string;
@@ -48,6 +51,7 @@ type Board = {
   reason?: string;
   quizId?: string;
   quizName?: string;
+  updatedAt?: string | null;
   releasedAt?: string | null;
   quizCount?: number;
   rows: IndividualRow[] | GroupRow[];
@@ -82,15 +86,14 @@ function RankBadge({ rank }: { rank: number }) {
 }
 
 function pendingCopy(reason?: string) {
-  if (reason === 'active_attempts') return 'Daily leaderboard is still pending — waiting for in-progress attempts. Rankings below are visible to admins.';
-  if (reason === 'before_end') return 'Daily leaderboard is still pending — the quiz has not ended yet. Rankings below are visible to admins.';
   if (reason === 'no_quiz') return 'No quiz is scheduled yet.';
-  return 'Daily leaderboard is still pending. Rankings below are visible to admins.';
+  return 'Leaderboard is not available.';
 }
 
 export function LeaderboardsPage() {
   const [kind, setKind] = useState<Kind>('individual');
   const [period, setPeriod] = useState<Period>('daily');
+  const [selectedQuizId, setSelectedQuizId] = useState<string>('auto');
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('all');
   const [specFilter, setSpecFilter] = useState('all');
@@ -102,9 +105,15 @@ export function LeaderboardsPage() {
   const overallPath =
     kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
 
+  const quizzes = useQuery({
+    queryKey: ['admin-quizzes-list'],
+    queryFn: () => api<{ quizzes: QuizOption[] }>('/api/quizzes'),
+  });
+
+  const dailyQuery = selectedQuizId !== 'auto' ? `?quizId=${selectedQuizId}` : '';
   const daily = useQuery({
-    queryKey: ['admin-lb', 'daily', kind],
-    queryFn: () => api<Board>(dailyPath),
+    queryKey: ['admin-lb', 'daily', kind, selectedQuizId],
+    queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`),
     retry: (count, err) => !isForbidden(err) && count < 1,
   });
   const overall = useQuery({
@@ -128,6 +137,7 @@ export function LeaderboardsPage() {
     setGroupFilter('all');
     setSpecFilter('all');
   }, [kind, period]);
+
 
   const boardQuery = period === 'daily' ? daily : overall;
   const board = boardQuery.data;
@@ -238,17 +248,36 @@ export function LeaderboardsPage() {
             <TabsTrigger value="group">Group</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-          <SelectTrigger className="w-full sm:w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="daily">Daily</SelectItem>
-              {overallVisible ? <SelectItem value="overall">Overall</SelectItem> : null}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {period === 'daily' ? (
+            <Select value={selectedQuizId} onValueChange={setSelectedQuizId}>
+              <SelectTrigger className="w-full sm:w-56">
+                <SelectValue placeholder="Quiz" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="auto">Auto (recommended)</SelectItem>
+                  {(quizzes.data?.quizzes ?? []).map((q) => (
+                    <SelectItem key={q.id} value={q.id}>
+                      {q.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          ) : null}
+          <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
+            <SelectTrigger className="w-full sm:w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="daily">Daily</SelectItem>
+                {overallVisible ? <SelectItem value="overall">Overall</SelectItem> : null}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {boardQuery.isPending ? (
@@ -279,9 +308,9 @@ export function LeaderboardsPage() {
             {kind === 'individual' ? (
               <>
                 <KpiCard
-                  label="Total participants"
+                  label={period === 'daily' ? 'On board' : 'Total participants'}
                   value={rows.length}
-                  hint="Active students"
+                  hint={period === 'daily' ? 'Started or finished' : 'Active students'}
                   icon={Users}
                   tone="bg-primary/10 text-primary"
                 />
@@ -410,7 +439,11 @@ export function LeaderboardsPage() {
               </div>
 
               {rows.length === 0 && !board?.pending ? (
-                <p className="text-sm text-muted-foreground">No rankings yet.</p>
+                <p className="text-sm text-muted-foreground">
+                  {period === 'daily'
+                    ? 'No attempts yet — rankings appear as students start the quiz.'
+                    : 'No rankings yet.'}
+                </p>
               ) : (
                 <>
                   <ResponsiveRecordList
@@ -455,9 +488,11 @@ export function LeaderboardsPage() {
                               <TableCell>{r.specializationName ?? '—'}</TableCell>
                               <TableCell>
                                 {period === 'daily'
-                                  ? r.attempted
-                                    ? '1/1'
-                                    : '0/1'
+                                  ? r.status === 'in_progress'
+                                    ? 'In progress'
+                                    : r.attempted
+                                      ? 'Submitted'
+                                      : '—'
                                   : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
                               </TableCell>
                               <TableCell className="font-semibold text-foreground">{r.score}</TableCell>

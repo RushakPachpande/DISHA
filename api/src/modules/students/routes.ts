@@ -8,7 +8,9 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { assertChairmanFilename, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
-import { dailyGroup, dailyIndividual, maybeReleaseLeaderboard } from '../../lib/leaderboard.js';
+import { dailyGroup, dailyIndividual } from '../../lib/leaderboard.js';
+import { istDayBounds } from '../../lib/ist-date.js';
+import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 
 const profileSchema = z.object({
@@ -67,38 +69,39 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
     });
     if (!student) throw new AppError(404, 'Student not found');
 
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const { start, end } = istDayBounds();
 
     const attendance = await prisma.attendanceSession.findFirst({
       where: { date: { gte: start, lt: end } },
       include: { records: { where: { studentId: student.id } } },
     });
 
-    const quizzes = await prisma.quiz.findMany({
-      where: { status: 'published', scheduledDate: { gte: start, lt: end } },
-      include: {
-        attempts: {
-          where: { studentId: student.id },
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    });
+    const studentTodayQuizId = await resolveStudentTodayQuizId();
+    const todayQuiz = studentTodayQuizId
+      ? await prisma.quiz.findUnique({
+          where: { id: studentTodayQuizId },
+          include: {
+            attempts: {
+              where: { studentId: student.id },
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        })
+      : null;
 
-    const todayQuiz = quizzes[0] ?? null;
-    if (todayQuiz) await maybeReleaseLeaderboard(todayQuiz.id);
-
+    const rankQuizId = await resolveDailyQuizId(studentTodayQuizId ?? undefined);
     let individualRank: number | null = null;
     let groupRank: number | null = null;
-    if (todayQuiz?.leaderboardReleasedAt && todayQuiz.dailyLeaderboardVisible) {
-      const ind = await dailyIndividual(todayQuiz.id);
-      individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
-    }
-    if (todayQuiz?.leaderboardReleasedAt && todayQuiz.dailyGroupLeaderboardVisible && student.groupId) {
-      const grp = await dailyGroup(todayQuiz.id);
-      groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
+    if (rankQuizId) {
+      const rankQuiz = await prisma.quiz.findUnique({ where: { id: rankQuizId } });
+      if (rankQuiz?.dailyLeaderboardVisible) {
+        const ind = await dailyIndividual(rankQuizId);
+        individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
+      }
+      if (rankQuiz?.dailyGroupLeaderboardVisible && student.groupId) {
+        const grp = await dailyGroup(rankQuizId);
+        groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
+      }
     }
 
     const now = new Date();

@@ -4,6 +4,7 @@ import { stringify } from 'csv-stringify/sync';
 import { prisma } from '../../lib/prisma.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { dailyGroup, dailyIndividual, overallGroup, overallIndividual } from '../../lib/leaderboard.js';
+import { istDayBounds } from '../../lib/ist-date.js';
 
 export const reportsRouter = Router();
 
@@ -88,10 +89,7 @@ async function groupRows() {
 
 reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const { start, end } = istDayBounds();
 
     const [registered, profileComplete, groups, occupancy, attendanceSession, quizzes] = await Promise.all([
       prisma.student.count(),
@@ -156,10 +154,7 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
 
 reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const { start, end } = istDayBounds();
 
     const [registered, sessionCount, todaySession, students, quizzes, overallInd, overallGrp, groups] =
       await Promise.all([

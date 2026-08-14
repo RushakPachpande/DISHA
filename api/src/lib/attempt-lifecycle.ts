@@ -7,6 +7,39 @@ export function isTimeExpired(attempt: { deadlineAt: Date }) {
   return attempt.deadlineAt.getTime() <= Date.now();
 }
 
+export function computeLiveScore(responses: { isCorrect: boolean; marks: number }[]) {
+  return responses.filter((r) => r.isCorrect).reduce((sum, r) => sum + (r.marks || 1), 0);
+}
+
+function scoreFromResponses(
+  questionOrder: string[],
+  responses: { questionId: string; isCorrect: boolean; marks: number }[],
+) {
+  let score = 0;
+  for (const qid of questionOrder) {
+    const response = responses.find((r) => r.questionId === qid);
+    if (response?.isCorrect) score += response.marks || 1;
+  }
+  return score;
+}
+
+export async function rescoreAttempt(attemptId: string) {
+  const attempt = await prisma.quizAttempt.findUnique({
+    where: { id: attemptId },
+    include: { responses: true },
+  });
+  if (!attempt || attempt.status === 'in_progress') return attempt;
+
+  const score = scoreFromResponses(attempt.questionOrder, attempt.responses);
+  return prisma.quizAttempt.update({
+    where: { id: attemptId },
+    data: {
+      score,
+      maxScore: attempt.questionOrder.length,
+    },
+  });
+}
+
 export async function finalizeAttempt(attemptId: string, autoSubmitted: boolean) {
   const attempt = await prisma.quizAttempt.findUnique({
     where: { id: attemptId },
@@ -17,15 +50,7 @@ export async function finalizeAttempt(attemptId: string, autoSubmitted: boolean)
   });
   if (!attempt || attempt.status !== 'in_progress') return attempt;
 
-  const questions = attempt.quiz.questions;
-  const byId = new Map(questions.map((q) => [q.id, q]));
-  let score = 0;
-  for (const qid of attempt.questionOrder) {
-    const q = byId.get(qid);
-    if (!q) continue;
-    const response = attempt.responses.find((r) => r.questionId === qid);
-    if (response?.isCorrect) score += response.marks || 1;
-  }
+  const score = scoreFromResponses(attempt.questionOrder, attempt.responses);
 
   return prisma.quizAttempt.update({
     where: { id: attemptId },

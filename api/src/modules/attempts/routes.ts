@@ -10,7 +10,6 @@ import {
   finalizeAttempt,
   saveResponse,
 } from '../../lib/attempt-lifecycle.js';
-import { maybeReleaseLeaderboard } from '../../lib/leaderboard.js';
 
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
@@ -152,7 +151,6 @@ attemptsRouter.post('/:id/submit', requireAuth, requireStudent, async (req: Auth
       await finalizeAttempt(current.id, false);
     }
     const quiz = await prisma.quiz.findUnique({ where: { id: attempt.quizId } });
-    await maybeReleaseLeaderboard(attempt.quizId);
     const updated = await prisma.quizAttempt.findUnique({ where: { id: attempt.id } });
     res.json({
       attempt: {
@@ -186,10 +184,6 @@ attemptsRouter.post('/reattempt', requireAuth, requireAdmin, validateBody(reatte
     });
     const grant = await prisma.reattemptGrant.create({
       data: { studentId, quizId, note: note ?? null },
-    });
-    await prisma.quiz.update({
-      where: { id: quizId },
-      data: { leaderboardReleasedAt: null },
     });
     res.json({ grant });
   } catch (err) {

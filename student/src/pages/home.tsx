@@ -119,7 +119,7 @@ export function HomePage() {
           <p className="font-display text-2xl font-extrabold tabular-nums">
             {d?.ranks.individualRank ? `#${d.ranks.individualRank}` : '—'}
           </p>
-          <p className="text-sm text-muted-foreground">Individual rank after the latest released board.</p>
+          <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
         </ActionCard>
       </div>
     </div>

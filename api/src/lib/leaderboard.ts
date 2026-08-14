@@ -1,41 +1,9 @@
 import { prisma } from './prisma.js';
-
-export async function maybeReleaseLeaderboard(quizId: string) {
-  const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
-  if (!quiz || quiz.status !== 'published') return quiz;
-  const now = new Date();
-  if (quiz.endsAt > now) return quiz;
-
-  const active = await prisma.quizAttempt.count({
-    where: {
-      quizId,
-      isAuthoritative: true,
-      status: 'in_progress',
-    },
-  });
-  if (active > 0) return quiz;
-  if (quiz.leaderboardReleasedAt) return quiz;
-
-  return prisma.quiz.update({
-    where: { id: quizId },
-    data: { leaderboardReleasedAt: now },
-  });
-}
-
-export async function leaderboardPending(quizId: string) {
-  const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
-  if (!quiz) return { pending: true, reason: 'not_found' as const };
-  if (quiz.endsAt > new Date()) return { pending: true, reason: 'before_end' as const };
-  const active = await prisma.quizAttempt.count({
-    where: { quizId, isAuthoritative: true, status: 'in_progress' },
-  });
-  if (active > 0) return { pending: true, reason: 'active_attempts' as const, active };
-  return { pending: false as const, reason: 'released' as const };
-}
+import { computeLiveScore } from './attempt-lifecycle.js';
+import { LEADERBOARD_ATTEMPT_STATUSES } from './resolve-quiz.js';
 
 type Ranked = { rank: number; score: number; [k: string]: unknown };
 
-/** DENSE_RANK on score: ties share a rank; next distinct score is +1 (no gaps). */
 export function assignRanks<T extends { score: number }>(rows: T[]): (T & { rank: number })[] {
   let lastScore: number | null = null;
   let lastRank = 0;
@@ -71,30 +39,48 @@ function compareGroups<T extends { attempted: boolean; score: number; groupName:
   return a.groupId.localeCompare(b.groupId);
 }
 
-const studentInclude = { group: true, specialization: true } as const;
+const submittedStatuses = ['submitted', 'auto_submitted'] as const;
+
+const attemptInclude = {
+  student: { include: { group: true, specialization: true } },
+  responses: true,
+} as const;
+
+function attemptScore(status: string, score: number, responses: { isCorrect: boolean; marks: number }[]) {
+  if (status === 'in_progress') return computeLiveScore(responses);
+  return score;
+}
 
 export async function publishedQuizCount() {
   return prisma.quiz.count({ where: { status: { in: ['published', 'closed'] } } });
 }
 
-export async function dailyIndividual(quizId: string) {
-  const [students, attempts] = await Promise.all([
-    prisma.student.findMany({
-      where: { isActive: true },
-      include: studentInclude,
-    }),
-    prisma.quizAttempt.findMany({
-      where: {
-        quizId,
-        isAuthoritative: true,
-        status: { in: ['submitted', 'auto_submitted'] },
-      },
-    }),
-  ]);
+export async function latestDailyUpdate(quizId: string) {
+  const latest = await prisma.quizAttempt.findFirst({
+    where: {
+      quizId,
+      isAuthoritative: true,
+      status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: { updatedAt: true, submittedAt: true },
+  });
+  return latest?.submittedAt ?? latest?.updatedAt ?? null;
+}
 
-  const byStudent = new Map(attempts.map((a) => [a.studentId, a]));
-  const rows = students.map((s) => {
-    const attempt = byStudent.get(s.id);
+export async function dailyIndividual(quizId: string) {
+  const attempts = await prisma.quizAttempt.findMany({
+    where: {
+      quizId,
+      isAuthoritative: true,
+      status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
+      student: { isActive: true },
+    },
+    include: attemptInclude,
+  });
+
+  const rows = attempts.map((a) => {
+    const s = a.student;
     return {
       studentId: s.id,
       fullName: displayName(s.fullName, s.email),
@@ -103,9 +89,10 @@ export async function dailyIndividual(quizId: string) {
       groupName: s.group?.name ?? null,
       specializationId: s.specializationId,
       specializationName: s.specialization?.name ?? null,
-      score: attempt?.score ?? 0,
-      attempted: Boolean(attempt),
-      ...(attempt ? { maxScore: attempt.maxScore, status: attempt.status } : {}),
+      score: attemptScore(a.status, a.score, a.responses),
+      attempted: true,
+      maxScore: a.maxScore,
+      status: a.status,
     };
   });
   rows.sort(compareIndividuals);
@@ -114,19 +101,24 @@ export async function dailyIndividual(quizId: string) {
 
 export async function dailyGroup(quizId: string) {
   const individuals = await dailyIndividual(quizId);
-  const groups = await prisma.group.findMany({ where: { active: true } });
-  const totals = groups.map((g) => {
-    const members = individuals.filter((r) => r.groupId === g.id);
-    const attemptedCount = members.filter((m) => m.attempted).length;
-    return {
-      groupId: g.id,
-      groupName: g.name,
-      memberCount: members.length,
-      attemptedCount,
-      attempted: attemptedCount > 0,
-      score: members.reduce((sum, m) => sum + m.score, 0),
-    };
+  const groups = await prisma.group.findMany({
+    where: { active: true },
+    include: { _count: { select: { students: { where: { isActive: true } } } } },
   });
+  const totals = groups
+    .map((g) => {
+      const members = individuals.filter((r) => r.groupId === g.id);
+      const attemptedCount = members.length;
+      return {
+        groupId: g.id,
+        groupName: g.name,
+        memberCount: g._count.students,
+        attemptedCount,
+        attempted: attemptedCount > 0,
+        score: members.reduce((sum, m) => sum + m.score, 0),
+      };
+    })
+    .filter((g) => g.attempted);
   totals.sort(compareGroups);
   return assignRanks(totals);
 }
@@ -135,12 +127,12 @@ export async function overallIndividual() {
   const [students, attempts] = await Promise.all([
     prisma.student.findMany({
       where: { isActive: true },
-      include: studentInclude,
+      include: { group: true, specialization: true },
     }),
     prisma.quizAttempt.findMany({
       where: {
         isAuthoritative: true,
-        status: { in: ['submitted', 'auto_submitted'] },
+        status: { in: [...submittedStatuses] },
         quiz: { status: { in: ['published', 'closed'] } },
       },
     }),
