@@ -10,6 +10,7 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { env } from '../../config/env.js';
+import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 
 const uploadDir = path.resolve(env.UPLOAD_DIR, 'questions');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -271,6 +272,7 @@ function quizWindow(quiz: { startsAt: Date; endsAt: Date }) {
 
 quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
+    const attendanceMarkedToday = await hasTodayAttendanceMarked(req.auth!.sub);
     const quizzes = await prisma.quiz.findMany({
       where: { status: 'published' },
       include: {
@@ -283,6 +285,7 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
       orderBy: { scheduledDate: 'desc' },
     });
     res.json({
+      attendanceMarkedToday,
       quizzes: quizzes.map((q) => ({
         id: q.id,
         name: q.name,

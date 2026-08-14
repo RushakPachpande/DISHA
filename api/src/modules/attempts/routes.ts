@@ -10,6 +10,7 @@ import {
   finalizeAttempt,
   saveResponse,
 } from '../../lib/attempt-lifecycle.js';
+import { assertTodayAttendanceMarked } from '../../lib/attendance.js';
 
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
@@ -59,6 +60,8 @@ attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: A
     if (!grant && now > quiz.endsAt) {
       throw new AppError(400, "Today's quiz has ended.", 'ENDED');
     }
+
+    await assertTodayAttendanceMarked(req.auth!.sub);
 
     const orders = await buildAttemptOrders(quiz.id, quiz.questionShuffle, quiz.optionShuffle);
     const startedAt = new Date();

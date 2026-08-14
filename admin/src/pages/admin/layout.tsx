@@ -11,6 +11,7 @@ import {
   Trophy,
   Users,
   Video,
+  Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
 import { BrandLoading, BrandMark } from '@/components/brand';
@@ -64,7 +65,10 @@ const groups = [
   },
   {
     label: 'System',
-    items: [{ to: '/admin/settings', label: 'Settings', icon: Settings }],
+    items: [
+      { to: '/admin/settings', label: 'Settings', icon: Settings },
+      ...(import.meta.env.DEV ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench }] : []),
+    ],
   },
 ];
 

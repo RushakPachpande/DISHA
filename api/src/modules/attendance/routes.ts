@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
@@ -7,14 +6,22 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { getSettings } from '../../lib/settings.js';
-import { haversineMeters } from '../../lib/geo.js';
 import { hashToken } from '../../lib/auth-sessions.js';
+import {
+  assertSessionWindow,
+  combineDateTime,
+  newAttendanceToken,
+  serializeAdminSession,
+  studentAttendanceContext,
+  studentAttendanceDeepLink,
+  validateAndMark,
+} from '../../lib/attendance.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
-  date: z.string().min(8),
-  startsAt: z.string().min(8),
-  endsAt: z.string().min(8),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm'),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm'),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
   radiusMeters: z.number().int().min(20).max(2000).optional(),
@@ -29,110 +36,24 @@ const markSchema = z.object({
 
 export const attendanceRouter = Router();
 
-function newToken() {
-  return crypto.randomBytes(24).toString('base64url');
-}
-
-attendanceRouter.get('/today', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+attendanceRouter.get('/context', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
-    const session = await prisma.attendanceSession.findFirst({
-      where: { date: { gte: start, lt: end } },
-      include: { records: { where: { studentId: req.auth!.sub } } },
-    });
-    if (!session) return res.json({ session: null, record: null });
-    const now = new Date();
-    const already = session.records[0] ?? null;
-    const status = already
-      ? 'present'
-      : now < session.startsAt
-        ? 'upcoming'
-        : now > session.endsAt || !session.active
-          ? 'closed'
-          : 'pending';
-    res.json({
-      session: {
-        id: session.id,
-        name: session.name,
-        startsAt: session.startsAt,
-        endsAt: session.endsAt,
-        active: session.active,
-        status,
-      },
-      record: already,
-    });
+    res.json(await studentAttendanceContext(req.auth!.sub));
   } catch (err) {
     next(err);
   }
 });
 
 attendanceRouter.post(
-  '/validate-and-mark',
+  '/mark',
   requireAuth,
   requireStudent,
   validateBody(markSchema),
   async (req: AuthedRequest, res, next) => {
     try {
-      const { token, latitude, longitude, accuracy } = req.body as z.infer<typeof markSchema>;
-      const settings = await getSettings();
-      const session = await prisma.attendanceSession.findUnique({
-        where: { qrTokenHash: hashToken(token) },
-      });
-      if (!session) throw new AppError(400, 'Invalid attendance QR', 'INVALID_QR');
-      const now = new Date();
-      if (!session.active) throw new AppError(400, 'Attendance for this session is currently closed.', 'INACTIVE');
-      if (now < session.startsAt || now > session.endsAt || now > session.qrExpiresAt) {
-        throw new AppError(400, 'Attendance for this session is currently closed.', 'WINDOW_CLOSED');
-      }
-      const existing = await prisma.attendanceRecord.findUnique({
-        where: { studentId_sessionId: { studentId: req.auth!.sub, sessionId: session.id } },
-      });
-      if (existing) {
-        throw new AppError(409, 'Your attendance has already been recorded.', 'DUPLICATE_ATTENDANCE');
-      }
-
-      const lat = session.latitude;
-      const lng = session.longitude;
-      const radius = session.radiusMeters;
-      if (settings.attendanceLocationEnabled) {
-        const distance = haversineMeters(lat, lng, latitude, longitude);
-        if (distance > radius) {
-          throw new AppError(
-            400,
-            `You are outside the allowed campus area (${Math.round(distance)} m). Move closer and try again.`,
-            'OUTSIDE_GEOFENCE',
-            { distanceMeters: Math.round(distance), radiusMeters: radius },
-          );
-        }
-        const record = await prisma.attendanceRecord.create({
-          data: {
-            studentId: req.auth!.sub,
-            sessionId: session.id,
-            latitude,
-            longitude,
-            accuracy: accuracy ?? null,
-            distanceMeters: distance,
-            status: 'present',
-          },
-        });
-        return res.json({ record, message: 'Attendance marked successfully for today\'s session.' });
-      }
-
-      const record = await prisma.attendanceRecord.create({
-        data: {
-          studentId: req.auth!.sub,
-          sessionId: session.id,
-          latitude,
-          longitude,
-          accuracy: accuracy ?? null,
-          distanceMeters: 0,
-          status: 'present',
-        },
-      });
-      res.json({ record, message: 'Attendance marked successfully for today\'s session.' });
+      const body = req.body as z.infer<typeof markSchema>;
+      const result = await validateAndMark(req.auth!.sub, body);
+      res.json(result);
     } catch (err) {
       next(err);
     }
@@ -145,13 +66,7 @@ attendanceRouter.get('/admin', requireAuth, requireAdmin, async (_req, res, next
       include: { _count: { select: { records: true } } },
       orderBy: { date: 'desc' },
     });
-    res.json({
-      sessions: sessions.map((s) => ({
-        ...s,
-        presentCount: s._count.records,
-        qrTokenHash: undefined,
-      })),
-    });
+    res.json({ sessions: sessions.map((s) => serializeAdminSession(s)) });
   } catch (err) {
     next(err);
   }
@@ -161,13 +76,15 @@ attendanceRouter.post('/admin', requireAuth, requireAdmin, validateBody(sessionS
   try {
     const body = req.body as z.infer<typeof sessionSchema>;
     const settings = await getSettings();
-    const token = newToken();
-    const startsAt = new Date(body.startsAt);
-    const endsAt = new Date(body.endsAt);
+    const startsAt = combineDateTime(body.scheduledDate, body.startTime);
+    const endsAt = combineDateTime(body.scheduledDate, body.endTime);
+    assertSessionWindow(body.scheduledDate, startsAt, endsAt);
+
+    const token = newAttendanceToken();
     const session = await prisma.attendanceSession.create({
       data: {
         name: body.name,
-        date: new Date(body.date),
+        date: new Date(body.scheduledDate),
         startsAt,
         endsAt,
         qrTokenHash: hashToken(token),
@@ -178,7 +95,7 @@ attendanceRouter.post('/admin', requireAuth, requireAdmin, validateBody(sessionS
         radiusMeters: body.radiusMeters ?? settings.geofenceRadiusMeters,
       },
     });
-    res.status(201).json({ session: { ...session, token } });
+    res.status(201).json({ session: serializeAdminSession(session, 0) });
   } catch (err) {
     next(err);
   }
@@ -186,9 +103,12 @@ attendanceRouter.post('/admin', requireAuth, requireAdmin, validateBody(sessionS
 
 attendanceRouter.post('/admin/:id/activate', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const session = await prisma.attendanceSession.findUnique({ where: { id: req.params.id } });
+    const session = await prisma.attendanceSession.findUnique({
+      where: { id: req.params.id },
+      include: { _count: { select: { records: true } } },
+    });
     if (!session) throw new AppError(404, 'Session not found');
-    const token = newToken();
+    const token = newAttendanceToken();
     const updated = await prisma.attendanceSession.update({
       where: { id: session.id },
       data: {
@@ -196,11 +116,19 @@ attendanceRouter.post('/admin/:id/activate', requireAuth, requireAdmin, async (r
         qrTokenHash: hashToken(token),
         qrExpiresAt: session.endsAt,
       },
+      include: { _count: { select: { records: true } } },
     });
-    const origin = (req.headers.origin as string | undefined) ?? 'http://localhost:5173';
-    const payload = `${origin.replace(/\/$/, '')}/attendance?t=${encodeURIComponent(token)}`;
-    const qrDataUrl = await QRCode.toDataURL(payload, { margin: 1, width: 360 });
-    res.json({ session: updated, token, qrDataUrl, payload });
+    const qrDataUrl = await QRCode.toDataURL(token, {
+      margin: 1,
+      width: 1024,
+      errorCorrectionLevel: 'H',
+    });
+    res.json({
+      session: serializeAdminSession(updated),
+      token,
+      qrDataUrl,
+      deepLink: studentAttendanceDeepLink(),
+    });
   } catch (err) {
     next(err);
   }
@@ -211,30 +139,36 @@ attendanceRouter.post('/admin/:id/deactivate', requireAuth, requireAdmin, async 
     const updated = await prisma.attendanceSession.update({
       where: { id: req.params.id },
       data: { active: false },
+      include: { _count: { select: { records: true } } },
     });
-    res.json({ session: updated });
+    res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
     next(err);
   }
 });
 
-attendanceRouter.get('/admin/:id/qr', requireAuth, requireAdmin, async (req, res, next) => {
+attendanceRouter.delete('/admin/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const session = await prisma.attendanceSession.findUnique({
       where: { id: req.params.id },
       include: { _count: { select: { records: true } } },
     });
     if (!session) throw new AppError(404, 'Session not found');
-    res.json({
-      session: {
-        id: session.id,
-        name: session.name,
-        active: session.active,
-        startsAt: session.startsAt,
-        endsAt: session.endsAt,
-        presentCount: session._count.records,
-      },
+    await prisma.attendanceSession.delete({ where: { id: session.id } });
+    res.json({ ok: true, deletedPresentCount: session._count.records });
+  } catch (err) {
+    next(err);
+  }
+});
+
+attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const session = await prisma.attendanceSession.findUnique({
+      where: { id: req.params.id },
+      include: { _count: { select: { records: true } } },
     });
+    if (!session) throw new AppError(404, 'Session not found');
+    res.json({ session: serializeAdminSession(session) });
   } catch (err) {
     next(err);
   }

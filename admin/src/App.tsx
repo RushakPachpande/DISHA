@@ -56,6 +56,9 @@ const ReattemptPage = lazy(() =>
 const StudentDetailPage = lazy(() =>
   import('@/pages/admin/student-detail').then((m) => ({ default: m.StudentDetailPage })),
 );
+const DevToolsPage = import.meta.env.DEV
+  ? lazy(() => import('@/pages/admin/dev-tools').then((m) => ({ default: m.DevToolsPage })))
+  : null;
 
 function Fallback() {
   return <BrandLoading />;
@@ -86,6 +89,7 @@ export default function App() {
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="reattempt" element={<ReattemptPage />} />
+                {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}
               </Route>
               <Route path="/" element={<Navigate to="/admin" replace />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />

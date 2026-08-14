@@ -1,198 +1,277 @@
 ---
 name: Fix Attendance QR Mobile
-overview: "Fix mobile QR scanning in the student app (camera lifecycle, error UX, validation flow) and harden the attendance API for production: correct QR URLs, IST day bounds, structured failure dialogs, and server-side geo/time checks — only successful marks create records (present); everyone else is absent by inference."
+overview: "Server-authoritative attendance for separately hosted admin/student apps: dynamic admin session creation (quiz-style date/time), permission-gated in-app QR scan on mobile, strict server validation (geo, window, duplicates), and live present-count monitoring. Only successful server-validated marks create records with scannedAt timestamp; all others are absent."
 todos:
-  - id: fix-student-scanner
-    content: "Refactor student/src/pages/attendance.tsx: camera lifecycle, error handling, validating state, unified failure cards, location retry"
-    status: pending
-  - id: fix-api-validation
-    content: "API: STUDENT_APP_URL for QR payload, istDayBounds on /today, clock skew + GPS accuracy checks, structured error codes"
-    status: pending
-  - id: admin-live-polish
-    content: "Admin attendance-qr: show payload URL, tighten poll to 2s during active session"
-    status: pending
+  - id: api-server-authority
+    content: "API: STUDENT_APP_URL QR generation, IST session bounds, create validation (startsAt<endsAt), strict validate-and-mark rules, structured error codes"
+    status: completed
+  - id: admin-dynamic-create
+    content: "Revamp admin attendance.tsx: quiz-style Create Session dialog (name, date, start/end TimePickers), session list, link to live monitor"
+    status: completed
+  - id: admin-live-monitor
+    content: "Revamp attendance-qr.tsx: activate QR, present count polling, present mode; survives page refresh via server state"
+    status: completed
+  - id: student-permissions-scan
+    content: "Revamp student attendance.tsx: gate on camera+location permissions, in-app scan lifecycle, validating state, failure dialog with re-attempt"
+    status: completed
   - id: env-docs
     content: Update api/.env.example with STUDENT_APP_URL and attendance tuning vars
-    status: pending
+    status: completed
   - id: manual-mobile-test
-    content: "Verify on mobile Chrome + Safari: scan, geofence fail, permission denied, deep link from native camera"
-    status: pending
+    content: "Verify mobile Chrome + Safari: permission gate, scan, server rejections, duplicate block, window enforcement"
+    status: completed
 isProject: false
 ---
 
-# Fix Mobile Attendance QR + Production Readiness
+# Attendance Module — Server-Authoritative QR Flow
 
-## Current flow (already mostly correct)
+## Architecture principle: server calculates everything
+
+Admin, student, and API are **separately hosted**. The API is the single source of truth for:
+
+- QR payload URL (`STUDENT_APP_URL` env — never admin `Origin` header)
+- Session window (`startsAt` / `endsAt`) — stored and enforced server-side
+- Geofence center, radius (from session + settings)
+- Whether a mark is accepted (present record) or rejected (no record)
+- Present count, duplicate detection, and `scannedAt` timestamp
+
+Frontends only collect inputs (form fields, camera token, GPS coords) and render server responses. No client-side “mark present” decisions.
 
 ```mermaid
 sequenceDiagram
-  participant Admin
+  participant AdminUI
+  participant StudentUI
   participant API
-  participant Student
+  participant DB
 
-  Admin->>API: POST /admin (create today's session)
-  Admin->>API: POST /admin/:id/activate
-  API-->>Admin: qrDataUrl with student URL + token
-  Student->>Student: Scan QR (in-app camera or ?t= deep link)
-  Student->>Student: getCurrentPosition()
-  Student->>API: POST /validate-and-mark
-  API->>API: token + window + geofence checks
-  alt all pass
-    API->>API: create AttendanceRecord (present)
-  else any fail
-    API-->>Student: 400/409 error, no record
+  AdminUI->>API: POST /admin (name, date, startTime, endTime)
+  API->>API: combine IST datetime, validate window
+  API->>DB: AttendanceSession (inactive)
+  AdminUI->>API: POST /admin/:id/activate
+  API->>API: rotate token, build QR from STUDENT_APP_URL
+  API-->>AdminUI: qrDataUrl, presentCount=0
+
+  StudentUI->>StudentUI: request camera + location permissions
+  StudentUI->>StudentUI: scan QR in-app, extract token
+  StudentUI->>API: POST /validate-and-mark (token, lat, lng, accuracy)
+  API->>API: active, window, geofence, duplicate, GPS rules
+  alt valid
+    API->>DB: AttendanceRecord (present, scannedAt=now)
+    API-->>StudentUI: 200 success
+  else invalid
+    API-->>StudentUI: 4xx + code + message (no DB write)
   end
+
+  AdminUI->>API: GET /admin/:id/qr (poll or refresh)
+  API-->>AdminUI: presentCount from DB
 ```
 
-**Present/absent policy already matches your requirement:** only `AttendanceRecord` rows with `status: present` count. Reports compute absent as `registered - present` ([`api/src/modules/reports/routes.ts`](api/src/modules/reports/routes.ts)). Failed attempts never write a record.
+---
+
+## Business rules (confirmed)
+
+| Rule | Implementation |
+|------|----------------|
+| Only successful server-validated marks = present | Create `AttendanceRecord` only on full pass |
+| Failed attempts store nothing | HTTP error only; no record |
+| No marking after window ends | Server rejects `now > endsAt` with `WINDOW_CLOSED` |
+| No marking before window starts | Server rejects `now < startsAt` with `WINDOW_CLOSED` |
+| No duplicate records | `@@unique([studentId, sessionId])` + pre-check → `DUPLICATE_ATTENDANCE` |
+| Store marking time | `AttendanceRecord.scannedAt` (already in schema; set explicitly on create) |
+| Absent = no record | Reports already infer absent ([`api/src/modules/reports/routes.ts`](api/src/modules/reports/routes.ts)) |
 
 ---
 
-## Root causes — why mobile scan fails today
+## End-to-end flows
 
-### 1. Camera errors are swallowed (primary bug)
+### Admin flow (revamped UI)
 
-[`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx) — `startScan()` has **no try/catch**. If the camera is denied, unavailable, or the page is not a secure context (HTTP on a phone), `scanner.start()` throws and the UI stays stuck on **"Scanning…"** forever. The scan error callback is explicitly a no-op: `() => undefined`.
+**Page:** [`admin/src/pages/admin/attendance.tsx`](admin/src/pages/admin/attendance.tsx)
 
-### 2. QR encodes the wrong app URL
+1. **Attendance tab** — session list with name, date, window, status (`inactive` / `active` / `closed`), present count
+2. **Create Session** button → dialog (mirror quiz create pattern from [`admin/src/pages/admin/quizzes.tsx`](admin/src/pages/admin/quizzes.tsx)):
+   - **Name** — reference label (e.g. "Day 1 — Orientation")
+   - **Date** — `DatePicker` (separate input, `yyyy-MM-dd`)
+   - **Starts at** — `TimePicker` (separate input, `HH:mm`)
+   - **Ends at** — `TimePicker` (separate input, `HH:mm`)
+   - Submit → `POST /api/attendance/admin` with `{ name, scheduledDate, startTime, endTime }`
+3. **Server** combines date + times into `startsAt`/`endsAt`, validates `startsAt < endsAt`, sets `date`, geofence from settings, `active: false`
+4. Row action → **Open session** → [`admin/src/pages/admin/attendance-qr.tsx`](admin/src/pages/admin/attendance-qr.tsx)
+5. **Activate** → server generates QR (student URL + token), sets `active: true`
+6. **Monitor** — present count from server; poll every 2s while active; **page refresh** also works (count loaded from API, not local state)
+7. **Present mode** — fullscreen QR + live count for projector
+8. **Deactivate** — closes scanning (`active: false`); optional after `endsAt`
 
-[`api/src/modules/attendance/routes.ts`](api/src/modules/attendance/routes.ts) line 200 builds the QR from `req.headers.origin`. When admin activates from port **5174**, the QR points to the **admin app**, not the student app. Students who scan with the **native camera** land on the wrong origin. In-app scan still extracts the token from the URL, but this breaks the most common mobile workflow.
+Remove hardcoded "Create today's session" with fixed 08:00–20:00 ([`attendance.tsx` lines 34–48](admin/src/pages/admin/attendance.tsx)).
 
-### 3. Scanner lifecycle gaps
+### Student flow
 
-- No cleanup on unmount (camera can stay active after leaving the page)
-- No guard against double-start (tap "Scan QR" twice → duplicate `Html5Qrcode` on same DOM node)
-- Fixed `qrbox: 220` — not responsive on small/large screens
-- No fallback if `facingMode: 'environment'` fails (some desktops / front-camera-only devices)
+**Page:** [`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx)
 
-### 4. Incomplete failure UX
+1. Student logs in → home shows attendance status (from server `/api/students/me/dashboard`)
+2. **Mark attendance** → `/attendance`
+3. **Permission gate (mandatory before scan):**
+   - Request **location** via `navigator.geolocation.getCurrentPosition`
+   - Request **camera** via `html5-qrcode` / `getUserMedia`
+   - If either denied/unavailable → blocking screen with explanation + **Retry** (re-requests permissions)
+   - Scan button disabled until both granted
+   - Note: browsers cannot re-prompt after permanent deny — Retry re-attempts and guides user to OS/browser settings
+4. **Scan QR** in-app (primary path; no dependency on native camera app)
+5. On decode → **validating** spinner → `POST /api/attendance/validate-and-mark`
+6. **Server response:**
+   - **OK** → success screen ("Present", show `scannedAt` time)
+   - **Not OK** → warning dialog/card with server `message` + `code` + details; **Try again** returns to permission+scan flow (unless `DUPLICATE_ATTENDANCE` or `WINDOW_CLOSED`)
+7. Re-attempt allowed for fixable errors (geo, GPS accuracy, invalid QR after refresh, etc.)
 
-Only `OUTSIDE_GEOFENCE` and `DUPLICATE_ATTENDANCE` get dedicated screens. Other server codes (`INVALID_QR`, `INACTIVE`, `WINDOW_CLOSED`) fall through to a toast and reset — not the dialog/card explaining **what went wrong** that you want.
-
-"Enable location and try again" only resets view; it **does not re-request geolocation**.
-
-### 5. Production gaps (not mobile-specific but block realtime event use)
-
-| Gap | Risk |
-|-----|------|
-| `/today` uses server-local midnight; dashboard uses `istDayBounds()` | Wrong session on non-IST servers |
-| No client clock skew check | Device with wrong date/time can mark outside window |
-| GPS `accuracy` stored but never validated | Very imprecise/spoofed coords accepted |
-| Admin polls every 5s | Acceptable for induction scale; can tighten |
-| HTTP dev on LAN | Camera + geolocation blocked on real phones without HTTPS |
-
----
-
-## Implementation plan
-
-### Phase A — Fix mobile scan (student app)
-
-**File:** [`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx)
-
-Refactor into a small state machine:
-
-| State | UI |
-|-------|-----|
-| `ready` | Instructions + "Scan QR" button |
-| `scanning` | Live camera preview |
-| `validating` | Spinner — "Verifying location & attendance…" |
-| `success` | Present confirmation (existing) |
-| `failure` | Structured error card with reason + retry |
-
-**Scanner fixes:**
-- Wrap `startScan()` in try/catch; map errors to `failure` states:
-  - `NotAllowedError` → camera permission denied (+ link hint to browser settings)
-  - `NotFoundError` / no camera → no camera available
-  - insecure context → "Open the student app over HTTPS"
-- Add `stopScan()` helper; call on unmount via `useEffect` cleanup
-- Block double-start if already scanning
-- Dynamic `qrbox`: ~70% of `#qr-reader` width (html5-qrcode supports a function)
-- Camera fallback: try `{ facingMode: 'environment' }`, then `{ facingMode: 'user' }`
-- After decode: set `validating` (not `ready`) until API responds
-
-**Geolocation fixes:**
-- Extract `requestLocation()` helper used by both scan flow and `?t=` deep link
-- Retry button calls `requestLocation()` again (not just `setView({ kind: 'ready' })`)
-- Increase timeout to 15s for indoor GPS; show accuracy in failure UI when relevant
-
-**Unified failure card** (reuse existing Card + [`ConfirmDialog`](student/src/components/confirm-dialog.tsx) pattern where appropriate):
-
-| Code | Title | Action |
-|------|-------|--------|
-| `OUTSIDE_GEOFENCE` | Outside venue | Show distance vs allowed radius; retry |
-| `LOCATION_DENIED` | Location blocked | OS settings guidance; retry |
-| `LOCATION_TIMEOUT` | GPS timeout | Move outdoors / retry |
-| `INVALID_QR` | Invalid QR | Rescan |
-| `INACTIVE` / `WINDOW_CLOSED` | Session closed | Back to home |
-| `DUPLICATE_ATTENDANCE` | Already marked | (existing screen) |
-| `CLOCK_SKEW` | Device time incorrect | Fix date/time; retry |
-| `POOR_GPS_ACCURACY` | Location too imprecise | Wait for better GPS; retry |
-| `CAMERA_DENIED` | Camera blocked | Settings guidance; retry |
-
-Send `clientTimestamp: new Date().toISOString()` in the POST body.
-
----
-
-### Phase B — API hardening
-
-**File:** [`api/src/config/env.ts`](api/src/config/env.ts) + [`api/.env.example`](api/.env.example)
-
-Add:
-```ts
-STUDENT_APP_URL: z.string().url().default('http://localhost:5173')
-ATTENDANCE_MAX_CLOCK_SKEW_MS: z.coerce.number().default(300_000) // 5 min
-ATTENDANCE_MAX_GPS_ACCURACY_M: z.coerce.number().default(100)
-```
+### Server flow (`validate-and-mark`)
 
 **File:** [`api/src/modules/attendance/routes.ts`](api/src/modules/attendance/routes.ts)
 
-1. **QR payload** — replace Origin header with `env.STUDENT_APP_URL`:
-   ```ts
-   const payload = `${env.STUDENT_APP_URL.replace(/\/$/, '')}/attendance?t=${encodeURIComponent(token)}`;
-   ```
+Evaluate in order; fail fast with structured `{ error, code, ...details }`:
 
-2. **IST day bounds** — fix `GET /today` to use `istDayBounds()` from [`api/src/lib/ist-date.ts`](api/src/lib/ist-date.ts) (same as dashboard in [`api/src/modules/students/routes.ts`](api/src/modules/students/routes.ts)).
+1. Valid body (token, latitude, longitude, optional accuracy)
+2. Token matches active session hash → else `INVALID_QR`
+3. Session `active === true` → else `INACTIVE`
+4. `startsAt <= serverNow <= endsAt` and `serverNow <= qrExpiresAt` → else `WINDOW_CLOSED`
+5. No existing record for `(studentId, sessionId)` → else `DUPLICATE_ATTENDANCE`
+6. If geofence enabled: GPS accuracy ≤ max threshold → else `POOR_GPS_ACCURACY`
+7. If geofence enabled: haversine distance ≤ radius → else `OUTSIDE_GEOFENCE`
+8. **Create record:** `{ status: present, scannedAt: new Date(), latitude, longitude, accuracy, distanceMeters }`
+9. Return `{ record, message }`
 
-3. **Extend `markSchema`:**
-   ```ts
-   clientTimestamp: z.string().datetime().optional()
-   ```
-
-4. **New validations in `validate-and-mark`** (before creating record):
-   - If `clientTimestamp` provided and `|serverNow - clientTime| > ATTENDANCE_MAX_CLOCK_SKEW_MS` → `CLOCK_SKEW` with details `{ serverTime, clientTime, maxSkewMs }`
-   - If geofence enabled and `accuracy > ATTENDANCE_MAX_GPS_ACCURACY_M` → `POOR_GPS_ACCURACY` with `{ accuracyMeters, maxAccuracyMeters }`
-   - Keep existing: token, active, window, duplicate, geofence distance
-
-5. **Structured error responses** — all attendance failures return `{ error, code, ...details }` (already supported by [`api/src/lib/errors.ts`](api/src/lib/errors.ts)).
-
-No schema migration needed — failed attempts still write nothing.
+All datetime/window checks use **server clock** (`new Date()`), not client time. Client timestamp is not trusted for acceptance.
 
 ---
 
-### Phase C — Admin polish for live event
+## Root causes — mobile scan broken today
+
+| Issue | Location | Fix |
+|-------|----------|-----|
+| Camera errors swallowed; UI stuck on "Scanning…" | [`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx) `startScan()` | try/catch + permission gate |
+| No mandatory permission gate before scan | same | block until camera + location granted |
+| QR URL built from admin `Origin` (wrong host) | [`api/.../attendance/routes.ts`](api/src/modules/attendance/routes.ts) L200 | `env.STUDENT_APP_URL` |
+| Admin create hardcodes today 08:00–20:00 | [`admin/.../attendance.tsx`](admin/src/pages/admin/attendance.tsx) | quiz-style dialog |
+| `/today` uses server-local midnight, not IST | API `/today` | `istDayBounds()` |
+| Incomplete failure UX (toast only for most errors) | student page | unified warning dialog |
+
+---
+
+## Implementation phases
+
+### Phase A — API (server authority)
+
+**Files:** [`api/src/config/env.ts`](api/src/config/env.ts), [`api/.env.example`](api/.env.example), [`api/src/modules/attendance/routes.ts`](api/src/modules/attendance/routes.ts)
+
+**Env vars:**
+```ts
+STUDENT_APP_URL: z.string().url().default('http://localhost:5173')
+ATTENDANCE_MAX_GPS_ACCURACY_M: z.coerce.number().default(100)
+```
+
+**Create session schema** — accept quiz-style fields:
+```ts
+{ name, scheduledDate: 'yyyy-MM-dd', startTime: 'HH:mm', endTime: 'HH:mm' }
+```
+Server combines using same local-date pattern as quiz admin (`combine()` logic), stores `date`, `startsAt`, `endsAt`. Validate:
+- `startsAt < endsAt`
+- `scheduledDate` aligns with session date
+- Duplicate date → 409 (existing `@@unique([date])`)
+
+**Activate** — QR payload:
+```ts
+`${env.STUDENT_APP_URL}/attendance?t=${token}`
+```
+Return `{ qrDataUrl, payload, session, presentCount }`.
+
+**GET /today** and dashboard attendance — use `istDayBounds()` consistently.
+
+**validate-and-mark** — strict server rules above; explicit `scannedAt: new Date()` on create.
+
+No migration needed — `scannedAt` column already exists.
+
+---
+
+### Phase B — Admin UI (dynamic creation + monitoring)
+
+**File:** [`admin/src/pages/admin/attendance.tsx`](admin/src/pages/admin/attendance.tsx)
+
+- Replace inline name + "Create today's session" with **Create Session** dialog
+- Reuse from quizzes: `DatePicker`, `TimePicker`, `combine()`, form validation, `Dialog` shell
+- Session list columns: Name, Date, Window, Status badge, Present count, Actions (Open / Activate inline optional)
+- Empty state when no sessions
 
 **File:** [`admin/src/pages/admin/attendance-qr.tsx`](admin/src/pages/admin/attendance-qr.tsx)
 
-- After activate, show the **payload URL** below the QR so ops can verify it points to the student domain
-- Tighten poll interval to **2s** while session is `active` (present count feels realtime enough for ~500 students without SSE infrastructure)
-- Optional small UX: show "Session window" times in present mode
+- Session detail + live monitor page
+- Show: name, date, window, status, **present count** (from API)
+- **Activate / refresh QR** — stores `qrDataUrl` from server; on page refresh, re-fetch session status; if session still active, show "Activate again to refresh QR" (token rotates on activate — document this for ops)
+- Poll `GET /admin/:id/qr` every **2s** while `active`
+- Present mode (existing fullscreen UI)
+- Deactivate with confirm dialog
+- Display server `payload` URL for ops verification
 
-No admin workflow change — daily flow stays: **Create today's session → Live QR → Activate → Present mode → Deactivate**.
+Optional improvement: persist last `qrDataUrl` is **not** required — refresh + re-activate is acceptable since page refresh for count is the requirement.
 
 ---
 
-### Phase D — Production deployment checklist
+### Phase C — Student UI (permission gate + in-app scan)
+
+**File:** [`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx)
+
+**State machine:**
+
+| State | Behavior |
+|-------|----------|
+| `checking_permissions` | Probe location + camera availability |
+| `permissions_required` | Blocking card; Retry re-requests both |
+| `ready` | Scan button enabled |
+| `scanning` | In-app camera (html5-qrcode) |
+| `validating` | Spinner while API call in flight |
+| `success` | Present confirmed + time |
+| `failure` | Warning dialog with server message + Try again |
+| `duplicate` | Already marked (terminal) |
+| `closed` | Window closed (terminal) |
+
+**Permission gate:**
+```ts
+async function ensurePermissions(): Promise<'granted' | 'denied'>
+```
+1. Call `getCurrentPosition` (15s timeout, high accuracy)
+2. Call `Html5Qrcode.getCameras()` or short-lived `getUserMedia` probe
+3. Return granted only if both succeed; on page entry and on every Retry
+
+**Scanner:**
+- try/catch on `start()`, cleanup on unmount, no double-start
+- Dynamic `qrbox` (~70% container width)
+- Camera fallback: `environment` → `user`
+- After decode: stop camera → `validating` → API
+
+**Failure dialog** (reuse [`ConfirmDialog`](student/src/components/confirm-dialog.tsx)):
+
+| Code | Message focus | Retry? |
+|------|---------------|--------|
+| `OUTSIDE_GEOFENCE` | Distance vs allowed radius | Yes |
+| `POOR_GPS_ACCURACY` | GPS too imprecise | Yes |
+| `INVALID_QR` | QR expired or invalid | Yes (rescan) |
+| `INACTIVE` / `WINDOW_CLOSED` | Outside session window | No |
+| `DUPLICATE_ATTENDANCE` | Already present | No |
+| Camera/location local errors | Permission instructions | Yes |
+
+Remove reliance on `?t=` deep-link auto-mark on mount as primary path (keep as optional convenience if student opens link while logged in, but still runs permission gate + server validation).
+
+---
+
+### Phase D — Production checklist
 
 | Requirement | Action |
 |-------------|--------|
-| HTTPS on student domain | Required for camera + geolocation on iOS/Android |
-| `STUDENT_APP_URL=https://student.yourdomain.com` | Set on API in production |
-| `CORS_ORIGIN` includes prod student + admin URLs | Already env-driven |
-| `VITE_API_URL` on student/admin if API is on separate host | Existing pattern |
-| Geofence tuning | Verify campus lat/lng + radius in admin Settings before event |
-| Load test | ~200 concurrent scans in window; DB unique constraint handles races |
+| HTTPS on student domain | Required for camera + geolocation on real phones |
+| `STUDENT_APP_URL=https://student.yourdomain.com` | API env in production |
+| `CORS_ORIGIN` includes prod admin + student URLs | API env |
+| Geofence tuned in admin Settings | Before event day |
+| One session per date | Existing DB constraint; show clear error on duplicate create |
 
-**Out of scope (defer unless you ask):** SSE/WebSocket push, failed-attempt audit table, auto-deactivate at `endsAt`. Polling at 2s is sufficient for induction-day monitoring.
+**Deferred:** SSE/WebSocket, failed-attempt audit table, auto-deactivate cron.
 
 ---
 
@@ -200,21 +279,23 @@ No admin workflow change — daily flow stays: **Create today's session → Live
 
 | File | Changes |
 |------|---------|
-| [`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx) | Scanner lifecycle, failure UX, validating state, clientTimestamp |
-| [`api/src/modules/attendance/routes.ts`](api/src/modules/attendance/routes.ts) | STUDENT_APP_URL, IST fix, clock/GPS validation |
-| [`api/src/config/env.ts`](api/src/config/env.ts) | New env vars |
+| [`api/src/config/env.ts`](api/src/config/env.ts) | `STUDENT_APP_URL`, GPS accuracy threshold |
 | [`api/.env.example`](api/.env.example) | Document new vars |
-| [`admin/src/pages/admin/attendance-qr.tsx`](admin/src/pages/admin/attendance-qr.tsx) | Payload URL display, faster poll |
+| [`api/src/modules/attendance/routes.ts`](api/src/modules/attendance/routes.ts) | Server-side create/activate/validate; IST `/today` |
+| [`admin/src/pages/admin/attendance.tsx`](admin/src/pages/admin/attendance.tsx) | Quiz-style create dialog, session list |
+| [`admin/src/pages/admin/attendance-qr.tsx`](admin/src/pages/admin/attendance-qr.tsx) | Live monitor, poll, present mode |
+| [`student/src/pages/attendance.tsx`](student/src/pages/attendance.tsx) | Permission gate, scan lifecycle, failure dialog |
 
 ---
 
 ## Test plan
 
-1. **Desktop Chrome** — scan works, geofence failure shows distance dialog, invalid token shows error card
-2. **Mobile Chrome (Android) + Safari (iOS)** — camera opens, scan succeeds, permission-denied shows actionable error (not stuck spinner)
-3. **Native camera deep link** — QR from admin activate opens student `/attendance?t=…` on correct domain
-4. **Location denied / timeout** — retry actually re-requests GPS
-5. **Clock skew** — set device time +10 min → `CLOCK_SKEW` dialog, no record created
-6. **Duplicate scan** — second attempt → `DUPLICATE_ATTENDANCE`, still one record
-7. **Reports** — student without record shows Absent; successful mark shows Present
-8. **Admin present count** — updates within ~2s of successful mark
+1. **Admin create** — dialog with name/date/start/end; server rejects end before start; duplicate date shows error
+2. **Admin activate** — QR payload uses `STUDENT_APP_URL`, not admin origin
+3. **Admin monitor** — present count increments; page refresh shows updated count
+4. **Student permissions** — scan blocked until camera + location granted; Retry re-prompts
+5. **Mobile (Chrome + Safari)** — in-app scan succeeds; permission deny shows actionable error (not stuck spinner)
+6. **Server window** — mark before `startsAt` or after `endsAt` → rejected, no record
+7. **Geofence** — outside radius → warning dialog, no record; inside → present + `scannedAt` stored
+8. **Duplicate** — second successful-path attempt → `DUPLICATE_ATTENDANCE`, one record only
+9. **Reports** — present/absent matches record presence

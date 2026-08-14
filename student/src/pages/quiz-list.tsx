@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ClipboardList, Clock, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { ActionCard } from '@/components/action-cards';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageEmpty, PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -66,10 +67,21 @@ export function QuizListPage() {
   const navigate = useNavigate();
   const [prestart, setPrestart] = useState<QuizRow | null>(null);
   const [starting, setStarting] = useState(false);
+  const [attendanceBlock, setAttendanceBlock] = useState(false);
   const q = useQuery({
     queryKey: ['quizzes-active'],
-    queryFn: () => api<{ quizzes: QuizRow[] }>('/api/quizzes/active'),
+    queryFn: () => api<{ quizzes: QuizRow[]; attendanceMarkedToday: boolean }>('/api/quizzes/active'),
   });
+
+  const attendanceMarkedToday = q.data?.attendanceMarkedToday ?? false;
+
+  function requestStart(quiz: QuizRow) {
+    if (!attendanceMarkedToday) {
+      setAttendanceBlock(true);
+      return;
+    }
+    setPrestart(quiz);
+  }
 
   async function start(quiz: QuizRow) {
     try {
@@ -77,11 +89,21 @@ export function QuizListPage() {
         navigate(`/quiz/${quiz.attempt.id}`);
         return;
       }
+      if (!attendanceMarkedToday) {
+        setPrestart(null);
+        setAttendanceBlock(true);
+        return;
+      }
       setStarting(true);
       const res = await api<{ attempt: { id: string } }>(`/api/attempts/start/${quiz.id}`, { method: 'POST' });
       setPrestart(null);
       navigate(`/quiz/${res.attempt.id}`);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'ATTENDANCE_REQUIRED') {
+        setPrestart(null);
+        setAttendanceBlock(true);
+        return;
+      }
       toast.error(err instanceof ApiError ? err.message : 'Could not start quiz');
     } finally {
       setStarting(false);
@@ -149,7 +171,7 @@ export function QuizListPage() {
                     Resume
                   </Button>
                 ) : live ? (
-                  <Button variant="success" size="lg" onClick={() => setPrestart(quiz)}>
+                  <Button variant="success" size="lg" onClick={() => requestStart(quiz)}>
                     Start quiz
                   </Button>
                 ) : quiz.window === 'upcoming' ? (
@@ -205,6 +227,20 @@ export function QuizListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={attendanceBlock}
+        onOpenChange={setAttendanceBlock}
+        title="Attendance required"
+        description="You must mark today's attendance before starting the quiz. Scan the QR displayed in the hall, then return here."
+        confirmLabel="Mark attendance"
+        cancelLabel="Close"
+        variant="warning"
+        onConfirm={() => {
+          setAttendanceBlock(false);
+          navigate('/attendance');
+        }}
+      />
     </div>
   );
 }

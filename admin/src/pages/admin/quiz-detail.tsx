@@ -65,6 +65,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import { randomId } from '@/lib/utils';
 
 const QUESTION_TYPES = [
   { value: 'single_mcq', label: 'Single choice' },
@@ -185,7 +186,7 @@ function questionTypeLabel(type: string) {
 }
 
 function newOption(partial?: Partial<OptionRow>): OptionRow {
-  return { id: crypto.randomUUID(), text: '', correct: false, imagePath: '', ...partial };
+  return { id: randomId(), text: '', correct: false, imagePath: '', ...partial };
 }
 
 function defaultOptions(): OptionRow[] {

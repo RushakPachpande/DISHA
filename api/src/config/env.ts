@@ -10,6 +10,10 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   MEDIA_DIR: z.string().default('./media'),
   CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174'),
+  STUDENT_APP_URL: z.string().url().default('http://localhost:5173'),
+  ADMIN_APP_URL: z.string().url().default('http://localhost:5174'),
+  CORS_ALLOW_PRIVATE_NETWORK: z.coerce.boolean().default(true),
+  ATTENDANCE_MAX_GPS_ACCURACY_M: z.coerce.number().default(100),
 });
 
 export type Env = z.infer<typeof envSchema>;
