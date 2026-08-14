@@ -6,6 +6,7 @@ import { BrandLoading } from '@/components/brand';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const AdminLoginPage = lazy(() =>
   import('@/pages/admin-login').then((m) => ({ default: m.AdminLoginPage })),
@@ -52,6 +53,9 @@ const SettingsPage = lazy(() =>
 const ReattemptPage = lazy(() =>
   import('@/pages/admin/reattempt').then((m) => ({ default: m.ReattemptPage })),
 );
+const StudentDetailPage = lazy(() =>
+  import('@/pages/admin/student-detail').then((m) => ({ default: m.StudentDetailPage })),
+);
 
 function Fallback() {
   return <BrandLoading />;
@@ -61,6 +65,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
+      <TooltipProvider>
       <AuthProvider>
         <BrowserRouter>
           <Suspense fallback={<Fallback />}>
@@ -69,6 +74,7 @@ export default function App() {
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<AdminDashboardPage />} />
                 <Route path="students" element={<StudentsPage />} />
+                <Route path="students/:id" element={<StudentDetailPage />} />
                 <Route path="groups" element={<GroupsPage />} />
                 <Route path="specializations" element={<SpecializationsPage />} />
                 <Route path="attendance" element={<AttendancePage />} />
@@ -88,6 +94,7 @@ export default function App() {
         </BrowserRouter>
         <Toaster position="top-right" />
       </AuthProvider>
+      </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

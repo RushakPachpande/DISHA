@@ -55,8 +55,8 @@ export function StudentShell() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="border-b-[3px] border-b-brand-green bg-card">
-        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 md:px-6">
+      <header className="sticky top-0 z-20 border-b-[3px] border-b-brand-green bg-card/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-3 md:px-6">
           <BrandMark className="min-w-0 flex-1 items-start text-left md:flex-none" />
           <TabLinks className="hidden flex-1 items-center justify-center gap-1 md:flex" />
           <div className="ml-auto flex shrink-0 items-center">
@@ -73,7 +73,7 @@ export function StudentShell() {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
         <Outlet />
       </main>
       <nav className="fixed inset-x-0 bottom-0 flex border-t bg-card pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">

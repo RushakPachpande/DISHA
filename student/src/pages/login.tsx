@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Mail } from 'lucide-react';
 import { toast } from 'sonner';
+import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
 import { PasswordInput } from '@/components/password-input';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 
@@ -32,46 +34,56 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
-      <ThemeToggle className="absolute top-3 right-3" />
-      <BrandMark variant="hero" subtitle="Student portal" />
+    <AuthShell>
+      <BrandMark variant="hero" subtitle="Engage · Compete · Learn" />
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
+          <CardTitle className="font-display text-2xl">Welcome back</CardTitle>
+          <CardDescription>Sign in to continue your induction journey.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Password</Label>
-              <PasswordInput
-                id="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" disabled={busy}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <InputGroup>
+                  <InputGroupAddon>
+                    <Mail />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    autoComplete="email"
+                  />
+                </InputGroup>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <PasswordInput
+                  id="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                />
+              </Field>
+            </FieldGroup>
+            <Button type="submit" size="lg" disabled={busy}>
+              {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
           <p className="mt-4 text-center text-sm text-muted-foreground">
-            New student?{' '}
-            <Link className="text-primary" to="/register">
-              Register
+            New to the induction?{' '}
+            <Link className="font-medium text-primary" to="/register">
+              Create account
             </Link>
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthShell>
   );
 }

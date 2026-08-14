@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import {
   Dialog,
@@ -458,12 +459,8 @@ export function QuizDetailPage() {
     }
   }
 
-  async function onImport() {
+  async function importQuestions(file: File) {
     if (!id) return;
-    const file = await pickFile(
-      '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
-    );
-    if (!file) return;
     setImporting(true);
     try {
       const fd = new FormData();
@@ -499,6 +496,14 @@ export function QuizDetailPage() {
     } finally {
       setImporting(false);
     }
+  }
+
+  async function onImport() {
+    const file = await pickFile(
+      '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+    );
+    if (!file) return;
+    await importQuestions(file);
   }
 
   async function onSampleDownload() {
@@ -580,7 +585,7 @@ export function QuizDetailPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Button variant="ghost" size="sm" asChild className="-ml-2">
             <Link to="/admin/quizzes">
               <ArrowLeft className="size-4" />
@@ -650,14 +655,23 @@ export function QuizDetailPage() {
           <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
-            {importing ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Upload className="size-4" />
-            )}
-            Import
-          </Button>
+          <Card
+            className="flex min-h-24 flex-1 items-center justify-center border-dashed"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const file = e.dataTransfer.files[0];
+              if (file) void importQuestions(file);
+            }}
+          >
+            <CardContent className="flex flex-wrap items-center justify-center gap-2 pt-4">
+              <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
+                {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                Import
+              </Button>
+              <p className="text-xs text-muted-foreground">or drop .xlsx / .csv here</p>
+            </CardContent>
+          </Card>
           <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
             Sample Excel
           </Button>
@@ -761,8 +775,8 @@ export function QuizDetailPage() {
             <SheetTitle>{editingQuestionId ? 'Edit question' : 'Add question'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuestion(e)}>
-            <SheetBody className="space-y-4">
-              <div className="space-y-2">
+            <SheetBody className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
                 <Label>Question text</Label>
                 <Textarea
                   required
@@ -770,7 +784,7 @@ export function QuizDetailPage() {
                   onChange={(e) => setQuestionForm({ ...questionForm, text: e.target.value })}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label>Type</Label>
                 <Select
                   value={questionForm.type}
@@ -792,7 +806,7 @@ export function QuizDetailPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label>Question image (optional)</Label>
                 <Input
                   placeholder="https://… or /uploads/…"
@@ -838,7 +852,7 @@ export function QuizDetailPage() {
                   />
                 ) : null}
               </div>
-              <div className="space-y-3">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <Label>Answer options</Label>
                   <Button
@@ -853,20 +867,29 @@ export function QuizDetailPage() {
                     Add option
                   </Button>
                 </div>
-                <div className="space-y-2">
+                <RadioGroup
+                  className="flex flex-col gap-2"
+                  value={
+                    multiCorrect
+                      ? undefined
+                      : String(Math.max(0, questionForm.options.findIndex((o) => o.correct)))
+                  }
+                  onValueChange={(v) => {
+                    if (!multiCorrect) setSingleCorrect(Number(v));
+                  }}
+                >
                   {questionForm.options.map((opt, index) => (
-                    <div key={opt.id} className="space-y-2 rounded-lg border p-3">
+                    <div key={opt.id} className="flex flex-col gap-2 rounded-lg border p-3">
                       <div className="flex items-center gap-2">
-                        <input
-                          type={multiCorrect ? 'checkbox' : 'radio'}
-                          name="correct-option"
-                          checked={opt.correct}
-                          onChange={() =>
-                            multiCorrect ? toggleMultiCorrect(index) : setSingleCorrect(index)
-                          }
-                          className="size-4 shrink-0"
-                          title="Mark as correct"
-                        />
+                        {multiCorrect ? (
+                          <Checkbox
+                            checked={opt.correct}
+                            onCheckedChange={() => toggleMultiCorrect(index)}
+                            aria-label="Mark as correct"
+                          />
+                        ) : (
+                          <RadioGroupItem value={String(index)} aria-label="Mark as correct" />
+                        )}
                         <Input
                           value={opt.text}
                           placeholder={`Option ${index + 1}`}
@@ -941,7 +964,7 @@ export function QuizDetailPage() {
                       ) : null}
                     </div>
                   ))}
-                </div>
+                </RadioGroup>
                 <p className="text-xs text-muted-foreground">
                   {multiCorrect
                     ? 'Check all correct answers.'
@@ -976,8 +999,8 @@ export function QuizDetailPage() {
           </SheetHeader>
           {quizForm ? (
             <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuiz(e)}>
-              <SheetBody className="space-y-4">
-                <div className="space-y-2">
+              <SheetBody className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
                   <Label>Name</Label>
                   <Input
                     required
@@ -986,7 +1009,7 @@ export function QuizDetailPage() {
                     onChange={(e) => setQuizForm({ ...quizForm, name: e.target.value })}
                   />
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label>Scheduled date</Label>
                   <DatePicker
                     value={parseLocalDate(quizForm.scheduledDate)}
@@ -997,7 +1020,7 @@ export function QuizDetailPage() {
                   />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
+                  <div className="flex flex-col gap-2">
                     <Label>Starts At</Label>
                     <TimePicker
                       value={parseTime(quizForm.startTime)}
@@ -1007,7 +1030,7 @@ export function QuizDetailPage() {
                       placeholder="Pick start time"
                     />
                   </div>
-                  <div className="space-y-2">
+                  <div className="flex flex-col gap-2">
                     <Label>Ends At</Label>
                     <TimePicker
                       value={parseTime(quizForm.endTime)}
@@ -1018,7 +1041,7 @@ export function QuizDetailPage() {
                     />
                   </div>
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label>Duration (minutes)</Label>
                   <Input
                     type="number"
@@ -1127,7 +1150,7 @@ export function QuizDetailPage() {
                   ) : (
                     <AlertCircle className="mt-0.5 size-5 text-destructive" />
                   )}
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     <DialogTitle>{importResult.title}</DialogTitle>
                     <DialogDescription>{importResult.summary}</DialogDescription>
                   </div>
@@ -1148,7 +1171,7 @@ export function QuizDetailPage() {
               </DialogHeader>
               {importResult.issues.length > 0 ? (
                 <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-                  <ul className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                  <ul className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
                     {importResult.issues.map((issue, index) => (
                       <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
                         <span className="text-muted-foreground">{index + 1}.</span>

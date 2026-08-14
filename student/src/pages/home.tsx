@@ -1,8 +1,11 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { ClipboardList, QrCode, Trophy, Users } from 'lucide-react';
+import { ActionCard } from '@/components/action-cards';
+import { HomeSkeleton, PageError } from '@/components/page-state';
+import { ProgramHero } from '@/components/program-hero';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -28,72 +31,97 @@ export function HomePage() {
   });
   const d = q.data;
 
+  if (q.isPending) return <HomeSkeleton />;
+  if (q.isError) {
+    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load your dashboard.'} />;
+  }
+
+  const att = d?.attendance;
+  const quiz = d?.quiz;
+  const attPending = att?.status === 'pending';
+  const quizLive = quiz && (!quiz.attempt || quiz.attempt.status === 'in_progress');
+
   return (
-    <div className="flex flex-col gap-4">
-      <section className="rounded-xl border border-primary/15 bg-card px-5 py-6 shadow-sm">
-        <p className="text-xs font-medium tracking-wide text-brand-green uppercase">PGDM Induction</p>
-        <h1 className="mt-1 text-2xl font-semibold">Hi, {user?.fullName ?? 'student'}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {d?.group ? `Group ${d.group.name}` : 'Select a group to compete'}
-          {d?.ranks.individualRank ? ` · Individual #${d.ranks.individualRank}` : ''}
-          {d?.ranks.groupRank ? ` · Group #${d.ranks.groupRank}` : ''}
-        </p>
-      </section>
+    <div className="enter-up flex flex-col gap-4">
+      <ProgramHero
+        name={user?.fullName ?? 'student'}
+        groupName={d?.group?.name}
+        individualRank={d?.ranks.individualRank}
+        groupRank={d?.ranks.groupRank}
+      />
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Today's attendance</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm">{d?.attendance?.name ?? 'No session today'}</span>
-              <Badge variant={d?.attendance?.status === 'present' ? 'success' : 'outline'}>
-                {d?.attendance?.status ?? 'unavailable'}
-              </Badge>
-            </div>
-            {d?.attendance?.status === 'pending' ? (
-              <Button variant="success" asChild>
-                <Link to="/attendance">Scan QR to mark attendance</Link>
-              </Button>
-            ) : null}
-          </CardContent>
-        </Card>
+        <ActionCard icon={<QrCode />} title="Today's attendance" description={att?.name ?? 'No session today'}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm">Status</span>
+            <Badge variant={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'outline'}>
+              {att?.status ?? 'unavailable'}
+            </Badge>
+          </div>
+          {attPending ? (
+            <Button variant="success" size="lg" asChild>
+              <Link to="/attendance">
+                <QrCode data-icon="inline-start" />
+                Scan attendance QR
+              </Link>
+            </Button>
+          ) : att?.status === 'present' ? (
+            <p className="text-sm text-brand-green">You're checked in for today.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Attendance is not open right now.</p>
+          )}
+        </ActionCard>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Today's quiz</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {d?.quiz ? (
-              <>
-                <p className="font-medium">{d.quiz.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {new Date(d.quiz.startsAt).toLocaleTimeString()} – {new Date(d.quiz.endsAt).toLocaleTimeString()}
-                  {' · '}
-                  {Math.round(d.quiz.durationSeconds / 60)} min
-                </p>
-                <Button variant="success" asChild>
-                  <Link to="/quiz">Open quiz</Link>
-                </Button>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">No quiz scheduled for today.</p>
-            )}
-          </CardContent>
-        </Card>
+        <ActionCard icon={<ClipboardList />} title="Today's quiz" description={quiz?.name ?? 'No quiz scheduled'}>
+          {quiz ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {new Date(quiz.startsAt).toLocaleTimeString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
+                {' · '}
+                {Math.round(quiz.durationSeconds / 60)} min
+              </p>
+              <Button variant={quizLive ? 'success' : 'default'} size="lg" asChild>
+                <Link to="/quiz">
+                  <ClipboardList data-icon="inline-start" />
+                  {quiz.attempt?.status === 'in_progress' ? 'Resume quiz' : 'Open quiz'}
+                </Link>
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Today's challenge hasn't been published.</p>
+          )}
+        </ActionCard>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Leaderboard</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" asChild>
-            <Link to="/leaderboard">View rankings</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <ActionCard icon={<Users />} title="Your group">
+          {d?.group ? (
+            <>
+              <p className="font-display text-xl font-bold">{d.group.name}</p>
+              <p className="text-sm text-muted-foreground">
+                {d.group.memberCount} / {d.group.capacity} members
+                {d.ranks.groupRank ? ` · Rank #${d.ranks.groupRank}` : ''}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Choose your group to unlock group competition.</p>
+          )}
+        </ActionCard>
+        <ActionCard
+          icon={<Trophy />}
+          title="Your ranking"
+          footer={
+            <Button variant="outline" asChild>
+              <Link to="/leaderboard">View leaderboard</Link>
+            </Button>
+          }
+        >
+          <p className="font-display text-2xl font-extrabold tabular-nums">
+            {d?.ranks.individualRank ? `#${d.ranks.individualRank}` : '—'}
+          </p>
+          <p className="text-sm text-muted-foreground">Individual rank after the latest released board.</p>
+        </ActionCard>
+      </div>
     </div>
   );
 }

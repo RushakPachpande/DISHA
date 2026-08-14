@@ -3,10 +3,11 @@ import { useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { QuizOption, QuizProgress, QuizTimer } from '@/components/quiz-kit';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError, assetUrl } from '@/lib/api';
-import { cn } from '@/lib/utils';
 
 type Question = {
   id: string;
@@ -30,25 +31,6 @@ type Attempt = {
   quizName: string;
 };
 
-function timerTone(remainingMs: number | null) {
-  if (remainingMs == null) {
-    return { className: 'border-border bg-card', pulse: false };
-  }
-  if (remainingMs <= 2 * 60_000) {
-    return {
-      className: 'border-destructive bg-destructive/10 text-destructive',
-      pulse: true,
-    };
-  }
-  if (remainingMs <= 5 * 60_000) {
-    return {
-      className: 'border-warning bg-warning-muted text-warning-muted-foreground',
-      pulse: true,
-    };
-  }
-  return { className: 'border-border bg-card', pulse: false };
-}
-
 export function QuizTakePage() {
   const { attemptId } = useParams();
   const navigate = useNavigate();
@@ -56,6 +38,7 @@ export function QuizTakePage() {
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [submitOpen, setSubmitOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const expiryLock = useRef(false);
 
   const q = useQuery({
@@ -118,7 +101,6 @@ export function QuizTakePage() {
   }, []);
 
   const question = attempt?.questions[index];
-  const tone = timerTone(remainingMs);
   const timerLabel = useMemo(() => {
     if (remainingMs == null) return '--:--';
     const s = Math.max(0, Math.floor(remainingMs / 1000));
@@ -148,6 +130,7 @@ export function QuizTakePage() {
 
   async function submit() {
     if (!attempt) return;
+    setSubmitting(true);
     try {
       await api(`/api/attempts/${attempt.id}/submit`, { method: 'POST' });
       await refetch();
@@ -155,6 +138,8 @@ export function QuizTakePage() {
       toast.success('Quiz completed');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Submit failed');
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -163,7 +148,14 @@ export function QuizTakePage() {
     [attempt],
   );
 
-  if (!attempt) return <p className="text-sm text-muted-foreground">Loading quiz…</p>;
+  if (q.isPending || !attempt) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-16" />
+        <Skeleton className="h-64" />
+      </div>
+    );
+  }
 
   if (attempt.status !== 'in_progress') {
     const pct =
@@ -175,7 +167,7 @@ export function QuizTakePage() {
     return (
       <Card className="mx-auto max-w-lg">
         <CardContent className="flex flex-col items-center gap-3 pt-6 text-center">
-          <h1 className="text-xl font-semibold">Quiz completed</h1>
+          <h1 className="font-display text-2xl font-bold">Quiz completed</h1>
           <p className="text-sm text-muted-foreground">
             {attempt.quizName} · {attempt.status.replace('_', ' ')}
           </p>
@@ -196,16 +188,23 @@ export function QuizTakePage() {
                     strokeDashoffset={circ - (pct / 100) * circ}
                   />
                 </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-lg font-semibold">{pct}%</span>
+                <span className="font-display absolute inset-0 flex items-center justify-center text-xl font-extrabold">
+                  {pct}%
+                </span>
               </div>
               <p className="text-lg font-medium">
                 Score: {attempt.score} / {attempt.maxScore}
               </p>
             </>
           ) : (
-            <p className="text-sm">Score visibility is controlled by the administrator.</p>
+            <p className="text-sm">
+              Your attempt has been recorded. Results will be available according to the program settings.
+              Leaderboard will be available after the quiz closes.
+            </p>
           )}
-          <Button onClick={() => navigate('/quiz')}>Back</Button>
+          <Button size="lg" onClick={() => navigate('/')}>
+            Back to Home
+          </Button>
         </CardContent>
       </Card>
     );
@@ -213,28 +212,17 @@ export function QuizTakePage() {
 
   return (
     <div className="flex select-none flex-col gap-4" onCopy={(e) => e.preventDefault()}>
-      <div
-        className={cn(
-          'sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm font-semibold',
-          tone.className,
-          tone.pulse && 'animate-pulse',
-        )}
-      >
-        <div className="min-w-0">
-          <p className="truncate">{attempt.quizName}</p>
-          <p className="text-xs font-normal opacity-80">
-            Q {index + 1}/{attempt.questions.length} · {answered}/{attempt.questions.length} answered
-          </p>
+      <div className="sticky top-0 z-10 flex flex-col gap-3 rounded-xl border bg-card/95 px-4 py-3 shadow-card backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 truncate font-medium">{attempt.quizName}</p>
+          <QuizTimer label={timerLabel} remainingMs={remainingMs} />
         </div>
-        <p className="tabular-nums">{timerLabel}</p>
+        <QuizProgress current={index + 1} total={attempt.questions.length} answered={answered} />
       </div>
       {question ? (
         <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
-            <p className="text-xs text-muted-foreground">
-              Question {index + 1} of {attempt.questions.length}
-            </p>
-            <p className="font-medium">{question.text}</p>
+          <CardContent className="flex flex-col gap-4 pt-6">
+            <p className="font-display text-xl font-semibold">{question.text}</p>
             {question.imagePath ? (
               <img src={assetUrl(question.imagePath) ?? ''} alt="" className="rounded-lg" />
             ) : null}
@@ -242,15 +230,7 @@ export function QuizTakePage() {
               {question.options.map((o) => {
                 const on = question.selectedOptionIds.includes(o.id);
                 return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => void toggle(o.id)}
-                    className={cn(
-                      'rounded-lg border px-3 py-3 text-left text-sm',
-                      on ? 'border-brand-green bg-brand-green/10' : 'hover:border-primary/30',
-                    )}
-                  >
+                  <QuizOption key={o.id} selected={on} onSelect={() => void toggle(o.id)}>
                     {o.imagePath ? (
                       <img
                         src={assetUrl(o.imagePath) ?? ''}
@@ -259,7 +239,7 @@ export function QuizTakePage() {
                       />
                     ) : null}
                     {o.text}
-                  </button>
+                  </QuizOption>
                 );
               })}
             </div>
@@ -281,8 +261,9 @@ export function QuizTakePage() {
         onOpenChange={setSubmitOpen}
         title="Submit quiz?"
         description="You cannot change answers after submitting. Unanswered questions will be scored as incorrect."
-        confirmLabel="Submit quiz"
+        confirmLabel={submitting ? 'Submitting…' : 'Submit quiz'}
         variant="warning"
+        loading={submitting}
         onConfirm={() => void submit()}
       />
     </div>

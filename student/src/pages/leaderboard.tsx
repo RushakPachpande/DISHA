@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -68,9 +68,9 @@ function isSelf(row: IndividualRow | GroupRow, userId: string | undefined, group
 }
 
 function rankChipClass(rank: number) {
-  if (rank === 1) return 'bg-amber-400 text-amber-950';
-  if (rank === 2) return 'bg-slate-300 text-slate-800';
-  if (rank === 3) return 'bg-orange-400 text-orange-950';
+  if (rank === 1) return 'bg-medal-gold text-medal-gold-foreground';
+  if (rank === 2) return 'bg-medal-silver text-medal-silver-foreground';
+  if (rank === 3) return 'bg-medal-bronze text-medal-bronze-foreground';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -99,23 +99,27 @@ function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
 
   return (
     <div className="mb-2 flex items-end justify-center gap-3 px-2 pt-4">
-      {order.map((r) => {
+      {order.map((r, i) => {
         const rank = r.rank;
         const name = rowName(r);
         const size = rank === 1 ? 'size-16 sm:size-20' : 'size-12 sm:size-14';
         return (
           <div
             key={rowKey(r)}
-            className={cn('flex flex-col items-center gap-2', rank === 1 ? 'w-28 sm:w-36' : 'w-24 sm:w-28')}
+            className={cn(
+              'flex flex-col items-center gap-2',
+              rank === 1 ? 'w-28 sm:w-36' : 'w-24 sm:w-28',
+            )}
+            style={{ animationDelay: `${i * 60}ms` }}
           >
             <div className="relative">
               <div
                 className={cn(
                   'flex items-center justify-center rounded-full bg-muted text-sm font-semibold',
                   size,
-                  rank === 1 && 'ring-2 ring-amber-400',
-                  rank === 2 && 'ring-2 ring-slate-300',
-                  rank === 3 && 'ring-2 ring-orange-400',
+                  rank === 1 && 'ring-2 ring-medal-gold',
+                  rank === 2 && 'ring-2 ring-medal-silver',
+                  rank === 3 && 'ring-2 ring-medal-bronze',
                 )}
               >
                 {initials(name)}
@@ -178,22 +182,29 @@ function RankList({
             key={rowKey(r)}
             className={cn(
               'flex items-center gap-3 border-b px-1 py-3 last:border-0',
-              mine && 'rounded-lg border-b-0 bg-brand-green/10 px-2',
+              mine &&
+                'rounded-lg border border-brand-green/50 bg-brand-green/20 px-2 shadow-[inset_3px_0_0_0_var(--brand-green)]',
             )}
           >
             <span
               className={cn(
                 'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
                 r.rank <= 3 ? rankChipClass(r.rank) : 'text-sm font-semibold text-muted-foreground',
+                mine && r.rank > 3 && 'bg-brand-green text-brand-green-foreground',
               )}
             >
               {r.rank}
             </span>
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
+            <div
+              className={cn(
+                'flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold',
+                mine && 'bg-brand-green/25 text-brand-green',
+              )}
+            >
               {initials(name)}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{name}</p>
+              <p className={cn('truncate text-sm font-medium', mine && 'font-semibold text-foreground')}>{name}</p>
               {'groupName' in r && 'studentId' in r && r.groupName ? (
                 <p className="truncate text-xs text-muted-foreground">{r.groupName}</p>
               ) : 'memberCount' in r ? (
@@ -248,7 +259,7 @@ export function LeaderboardPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">Leaderboard</h1>
+        <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
         <p className="text-sm text-muted-foreground">{user?.group?.name ? `Your group: ${user.group.name}` : ''}</p>
       </div>
 
@@ -259,20 +270,17 @@ export function LeaderboardPage() {
             <TabsTrigger value="group">Group</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Select
+        <ToggleGroup
+          type="single"
           value={period}
-          onValueChange={(v) => setPeriod(v as Period)}
+          onValueChange={(v) => {
+            if (v) setPeriod(v as Period);
+          }}
+          variant="outline"
         >
-          <SelectTrigger className="w-full sm:w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="daily">Daily</SelectItem>
-              {overallVisible ? <SelectItem value="overall">Overall</SelectItem> : null}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          <ToggleGroupItem value="daily">Today</ToggleGroupItem>
+          {overallVisible ? <ToggleGroupItem value="overall">Overall</ToggleGroupItem> : null}
+        </ToggleGroup>
       </div>
 
       {board && !board.pending ? (

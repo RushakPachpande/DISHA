@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useQuery } from '@tanstack/react-query';
 
 export function ProfileSetupPage() {
   const { user, refreshMe } = useAuth();
@@ -42,55 +43,54 @@ export function ProfileSetupPage() {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
-      <ThemeToggle className="absolute top-3 right-3" />
-      <BrandMark variant="hero" subtitle="Complete your profile" />
+    <AuthShell>
+      <BrandMark variant="hero" subtitle="Onboarding" />
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Profile</CardTitle>
+          <p className="text-xs font-semibold tracking-wide text-brand-green uppercase">Step 1 of 1</p>
+          <CardTitle className="font-display text-2xl">Complete your profile</CardTitle>
+          <CardDescription>A short form so we can personalise your induction.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-            <div className="flex flex-col gap-1.5">
-              <Label>Email</Label>
-              <Input value={user?.email ?? ''} disabled />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Phone</Label>
-              <Input value={user?.phone ?? ''} disabled />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="name">Full name</Label>
-              <Input
-                id="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="spec">PGDM specialization</Label>
-              <Select value={specializationId || undefined} onValueChange={setSpecializationId}>
-                <SelectTrigger id="spec">
-                  <SelectValue placeholder="Select" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {(specs.data?.specializations ?? []).map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <Button variant="success" type="submit" disabled={busy || !specializationId}>
-              {busy ? 'Saving…' : 'Save & continue'}
+            <FieldGroup>
+              <Field>
+                <FieldLabel>Email</FieldLabel>
+                <Input value={user?.email ?? ''} disabled />
+              </Field>
+              <Field>
+                <FieldLabel>Phone</FieldLabel>
+                <Input value={user?.phone ?? ''} disabled />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="name">Full name</FieldLabel>
+                <Input id="name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>
+                <Select value={specializationId || undefined} onValueChange={setSpecializationId}>
+                  <SelectTrigger id="spec">
+                    <SelectValue placeholder="Select specialization" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {(specs.data?.specializations ?? []).map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </FieldGroup>
+            <Button variant="success" size="lg" type="submit" disabled={busy || !specializationId}>
+              {busy ? <Spinner data-icon="inline-start" /> : null}
+              {busy ? 'Saving…' : 'Continue'}
             </Button>
           </form>
         </CardContent>
       </Card>
-    </div>
+    </AuthShell>
   );
 }

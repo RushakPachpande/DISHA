@@ -104,6 +104,7 @@ attendanceRouter.post(
             400,
             `You are outside the allowed campus area (${Math.round(distance)} m). Move closer and try again.`,
             'OUTSIDE_GEOFENCE',
+            { distanceMeters: Math.round(distance), radiusMeters: radius },
           );
         }
         const record = await prisma.attendanceRecord.create({

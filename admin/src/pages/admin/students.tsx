@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Search, UserCog, UserX, X } from 'lucide-react';
+import { FilterX, Loader2, Pencil, Search, UserCog, UserX, X, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
 import { PasswordRequirements } from '@/components/password-requirements';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -289,10 +292,7 @@ export function StudentsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Students</h1>
-        <p className="text-sm text-muted-foreground">Search, edit, and bulk-update enrolled students.</p>
-      </div>
+      <PageHeader title="Students" description="Search, edit, and bulk-update enrolled students." />
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative min-w-0 flex-1">
@@ -378,95 +378,149 @@ export function StudentsPage() {
         </div>
       ) : null}
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-10">
-              <Checkbox
-                checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
-                onCheckedChange={() => togglePage()}
-                aria-label="Select page"
-              />
-            </TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead>Email</TableHead>
-            <TableHead className="hidden md:table-cell">Phone</TableHead>
-            <TableHead className="hidden lg:table-cell">Specialization</TableHead>
-            <TableHead>Group</TableHead>
-            <TableHead className="hidden xl:table-cell">Video</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="w-28" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.isPending
-            ? Array.from({ length: 6 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell colSpan={9}>
-                    <Skeleton className="h-8 w-full" />
-                  </TableCell>
-                </TableRow>
-              ))
-            : students.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell>
+      <ResponsiveRecordList
+        table={
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
                     <Checkbox
-                      checked={selectedIds.has(s.id)}
-                      onCheckedChange={(checked) => toggleOne(s.id, checked === true)}
-                      aria-label={`Select ${s.fullName ?? s.email}`}
+                      checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
+                      onCheckedChange={() => togglePage()}
+                      aria-label="Select page"
                     />
-                  </TableCell>
-                  <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell>
-                  <TableCell>{s.email}</TableCell>
-                  <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
-                  <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
-                  <TableCell>{s.group?.name ?? '—'}</TableCell>
-                  <TableCell className="hidden xl:table-cell">{s.chairmanVideoFilename ?? '—'}</TableCell>
-                  <TableCell>
-                    <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        aria-label="Edit student"
-                        onClick={() => {
-                          setEditTarget(s);
-                          setForm(toEditForm(s));
-                        }}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      {s.isActive ? (
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Deactivate student"
-                          onClick={() => setDeactivateTarget(s)}
-                        >
-                          <UserX className="size-4" />
-                        </Button>
-                      ) : (
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Activate student"
-                          onClick={() =>
-                            void patchStudent(s.id, { isActive: true })
-                              .then(() => toast.success('Student activated'))
-                              .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Update failed'))
-                          }
-                        >
-                          <UserCog className="size-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
+                  </TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead className="hidden md:table-cell">Phone</TableHead>
+                  <TableHead className="hidden lg:table-cell">Specialization</TableHead>
+                  <TableHead>Group</TableHead>
+                  <TableHead className="hidden xl:table-cell">Video</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-28" />
                 </TableRow>
-              ))}
-        </TableBody>
-      </Table>
+              </TableHeader>
+              <TableBody>
+                {list.isPending
+                  ? Array.from({ length: 6 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={9}>
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  : students.map((s) => (
+                      <TableRow key={s.id}>
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedIds.has(s.id)}
+                            onCheckedChange={(checked) => toggleOne(s.id, checked === true)}
+                            aria-label={`Select ${s.fullName ?? s.email}`}
+                          />
+                        </TableCell>
+                        <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell>
+                        <TableCell>{s.email}</TableCell>
+                        <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
+                        <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
+                        <TableCell>{s.group?.name ?? '—'}</TableCell>
+                        <TableCell className="hidden xl:table-cell">{s.chairmanVideoFilename ?? '—'}</TableCell>
+                        <TableCell>
+                          <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-1">
+                            <Button size="icon" variant="outline" aria-label="View student" asChild>
+                              <Link to={`/admin/students/${s.id}`}>
+                                <Eye />
+                              </Link>
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Edit student"
+                              onClick={() => {
+                                setEditTarget(s);
+                                setForm(toEditForm(s));
+                              }}
+                            >
+                              <Pencil />
+                            </Button>
+                            {s.isActive ? (
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                aria-label="Deactivate student"
+                                onClick={() => setDeactivateTarget(s)}
+                              >
+                                <UserX />
+                              </Button>
+                            ) : (
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                aria-label="Activate student"
+                                onClick={() =>
+                                  void patchStudent(s.id, { isActive: true })
+                                    .then(() => toast.success('Student activated'))
+                                    .catch((err) =>
+                                      toast.error(err instanceof ApiError ? err.message : 'Update failed'),
+                                    )
+                                }
+                              >
+                                <UserCog />
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+              </TableBody>
+            </Table>
+          </div>
+        }
+        cards={
+          list.isPending
+            ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
+            : students.map((s) => (
+                <RecordCard key={s.id}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        checked={selectedIds.has(s.id)}
+                        onCheckedChange={(checked) => toggleOne(s.id, checked === true)}
+                        aria-label={`Select ${s.fullName ?? s.email}`}
+                      />
+                      <div>
+                        <p className="font-medium">{s.fullName ?? '—'}</p>
+                        <p className="text-xs text-muted-foreground">{s.email}</p>
+                      </div>
+                    </div>
+                    <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon" variant="outline" aria-label="View student" asChild>
+                      <Link to={`/admin/students/${s.id}`}>
+                        <Eye />
+                      </Link>
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Edit student"
+                      onClick={() => {
+                        setEditTarget(s);
+                        setForm(toEditForm(s));
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                  </div>
+                </RecordCard>
+              ))
+        }
+      />
 
       {!list.isPending && students.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">

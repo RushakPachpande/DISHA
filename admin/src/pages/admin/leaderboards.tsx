@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Download, Layers, Search, Trophy, Users } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
+import { KpiCard } from '@/components/kpi-card';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -64,9 +67,9 @@ function initials(name: string) {
 }
 
 function rankChipClass(rank: number) {
-  if (rank === 1) return 'bg-amber-400 text-amber-950';
-  if (rank === 2) return 'bg-slate-300 text-slate-800';
-  if (rank === 3) return 'bg-orange-400 text-orange-950';
+  if (rank === 1) return 'bg-medal-gold text-medal-gold-foreground';
+  if (rank === 2) return 'bg-medal-silver text-medal-silver-foreground';
+  if (rank === 3) return 'bg-medal-bronze text-medal-bronze-foreground';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -75,35 +78,6 @@ function RankBadge({ rank }: { rank: number }) {
     <span className={cn('flex size-7 items-center justify-center rounded-full text-xs font-bold', rankChipClass(rank))}>
       {rank}
     </span>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  hint?: string;
-  icon: typeof Users;
-  tone: string;
-}) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="text-sm text-muted-foreground">{label}</CardTitle>
-        <span className={cn('flex size-9 items-center justify-center rounded-lg', tone)}>
-          <Icon className="size-4" />
-        </span>
-      </CardHeader>
-      <CardContent>
-        <p className="text-2xl font-semibold">{value}</p>
-        {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -240,12 +214,11 @@ export function LeaderboardsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Leaderboards</h1>
-          <p className="text-sm text-muted-foreground">View and analyze performance rankings.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <PageHeader
+        title="Leaderboards"
+        description="View and analyze performance rankings."
+        actions={
+          <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!canExport} onClick={() => void download('xlsx')}>
             <Download className="size-4" />
             Excel
@@ -254,8 +227,9 @@ export function LeaderboardsPage() {
             <Download className="size-4" />
             CSV
           </Button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
@@ -304,35 +278,35 @@ export function LeaderboardsPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {kind === 'individual' ? (
               <>
-                <Kpi
+                <KpiCard
                   label="Total participants"
                   value={rows.length}
                   hint="Active students"
                   icon={Users}
                   tone="bg-primary/10 text-primary"
                 />
-                <Kpi
+                <KpiCard
                   label="Attempted"
                   value={attemptedIndividuals.length}
                   hint={periodHint}
                   icon={ClipboardList}
                   tone="bg-primary/10 text-primary"
                 />
-                <Kpi
+                <KpiCard
                   label="Average score"
                   value={avgIndividual ?? '—'}
                   hint="Among attempted"
                   icon={Trophy}
                   tone="bg-secondary text-secondary-foreground"
                 />
-                <Kpi
+                <KpiCard
                   label="Highest score"
                   value={topIndividual?.score ?? '—'}
                   hint={topIndividual?.fullName}
                   icon={Trophy}
                   tone="bg-warning-muted text-warning-muted-foreground"
                 />
-                <Kpi
+                <KpiCard
                   label="Total points"
                   value={totalPoints}
                   hint="All students"
@@ -342,35 +316,35 @@ export function LeaderboardsPage() {
               </>
             ) : (
               <>
-                <Kpi
+                <KpiCard
                   label="Groups"
                   value={rows.length}
                   hint="Active groups"
                   icon={Layers}
                   tone="bg-primary/10 text-primary"
                 />
-                <Kpi
+                <KpiCard
                   label="With attempts"
                   value={attemptedGroups.length}
                   hint={periodHint}
                   icon={ClipboardList}
                   tone="bg-primary/10 text-primary"
                 />
-                <Kpi
+                <KpiCard
                   label="Average score"
                   value={avgGroup ?? '—'}
                   hint="Among groups with attempts"
                   icon={Trophy}
                   tone="bg-secondary text-secondary-foreground"
                 />
-                <Kpi
+                <KpiCard
                   label="Highest score"
                   value={topGroup?.score ?? '—'}
                   hint={topGroup?.groupName}
                   icon={Trophy}
                   tone="bg-warning-muted text-warning-muted-foreground"
                 />
-                <Kpi
+                <KpiCard
                   label="Total points"
                   value={totalPoints}
                   hint="All groups"
@@ -439,6 +413,9 @@ export function LeaderboardsPage() {
                 <p className="text-sm text-muted-foreground">No rankings yet.</p>
               ) : (
                 <>
+                  <ResponsiveRecordList
+                    table={
+                      <div className="overflow-x-auto rounded-lg border">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -501,6 +478,40 @@ export function LeaderboardsPage() {
                           ))}
                     </TableBody>
                   </Table>
+                      </div>
+                    }
+                    cards={
+                      kind === 'individual'
+                        ? (pageRows as IndividualRow[]).map((r) => (
+                            <RecordCard key={r.studentId}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-3">
+                                  <RankBadge rank={r.rank} />
+                                  <div>
+                                    <p className="font-medium">{r.fullName}</p>
+                                    <p className="text-xs text-muted-foreground">{r.groupName ?? '—'}</p>
+                                  </div>
+                                </div>
+                                <p className="font-semibold">{r.score}</p>
+                              </div>
+                            </RecordCard>
+                          ))
+                        : (pageRows as GroupRow[]).map((r) => (
+                            <RecordCard key={r.groupId}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-3">
+                                  <RankBadge rank={r.rank} />
+                                  <div>
+                                    <p className="font-medium">{r.groupName}</p>
+                                    <p className="text-xs text-muted-foreground">{r.memberCount} members</p>
+                                  </div>
+                                </div>
+                                <p className="font-semibold">{r.score}</p>
+                              </div>
+                            </RecordCard>
+                          ))
+                    }
+                  />
                   <AdminPagination
                     page={page}
                     pageSize={pageSize}

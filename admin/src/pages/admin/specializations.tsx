@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -79,10 +81,7 @@ export function SpecializationsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Specializations</h1>
-        <p className="text-sm text-muted-foreground">Rename specializations and activate or deactivate them.</p>
-      </div>
+      <PageHeader title="Specializations" description="Rename specializations and activate or deactivate them." />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <Button disabled={creating || !name.trim()} onClick={() => void create()}>
@@ -90,49 +89,85 @@ export function SpecializationsPage() {
           Add
         </Button>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="w-40" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(list.data?.specializations ?? []).map((s) => (
-            <TableRow key={s.id}>
-              <TableCell className="font-medium">{s.name}</TableCell>
-              <TableCell>
-                <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
-              </TableCell>
-              <TableCell>
-                <div className="flex justify-end gap-1">
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Edit specialization"
-                    onClick={() => {
-                      setEditTarget(s);
-                      setEditName(s.name);
-                    }}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  {s.active ? (
-                    <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
-                      Deactivate
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
-                      Activate
-                    </Button>
-                  )}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <ResponsiveRecordList
+        table={
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-40" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(list.data?.specializations ?? []).map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium">{s.name}</TableCell>
+                    <TableCell>
+                      <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label="Edit specialization"
+                          onClick={() => {
+                            setEditTarget(s);
+                            setEditName(s.name);
+                          }}
+                        >
+                          <Pencil />
+                        </Button>
+                        {s.active ? (
+                          <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
+                            Deactivate
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
+                            Activate
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        }
+        cards={(list.data?.specializations ?? []).map((s) => (
+          <RecordCard key={s.id}>
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-medium">{s.name}</p>
+              <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
+            </div>
+            <div className="flex justify-end gap-1">
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label="Edit specialization"
+                onClick={() => {
+                  setEditTarget(s);
+                  setEditName(s.name);
+                }}
+              >
+                <Pencil />
+              </Button>
+              {s.active ? (
+                <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
+                  Deactivate
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
+                  Activate
+                </Button>
+              )}
+            </div>
+          </RecordCard>
+        ))}
+      />
 
       <Dialog
         open={!!editTarget}

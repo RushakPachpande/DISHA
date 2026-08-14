@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { Check, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { Check } from 'lucide-react';
+import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { PageEmpty, PageError } from '@/components/page-state';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -55,43 +58,60 @@ export function GroupSelectPage() {
   const allFull = groups.length > 0 && groups.every((g) => g.full);
 
   return (
-    <div className="relative mx-auto flex min-h-svh max-w-md flex-col p-4 md:max-w-2xl">
-      <ThemeToggle className="absolute top-3 right-3" />
-      <BrandMark variant="hero" subtitle="Choose your group" />
+    <AuthShell wide>
+      <BrandMark variant="hero" subtitle="Choose your squad" />
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Choose your group</CardTitle>
+          <CardTitle className="font-display text-2xl">Choose Your Squad</CardTitle>
+          <CardDescription>Your group will represent you throughout the induction.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-2 sm:grid-cols-2">
-          {allFull ? (
-            <Alert variant="destructive" className="sm:col-span-2">
-              All groups are currently full. Please contact the administrator.
-            </Alert>
-          ) : null}
-          {groups.map((g) => {
-            const picking = selected?.id === g.id;
-            return (
-              <button
-                key={g.id}
-                type="button"
-                disabled={g.full}
-                onClick={() => setSelected(g)}
-                className={cn(
-                  'flex items-center justify-between rounded-lg border px-3 py-3 text-left transition-[border-color,box-shadow] duration-150 hover:border-primary/30 hover:shadow-sm disabled:opacity-50',
-                  picking && 'border-brand-green bg-brand-green/10',
-                )}
-              >
-                <span className="flex items-center gap-2 font-medium">
-                  {picking ? <Check className="size-4 text-brand-green" /> : null}
-                  {g.name}
-                </span>
-                <Badge variant={g.full ? 'warning' : 'outline'}>
-                  {g.memberCount} / {g.capacity}
-                  {g.full ? ' Full' : ''}
-                </Badge>
-              </button>
-            );
-          })}
+        <CardContent className="flex flex-col gap-3">
+          {q.isPending ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Skeleton className="h-28" />
+              <Skeleton className="h-28" />
+            </div>
+          ) : q.isError ? (
+            <PageError message={q.error instanceof Error ? q.error.message : 'Could not load groups.'} />
+          ) : groups.length === 0 ? (
+            <PageEmpty title="No groups yet" description="Please wait for an administrator to publish groups." icon={Users} />
+          ) : (
+            <>
+              {allFull ? (
+                <Alert variant="destructive">All groups are currently full. Please contact the administrator.</Alert>
+              ) : null}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {groups.map((g) => {
+                  const picking = selected?.id === g.id;
+                  const pct = g.capacity > 0 ? Math.round((g.memberCount / g.capacity) * 100) : 0;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      disabled={g.full}
+                      onClick={() => setSelected(g)}
+                      className={cn(
+                        'lift-card flex flex-col gap-3 rounded-xl border bg-card p-4 text-left disabled:opacity-50',
+                        picking && 'ring-brand-gradient bg-brand-green/10',
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex items-center gap-2 font-display text-lg font-semibold">
+                          {picking ? <Check className="text-brand-green" /> : <Users />}
+                          {g.name}
+                        </span>
+                        <Badge variant={g.full ? 'warning' : 'success'}>{g.full ? 'Full' : 'Available'}</Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {g.memberCount} / {g.capacity} members
+                      </p>
+                      <Progress value={pct} />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
       <ConfirmDialog
@@ -99,14 +119,14 @@ export function GroupSelectPage() {
         onOpenChange={(open) => {
           if (!open) setSelected(null);
         }}
-        title="Confirm group"
-        description={`Once you select a group, you cannot change it later. Join ${selected?.name ?? 'this group'}?`}
-        confirmLabel={busy ? 'Joining…' : 'Confirm'}
+        title={`Lock in ${selected?.name ?? 'this group'}?`}
+        description="Once confirmed, you cannot change your group unless an administrator makes an exception."
+        confirmLabel={busy ? 'Joining…' : 'Confirm group'}
         cancelLabel="Go back"
         variant="warning"
         loading={busy}
         onConfirm={() => void confirm()}
       />
-    </div>
+    </AuthShell>
   );
 }

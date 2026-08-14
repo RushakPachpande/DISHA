@@ -8,6 +8,7 @@ export class AppError extends Error {
     public statusCode: number,
     message: string,
     public code?: string,
+    public details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'AppError';
@@ -16,7 +17,7 @@ export class AppError extends Error {
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof AppError) {
-    return res.status(err.statusCode).json({ error: err.message, code: err.code });
+    return res.status(err.statusCode).json({ error: err.message, code: err.code, ...err.details });
   }
   if (err instanceof multer.MulterError) {
     return res.status(400).json({ error: err.message || 'Upload failed', code: err.code });

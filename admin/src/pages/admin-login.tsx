@@ -5,16 +5,17 @@ import { BrandMark } from '@/components/brand';
 import { PasswordInput } from '@/components/password-input';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 
 export function AdminLoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@asm.local');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -32,38 +33,55 @@ export function AdminLoginPage() {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
-      <ThemeToggle className="absolute top-3 right-3" />
-      <BrandMark variant="hero" subtitle="Administrator" />
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Admin sign in</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-            <div className="flex flex-col gap-1.5">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Password</Label>
-              <PasswordInput
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" disabled={busy}>
-              {busy ? 'Signing in…' : 'Sign in'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+    <div className="grid min-h-svh lg:grid-cols-2">
+      <div className="relative hidden flex-col items-center justify-center gap-10 border-r bg-background p-10 lg:flex">
+        <BrandMark
+          variant="hero"
+          size="lg"
+          subtitle="PGDM Induction Admin"
+          className="items-center text-center"
+        />
+        <div className="max-w-md text-center">
+          <p className="font-display text-4xl font-extrabold tracking-tight text-foreground">
+            Engage · Compete · Learn
+          </p>
+          <p className="mt-3 text-base text-muted-foreground">
+            Operational control for attendance, quizzes, and leaderboards.
+          </p>
+        </div>
+      </div>
+      <div className="relative flex items-center justify-center bg-background p-6">
+        <ThemeToggle className="absolute top-3 right-3" />
+        <div className="w-full max-w-sm enter-up">
+          <div className="mb-6 lg:hidden">
+            <BrandMark variant="hero" subtitle="Administrator" />
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-display text-2xl">Admin sign in</CardTitle>
+              <CardDescription>Use your administrator credentials.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel>Email</FieldLabel>
+                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Password</FieldLabel>
+                    <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  </Field>
+                </FieldGroup>
+                <Button type="submit" size="lg" disabled={busy}>
+                  {busy ? <Spinner data-icon="inline-start" /> : null}
+                  {busy ? 'Signing in…' : 'Sign in'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { FilterX, Loader2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucid
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -250,12 +252,10 @@ export function ChairmanPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Chairman videos</h1>
-        <p className="text-sm text-muted-foreground">
-          Map first names to files, then assign or apply those videos to students.
-        </p>
-      </div>
+      <PageHeader
+        title="Chairman videos"
+        description="Map first names to files, then assign or apply those videos to students."
+      />
 
       <input
         ref={fileRef}
@@ -305,80 +305,117 @@ export function ChairmanPage() {
             </Button>
           </div>
 
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>First name</TableHead>
-                <TableHead>Filename</TableHead>
-                <TableHead>File</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-40" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mappings.isPending
-                ? Array.from({ length: 4 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell colSpan={5}>
-                        <Skeleton className="h-8 w-full" />
-                      </TableCell>
+          <ResponsiveRecordList
+            table={
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>First name</TableHead>
+                      <TableHead>Filename</TableHead>
+                      <TableHead>File</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="w-40" />
                     </TableRow>
-                  ))
+                  </TableHeader>
+                  <TableBody>
+                    {mappings.isPending
+                      ? Array.from({ length: 4 }).map((_, i) => (
+                          <TableRow key={i}>
+                            <TableCell colSpan={5}>
+                              <Skeleton className="h-8 w-full" />
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      : videos.map((v) => (
+                          <TableRow key={v.id}>
+                            <TableCell className="font-medium">{v.firstNameKey}</TableCell>
+                            <TableCell>{v.filename}</TableCell>
+                            <TableCell>
+                              <Badge variant={v.fileExists ? 'success' : 'warning'}>
+                                {v.fileExists ? 'On disk' : 'Missing'}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  size="icon"
+                                  variant="outline"
+                                  aria-label="Edit mapping"
+                                  onClick={() => {
+                                    setEditTarget(v);
+                                    setEditKey(v.firstNameKey);
+                                    setEditFile(v.filename);
+                                    setEditActive(v.active);
+                                  }}
+                                >
+                                  <Pencil />
+                                </Button>
+                                <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
+                                  {v.active ? 'Off' : 'On'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={!v.fileExists}
+                                  onClick={() => {
+                                    setApplyResetViewed(true);
+                                    setApplyTarget(v);
+                                  }}
+                                >
+                                  Apply
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="outline"
+                                  aria-label="Delete mapping"
+                                  onClick={() => setDeleteTarget(v)}
+                                >
+                                  <Trash2 />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                  </TableBody>
+                </Table>
+              </div>
+            }
+            cards={
+              mappings.isPending
+                ? Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)
                 : videos.map((v) => (
-                    <TableRow key={v.id}>
-                      <TableCell className="font-medium">{v.firstNameKey}</TableCell>
-                      <TableCell>{v.filename}</TableCell>
-                      <TableCell>
-                        <Badge variant={v.fileExists ? 'success' : 'warning'}>
-                          {v.fileExists ? 'On disk' : 'Missing'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            aria-label="Edit mapping"
-                            onClick={() => {
-                              setEditTarget(v);
-                              setEditKey(v.firstNameKey);
-                              setEditFile(v.filename);
-                              setEditActive(v.active);
-                            }}
-                          >
-                            <Pencil className="size-4" />
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
-                            {v.active ? 'Off' : 'On'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={!v.fileExists}
-                            onClick={() => {
-                              setApplyResetViewed(true);
-                              setApplyTarget(v);
-                            }}
-                          >
-                            Apply
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            aria-label="Delete mapping"
-                            onClick={() => setDeleteTarget(v)}
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
+                    <RecordCard key={v.id}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-medium">{v.firstNameKey}</p>
+                          <p className="text-xs text-muted-foreground">{v.filename}</p>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-            </TableBody>
-          </Table>
+                        <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
+                      </div>
+                      <div className="flex justify-end gap-1">
+                        <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
+                          {v.active ? 'Off' : 'On'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!v.fileExists}
+                          onClick={() => {
+                            setApplyResetViewed(true);
+                            setApplyTarget(v);
+                          }}
+                        >
+                          Apply
+                        </Button>
+                      </div>
+                    </RecordCard>
+                  ))
+            }
+          />
 
           {!mappings.isPending && videos.length === 0 ? (
             <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
@@ -445,6 +482,9 @@ export function ChairmanPage() {
             </div>
           ) : null}
 
+          <ResponsiveRecordList
+            table={
+              <div className="overflow-x-auto rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -517,6 +557,39 @@ export function ChairmanPage() {
                   ))}
             </TableBody>
           </Table>
+              </div>
+            }
+            cards={
+              students.isPending
+                ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)
+                : rows.map((s) => (
+                    <RecordCard key={s.id}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            checked={selectedIds.has(s.id)}
+                            onCheckedChange={(checked) => {
+                              setSelectedIds((prev) => {
+                                const next = new Set(prev);
+                                if (checked === true) next.add(s.id);
+                                else next.delete(s.id);
+                                return next;
+                              });
+                            }}
+                            aria-label={`Select ${s.fullName ?? s.email}`}
+                          />
+                          <div>
+                            <p className="font-medium">{s.fullName ?? '—'}</p>
+                            <p className="text-xs text-muted-foreground">{s.email}</p>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
+                      <p className="text-xs text-muted-foreground">{s.chairmanVideoFilename ?? 'No video'}</p>
+                    </RecordCard>
+                  ))
+            }
+          />
 
           {!students.isPending && rows.length === 0 ? (
             <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">

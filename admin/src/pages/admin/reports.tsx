@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Layers, Trophy, UserCheck, Users } from 'lucide-react';
+import { KpiCard } from '@/components/kpi-card';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -8,7 +11,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
-import { cn } from '@/lib/utils';
 
 type Overview = {
   kpis: {
@@ -94,35 +96,6 @@ function Donut({ present, absent }: { present: number; absent: number }) {
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  hint?: string;
-  icon: typeof Users;
-  tone: string;
-}) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="text-sm text-muted-foreground">{label}</CardTitle>
-        <span className={cn('flex size-9 items-center justify-center rounded-lg', tone)}>
-          <Icon className="size-4" />
-        </span>
-      </CardHeader>
-      <CardContent>
-        <p className="text-2xl font-semibold">{value}</p>
-        {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
-      </CardContent>
-    </Card>
-  );
-}
-
 export function ReportsPage() {
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('all');
@@ -161,10 +134,7 @@ export function ReportsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Reports</h1>
-        <p className="text-sm text-muted-foreground">View, analyze and export induction data.</p>
-      </div>
+      <PageHeader title="Reports" description="View, analyze and export induction data." />
 
       <Tabs defaultValue="overview" className="flex flex-col">
         <TabsList className="flex w-full lg:grid lg:grid-cols-5">
@@ -302,6 +272,9 @@ export function ReportsPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <ResponsiveRecordList
+                  table={
+                    <div className="overflow-x-auto rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -333,6 +306,20 @@ export function ReportsPage() {
                     ))}
                   </TableBody>
                 </Table>
+                    </div>
+                  }
+                  cards={filteredStudents.slice(0, 12).map((s) => (
+                    <RecordCard key={s.email}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-medium">{s.name || s.email}</p>
+                          <p className="text-xs text-muted-foreground">{s.group || 'No group'}</p>
+                        </div>
+                        <p className="font-semibold">{s.totalScore}</p>
+                      </div>
+                    </RecordCard>
+                  ))}
+                />
               </CardContent>
             </Card>
           </div>
@@ -373,6 +360,9 @@ export function ReportsPage() {
               </div>
             </CardHeader>
             <CardContent>
+              <ResponsiveRecordList
+                table={
+                  <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -397,6 +387,21 @@ export function ReportsPage() {
                   ))}
                 </TableBody>
               </Table>
+                  </div>
+                }
+                cards={(d?.students ?? []).map((s) => (
+                  <RecordCard key={s.email}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium">{s.name || '—'}</p>
+                        <p className="text-xs text-muted-foreground">{s.email}</p>
+                      </div>
+                      <p className="font-semibold">{s.totalScore}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{s.group || 'No group'}</p>
+                  </RecordCard>
+                ))}
+              />
             </CardContent>
           </Card>
         </TabsContent>
@@ -415,6 +420,9 @@ export function ReportsPage() {
               </div>
             </CardHeader>
             <CardContent>
+              <ResponsiveRecordList
+                table={
+                  <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -439,6 +447,23 @@ export function ReportsPage() {
                   ))}
                 </TableBody>
               </Table>
+                  </div>
+                }
+                cards={(d?.groups ?? []).map((g) => (
+                  <RecordCard key={g.code}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium">{g.name}</p>
+                        <p className="text-xs text-muted-foreground">{g.code}</p>
+                      </div>
+                      <p className="font-semibold">{g.overallScore}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {g.members}/{g.capacity} members
+                    </p>
+                  </RecordCard>
+                ))}
+              />
             </CardContent>
           </Card>
         </TabsContent>

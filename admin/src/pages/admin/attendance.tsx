@@ -1,8 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { QrCode } from 'lucide-react';
 import { toast } from 'sonner';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Button } from '@/components/ui/button';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
@@ -44,33 +54,66 @@ export function AttendancePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Attendance</h1>
+      <PageHeader title="Attendance" description="Create sessions and open live QR present mode." />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input value={name} onChange={(e) => setName(e.target.value)} />
         <Button onClick={() => void create()}>Create today's session</Button>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Window</TableHead>
-            <TableHead>Present</TableHead>
-            <TableHead></TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(list.data?.sessions ?? []).map((s) => (
-            <TableRow key={s.id}>
-              <TableCell>{s.name}</TableCell>
-              <TableCell>{new Date(s.startsAt).toLocaleTimeString()} – {new Date(s.endsAt).toLocaleTimeString()}</TableCell>
-              <TableCell>{s.presentCount}</TableCell>
-              <TableCell>
-                <Button size="sm" asChild><Link to={`/admin/attendance/${s.id}`}>Live QR</Link></Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      {!list.isPending && (list.data?.sessions ?? []).length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <QrCode />
+            </EmptyMedia>
+            <EmptyTitle>No sessions yet</EmptyTitle>
+            <EmptyDescription>Create today’s session to generate a live QR.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+      <ResponsiveRecordList
+        table={
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Window</TableHead>
+                  <TableHead>Present</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(list.data?.sessions ?? []).map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell>{s.name}</TableCell>
+                    <TableCell>
+                      {new Date(s.startsAt).toLocaleTimeString()} – {new Date(s.endsAt).toLocaleTimeString()}
+                    </TableCell>
+                    <TableCell>{s.presentCount}</TableCell>
+                    <TableCell>
+                      <Button size="sm" asChild>
+                        <Link to={`/admin/attendance/${s.id}`}>Live QR</Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        }
+        cards={(list.data?.sessions ?? []).map((s) => (
+          <RecordCard key={s.id}>
+            <p className="font-medium">{s.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {new Date(s.startsAt).toLocaleTimeString()} – {new Date(s.endsAt).toLocaleTimeString()} · {s.presentCount} present
+            </p>
+            <Button size="sm" asChild>
+              <Link to={`/admin/attendance/${s.id}`}>Live QR</Link>
+            </Button>
+          </RecordCard>
+        ))}
+      />
+      )}
     </div>
   );
 }
