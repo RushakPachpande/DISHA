@@ -1,19 +1,46 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Plus, Power, PowerOff, Search } from 'lucide-react';
+import { FilterX, Pencil, Plus, Power, PowerOff, Search } from 'lucide-react';
+import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, ApiError } from '@/lib/api';
 
@@ -23,7 +50,7 @@ type Quiz = {
   status: string;
   scheduledDate: string;
   startsAt: string;
-  startCutoffAt: string;
+  endsAt: string;
   durationSeconds: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -39,8 +66,8 @@ type Quiz = {
 type FormState = {
   name: string;
   scheduledDate: string;
-  startsAt: string;
-  startCutoffAt: string;
+  startTime: string;
+  endTime: string;
   durationMinutes: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -52,30 +79,42 @@ type FormState = {
   overallGroupLeaderboardVisible: boolean;
 };
 
-function pad(n: number) {
-  return String(n).padStart(2, '0');
-}
-
 function toDateInput(value: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return format(d, 'yyyy-MM-dd');
 }
 
-function toDateTimeLocal(value: string) {
+function parseLocalDate(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseTime(value: string): Date | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const d = new Date();
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d;
+}
+
+function combine(dateYmd: string, hm: string) {
+  const [y, mo, d] = dateYmd.split('-').map(Number);
+  const [h, mi] = hm.split(':').map(Number);
+  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
+  return new Date(y, mo - 1, d, h, mi, 0, 0);
 }
 
 function emptyForm(): FormState {
-  const startsAt = new Date();
-  const cutoff = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
   return {
     name: '',
-    scheduledDate: toDateInput(startsAt.toISOString()),
-    startsAt: toDateTimeLocal(startsAt.toISOString()),
-    startCutoffAt: toDateTimeLocal(cutoff.toISOString()),
+    scheduledDate: format(new Date(), 'yyyy-MM-dd'),
+    startTime: '10:00',
+    endTime: '10:15',
     durationMinutes: 15,
     questionShuffle: true,
     optionShuffle: true,
@@ -92,8 +131,8 @@ function toForm(quiz: Quiz): FormState {
   return {
     name: quiz.name,
     scheduledDate: toDateInput(quiz.scheduledDate),
-    startsAt: toDateTimeLocal(quiz.startsAt),
-    startCutoffAt: toDateTimeLocal(quiz.startCutoffAt),
+    startTime: format(new Date(quiz.startsAt), 'HH:mm'),
+    endTime: format(new Date(quiz.endsAt), 'HH:mm'),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -107,13 +146,22 @@ function toForm(quiz: Quiz): FormState {
 }
 
 function formPayload(form: FormState) {
-  const startsAt = new Date(form.startsAt);
-  const startCutoffAt = new Date(form.startCutoffAt);
-  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(startCutoffAt.getTime())) {
-    throw new Error('Enter valid start and cutoff times');
+  const startsAt = combine(form.scheduledDate, form.startTime);
+  const endsAt = combine(form.scheduledDate, form.endTime);
+  if (
+    !startsAt ||
+    !endsAt ||
+    Number.isNaN(startsAt.getTime()) ||
+    Number.isNaN(endsAt.getTime())
+  ) {
+    throw new Error('Enter a scheduled date plus starts at and ends at times');
   }
-  if (startCutoffAt <= startsAt) {
-    throw new Error('Cutoff must be after the start time');
+  const diffMs = endsAt.getTime() - startsAt.getTime();
+  if (diffMs < 5 * 60 * 1000) {
+    throw new Error('Ends at must be at least 5 minutes after starts at');
+  }
+  if (diffMs > 8 * 60 * 60 * 1000) {
+    throw new Error('Ends at must be within 8 hours of starts at');
   }
   const durationSeconds = Math.round(form.durationMinutes * 60);
   if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) {
@@ -123,7 +171,7 @@ function formPayload(form: FormState) {
     name: form.name.trim(),
     scheduledDate: form.scheduledDate,
     startsAt: startsAt.toISOString(),
-    startCutoffAt: startCutoffAt.toISOString(),
+    endsAt: endsAt.toISOString(),
     durationSeconds,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
@@ -140,6 +188,23 @@ function statusVariant(status: string): 'success' | 'warning' | 'outline' {
   if (status === 'published') return 'success';
   if (status === 'draft') return 'warning';
   return 'outline';
+}
+
+function SwitchRow({
+  label,
+  checked,
+  onCheckedChange,
+}: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span>{label}</span>
+      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    </label>
+  );
 }
 
 export function QuizzesPage() {
@@ -198,6 +263,38 @@ export function QuizzesPage() {
     setOpen(true);
   }
 
+  function quizRowActions(quiz: Quiz) {
+    return (
+      <div className="flex justify-end gap-1">
+        <Button size="icon" variant="ghost" aria-label="Edit quiz" onClick={() => openEdit(quiz)}>
+          <Pencil />
+        </Button>
+        {quiz.status === 'published' ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Close quiz"
+            onClick={() => setStatusConfirm({ id: quiz.id, action: 'close', label: quiz.name })}
+          >
+            <PowerOff />
+          </Button>
+        ) : (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={quiz.status === 'closed' ? 'Republish quiz' : 'Publish quiz'}
+            onClick={() => setStatusConfirm({ id: quiz.id, action: 'publish', label: quiz.name })}
+          >
+            <Power />
+          </Button>
+        )}
+        <Button size="sm" variant="outline" asChild>
+          <Link to={`/admin/quizzes/${quiz.id}`}>Manage</Link>
+        </Button>
+      </div>
+    );
+  }
+
   async function onSave(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -216,7 +313,9 @@ export function QuizzesPage() {
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       setOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+      );
     } finally {
       setSaving(false);
     }
@@ -228,7 +327,9 @@ export function QuizzesPage() {
     try {
       await api(`/api/quizzes/${statusConfirm.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: statusConfirm.action === 'publish' ? 'published' : 'closed' }),
+        body: JSON.stringify({
+          status: statusConfirm.action === 'publish' ? 'published' : 'closed',
+        }),
       });
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       toast.success(statusConfirm.action === 'publish' ? 'Quiz published' : 'Quiz closed');
@@ -244,21 +345,26 @@ export function QuizzesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Quizzes</h1>
-          <p className="text-sm text-muted-foreground">Create, schedule, and publish induction quizzes.</p>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus className="size-4" />
-          New quiz
-        </Button>
-      </div>
+      <PageHeader
+        title="Quizzes"
+        description="Create, schedule, and publish induction quizzes."
+        actions={
+          <Button onClick={openCreate}>
+            <Plus />
+            New quiz
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search quizzes" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Search quizzes"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-40">
@@ -288,88 +394,90 @@ export function QuizzesPage() {
         ) : null}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Config</TableHead>
-              <TableHead>Window</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.isLoading
-              ? Array.from({ length: 5 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell colSpan={5}>
-                      <Skeleton className="h-8 w-full" />
+      <ResponsiveRecordList
+        table={
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Config</TableHead>
+                  <TableHead>Window</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {list.isLoading
+                  ? Array.from({ length: 5 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={5}>
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  : null}
+                {!list.isLoading && pageRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                      {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
                     </TableCell>
                   </TableRow>
-                ))
-              : null}
-            {!list.isLoading && pageRows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                  {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
-                </TableCell>
-              </TableRow>
-            ) : null}
-            {pageRows.map((quiz) => (
-              <TableRow
-                key={quiz.id}
-                className="cursor-pointer"
-                onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
-              >
-                <TableCell className="font-medium">{quiz.name}</TableCell>
-                <TableCell>
-                  <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
-                </TableCell>
-                <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex justify-end gap-1">
-                    <Button size="icon" variant="ghost" aria-label="Edit quiz" onClick={() => openEdit(quiz)}>
-                      <Pencil className="size-4" />
-                    </Button>
-                    {quiz.status === 'published' ? (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Close quiz"
-                        onClick={() =>
-                          setStatusConfirm({ id: quiz.id, action: 'close', label: quiz.name })
-                        }
-                      >
-                        <PowerOff className="size-4" />
-                      </Button>
-                    ) : (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={quiz.status === 'closed' ? 'Republish quiz' : 'Publish quiz'}
-                        onClick={() =>
-                          setStatusConfirm({ id: quiz.id, action: 'publish', label: quiz.name })
-                        }
-                      >
-                        <Power className="size-4" />
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" asChild>
-                      <Link to={`/admin/quizzes/${quiz.id}`}>Manage</Link>
-                    </Button>
+                ) : null}
+                {pageRows.map((quiz) => (
+                  <TableRow
+                    key={quiz.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
+                  >
+                    <TableCell className="font-medium">{quiz.name}</TableCell>
+                    <TableCell>
+                      <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {new Date(quiz.startsAt).toLocaleString()} –{' '}
+                      {new Date(quiz.endsAt).toLocaleTimeString()}
+                    </TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      {quizRowActions(quiz)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        }
+        cards={
+          list.isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
+          ) : pageRows.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
+            </p>
+          ) : (
+            pageRows.map((quiz) => (
+              <RecordCard key={quiz.id}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium">{quiz.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
+                    </p>
                   </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                  <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
+                </p>
+                {quizRowActions(quiz)}
+              </RecordCard>
+            ))
+          )
+        }
+      />
 
       <AdminPagination
         page={page}
@@ -388,131 +496,156 @@ export function QuizzesPage() {
             <SheetTitle>{editingId ? 'Edit quiz' : 'New quiz'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSave(e)}>
-            <SheetBody className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="quiz-name">Name</Label>
-                <Input
-                  id="quiz-name"
-                  required
-                  minLength={2}
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="quiz-date">Scheduled date</Label>
-                <Input
-                  id="quiz-date"
-                  type="date"
-                  required
-                  value={form.scheduledDate}
-                  onChange={(e) => setForm({ ...form, scheduledDate: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="quiz-starts">Starts</Label>
-                  <Input
-                    id="quiz-starts"
-                    type="datetime-local"
-                    required
-                    value={form.startsAt}
-                    onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="quiz-cutoff">Start cutoff</Label>
-                  <Input
-                    id="quiz-cutoff"
-                    type="datetime-local"
-                    required
-                    value={form.startCutoffAt}
-                    onChange={(e) => setForm({ ...form, startCutoffAt: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="quiz-duration">Duration (minutes)</Label>
-                <Input
-                  id="quiz-duration"
-                  type="number"
-                  min={1}
-                  max={240}
-                  required
-                  value={form.durationMinutes}
-                  onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-3">
-                <Label>Shuffle</Label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+            <SheetBody className="flex flex-col gap-4">
+              <Tabs defaultValue="details">
+                <TabsList className="w-full">
+                  <TabsTrigger value="details" className="flex-1">
+                    Details
+                  </TabsTrigger>
+                  <TabsTrigger value="rules" className="flex-1">
+                    Rules
+                  </TabsTrigger>
+                  <TabsTrigger value="visibility" className="flex-1">
+                    Visibility
+                  </TabsTrigger>
+                  <TabsTrigger value="preview" className="flex-1">
+                    Preview
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="details" className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="quiz-name">Name</Label>
+                    <Input
+                      id="quiz-name"
+                      minLength={2}
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label>Scheduled date</Label>
+                    <DatePicker
+                      value={parseLocalDate(form.scheduledDate)}
+                      onChange={(d) =>
+                        setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                      }
+                      placeholder="Pick scheduled date"
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label>Starts At</Label>
+                      <TimePicker
+                        value={parseTime(form.startTime)}
+                        onChange={(d) => setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })}
+                        placeholder="Pick start time"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Ends At</Label>
+                      <TimePicker
+                        value={parseTime(form.endTime)}
+                        onChange={(d) => setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })}
+                        placeholder="Pick end time"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="quiz-duration">Duration (minutes)</Label>
+                    <Input
+                      id="quiz-duration"
+                      type="number"
+                      min={1}
+                      max={240}
+                      value={form.durationMinutes}
+                      onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
+                    />
+                  </div>
+                </TabsContent>
+                <TabsContent value="rules" className="flex flex-col gap-3">
+                  <SwitchRow
+                    label="Shuffle questions"
                     checked={form.questionShuffle}
-                    onCheckedChange={(v) => setForm({ ...form, questionShuffle: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, questionShuffle: v })}
                   />
-                  Shuffle questions
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                  <SwitchRow
+                    label="Shuffle options"
                     checked={form.optionShuffle}
-                    onCheckedChange={(v) => setForm({ ...form, optionShuffle: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, optionShuffle: v })}
                   />
-                  Shuffle options
-                </label>
-              </div>
-              <div className="space-y-3">
-                <Label>Visibility</Label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                </TabsContent>
+                <TabsContent value="visibility" className="flex flex-col gap-3">
+                  <SwitchRow
+                    label="Show scores to students"
                     checked={form.scoreVisible}
-                    onCheckedChange={(v) => setForm({ ...form, scoreVisible: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, scoreVisible: v })}
                   />
-                  Show scores to students
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                  <SwitchRow
+                    label="Show answers after submit"
                     checked={form.answersVisible}
-                    onCheckedChange={(v) => setForm({ ...form, answersVisible: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, answersVisible: v })}
                   />
-                  Show answers after submit
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                  <SwitchRow
+                    label="Daily leaderboard"
                     checked={form.dailyLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v })}
                   />
-                  Daily leaderboard
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                  <SwitchRow
+                    label="Overall leaderboard"
                     checked={form.overallLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v })}
                   />
-                  Overall leaderboard
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                  <SwitchRow
+                    label="Daily group leaderboard"
                     checked={form.dailyGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v })}
                   />
-                  Daily group leaderboard
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                  <SwitchRow
+                    label="Overall group leaderboard"
                     checked={form.overallGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallGroupLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) => setForm({ ...form, overallGroupLeaderboardVisible: v })}
                   />
-                  Overall group leaderboard
-                </label>
-              </div>
+                </TabsContent>
+                <TabsContent value="preview" className="flex flex-col gap-2 text-sm">
+                  <p>
+                    <span className="text-muted-foreground">Name · </span>
+                    {form.name || '—'}
+                  </p>
+                  <p>
+                    <span className="text-muted-foreground">Window · </span>
+                    {form.scheduledDate || '—'} {form.startTime || '—'}–{form.endTime || '—'}
+                  </p>
+                  <p>
+                    <span className="text-muted-foreground">Duration · </span>
+                    {form.durationMinutes} min
+                  </p>
+                  <p>
+                    <span className="text-muted-foreground">Shuffle · </span>
+                    {[form.questionShuffle ? 'questions' : null, form.optionShuffle ? 'options' : null]
+                      .filter(Boolean)
+                      .join(', ') || 'off'}
+                  </p>
+                  <p>
+                    <span className="text-muted-foreground">Visibility · </span>
+                    {[
+                      form.scoreVisible ? 'scores' : null,
+                      form.answersVisible ? 'answers' : null,
+                      form.dailyLeaderboardVisible ? 'daily LB' : null,
+                      form.overallLeaderboardVisible ? 'overall LB' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || 'hidden'}
+                  </p>
+                </TabsContent>
+              </Tabs>
             </SheetBody>
             <SheetFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-                {editingId ? 'Save' : 'Create'}
+                {saving ? <Spinner data-icon="inline-start" /> : null}
+                {saving ? (editingId ? 'Saving…' : 'Creating…') : editingId ? 'Save' : 'Create'}
               </Button>
             </SheetFooter>
           </form>
@@ -525,11 +658,7 @@ export function QuizzesPage() {
           if (!next) setStatusConfirm(null);
         }}
         title={
-          statusConfirm?.action === 'close'
-            ? 'Close quiz?'
-            : statusConfirm
-              ? 'Publish quiz?'
-              : ''
+          statusConfirm?.action === 'close' ? 'Close quiz?' : statusConfirm ? 'Publish quiz?' : ''
         }
         description={
           statusConfirm?.action === 'close'

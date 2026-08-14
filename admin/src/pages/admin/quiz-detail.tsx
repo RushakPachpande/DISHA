@@ -17,6 +17,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -24,6 +25,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import {
   Dialog,
   DialogContent,
@@ -34,13 +37,35 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import { randomId } from '@/lib/utils';
 
 const QUESTION_TYPES = [
   { value: 'single_mcq', label: 'Single choice' },
@@ -50,7 +75,13 @@ const QUESTION_TYPES = [
 
 type QuestionType = (typeof QUESTION_TYPES)[number]['value'];
 
-type Option = { id: string; text: string; imagePath: string | null; isCorrect: boolean; orderIndex: number };
+type Option = {
+  id: string;
+  text: string;
+  imagePath: string | null;
+  isCorrect: boolean;
+  orderIndex: number;
+};
 
 type Question = {
   id: string;
@@ -67,7 +98,7 @@ type Quiz = {
   status: string;
   scheduledDate: string;
   startsAt: string;
-  startCutoffAt: string;
+  endsAt: string;
   durationSeconds: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -93,8 +124,8 @@ type QuestionForm = {
 type QuizForm = {
   name: string;
   scheduledDate: string;
-  startsAt: string;
-  startCutoffAt: string;
+  startTime: string;
+  endTime: string;
   durationMinutes: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -114,20 +145,34 @@ type ImportResult = {
   created?: number;
 };
 
-function pad(n: number) {
-  return String(n).padStart(2, '0');
-}
-
 function toDateInput(value: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return format(d, 'yyyy-MM-dd');
 }
 
-function toDateTimeLocal(value: string) {
+function parseLocalDate(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseTime(value: string): Date | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const d = new Date();
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d;
+}
+
+function combine(dateYmd: string, hm: string) {
+  const [y, mo, d] = dateYmd.split('-').map(Number);
+  const [h, mi] = hm.split(':').map(Number);
+  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
+  return new Date(y, mo - 1, d, h, mi, 0, 0);
 }
 
 function statusVariant(status: string): 'success' | 'warning' | 'outline' {
@@ -141,16 +186,11 @@ function questionTypeLabel(type: string) {
 }
 
 function newOption(partial?: Partial<OptionRow>): OptionRow {
-  return { id: crypto.randomUUID(), text: '', correct: false, imagePath: '', ...partial };
+  return { id: randomId(), text: '', correct: false, imagePath: '', ...partial };
 }
 
 function defaultOptions(): OptionRow[] {
-  return [
-    newOption({ correct: true }),
-    newOption(),
-    newOption(),
-    newOption(),
-  ];
+  return [newOption({ correct: true }), newOption(), newOption(), newOption()];
 }
 
 function emptyQuestionForm(type: QuestionType = 'single_mcq'): QuestionForm {
@@ -167,7 +207,10 @@ function mapOptionsOnTypeChange(prev: QuestionForm, nextType: QuestionType): Que
   return {
     ...prev,
     type: nextType,
-    options: preserved.map((o, i) => ({ ...o, correct: i === (firstCorrect >= 0 ? firstCorrect : 0) })),
+    options: preserved.map((o, i) => ({
+      ...o,
+      correct: i === (firstCorrect >= 0 ? firstCorrect : 0),
+    })),
   };
 }
 
@@ -175,8 +218,8 @@ function toQuizForm(quiz: Quiz): QuizForm {
   return {
     name: quiz.name,
     scheduledDate: toDateInput(quiz.scheduledDate),
-    startsAt: toDateTimeLocal(quiz.startsAt),
-    startCutoffAt: toDateTimeLocal(quiz.startCutoffAt),
+    startTime: format(new Date(quiz.startsAt), 'HH:mm'),
+    endTime: format(new Date(quiz.endsAt), 'HH:mm'),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -190,13 +233,22 @@ function toQuizForm(quiz: Quiz): QuizForm {
 }
 
 function quizPayload(form: QuizForm) {
-  const startsAt = new Date(form.startsAt);
-  const startCutoffAt = new Date(form.startCutoffAt);
-  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(startCutoffAt.getTime())) {
-    throw new Error('Enter valid start and cutoff times');
+  const startsAt = combine(form.scheduledDate, form.startTime);
+  const endsAt = combine(form.scheduledDate, form.endTime);
+  if (
+    !startsAt ||
+    !endsAt ||
+    Number.isNaN(startsAt.getTime()) ||
+    Number.isNaN(endsAt.getTime())
+  ) {
+    throw new Error('Enter a scheduled date plus starts at and ends at times');
   }
-  if (startCutoffAt <= startsAt) {
-    throw new Error('Cutoff must be after the start time');
+  const diffMs = endsAt.getTime() - startsAt.getTime();
+  if (diffMs < 5 * 60 * 1000) {
+    throw new Error('Ends at must be at least 5 minutes after starts at');
+  }
+  if (diffMs > 8 * 60 * 60 * 1000) {
+    throw new Error('Ends at must be within 8 hours of starts at');
   }
   const durationSeconds = Math.round(form.durationMinutes * 60);
   if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) {
@@ -206,7 +258,7 @@ function quizPayload(form: QuizForm) {
     name: form.name.trim(),
     scheduledDate: form.scheduledDate,
     startsAt: startsAt.toISOString(),
-    startCutoffAt: startCutoffAt.toISOString(),
+    endsAt: endsAt.toISOString(),
     durationSeconds,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
@@ -301,7 +353,9 @@ export function QuizDetailPage() {
     setEditingQuestionId(question.id);
     setQuestionForm({
       text: question.text,
-      type: (QUESTION_TYPES.some((t) => t.value === question.type) ? question.type : 'single_mcq') as QuestionType,
+      type: (QUESTION_TYPES.some((t) => t.value === question.type)
+        ? question.type
+        : 'single_mcq') as QuestionType,
       options: options.length >= 2 ? options : defaultOptions(),
       imagePath: question.imagePath ?? '',
       active: question.active,
@@ -330,7 +384,10 @@ export function QuizDetailPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await api<{ path: string }>('/api/quizzes/upload-image', { method: 'POST', body: fd });
+      const res = await api<{ path: string }>('/api/quizzes/upload-image', {
+        method: 'POST',
+        body: fd,
+      });
       return res.path;
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Upload failed');
@@ -403,10 +460,8 @@ export function QuizDetailPage() {
     }
   }
 
-  async function onImport() {
+  async function importQuestions(file: File) {
     if (!id) return;
-    const file = await pickFile('.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv');
-    if (!file) return;
     setImporting(true);
     try {
       const fd = new FormData();
@@ -419,7 +474,12 @@ export function QuizDetailPage() {
       const kind = res.created === 0 ? 'error' : res.issues.length ? 'warning' : 'success';
       setImportResult({
         kind,
-        title: kind === 'success' ? 'Import complete' : kind === 'warning' ? 'Imported with issues' : 'Import failed',
+        title:
+          kind === 'success'
+            ? 'Import complete'
+            : kind === 'warning'
+              ? 'Imported with issues'
+              : 'Import failed',
         summary:
           res.created === 0
             ? 'No questions were created.'
@@ -437,6 +497,14 @@ export function QuizDetailPage() {
     } finally {
       setImporting(false);
     }
+  }
+
+  async function onImport() {
+    const file = await pickFile(
+      '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+    );
+    if (!file) return;
+    await importQuestions(file);
   }
 
   async function onSampleDownload() {
@@ -466,12 +534,17 @@ export function QuizDetailPage() {
     if (!id || !quizForm) return;
     setQuizSaving(true);
     try {
-      await api(`/api/quizzes/${id}`, { method: 'PATCH', body: JSON.stringify(quizPayload(quizForm)) });
+      await api(`/api/quizzes/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(quizPayload(quizForm)),
+      });
       await invalidate();
       toast.success('Quiz updated');
       setQuizOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+      );
     } finally {
       setQuizSaving(false);
     }
@@ -513,7 +586,7 @@ export function QuizDetailPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Button variant="ghost" size="sm" asChild className="-ml-2">
             <Link to="/admin/quizzes">
               <ArrowLeft className="size-4" />
@@ -551,7 +624,8 @@ export function QuizDetailPage() {
         <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
           <p>
             <span className="text-muted-foreground">Window · </span>
-            {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
+            {new Date(quiz.startsAt).toLocaleString()} –{' '}
+            {new Date(quiz.endsAt).toLocaleTimeString()}
           </p>
           <p>
             <span className="text-muted-foreground">Duration · </span>
@@ -582,10 +656,23 @@ export function QuizDetailPage() {
           <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
-            {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-            Import
-          </Button>
+          <Card
+            className="flex min-h-24 flex-1 items-center justify-center border-dashed"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const file = e.dataTransfer.files[0];
+              if (file) void importQuestions(file);
+            }}
+          >
+            <CardContent className="flex flex-wrap items-center justify-center gap-2 pt-4">
+              <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
+                {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                Import
+              </Button>
+              <p className="text-xs text-muted-foreground">or drop .xlsx / .csv here</p>
+            </CardContent>
+          </Card>
           <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
             Sample Excel
           </Button>
@@ -599,7 +686,12 @@ export function QuizDetailPage() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search questions" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Search questions"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </div>
         {q ? (
           <Button variant="outline" size="icon" aria-label="Clear search" onClick={() => setQ('')}>
@@ -622,7 +714,9 @@ export function QuizDetailPage() {
             {pageRows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
-                  {quiz.questions.length === 0 ? 'No questions yet.' : 'No questions match this search.'}
+                  {quiz.questions.length === 0
+                    ? 'No questions yet.'
+                    : 'No questions match this search.'}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -682,8 +776,8 @@ export function QuizDetailPage() {
             <SheetTitle>{editingQuestionId ? 'Edit question' : 'Add question'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuestion(e)}>
-            <SheetBody className="space-y-4">
-              <div className="space-y-2">
+            <SheetBody className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
                 <Label>Question text</Label>
                 <Textarea
                   required
@@ -691,11 +785,13 @@ export function QuizDetailPage() {
                   onChange={(e) => setQuestionForm({ ...questionForm, text: e.target.value })}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label>Type</Label>
                 <Select
                   value={questionForm.type}
-                  onValueChange={(v) => setQuestionForm((f) => mapOptionsOnTypeChange(f, v as QuestionType))}
+                  onValueChange={(v) =>
+                    setQuestionForm((f) => mapOptionsOnTypeChange(f, v as QuestionType))
+                  }
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -711,7 +807,7 @@ export function QuizDetailPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label>Question image (optional)</Label>
                 <Input
                   placeholder="https://… or /uploads/…"
@@ -730,7 +826,11 @@ export function QuizDetailPage() {
                       });
                     }}
                   >
-                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+                    {uploading ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <ImagePlus className="size-4" />
+                    )}
                     Upload
                   </Button>
                   {questionForm.imagePath ? (
@@ -753,38 +853,53 @@ export function QuizDetailPage() {
                   />
                 ) : null}
               </div>
-              <div className="space-y-3">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <Label>Answer options</Label>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => setQuestionForm((f) => ({ ...f, options: [...f.options, newOption()] }))}
+                    onClick={() =>
+                      setQuestionForm((f) => ({ ...f, options: [...f.options, newOption()] }))
+                    }
                   >
                     <Plus className="size-4" />
                     Add option
                   </Button>
                 </div>
-                <div className="space-y-2">
+                <RadioGroup
+                  className="flex flex-col gap-2"
+                  value={
+                    multiCorrect
+                      ? undefined
+                      : String(Math.max(0, questionForm.options.findIndex((o) => o.correct)))
+                  }
+                  onValueChange={(v) => {
+                    if (!multiCorrect) setSingleCorrect(Number(v));
+                  }}
+                >
                   {questionForm.options.map((opt, index) => (
-                    <div key={opt.id} className="space-y-2 rounded-lg border p-3">
+                    <div key={opt.id} className="flex flex-col gap-2 rounded-lg border p-3">
                       <div className="flex items-center gap-2">
-                        <input
-                          type={multiCorrect ? 'checkbox' : 'radio'}
-                          name="correct-option"
-                          checked={opt.correct}
-                          onChange={() => (multiCorrect ? toggleMultiCorrect(index) : setSingleCorrect(index))}
-                          className="size-4 shrink-0"
-                          title="Mark as correct"
-                        />
+                        {multiCorrect ? (
+                          <Checkbox
+                            checked={opt.correct}
+                            onCheckedChange={() => toggleMultiCorrect(index)}
+                            aria-label="Mark as correct"
+                          />
+                        ) : (
+                          <RadioGroupItem value={String(index)} aria-label="Mark as correct" />
+                        )}
                         <Input
                           value={opt.text}
                           placeholder={`Option ${index + 1}`}
                           onChange={(e) =>
                             setQuestionForm((f) => ({
                               ...f,
-                              options: f.options.map((o, i) => (i === index ? { ...o, text: e.target.value } : o)),
+                              options: f.options.map((o, i) =>
+                                i === index ? { ...o, text: e.target.value } : o,
+                              ),
                             }))
                           }
                         />
@@ -829,7 +944,9 @@ export function QuizDetailPage() {
                                 if (!path) return;
                                 setQuestionForm((f) => ({
                                   ...f,
-                                  options: f.options.map((o, i) => (i === index ? { ...o, imagePath: path } : o)),
+                                  options: f.options.map((o, i) =>
+                                    i === index ? { ...o, imagePath: path } : o,
+                                  ),
                                 }));
                               });
                             }}
@@ -848,7 +965,7 @@ export function QuizDetailPage() {
                       ) : null}
                     </div>
                   ))}
-                </div>
+                </RadioGroup>
                 <p className="text-xs text-muted-foreground">
                   {multiCorrect
                     ? 'Check all correct answers.'
@@ -883,8 +1000,8 @@ export function QuizDetailPage() {
           </SheetHeader>
           {quizForm ? (
             <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuiz(e)}>
-              <SheetBody className="space-y-4">
-                <div className="space-y-2">
+              <SheetBody className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
                   <Label>Name</Label>
                   <Input
                     required
@@ -893,36 +1010,39 @@ export function QuizDetailPage() {
                     onChange={(e) => setQuizForm({ ...quizForm, name: e.target.value })}
                   />
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label>Scheduled date</Label>
-                  <Input
-                    type="date"
-                    required
-                    value={quizForm.scheduledDate}
-                    onChange={(e) => setQuizForm({ ...quizForm, scheduledDate: e.target.value })}
+                  <DatePicker
+                    value={parseLocalDate(quizForm.scheduledDate)}
+                    onChange={(d) =>
+                      setQuizForm({ ...quizForm, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                    }
+                    placeholder="Pick scheduled date"
                   />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Starts</Label>
-                    <Input
-                      type="datetime-local"
-                      required
-                      value={quizForm.startsAt}
-                      onChange={(e) => setQuizForm({ ...quizForm, startsAt: e.target.value })}
+                  <div className="flex flex-col gap-2">
+                    <Label>Starts At</Label>
+                    <TimePicker
+                      value={parseTime(quizForm.startTime)}
+                      onChange={(d) =>
+                        setQuizForm({ ...quizForm, startTime: d ? format(d, 'HH:mm') : '' })
+                      }
+                      placeholder="Pick start time"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label>Start cutoff</Label>
-                    <Input
-                      type="datetime-local"
-                      required
-                      value={quizForm.startCutoffAt}
-                      onChange={(e) => setQuizForm({ ...quizForm, startCutoffAt: e.target.value })}
+                  <div className="flex flex-col gap-2">
+                    <Label>Ends At</Label>
+                    <TimePicker
+                      value={parseTime(quizForm.endTime)}
+                      onChange={(d) =>
+                        setQuizForm({ ...quizForm, endTime: d ? format(d, 'HH:mm') : '' })
+                      }
+                      placeholder="Pick end time"
                     />
                   </div>
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label>Duration (minutes)</Label>
                   <Input
                     type="number"
@@ -930,13 +1050,17 @@ export function QuizDetailPage() {
                     max={240}
                     required
                     value={quizForm.durationMinutes}
-                    onChange={(e) => setQuizForm({ ...quizForm, durationMinutes: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setQuizForm({ ...quizForm, durationMinutes: Number(e.target.value) })
+                    }
                   />
                 </div>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.questionShuffle}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, questionShuffle: v === true })}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, questionShuffle: v === true })
+                    }
                   />
                   Shuffle questions
                 </label>
@@ -957,35 +1081,45 @@ export function QuizDetailPage() {
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.answersVisible}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, answersVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, answersVisible: v === true })
+                    }
                   />
                   Show answers after submit
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.dailyLeaderboardVisible}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, dailyLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, dailyLeaderboardVisible: v === true })
+                    }
                   />
                   Daily leaderboard
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.overallLeaderboardVisible}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, overallLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, overallLeaderboardVisible: v === true })
+                    }
                   />
                   Overall leaderboard
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.dailyGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, dailyGroupLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, dailyGroupLeaderboardVisible: v === true })
+                    }
                   />
                   Daily group leaderboard
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.overallGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, overallGroupLeaderboardVisible: v === true })}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, overallGroupLeaderboardVisible: v === true })
+                    }
                   />
                   Overall group leaderboard
                 </label>
@@ -1017,7 +1151,7 @@ export function QuizDetailPage() {
                   ) : (
                     <AlertCircle className="mt-0.5 size-5 text-destructive" />
                   )}
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     <DialogTitle>{importResult.title}</DialogTitle>
                     <DialogDescription>{importResult.summary}</DialogDescription>
                   </div>
@@ -1029,7 +1163,8 @@ export function QuizDetailPage() {
                     </Badge>
                     {importResult.issues.length > 0 ? (
                       <Badge variant="warning">
-                        {importResult.issues.length} issue{importResult.issues.length === 1 ? '' : 's'}
+                        {importResult.issues.length} issue
+                        {importResult.issues.length === 1 ? '' : 's'}
                       </Badge>
                     ) : null}
                   </div>
@@ -1037,7 +1172,7 @@ export function QuizDetailPage() {
               </DialogHeader>
               {importResult.issues.length > 0 ? (
                 <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-                  <ul className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                  <ul className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
                     {importResult.issues.map((issue, index) => (
                       <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
                         <span className="text-muted-foreground">{index + 1}.</span>

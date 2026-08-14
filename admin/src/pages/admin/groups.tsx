@@ -3,13 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Progress } from '@/components/ui/progress';
+import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
 
 type Group = {
@@ -79,10 +81,7 @@ export function GroupsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Groups</h1>
-        <p className="text-sm text-muted-foreground">Create groups and edit name, code, capacity, and status.</p>
-      </div>
+      <PageHeader title="Groups" description="Create groups and edit name, code, capacity, and status." />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)} />
         <Button disabled={creating || !name.trim()} onClick={() => void create()}>
@@ -90,50 +89,41 @@ export function GroupsPage() {
           Add
         </Button>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Code</TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead>Occupancy</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="w-24" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(list.data?.groups ?? []).map((g) => (
-            <TableRow key={g.id}>
-              <TableCell>{g.code}</TableCell>
-              <TableCell className="font-medium">{g.name}</TableCell>
-              <TableCell>
-                {g.memberCount} / {g.capacity}
-                {g.full ? ' · Full' : ''}
-              </TableCell>
-              <TableCell>
-                <Badge variant={g.active ? 'success' : 'outline'}>{g.active ? 'Active' : 'Inactive'}</Badge>
-              </TableCell>
-              <TableCell>
-                <div className="flex justify-end gap-1">
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Edit group"
-                    onClick={() => {
-                      setEditTarget(g);
-                      setEditName(g.name);
-                      setEditCode(g.code);
-                      setEditCapacity(g.capacity);
-                      setEditActive(g.active);
-                    }}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {(list.data?.groups ?? []).map((g) => {
+          const pct = g.capacity > 0 ? Math.round((g.memberCount / g.capacity) * 100) : 0;
+          return (
+            <Card key={g.id} className="lift-card">
+              <CardHeader className="flex flex-row items-start justify-between gap-2">
+                <div>
+                  <CardTitle>{g.name}</CardTitle>
+                  <p className="text-xs text-muted-foreground">{g.code}</p>
                 </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+                <Badge variant={g.active ? 'success' : 'outline'}>{g.full ? 'Full' : g.active ? 'Open' : 'Inactive'}</Badge>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <p className="text-sm">
+                  {g.memberCount} / {g.capacity}
+                </p>
+                <Progress value={pct} />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setEditTarget(g);
+                    setEditName(g.name);
+                    setEditCode(g.code);
+                    setEditCapacity(g.capacity);
+                    setEditActive(g.active);
+                  }}
+                >
+                  <Pencil /> Edit
+                </Button>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
 
       <Dialog
         open={!!editTarget}
@@ -164,9 +154,9 @@ export function GroupsPage() {
                 onChange={(e) => setEditCapacity(Number(e.target.value))}
               />
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={editActive} onCheckedChange={(checked) => setEditActive(checked === true)} />
+            <label className="flex items-center justify-between gap-3 text-sm">
               Active
+              <Switch checked={editActive} onCheckedChange={setEditActive} />
             </label>
           </div>
           <DialogFooter>

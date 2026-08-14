@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Mail, Phone } from 'lucide-react';
 import { toast } from 'sonner';
+import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
+import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 
@@ -38,71 +42,85 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center p-4">
-      <BrandMark variant="hero" subtitle="Create your account" />
+    <AuthShell>
+      <BrandMark variant="hero" subtitle="PGDM Induction" />
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Register</CardTitle>
+          <CardTitle className="font-display text-2xl">Create your account</CardTitle>
+          <CardDescription>Use your email and mobile number to register.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="phone">Phone</Label>
-              <Input
-                id="phone"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-                placeholder="10-digit mobile"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
-                aria-invalid={tooShort}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="confirm">Confirm password</Label>
-              <Input
-                id="confirm"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                aria-invalid={mismatch}
-              />
-            </div>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <InputGroup>
+                  <InputGroupAddon>
+                    <Mail />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    autoComplete="email"
+                  />
+                </InputGroup>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
+                <InputGroup>
+                  <InputGroupAddon>
+                    <Phone />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="phone"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    required
+                    placeholder="10-digit mobile"
+                    autoComplete="tel"
+                  />
+                </InputGroup>
+              </Field>
+              <Field data-invalid={tooShort || undefined}>
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <PasswordInput
+                  id="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  aria-invalid={tooShort}
+                />
+              </Field>
+              <Field data-invalid={mismatch || undefined}>
+                <FieldLabel htmlFor="confirm">Confirm password</FieldLabel>
+                <PasswordInput
+                  id="confirm"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  aria-invalid={mismatch}
+                />
+              </Field>
+            </FieldGroup>
             <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
-            <Button type="submit" disabled={busy || password.length < 8 || password !== confirmPassword}>
-              {busy ? 'Creating…' : 'Register'}
+            <Button type="submit" size="lg" disabled={busy || password.length < 8 || password !== confirmPassword}>
+              {busy ? <Spinner data-icon="inline-start" /> : null}
+              {busy ? 'Creating…' : 'Create account'}
             </Button>
           </form>
           <p className="mt-4 text-center text-sm text-muted-foreground">
             Already registered?{' '}
-            <Link className="text-primary" to="/login">
-              Sign in
+            <Link className="font-medium text-primary" to="/login">
+              Login
             </Link>
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthShell>
   );
 }

@@ -1,28 +1,87 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { CheckCircle2, ClipboardList, Clock, Play } from 'lucide-react';
 import { toast } from 'sonner';
+import { ActionCard } from '@/components/action-cards';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageEmpty, PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
 
 type QuizRow = {
   id: string;
   name: string;
   startsAt: string;
-  startCutoffAt: string;
+  endsAt: string;
   durationSeconds: number;
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
   attempt: { id: string; status: string; score: number | null } | null;
 };
 
+function formatQuizWindow(startsAt: string, endsAt: string) {
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+  const date = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(start);
+  const time = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${date} | ${time.format(start)} – ${time.format(end)}`;
+}
+
+function formatQuizStart(startsAt: string) {
+  const start = new Date(startsAt);
+  const date = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(start);
+  const time = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(start);
+  return `${date} | ${time}`;
+}
+
 export function QuizListPage() {
   const navigate = useNavigate();
+  const [prestart, setPrestart] = useState<QuizRow | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [attendanceBlock, setAttendanceBlock] = useState(false);
   const q = useQuery({
     queryKey: ['quizzes-active'],
-    queryFn: () => api<{ quizzes: QuizRow[] }>('/api/quizzes/active'),
+    queryFn: () => api<{ quizzes: QuizRow[]; attendanceMarkedToday: boolean }>('/api/quizzes/active'),
   });
+
+  const attendanceMarkedToday = q.data?.attendanceMarkedToday ?? false;
+
+  function requestStart(quiz: QuizRow) {
+    if (!attendanceMarkedToday) {
+      setAttendanceBlock(true);
+      return;
+    }
+    setPrestart(quiz);
+  }
 
   async function start(quiz: QuizRow) {
     try {
@@ -30,52 +89,158 @@ export function QuizListPage() {
         navigate(`/quiz/${quiz.attempt.id}`);
         return;
       }
+      if (!attendanceMarkedToday) {
+        setPrestart(null);
+        setAttendanceBlock(true);
+        return;
+      }
+      setStarting(true);
       const res = await api<{ attempt: { id: string } }>(`/api/attempts/start/${quiz.id}`, { method: 'POST' });
+      setPrestart(null);
       navigate(`/quiz/${res.attempt.id}`);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'ATTENDANCE_REQUIRED') {
+        setPrestart(null);
+        setAttendanceBlock(true);
+        return;
+      }
       toast.error(err instanceof ApiError ? err.message : 'Could not start quiz');
+    } finally {
+      setStarting(false);
     }
   }
 
+  if (q.isPending) {
+    return (
+      <div className="grid gap-4 md:grid-cols-2">
+        <Skeleton className="h-44" />
+        <Skeleton className="h-44" />
+      </div>
+    );
+  }
+  if (q.isError) {
+    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load quizzes.'} />;
+  }
+
+  const quizzes = q.data?.quizzes ?? [];
+
+  if (quizzes.length === 0) {
+    return (
+      <PageEmpty
+        icon={ClipboardList}
+        title="No quiz yet"
+        description="Today's challenge hasn't been published. Check back later."
+      />
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-3">
-      {(q.data?.quizzes ?? []).map((quiz) => {
-        const inProgress = quiz.attempt?.status === 'in_progress';
-        const completed = quiz.attempt && !inProgress;
-        return (
-          <Card key={quiz.id}>
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between gap-2">
-                <span>{quiz.name}</span>
-                <Badge variant={quiz.window === 'live' ? 'success' : 'outline'}>{quiz.window}</Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">
-                {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.startCutoffAt).toLocaleTimeString()}
-                {' · '}
-                {Math.round(quiz.durationSeconds / 60)} min · {quiz.questionCount} questions
-              </p>
-              {completed ? (
-                <p className="text-sm">Completed · {quiz.attempt!.status.replace('_', ' ')}</p>
-              ) : inProgress ? (
-                <Button onClick={() => void start(quiz)}>Resume</Button>
-              ) : quiz.window === 'live' ? (
-                <Button onClick={() => void start(quiz)}>Participate now</Button>
-              ) : quiz.window === 'upcoming' ? (
-                <p className="text-sm text-muted-foreground">
-                  Opens at {new Date(quiz.startsAt).toLocaleString()}
-                </p>
-              ) : (
-                <p className="text-sm text-muted-foreground">This quiz has ended.</p>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })}
-      {(q.data?.quizzes ?? []).length === 0 ? (
-        <p className="text-sm text-muted-foreground">No quizzes available.</p>
-      ) : null}
+    <div className="enter-up flex flex-col gap-4">
+      <div>
+        <h1 className="font-display text-2xl font-bold">Quizzes</h1>
+        <p className="text-sm text-muted-foreground">Pick a challenge to start or resume.</p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {quizzes.map((quiz) => {
+          const inProgress = quiz.attempt?.status === 'in_progress';
+          const completed = quiz.attempt && !inProgress;
+          const live = quiz.window === 'live';
+
+          return (
+            <ActionCard
+              key={quiz.id}
+              icon={completed ? <CheckCircle2 /> : live || inProgress ? <Play /> : <Clock />}
+              title={quiz.name}
+              description={`${quiz.questionCount} questions · ${Math.round(quiz.durationSeconds / 60)} minutes`}
+              badge={
+                <Badge
+                  variant={live ? 'success' : quiz.window === 'upcoming' ? 'default' : 'secondary'}
+                  className={cn('shrink-0', live && 'live-pulse')}
+                >
+                  {live ? 'Live now' : quiz.window === 'upcoming' ? 'Upcoming' : 'Ended'}
+                </Badge>
+              }
+              footer={
+                completed ? (
+                  <p className="w-full text-sm text-muted-foreground">
+                    Completed · {quiz.attempt!.status.replace('_', ' ')}
+                  </p>
+                ) : inProgress ? (
+                  <Button variant="success" size="lg" onClick={() => void start(quiz)}>
+                    Resume
+                  </Button>
+                ) : live ? (
+                  <Button variant="success" size="lg" onClick={() => requestStart(quiz)}>
+                    Start quiz
+                  </Button>
+                ) : quiz.window === 'upcoming' ? (
+                  <p className="w-full text-sm text-muted-foreground">Starts at {formatQuizStart(quiz.startsAt)}</p>
+                ) : (
+                  <p className="w-full text-sm text-muted-foreground">This quiz has ended.</p>
+                )
+              }
+            >
+              <p className="text-sm text-muted-foreground">{formatQuizWindow(quiz.startsAt, quiz.endsAt)}</p>
+            </ActionCard>
+          );
+        })}
+      </div>
+
+      <Dialog
+        open={!!prestart}
+        onOpenChange={(open) => {
+          if (!open) setPrestart(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{prestart?.name}</DialogTitle>
+            <DialogDescription>
+              {prestart?.questionCount} questions ·{' '}
+              {prestart ? Math.round(prestart.durationSeconds / 60) : 0} minutes
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 text-sm">
+            <p className="font-medium">Rules</p>
+            <ul className="flex flex-col gap-1 text-muted-foreground">
+              <li>One attempt</li>
+              <li>Questions may appear in random order</li>
+              <li>Options may appear in random order</li>
+              <li>Timer starts when you begin</li>
+              <li>Closing the app does not stop the timer</li>
+              <li>Your answers are saved automatically</li>
+            </ul>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPrestart(null)}>
+              Go back
+            </Button>
+            <Button
+              variant="success"
+              disabled={!prestart || starting}
+              onClick={() => prestart && void start(prestart)}
+            >
+              {starting ? <Spinner data-icon="inline-start" /> : null}
+              Start quiz
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={attendanceBlock}
+        onOpenChange={setAttendanceBlock}
+        title="Attendance required"
+        description="You must mark today's attendance before starting the quiz. Scan the QR displayed in the hall, then return here."
+        confirmLabel="Mark attendance"
+        cancelLabel="Close"
+        variant="warning"
+        onConfirm={() => {
+          setAttendanceBlock(false);
+          navigate('/attendance');
+        }}
+      />
     </div>
   );
 }

@@ -8,7 +8,9 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { assertChairmanFilename, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
-import { dailyGroup, dailyIndividual, maybeReleaseLeaderboard } from '../../lib/leaderboard.js';
+import { dailyGroup, dailyIndividual } from '../../lib/leaderboard.js';
+import { studentAttendanceContext } from '../../lib/attendance.js';
+import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 
 const profileSchema = z.object({
@@ -67,50 +69,35 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
     });
     if (!student) throw new AppError(404, 'Student not found');
 
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const attendanceCtx = await studentAttendanceContext(student.id);
 
-    const attendance = await prisma.attendanceSession.findFirst({
-      where: { date: { gte: start, lt: end } },
-      include: { records: { where: { studentId: student.id } } },
-    });
+    const studentTodayQuizId = await resolveStudentTodayQuizId();
+    const todayQuiz = studentTodayQuizId
+      ? await prisma.quiz.findUnique({
+          where: { id: studentTodayQuizId },
+          include: {
+            attempts: {
+              where: { studentId: student.id },
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        })
+      : null;
 
-    const quizzes = await prisma.quiz.findMany({
-      where: { status: 'published', scheduledDate: { gte: start, lt: end } },
-      include: {
-        attempts: {
-          where: { studentId: student.id },
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    });
-
-    const todayQuiz = quizzes[0] ?? null;
-    if (todayQuiz) await maybeReleaseLeaderboard(todayQuiz.id);
-
+    const rankQuizId = await resolveDailyQuizId(studentTodayQuizId ?? undefined);
     let individualRank: number | null = null;
     let groupRank: number | null = null;
-    if (todayQuiz?.leaderboardReleasedAt && todayQuiz.dailyLeaderboardVisible) {
-      const ind = await dailyIndividual(todayQuiz.id);
-      individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
+    if (rankQuizId) {
+      const rankQuiz = await prisma.quiz.findUnique({ where: { id: rankQuizId } });
+      if (rankQuiz?.dailyLeaderboardVisible) {
+        const ind = await dailyIndividual(rankQuizId);
+        individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
+      }
+      if (rankQuiz?.dailyGroupLeaderboardVisible && student.groupId) {
+        const grp = await dailyGroup(rankQuizId);
+        groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
+      }
     }
-    if (todayQuiz?.leaderboardReleasedAt && todayQuiz.dailyGroupLeaderboardVisible && student.groupId) {
-      const grp = await dailyGroup(todayQuiz.id);
-      groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
-    }
-
-    const now = new Date();
-    const attendanceStatus = !attendance
-      ? 'unavailable'
-      : attendance.records.length > 0
-        ? 'present'
-        : now < attendance.startsAt
-          ? 'upcoming'
-          : now > attendance.endsAt || !attendance.active
-            ? 'closed'
-            : 'pending';
 
     res.json({
       student: publicStudent(student),
@@ -124,14 +111,14 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             memberCount: student.group.students.length,
           }
         : null,
-      attendance: attendance
+      attendance: attendanceCtx.session
         ? {
-            sessionId: attendance.id,
-            name: attendance.name,
-            startsAt: attendance.startsAt,
-            endsAt: attendance.endsAt,
-            status: attendanceStatus,
-            active: attendance.active,
+            sessionId: attendanceCtx.session.id,
+            name: attendanceCtx.session.name,
+            startsAt: attendanceCtx.session.startsAt,
+            endsAt: attendanceCtx.session.endsAt,
+            status: attendanceCtx.status,
+            active: attendanceCtx.session.active,
           }
         : null,
       quiz: todayQuiz
@@ -139,12 +126,13 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             id: todayQuiz.id,
             name: todayQuiz.name,
             startsAt: todayQuiz.startsAt,
-            startCutoffAt: todayQuiz.startCutoffAt,
+            endsAt: todayQuiz.endsAt,
             durationSeconds: todayQuiz.durationSeconds,
             scoreVisible: todayQuiz.scoreVisible,
             attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
           }
         : null,
+      attendanceMarkedToday: attendanceCtx.status === 'present',
       ranks: { individualRank, groupRank },
     });
   } catch (err) {

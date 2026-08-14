@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { env } from './config/env.js';
+import { corsOriginCallback } from './lib/cors-origin.js';
 import { errorHandler } from './lib/errors.js';
 import { authRouter } from './modules/auth/routes.js';
 import { studentsRouter } from './modules/students/routes.js';
@@ -17,6 +18,7 @@ import { attemptsRouter } from './modules/attempts/routes.js';
 import { leaderboardsRouter } from './modules/leaderboards/routes.js';
 import { reportsRouter } from './modules/reports/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
+import { devRouter } from './modules/dev/routes.js';
 
 export function createApp() {
   const app = express();
@@ -25,9 +27,7 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      origin: corsOriginCallback,
       credentials: true,
       exposedHeaders: ['Content-Disposition'],
     }),
@@ -66,6 +66,9 @@ export function createApp() {
   app.use('/api/leaderboards', leaderboardsRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/admin', adminRouter);
+  if (process.env.NODE_ENV !== 'production') {
+    app.use('/api/dev', devRouter);
+  }
 
   app.use(errorHandler);
   return app;

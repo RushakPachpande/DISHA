@@ -10,6 +10,7 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { env } from '../../config/env.js';
+import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 
 const uploadDir = path.resolve(env.UPLOAD_DIR, 'questions');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -52,7 +53,7 @@ const quizSchema = z.object({
   name: z.string().trim().min(2),
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
-  startCutoffAt: z.string().min(8),
+  endsAt: z.string().min(8),
   durationSeconds: z.number().int().min(30).max(4 * 60 * 60),
   questionShuffle: z.boolean().optional(),
   optionShuffle: z.boolean().optional(),
@@ -223,15 +224,55 @@ async function importQuestionRows(quizId: string, rows: ImportRow[]) {
 
 export const quizzesRouter = Router();
 
-function quizWindow(quiz: { startsAt: Date; startCutoffAt: Date }) {
+const MIN_WINDOW_MS = 5 * 60 * 1000;
+const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
+
+function ymdIst(d: Date) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+function scheduledYmd(value: string | Date) {
+  if (typeof value === 'string') {
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
+    if (m) return m[1];
+  }
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return ymdIst(d);
+}
+
+function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    throw new AppError(400, 'Enter valid starts at and ends at times');
+  }
+  const diff = endsAt.getTime() - startsAt.getTime();
+  if (diff < MIN_WINDOW_MS) {
+    throw new AppError(400, 'Ends at must be at least 5 minutes after starts at');
+  }
+  if (diff > MAX_WINDOW_MS) {
+    throw new AppError(400, 'Ends at must be within 8 hours of starts at');
+  }
+  const day = scheduledYmd(scheduledDate);
+  if (!day || ymdIst(startsAt) !== day || ymdIst(endsAt) !== day) {
+    throw new AppError(400, 'Starts at and ends at must fall on the scheduled date');
+  }
+}
+
+function quizWindow(quiz: { startsAt: Date; endsAt: Date }) {
   const now = new Date();
   if (now < quiz.startsAt) return 'upcoming';
-  if (now <= quiz.startCutoffAt) return 'live';
+  if (now <= quiz.endsAt) return 'live';
   return 'ended';
 }
 
 quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
+    const attendanceMarkedToday = await hasTodayAttendanceMarked(req.auth!.sub);
     const quizzes = await prisma.quiz.findMany({
       where: { status: 'published' },
       include: {
@@ -244,12 +285,13 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
       orderBy: { scheduledDate: 'desc' },
     });
     res.json({
+      attendanceMarkedToday,
       quizzes: quizzes.map((q) => ({
         id: q.id,
         name: q.name,
         scheduledDate: q.scheduledDate,
         startsAt: q.startsAt,
-        startCutoffAt: q.startCutoffAt,
+        endsAt: q.endsAt,
         durationSeconds: q.durationSeconds,
         window: quizWindow(q),
         questionCount: q._count.questions,
@@ -278,12 +320,15 @@ quizzesRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
 quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof quizSchema>;
+    const startsAt = new Date(body.startsAt);
+    const endsAt = new Date(body.endsAt);
+    assertQuizWindow(body.scheduledDate, startsAt, endsAt);
     const quiz = await prisma.quiz.create({
       data: {
         name: body.name,
         scheduledDate: new Date(body.scheduledDate),
-        startsAt: new Date(body.startsAt),
-        startCutoffAt: new Date(body.startCutoffAt),
+        startsAt,
+        endsAt,
         durationSeconds: body.durationSeconds,
         questionShuffle: body.questionShuffle ?? true,
         optionShuffle: body.optionShuffle ?? true,
@@ -320,13 +365,20 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.p
     const existing = await prisma.quiz.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError(404, 'Quiz not found');
     const body = req.body as z.infer<typeof quizSchema>;
+    const windowTouched =
+      body.scheduledDate != null || body.startsAt != null || body.endsAt != null;
+    const startsAt = body.startsAt ? new Date(body.startsAt) : existing.startsAt;
+    const endsAt = body.endsAt ? new Date(body.endsAt) : existing.endsAt;
+    if (windowTouched) {
+      assertQuizWindow(body.scheduledDate ?? existing.scheduledDate, startsAt, endsAt);
+    }
     const quiz = await prisma.quiz.update({
       where: { id: existing.id },
       data: {
         ...body,
         ...(body.scheduledDate ? { scheduledDate: new Date(body.scheduledDate) } : {}),
-        ...(body.startsAt ? { startsAt: new Date(body.startsAt) } : {}),
-        ...(body.startCutoffAt ? { startCutoffAt: new Date(body.startCutoffAt) } : {}),
+        ...(body.startsAt ? { startsAt } : {}),
+        ...(body.endsAt ? { endsAt } : {}),
       },
     });
     res.json({ quiz });

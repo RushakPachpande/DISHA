@@ -83,19 +83,19 @@ async function createQuiz(opts: {
   name: string;
   dayOffset: number;
   startHour: number;
-  cutoffHour: number;
+  endHour: number;
   durationSeconds: number;
   status: 'draft' | 'published' | 'closed';
   released?: boolean;
 }) {
   const startsAt = dateAt(opts.dayOffset, opts.startHour);
-  const startCutoffAt = dateAt(opts.dayOffset, opts.cutoffHour);
+  const endsAt = dateAt(opts.dayOffset, opts.endHour);
   const quiz = await prisma.quiz.create({
     data: {
       name: opts.name,
       scheduledDate: dateOnly(startsAt),
       startsAt,
-      startCutoffAt,
+      endsAt,
       durationSeconds: opts.durationSeconds,
       status: opts.status,
       questionShuffle: true,
@@ -198,7 +198,7 @@ async function main() {
     name: 'Day 1 — Business Basics',
     dayOffset: -1,
     startHour: 11,
-    cutoffHour: 12,
+    endHour: 12,
     durationSeconds: 15 * 60,
     status: 'published',
     released: true,
@@ -207,7 +207,7 @@ async function main() {
     name: 'Day 2 — Marketing Challenge',
     dayOffset: 0,
     startHour: 0,
-    cutoffHour: 23,
+    endHour: 23,
     durationSeconds: 15 * 60,
     status: 'published',
     released: false,
@@ -216,7 +216,7 @@ async function main() {
     name: 'Day 3 — Leadership Quiz',
     dayOffset: 1,
     startHour: 11,
-    cutoffHour: 12,
+    endHour: 12,
     durationSeconds: 15 * 60,
     status: 'draft',
   });

@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { ClipboardList, Percent, UserCheck, Users } from 'lucide-react';
+import { KpiCard } from '@/components/kpi-card';
+import { OccupancyList } from '@/components/occupancy-list';
+import { PageHeader } from '@/components/page-header';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 
 type Dash = {
@@ -16,35 +22,78 @@ type Dash = {
 export function AdminDashboardPage() {
   const q = useQuery({ queryKey: ['admin-dash'], queryFn: () => api<Dash>('/api/reports/dashboard') });
   const d = q.data;
-  const cards = [
-    { label: 'Registered', value: d?.registeredStudents ?? '—' },
-    { label: 'Profiles complete', value: d?.profileCompletion ?? '—' },
-    { label: 'Groups', value: d?.groups ?? '—' },
-    { label: "Today's present", value: d?.todayAttendance?.present ?? '—' },
-    { label: 'Quiz completion %', value: d?.quizParticipation?.completionPct ?? '—' },
-    { label: 'Average score', value: d?.quizParticipation?.averageScore ?? '—' },
-  ];
-  return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map((c) => (
-          <Card key={c.label}>
-            <CardHeader>
-              <CardTitle className="text-sm text-muted-foreground">{c.label}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-2xl font-semibold">{c.value}</CardContent>
-          </Card>
+
+  if (q.isPending) {
+    return (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28" />
         ))}
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Top individual</CardTitle></CardHeader>
-          <CardContent>{d?.topIndividual ? `${d.topIndividual.fullName} · ${d.topIndividual.score}` : '—'}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Top group</CardTitle></CardHeader>
-          <CardContent>{d?.topGroup ? `${d.topGroup.groupName} · ${d.topGroup.score}` : '—'}</CardContent>
+    );
+  }
+  if (q.isError) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <div className="enter-up flex flex-col gap-4">
+      <PageHeader title="Dashboard" description="Live induction snapshot for today." />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          label="Registered"
+          value={d?.registeredStudents ?? '—'}
+          hint={`${d?.profileCompletion ?? '—'} profiles complete`}
+          icon={Users}
+          tone="bg-primary/10 text-primary"
+        />
+        <KpiCard
+          label="Today's present"
+          value={d?.todayAttendance?.present ?? '—'}
+          hint={d?.todayAttendance?.sessionName ?? 'No session today'}
+          icon={UserCheck}
+          tone="bg-brand-green/15 text-brand-green"
+        />
+        <KpiCard
+          label="Quiz completion"
+          value={d?.quizParticipation ? `${d.quizParticipation.completionPct}%` : '—'}
+          hint={d?.quizParticipation?.quizName ?? 'No quiz today'}
+          icon={ClipboardList}
+          tone="bg-primary/10 text-primary"
+        />
+        <KpiCard
+          label="Average score"
+          value={d?.quizParticipation?.averageScore ?? '—'}
+          hint={d?.quizParticipation ? `${d.quizParticipation.completed} submitted` : undefined}
+          icon={Percent}
+          tone="bg-secondary text-secondary-foreground"
+        />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <OccupancyList groups={d?.occupancy ?? []} />
+        <Card className="lift-card">
+          <CardHeader>
+            <CardTitle>Today's quiz</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {d?.quizParticipation ? (
+              <>
+                <p className="font-display text-xl font-bold">{d.quizParticipation.quizName}</p>
+                <p className="text-sm text-muted-foreground">
+                  {d.quizParticipation.completed} / {d.quizParticipation.started} completed · avg {d.quizParticipation.averageScore}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Top: {d.topIndividual?.fullName ?? '—'} · {d.topGroup?.groupName ?? '—'}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">No quiz published for today.</p>
+            )}
+          </CardContent>
         </Card>
       </div>
     </div>

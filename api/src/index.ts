@@ -1,5 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { resolveAdminAppUrl, resolveStudentAppUrl } from './lib/app-url.js';
+import { staticCorsOrigins } from './lib/cors-origin.js';
 import { startAttemptSweeper } from './lib/attempt-sweeper.js';
 
 const app = createApp();
@@ -7,6 +9,13 @@ const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
 
 const server = app.listen(env.PORT, env.HOST, () => {
   console.log(`Induction API listening on http://${env.HOST}:${env.PORT}`);
+  console.log(`Student app URL: ${resolveStudentAppUrl()}`);
+  console.log(`Admin app URL: ${resolveAdminAppUrl()}`);
+  console.log(`CORS origins: ${staticCorsOrigins().join(', ')}`);
+  if (env.CORS_ALLOW_PRIVATE_NETWORK) {
+    console.log('Private-network CORS: enabled for ports 5173 and 5174');
+    console.log('Mobile dev: open the student Network URL on your phone (same WiFi), not localhost');
+  }
   startAttemptSweeper();
 });
 

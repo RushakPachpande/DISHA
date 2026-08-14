@@ -4,6 +4,7 @@ import { stringify } from 'csv-stringify/sync';
 import { prisma } from '../../lib/prisma.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { dailyGroup, dailyIndividual, overallGroup, overallIndividual } from '../../lib/leaderboard.js';
+import { istDayBounds } from '../../lib/ist-date.js';
 
 export const reportsRouter = Router();
 
@@ -88,10 +89,7 @@ async function groupRows() {
 
 reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const { start, end } = istDayBounds();
 
     const [registered, profileComplete, groups, occupancy, attendanceSession, quizzes] = await Promise.all([
       prisma.student.count(),
@@ -120,6 +118,8 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
       submitted.length > 0 ? submitted.reduce((s, a) => s + a.score, 0) / submitted.length : 0;
     const overallInd = await overallIndividual();
     const overallGrp = await overallGroup();
+    const topIndividual = overallInd.find((r) => r.attempted) ?? null;
+    const topGroup = overallGrp.find((r) => r.attempted) ?? null;
 
     res.json({
       registeredStudents: registered,
@@ -144,8 +144,95 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
             averageScore: Math.round(avgScore * 10) / 10,
           }
         : null,
-      topIndividual: overallInd[0] ?? null,
-      topGroup: overallGrp[0] ?? null,
+      topIndividual,
+      topGroup,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const { start, end } = istDayBounds();
+
+    const [registered, sessionCount, todaySession, students, quizzes, overallInd, overallGrp, groups] =
+      await Promise.all([
+        prisma.student.count(),
+        prisma.attendanceSession.count(),
+        prisma.attendanceSession.findFirst({
+          where: { date: { gte: start, lt: end } },
+          include: { _count: { select: { records: true } } },
+        }),
+        studentRows(),
+        prisma.quiz.findMany({
+          where: { status: { in: ['published', 'closed'] } },
+          include: {
+            attempts: {
+              where: { isAuthoritative: true, status: { in: ['submitted', 'auto_submitted'] } },
+            },
+          },
+          orderBy: { scheduledDate: 'asc' },
+        }),
+        overallIndividual(),
+        overallGroup(),
+        groupRows(),
+      ]);
+
+    const topIndividual = overallInd.find((r) => r.attempted) ?? null;
+    const topGroup = overallGrp.find((r) => r.attempted) ?? null;
+    const present = todaySession?._count.records ?? 0;
+    const absent = Math.max(0, registered - present);
+    const attendancePct = registered > 0 && todaySession ? Math.round((present / registered) * 1000) / 10 : null;
+    const quizAttempts = quizzes.reduce((n, q) => n + q.attempts.length, 0);
+
+    res.json({
+      kpis: {
+        registeredStudents: registered,
+        attendancePct,
+        quizAttempts,
+        topScore: topIndividual?.score ?? null,
+        topGroupScore: topGroup?.score ?? null,
+        topGroupName: topGroup?.groupName ?? null,
+        topIndividualName: topIndividual?.fullName ?? null,
+      },
+      attendance: {
+        sessionName: todaySession?.name ?? null,
+        present,
+        absent,
+        registered,
+      },
+      quizSeries: quizzes.map((q) => {
+        const avgPct =
+          q.attempts.length > 0
+            ? Math.round(
+                (q.attempts.reduce((s, a) => s + (a.maxScore > 0 ? a.score / a.maxScore : 0), 0) /
+                  q.attempts.length) *
+                  1000,
+              ) / 10
+            : 0;
+        return {
+          id: q.id,
+          name: q.name,
+          date: q.scheduledDate.toISOString().slice(0, 10),
+          attempts: q.attempts.length,
+          avgScorePct: avgPct,
+        };
+      }),
+      topGroups: overallGrp.slice(0, 8).map((g) => ({
+        groupId: g.groupId,
+        groupName: g.groupName,
+        score: g.score,
+        memberCount: g.memberCount,
+        rank: g.rank,
+      })),
+      students: students.map((s) => ({
+        ...s,
+        sessionCount,
+        attendancePct: sessionCount > 0 ? Math.round((s.attendanceCount / sessionCount) * 1000) / 10 : 0,
+      })),
+      groups,
+      sessionCount,
     });
   } catch (err) {
     next(err);

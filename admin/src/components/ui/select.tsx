@@ -11,14 +11,14 @@ export function SelectTrigger({ className, children, ...props }: ComponentProps<
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        'flex h-10 w-full items-center justify-between rounded-lg border border-input bg-card px-3 text-sm outline-none transition-[box-shadow,border-color] duration-150 focus:border-brand-green focus:ring-2 focus:ring-ring/70',
+        'flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card py-2 pr-2.5 pl-3 text-left text-sm outline-none transition-[box-shadow,border-color] duration-150 focus:border-brand-green focus:ring-2 focus:ring-ring/70 [&>span]:min-w-0 [&>span]:truncate',
         className,
       )}
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon>
-        <ChevronDown className="size-4 opacity-60" />
+      <SelectPrimitive.Icon className="shrink-0 text-muted-foreground">
+        <ChevronDown className="size-4" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
