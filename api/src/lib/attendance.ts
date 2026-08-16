@@ -5,7 +5,6 @@ import { getSettings } from './settings.js';
 import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
 import { istDayBounds, istDateTime, istDisplayDate, istYmd } from './ist-date.js';
-import { env } from '../config/env.js';
 import { resolveStudentAppUrl } from './app-url.js';
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
@@ -361,17 +360,6 @@ export async function validateAndMark(
 
   let distanceMeters = 0;
   if (settings.attendanceLocationEnabled) {
-    if (accuracy != null && accuracy > env.ATTENDANCE_MAX_GPS_ACCURACY_M) {
-      throw new AppError(
-        400,
-        `Your location is too imprecise (${Math.round(accuracy)} m). Wait for a better GPS signal and try again.`,
-        'POOR_GPS_ACCURACY',
-        {
-          accuracyMeters: Math.round(accuracy),
-          maxAccuracyMeters: env.ATTENDANCE_MAX_GPS_ACCURACY_M,
-        },
-      );
-    }
     distanceMeters = haversineMeters(
       settings.campusLatitude,
       settings.campusLongitude,

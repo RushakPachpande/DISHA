@@ -26,7 +26,6 @@ const envSchema = z.object({
   STUDENT_APP_URL: z.string().url().default('http://localhost:5173'),
   ADMIN_APP_URL: z.string().url().default('http://localhost:5174'),
   CORS_ALLOW_PRIVATE_NETWORK: z.coerce.boolean().default(true),
-  ATTENDANCE_MAX_GPS_ACCURACY_M: z.coerce.number().default(100),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default('openrouter/free'),
   DEV_PRUNE_PASSWORD: z.string().optional(),

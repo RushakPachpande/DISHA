@@ -108,8 +108,6 @@ function failureFromError(err: unknown): FailureState {
           canRetry: true,
         };
       }
-      case 'POOR_GPS_ACCURACY':
-        return { title: 'Location too imprecise', message: err.message, canRetry: true };
       case 'INVALID_QR':
         return { title: 'Invalid QR code', message: err.message, canRetry: true };
       case 'INACTIVE':
