@@ -4,14 +4,20 @@ Operator runbook to host the **PGDM Induction API** on the Ubuntu VPS beside Lev
 
 **`https://api.pgdminduction.nextgeninnov8.com`**
 
-Student and admin frontends are **not** deployed on this VPS (Azure Static Web Apps). This document covers the API only.
+Student and admin frontends are **not** deployed on this VPS (Azure Static Web Apps). This document covers the **API only**.
 
-Related templates in-repo:
+Use this guide for:
+
+1. **First-time** install beside LevelUP  
+2. **Clean redeploy** from the current repo state (remove / archive the old Induction install, renew TLS, bring the API up again)
+
+Related files in-repo:
 
 - [`deploy/nginx/api.pgdm.http2.conf.example`](deploy/nginx/api.pgdm.http2.conf.example)
 - [`deploy/ecosystem.config.cjs`](deploy/ecosystem.config.cjs)
 - [`api/.env.example`](api/.env.example)
-- Broader overview: [`deploy/README.md`](deploy/README.md)
+- Root Compose: [`docker-compose.yml`](docker-compose.yml) (Postgres on host **5433**)
+- Overview: [`deploy/README.md`](deploy/README.md)
 
 ---
 
@@ -20,12 +26,14 @@ Related templates in-repo:
 | Item | Value |
 |------|--------|
 | Public API URL | `https://api.pgdminduction.nextgeninnov8.com` |
-| App root on VPS | `/var/www/html/PGDM` |
-| API working directory | `/var/www/html/PGDM/api` |
+| App root on VPS | `/var/www/html/PGDM2026` |
+| API working directory | `/var/www/html/PGDM2026/api` |
+| Preferred env file | `api/.env.prod` (falls back to `api/.env`) |
 | Node listen address | `127.0.0.1:3001` (LevelUP already uses `:3000`) |
+| Postgres (Docker) | Host `127.0.0.1:5433` → container `5432` |
 | Process manager | PM2 app name `induction-api` |
 | Nginx config (live) | `/etc/nginx/conf.d/api.pgdm.http2.conf` |
-| Separate Postgres DB | Required (do **not** reuse LevelUP’s database) |
+| TLS cert name | `api.pgdminduction.nextgeninnov8.com` (Let’s Encrypt) |
 
 ```
 Internet
@@ -36,14 +44,34 @@ api.pgdminduction.nextgeninnov8.com
    |
 proxy_pass http://127.0.0.1:3001
    |
-PM2: induction-api  →  /var/www/html/PGDM/api/dist/index.js
+PM2: induction-api  →  /var/www/html/PGDM2026/api/dist/index.js
+   |
+Postgres (Docker) 127.0.0.1:5433
 ```
+
+**Never touch LevelUP** (`/var/www/html/LevelUP`, `levelup-api`, port **3000**, Postgres **5432**, LevelUP Nginx/certs).
 
 ---
 
-## Official references (follow these; do not improvise)
+## Recommended path for this redeploy
 
-Use these docs when a step needs detail beyond this runbook:
+You already had Induction live once. Prefer this order:
+
+| Phase | What you do |
+|-------|-------------|
+| **A** | Inventory what is already on the VPS |
+| **B** | Back up secrets, media, DB, Nginx, cert metadata |
+| **C** | Stop and remove Induction runtime pieces (leave LevelUP alone) |
+| **D** | Decide: keep or wipe Postgres data; optionally delete old TLS cert |
+| **E** | Place current code, env, DB, build, PM2 |
+| **F** | Nginx HTTP → Certbot (new or renew) → HTTPS config |
+| **G** | Smoke tests + checklist |
+
+Do **not** skip backup if you care about existing students, media, or the old `.env`.
+
+---
+
+## Official references
 
 | Topic | Official doc |
 |-------|----------------|
@@ -53,6 +81,7 @@ Use these docs when a step needs detail beyond this runbook:
 | Nginx config test / reload | [Controlling nginx](https://nginx.org/en/docs/beginners_guide.html#control) — always `nginx -t` before reload |
 | Certbot + Nginx plugin | [Certbot — Nginx](https://eff-certbot.readthedocs.io/en/stable/using.html#nginx) |
 | Certbot install (Ubuntu 22.04 + Nginx) | [Certbot instructions (nginx, Ubuntu 22.04)](https://certbot.eff.org/instructions?ws=nginx&os=ubuntujammy) |
+| Delete / manage certs | [Certbot — managing certificates](https://eff-certbot.readthedocs.io/en/stable/using.html#managing-certificates) |
 | Let’s Encrypt rate limits | [Rate Limits](https://letsencrypt.org/docs/rate-limits/) |
 | Node Version Manager | [nvm README](https://github.com/nvm-sh/nvm#installing-and-updating) |
 | `npm ci` | [npm-ci](https://docs.npmjs.com/cli/v10/commands/npm-ci) |
@@ -60,131 +89,390 @@ Use these docs when a step needs detail beyond this runbook:
 | PM2 ecosystem file | [Application Declaration](https://pm2.keymetrics.io/docs/usage/application-declaration/) |
 | PM2 startup on boot | [Startup Script](https://pm2.keymetrics.io/docs/usage/startup/) |
 | Prisma production migrate | [`prisma migrate deploy`](https://www.prisma.io/docs/cli/migrate/deploy) |
-| Prisma migrate in production | [Development and production](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production) |
-| Express `trust proxy` (why `X-Forwarded-Proto` matters) | [Express behind proxies](https://expressjs.com/en/guide/behind-proxies.html) |
+| Express behind proxies | [Express behind proxies](https://expressjs.com/en/guide/behind-proxies.html) |
 
 ---
 
-## Prerequisites (confirm before changing anything)
+# Phase A — Inventory (check previous things)
 
-SSH into the VPS. Confirm LevelUP stack is healthy so you only **add** Induction beside it.
+SSH into the VPS. Confirm LevelUP is healthy, then list **Induction-only** leftovers.
+
+### A1 — Host / stack health
 
 ```bash
-lsb_release -a          # Ubuntu 22.04 LTS
+lsb_release -a          # Ubuntu 22.04 LTS expected
 nginx -v
 nginx -V 2>&1 | grep http_v2
-node -v                 # v24.x (see repo .nvmrc)
+node -v                 # prefer v24.x (repo .nvmrc)
 pm2 -v
-pm2 status              # levelup-api should be online
-sudo ss -tlnp | grep -E ':3000|:3001|:5432|:5433'   # LevelUP: 3000/5432; Induction needs free 3001/5433
+pm2 status              # levelup-api should stay online
+sudo ss -tlnp | grep -E ':3000|:3001|:5432|:5433|:8081'
 ```
 
-Nginx on this box uses the **official Nginx package** layout:
+| Port | Owner |
+|------|--------|
+| **3000** | LevelUP API — leave alone |
+| **5432** | LevelUP Postgres — leave alone |
+| **3001** | Induction API — will be replaced |
+| **5433** | Induction Postgres (Compose) — optional wipe |
+| **8081** | Optional DbGate — stop if present |
+
+Nginx on this box uses:
 
 ```text
 /etc/nginx/conf.d/
 ```
 
-Do **not** put site configs in `/etc/nginx/sites-enabled/` unless you intentionally use Ubuntu’s packaged Nginx layout.
+Do **not** put Induction configs in `/etc/nginx/sites-enabled/` unless this machine intentionally uses Ubuntu’s packaged layout.
 
-Backup Nginx before editing (Certbot also recommends backups when using `--nginx`):
-
-```bash
-sudo cp -a /etc/nginx /etc/nginx.backup.$(date +%F)
-```
-
-Firewall must allow SSH, HTTP, and HTTPS (UFW example):
+Firewall:
 
 ```bash
 sudo ufw status
 # Expect OpenSSH, 80/tcp, 443/tcp allowed
 ```
 
-If Node 24, PM2, Nginx, or Certbot are missing, install them using the official docs linked above — not ad-hoc package mixes.
+### A2 — Induction process / files / Nginx / TLS / Docker
 
----
+```bash
+# PM2
+pm2 describe induction-api 2>/dev/null || true
+pm2 list | grep -E 'induction|levelup' || true
 
-## Step 1 — DNS (must be done before TLS)
+# App tree
+ls -la /var/www/html/PGDM2026 2>/dev/null || echo "no PGDM tree"
+ls -la /var/www/html/PGDM2026/api/.env* 2>/dev/null || true
+ls -la /var/www/html/PGDM2026/api/media 2>/dev/null || true
+ls -la /var/www/html/PGDM2026/api/dist/index.js 2>/dev/null || true
 
-Create an **A record** (or AAAA if you use IPv6) for:
+# Nginx
+ls -la /etc/nginx/conf.d/ | grep -i pgdm || true
+sudo nginx -T 2>/dev/null | grep -n 'pgdminduction\|3001' || true
 
-```text
-api.pgdminduction.nextgeninnov8.com  →  <this VPS public IPv4>
+# Certbot
+sudo certbot certificates
+# Look for: api.pgdminduction.nextgeninnov8.com
+
+# Docker Induction
+docker ps -a --filter name=induction
+docker volume ls | grep induction || true
 ```
 
-Student (`pgdminduction.nextgeninnov8.com`) and admin (`admin.pgdminduction.nextgeninnov8.com`) stay on **Azure SWA** — do not point those at this VPS.
-
-Verify from the VPS or your laptop:
+### A3 — DNS (must stay correct)
 
 ```bash
 dig +short api.pgdminduction.nextgeninnov8.com
-# Must equal this VPS public IP
+curl -4 -s ifconfig.me; echo
+# Dig result must equal this VPS public IPv4
 ```
 
-Certbot’s HTTP-01 challenge requires port **80** reachable and DNS already correct ([Certbot Nginx plugin](https://eff-certbot.readthedocs.io/en/stable/using.html#nginx)).
+Student (`pgdminduction.nextgeninnov8.com`) and admin (`admin.pgdminduction.nextgeninnov8.com`) stay on **Azure SWA** — do not point those A records at this VPS.
+
+Write down what you found (PM2 name, nginx filename, cert line name, whether Docker volume exists, whether you need to keep DB data). That drives Phase B/C/D.
 
 ---
 
-## Step 2 — Place the application on disk
+# Phase B — Backup (before removing anything)
+
+Create a dated backup directory **outside** the app tree:
 
 ```bash
-sudo mkdir -p /var/www/html/PGDM
-sudo chown -R "$USER":"$USER" /var/www/html/PGDM
+BACKUP_ROOT="/var/backups/pgdm-induction-$(date +%F-%H%M)"
+sudo mkdir -p "$BACKUP_ROOT"
+sudo chown "$USER":"$USER" "$BACKUP_ROOT"
+echo "Backing up to $BACKUP_ROOT"
 ```
 
-Clone or sync **this repository** into `/var/www/html/PGDM` so that these paths exist:
+### B1 — Env files and secrets (do not skip)
+
+```bash
+mkdir -p "$BACKUP_ROOT/env"
+cp -a /var/www/html/PGDM2026/api/.env "$BACKUP_ROOT/env/" 2>/dev/null || true
+cp -a /var/www/html/PGDM2026/api/.env.prod "$BACKUP_ROOT/env/" 2>/dev/null || true
+cp -a /var/www/html/PGDM2026/.env "$BACKUP_ROOT/env/root.env" 2>/dev/null || true
+```
+
+Treat this folder as secret. Do not commit it or leave world-readable copies.
+
+### B2 — Uploaded media
+
+```bash
+if [ -d /var/www/html/PGDM2026/api/media ]; then
+  tar -C /var/www/html/PGDM2026/api -czf "$BACKUP_ROOT/media.tgz" media
+fi
+```
+
+### B3 — Nginx site config
+
+```bash
+mkdir -p "$BACKUP_ROOT/nginx"
+sudo cp -a /etc/nginx/conf.d/api.pgdm.http2.conf "$BACKUP_ROOT/nginx/" 2>/dev/null || true
+sudo cp -a /etc/nginx /etc/nginx.backup.$(date +%F)   # full Nginx tree (Certbot also recommends this)
+```
+
+### B4 — Postgres dump (keep data) vs skip (fresh empty DB)
+
+**Keep existing Induction data:**
+
+```bash
+# If Compose Postgres is running on 5433:
+docker exec induction-postgres pg_isready -U induction || true
+
+# Dump (adjust user/db if your old .env used different names)
+mkdir -p "$BACKUP_ROOT/db"
+docker exec induction-postgres pg_dump -U induction -d induction -Fc \
+  > "$BACKUP_ROOT/db/induction.dump" \
+  || echo "Dump failed — check container name / credentials before wiping"
+
+# Or with local psql if you used host Postgres instead of Docker:
+# pg_dump -h 127.0.0.1 -p 5433 -U induction -d induction -Fc -f "$BACKUP_ROOT/db/induction.dump"
+```
+
+**Fresh empty DB for a clean induction:** skip the dump (or still take one “just in case”) and plan to wipe the volume in Phase D.
+
+### B5 — Certbot metadata (listing only; cert files stay under /etc/letsencrypt)
+
+```bash
+sudo certbot certificates > "$BACKUP_ROOT/certbot-certificates.txt" 2>&1 || true
+ls -la /etc/letsencrypt/live/api.pgdminduction.nextgeninnov8.com/ \
+  > "$BACKUP_ROOT/cert-live-listing.txt" 2>&1 || true
+```
+
+### B6 — Record PM2 / process snapshot
+
+```bash
+pm2 save
+cp -a ~/.pm2/dump.pm2 "$BACKUP_ROOT/pm2-dump.pm2" 2>/dev/null || true
+pm2 prettylist > "$BACKUP_ROOT/pm2-prettylist.txt" 2>/dev/null || true
+```
+
+Confirm backup contents:
+
+```bash
+find "$BACKUP_ROOT" -type f | sort
+du -sh "$BACKUP_ROOT"
+```
+
+---
+
+# Phase C — Stop and remove old Induction runtime
+
+Only remove **Induction** pieces. Leave `levelup-api`, LevelUP Nginx, and LevelUP certs alone.
+
+### C1 — Stop PM2 app
+
+```bash
+pm2 stop induction-api 2>/dev/null || true
+pm2 delete induction-api 2>/dev/null || true
+pm2 save
+pm2 status   # levelup-api must still be online
+sudo ss -tlnp | grep 3001 || echo "3001 free (good)"
+```
+
+If something other than PM2 still holds **3001**, identify and stop **only** that Induction process (do not kill LevelUP’s **3000**).
+
+### C2 — Stop optional DbGate
+
+```bash
+cd /var/www/html/PGDM2026 2>/dev/null || true
+docker compose -f docker-compose-dbgate.yml down 2>/dev/null || true
+docker rm -f induction-dbgate 2>/dev/null || true
+sudo ss -tlnp | grep 8081 || echo "8081 free"
+```
+
+### C3 — Disable Nginx Induction site (temporary HTTP downtime for this hostname only)
+
+```bash
+# Prefer rename over delete so you can compare later
+sudo mv /etc/nginx/conf.d/api.pgdm.http2.conf \
+  /etc/nginx/conf.d/api.pgdm.http2.conf.disabled.$(date +%F) 2>/dev/null || true
+
+# Remove any stray duplicate Induction server blocks if inventory found them
+ls /etc/nginx/conf.d/
+
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+LevelUP’s `api.levelup.*` configs must remain enabled.
+
+### C4 — Archive or replace the application tree
+
+**Option 1 — Keep tree, update in place (usual):** leave `/var/www/html/PGDM2026`, then `git fetch` / checkout the production branch (Phase E).
+
+**Option 2 — Full clean tree (recommended when the old tree is messy):**
+
+```bash
+sudo mv /var/www/html/PGDM2026 "/var/www/html/PGDM2026.old.$(date +%F-%H%M)"
+sudo mkdir -p /var/www/html/PGDM2026
+sudo chown -R "$USER":"$USER" /var/www/html/PGDM2026
+```
+
+You can delete `PGDM.old.*` later after the new deploy is verified (keep until smoke tests pass).
+
+### C5 — What **not** to remove
+
+- `/var/www/html/LevelUP`
+- PM2 process `levelup-api`
+- LevelUP Nginx / Let’s Encrypt certs for LevelUP hostnames
+- Host Postgres on **5432** (if LevelUP uses it)
+- UFW rules for 22/80/443
+
+---
+
+# Phase D — Certificates and database decisions
+
+## D1 — TLS: keep, renew, or delete + reissue
+
+Check current cert:
+
+```bash
+sudo certbot certificates
+```
+
+| Goal | Action |
+|------|--------|
+| Cert valid, same hostname, Nginx will be recreated | **Keep** the cert; point the new Nginx SSL block at existing `/etc/letsencrypt/live/api.pgdminduction.nextgeninnov8.com/` |
+| Cert expired / broken / wrong paths | **Renew** or **delete + reissue** (below) |
+| You want a guaranteed clean Certbot + Nginx rewrite | Delete the Induction cert, install HTTP-only Nginx, then `certbot --nginx` again |
+
+### Renew in place (no delete)
+
+```bash
+sudo certbot renew --cert-name api.pgdminduction.nextgeninnov8.com --dry-run
+sudo certbot renew --cert-name api.pgdminduction.nextgeninnov8.com
+```
+
+Or force renewal when the cert is still “valid” but you need a fresh one:
+
+```bash
+sudo certbot renew --cert-name api.pgdminduction.nextgeninnov8.com --force-renewal
+```
+
+Respect [Let’s Encrypt rate limits](https://letsencrypt.org/docs/rate-limits/) — do not force-renew repeatedly.
+
+### Delete Induction cert then reissue (clean slate)
+
+Only delete the **Induction** certificate line, never LevelUP’s.
+
+```bash
+# List exact certificate names first
+sudo certbot certificates
+
+# Delete Induction only (name must match the certbot list)
+sudo certbot delete --cert-name api.pgdminduction.nextgeninnov8.com
+```
+
+Confirm leftovers:
+
+```bash
+sudo ls /etc/letsencrypt/live/ | grep pgdm || echo "no live pgdm cert dir"
+sudo ls /etc/letsencrypt/archive/ | grep pgdm || true
+sudo ls /etc/letsencrypt/renewal/ | grep pgdm || true
+```
+
+You will reissue in **Phase F** after an HTTP-only Nginx server block exists. **Do not** copy the full HTTPS example from the repo until PEMs exist again — `nginx -t` will fail on missing certificate files.
+
+## D2 — Postgres: keep volume vs wipe
+
+| Goal | Action |
+|------|--------|
+| Keep students / quizzes / data | Leave Docker volume; restore dump only if you wiped by mistake |
+| Empty DB matching current migrations | Wipe Induction volume (after backup) |
+
+**Wipe Induction Docker DB (destructive):**
+
+```bash
+cd /var/www/html/PGDM2026   # after code is placed, or from old tree if still present
+docker compose down
+docker volume rm induction-postgres-data 2>/dev/null || true
+# If the volume name differs:
+docker volume ls | grep induction
+```
+
+Do **not** remove LevelUP database volumes or anything on host port **5432**.
+
+---
+
+# Phase E — Place code, env, database, build, PM2
+
+## E1 — DNS still correct
+
+```bash
+dig +short api.pgdminduction.nextgeninnov8.com
+```
+
+Must equal this VPS public IP before Certbot.
+
+## E2 — Application on disk
+
+```bash
+sudo mkdir -p /var/www/html/PGDM2026
+sudo chown -R "$USER":"$USER" /var/www/html/PGDM2026
+```
+
+Clone or sync **this repository** so these paths exist:
 
 ```text
-/var/www/html/PGDM/api/
-/var/www/html/PGDM/deploy/
+/var/www/html/PGDM2026/api/
+/var/www/html/PGDM2026/deploy/
+/var/www/html/PGDM2026/docker-compose.yml
 ```
-
-Example (replace with your real remote URL and branch):
 
 ```bash
 cd /var/www/html
+# Fresh clone:
 git clone <REPO_URL> PGDM
-cd /var/www/html/PGDM
+cd /var/www/html/PGDM2026
+git checkout <production-branch>
+git pull
+
+# Or if tree already exists:
+cd /var/www/html/PGDM2026
+git fetch --all
 git checkout <production-branch>
 git pull
 ```
 
-If the tree already exists, `git pull` is enough.
-
----
-
-## Step 3 — Postgres (separate database)
-
-Create a **dedicated** database and role for Induction. Do not point `DATABASE_URL` at LevelUP’s database.
-
-Example with local Postgres (adjust host/user if you use Docker Compose or a managed DB):
+Confirm commit:
 
 ```bash
-sudo -u postgres psql -c "CREATE USER induction WITH PASSWORD 'REPLACE_WITH_STRONG_PASSWORD';"
-sudo -u postgres psql -c "CREATE DATABASE induction OWNER induction;"
+git rev-parse --short HEAD
+git status
 ```
 
-Connection string shape (see [`api/.env.example`](api/.env.example)):
+## E3 — Postgres (Compose on 5433)
+
+From repo root, set strong credentials in a **root** `.env` (see [`.env.example`](.env.example)) — do not commit it:
+
+```bash
+cd /var/www/html/PGDM2026
+cp .env.example .env
+nano .env   # strong POSTGRES_PASSWORD; remember it for DATABASE_URL
+docker compose up -d db
+docker compose ps
+docker exec induction-postgres pg_isready -U induction
+```
+
+`DATABASE_URL` must use host port **5433**, e.g.:
 
 ```text
 postgresql://induction:REPLACE_WITH_STRONG_PASSWORD@127.0.0.1:5433/induction?schema=public
 ```
 
-### Optional DB UI (`/pg-dbmanage`) on the VPS
+Optional later: DbGate via `docker-compose-dbgate.yml` + `DB_MANAGE_*` — prefer **off** in production (`DB_MANAGE_ENABLED` unset/false). Do not leave a DB UI running 24/7.
 
-DbGate binds to **127.0.0.1:8081** only ([`docker-compose-dbgate.yml`](docker-compose-dbgate.yml)). The API reverse-proxies it at `/pg-dbmanage` behind HTTP Basic Auth (`DB_MANAGE_*` in `api/.env`, with `DB_MANAGE_STRIP_PREFIX=true`). Prefer starting the overlay only when you need it, then stopping it — do not leave a DB UI running 24/7 on production. Use a strong `DB_MANAGE_BASIC_PASSWORD` (≥ 12 chars) or leave `DB_MANAGE_ENABLED` unset so the route is not mounted. See root [`README.md`](README.md).
+## E4 — Production environment file
 
----
-
-## Step 4 — Production environment file
+In production the API loads **`api/.env.prod` first**, then falls back to `api/.env` ([`api/src/config/load-env.ts`](api/src/config/load-env.ts)).
 
 ```bash
-cd /var/www/html/PGDM/api
-cp .env.example .env
-nano .env   # or vim
+cd /var/www/html/PGDM2026/api
+cp .env.example .env.prod
+nano .env.prod
 ```
 
-Set **at least** the following for production (values must match real SWA domains):
+You may restore non-secret structure from `$BACKUP_ROOT/env/` but **re-check every value** against the current app (CORS, ports, URLs). Minimum production settings:
 
 ```env
 NODE_ENV=production
@@ -201,48 +489,48 @@ CORS_ORIGIN=https://pgdminduction.nextgeninnov8.com,https://admin.pgdminduction.
 CORS_ALLOW_PRIVATE_NETWORK=false
 STUDENT_APP_URL=https://pgdminduction.nextgeninnov8.com
 ADMIN_APP_URL=https://admin.pgdminduction.nextgeninnov8.com
+
+# Prefer off in production:
+DB_MANAGE_ENABLED=false
 ```
 
 Rules:
 
-- Never commit `.env`.
-- `HOST=127.0.0.1` so only Nginx (not the public internet) reaches Node.
-- `PORT=3001` must stay free of LevelUP’s `:3000`.
-- CORS origins must be **exact** SWA origins (scheme + host, no trailing slash).
+- Never commit `.env` / `.env.prod`
+- `HOST=127.0.0.1` so only Nginx reaches Node
+- `PORT=3001` must stay free of LevelUP’s `:3000`
+- CORS origins: exact SWA origins (scheme + host, **no** trailing slash)
+- If you rotate `JWT_SECRET`, all existing sessions/tokens become invalid (expected on a clean redeploy)
 
-Create writable media dirs:
+Restore media if needed:
 
 ```bash
 mkdir -p media/chairman media/questions
+# If you backed up media:
+# tar -C /var/www/html/PGDM2026/api -xzf "$BACKUP_ROOT/media.tgz"
 ```
 
----
-
-## Step 5 — Install, migrate, build
-
-Use Node **24** (repo [`.nvmrc`](.nvmrc)). With nvm:
+## E5 — Install, migrate, build
 
 ```bash
-cd /var/www/html/PGDM/api
-nvm use
-node -v   # must be v24.x
-```
+cd /var/www/html/PGDM2026/api
+nvm use          # Node 24 per .nvmrc
+node -v          # must be v24.x
 
-Install and build ([`npm ci`](https://docs.npmjs.com/cli/v10/commands/npm-ci), [`prisma migrate deploy`](https://www.prisma.io/docs/cli/migrate/deploy)):
-
-```bash
 npm ci
 npx prisma migrate deploy
 npm run build
-```
-
-Confirm output exists:
-
-```bash
 test -f dist/index.js && echo "build ok"
 ```
 
-Local smoke (optional, before Nginx):
+If you wiped the DB and need seed data (admins, etc.), run the project’s documented seed **only** when that is intentional:
+
+```bash
+# Only if you intentionally want seed data on a fresh DB:
+# npm run prisma:seed
+```
+
+Local smoke before Nginx (optional):
 
 ```bash
 NODE_ENV=production node dist/index.js &
@@ -253,26 +541,29 @@ kill %1
 
 Expected JSON includes service `induction-api`.
 
----
-
-## Step 6 — Start with PM2
-
-Ecosystem file: [`deploy/ecosystem.config.cjs`](deploy/ecosystem.config.cjs)  
-PM2 docs: [Quick Start](https://pm2.keymetrics.io/docs/usage/quick-start/), [ecosystem file](https://pm2.keymetrics.io/docs/usage/application-declaration/).
+### Restore a dump (only if you kept data)
 
 ```bash
-cd /var/www/html/PGDM/api
+# Example after migrate deploy on an empty DB, or into a wiped volume you recreated:
+docker exec -i induction-postgres pg_restore -U induction -d induction --clean --if-exists \
+  < "$BACKUP_ROOT/db/induction.dump"
+```
+
+Use restore carefully — prefer either “fresh migrate” **or** “restore dump”, not both blindly. If you restore, re-run `npx prisma migrate deploy` afterward so schema matches the current code.
+
+## E6 — Start with PM2
+
+```bash
+cd /var/www/html/PGDM2026/api
 pm2 start ../deploy/ecosystem.config.cjs
 pm2 status
 pm2 logs induction-api --lines 50
 pm2 save
 ```
 
-Expect `induction-api` **online**. `levelup-api` must remain online on `:3000`.
+Expect `induction-api` **online** on **3001**. `levelup-api` must remain online on **3000**.
 
-If this VPS already has `pm2 startup` from LevelUP, do **not** re-run it. If PM2 does not survive reboot, follow [PM2 Startup Script](https://pm2.keymetrics.io/docs/usage/startup/) once for the user that runs PM2 (use the exact command PM2 prints).
-
-Verify listen:
+If this VPS already has `pm2 startup` from LevelUP, do **not** re-run it. If PM2 does not survive reboot, follow [PM2 Startup Script](https://pm2.keymetrics.io/docs/usage/startup/) once for the PM2 user.
 
 ```bash
 sudo ss -tlnp | grep 3001
@@ -280,13 +571,13 @@ sudo ss -tlnp | grep 3001
 
 ---
 
-## Step 7 — Nginx reverse proxy (HTTP first, then TLS)
+# Phase F — Nginx + TLS
 
-**Do not** enable the HTTPS `ssl_certificate` paths until certificates exist. Otherwise `nginx -t` fails because `/etc/letsencrypt/live/api.pgdminduction.nextgeninnov8.com/` is missing.
+**Do not** enable `ssl_certificate` paths until certificates exist (unless you **kept** the old cert in Phase D).
 
-### 7a — Install an HTTP-only server block
+## F1 — HTTP-only server block (required for new Certbot issue)
 
-Create `/etc/nginx/conf.d/api.pgdm.http2.conf` with **only** port 80 first (proxy to the running API). This matches Certbot’s Nginx plugin flow ([Certbot — Nginx](https://eff-certbot.readthedocs.io/en/stable/using.html#nginx)): a working `server_name` on port 80, then Certbot obtains and installs the certificate.
+Create `/etc/nginx/conf.d/api.pgdm.http2.conf` with **only** port 80 first:
 
 ```nginx
 server {
@@ -324,88 +615,76 @@ server {
 ```bash
 sudo nginx -t
 sudo systemctl reload nginx
-```
-
-HTTP smoke test:
-
-```bash
 curl -sS -H "Host: api.pgdminduction.nextgeninnov8.com" http://127.0.0.1/health
-# or from outside once DNS propagates:
 curl -sS http://api.pgdminduction.nextgeninnov8.com/health
 ```
 
-Leave LevelUP’s existing `api.levelup.*` config untouched.
+Leave LevelUP’s existing config untouched.
 
-### 7b — Obtain and install Let’s Encrypt certificate
+## F2 — Obtain or reinstall Let’s Encrypt certificate
 
-Follow [Certbot Ubuntu 22.04 + Nginx](https://certbot.eff.org/instructions?ws=nginx&os=ubuntujammy) if the `certbot` package/`python3-certbot-nginx` is not installed yet.
-
-Then:
+If Certbot / plugin missing, install via [Certbot Ubuntu 22.04 + Nginx](https://certbot.eff.org/instructions?ws=nginx&os=ubuntujammy).
 
 ```bash
 sudo certbot --nginx -d api.pgdminduction.nextgeninnov8.com
-```
-
-Certbot will modify the Nginx server block to add SSL and redirect HTTP → HTTPS ([plugin behaviour](https://eff-certbot.readthedocs.io/en/stable/using.html#nginx)). If something goes wrong: `sudo certbot --nginx rollback` (same page).
-
-Verify certificates:
-
-```bash
 sudo certbot certificates
 sudo certbot renew --dry-run
 ```
 
-### 7c — Align HTTPS config with the repo example
+If something goes wrong: `sudo certbot --nginx rollback` (see Certbot Nginx docs).
 
-After Certbot succeeds, open `/etc/nginx/conf.d/api.pgdm.http2.conf` and confirm it still matches the intent of [`deploy/nginx/api.pgdm.http2.conf.example`](deploy/nginx/api.pgdm.http2.conf.example):
+**If you kept the old cert** and only need Nginx HTTPS config: skip issue, copy the repo HTTPS example (next step) with existing PEM paths, then `nginx -t` && reload.
+
+## F3 — Align HTTPS config with the repo example
+
+After certificates exist, open `/etc/nginx/conf.d/api.pgdm.http2.conf` and align with [`deploy/nginx/api.pgdm.http2.conf.example`](deploy/nginx/api.pgdm.http2.conf.example):
 
 - `server_name api.pgdminduction.nextgeninnov8.com`
 - `proxy_pass http://127.0.0.1:3001` (not `:3000`)
-- `X-Forwarded-Proto` / `X-Forwarded-For` / `Host` set ([Express behind proxies](https://expressjs.com/en/guide/behind-proxies.html); required for secure cookies)
+- `X-Forwarded-Proto` / `X-Forwarded-For` / `Host` ([Express behind proxies](https://expressjs.com/en/guide/behind-proxies.html) — required for secure cookies)
 - Long timeout on `/api/reports/export` (600s)
-- Prefer `http2 on;` on the SSL listen directives ([ngx_http_v2_module](https://nginx.org/en/docs/http/ngx_http_v2_module.html))
-
-If Certbot left a thin config, you may replace the file contents with the full example **after** certificates exist (paths under `/etc/letsencrypt/live/api.pgdminduction.nextgeninnov8.com/` will then be valid), then:
+- Prefer `http2 on;` on the SSL listen directives
 
 ```bash
+sudo cp /var/www/html/PGDM2026/deploy/nginx/api.pgdm.http2.conf.example \
+  /etc/nginx/conf.d/api.pgdm.http2.conf
+# Confirm ssl_certificate paths match certbot live dir
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
 ---
 
-## Step 8 — Production smoke tests
+# Phase G — Production smoke tests
 
 ```bash
 curl -sS https://api.pgdminduction.nextgeninnov8.com/health
 curl -I --http2 https://api.pgdminduction.nextgeninnov8.com/health
+pm2 status
+sudo ss -tlnp | grep -E ':3000|:3001'
+sudo certbot renew --dry-run
 ```
 
-Expect HTTP/2 and a healthy JSON body.
+Expect HTTP/2 and healthy JSON. Confirm `levelup-api` still online.
 
-From a browser or curl with CORS headers, confirm the API allows the SWA origins (login will be verified after frontends are deployed).
+From a browser (or curl with `Origin` headers), confirm CORS allows the SWA origins. Full login checks happen after frontends are deployed / already pointing at this API URL.
 
 ---
 
-## Step 9 — Ownership / permissions
+# Ownership / permissions
 
 ```bash
-sudo chown -R www-data:www-data /var/www/html/PGDM
+sudo chown -R www-data:www-data /var/www/html/PGDM2026
 ```
 
-If PM2 runs as your deploy user (not `www-data`), either:
-
-- run PM2 as `www-data`, or  
-- ensure that user can read the tree and write `api/media`.
-
-Do not lock yourself out of `git pull` — keep a deploy user that can update the repo, or use a documented deploy script with correct ownership after each release.
+If PM2 runs as your deploy user (not `www-data`), ensure that user can read the tree and write `api/media`. Do not lock yourself out of `git pull` — either keep a deploy user that owns the tree, or re-apply ownership after each release.
 
 ---
 
-## Ongoing API releases (manual; no GitHub Action for API)
+# Ongoing API releases (manual; no GitHub Action for API)
 
 ```bash
-cd /var/www/html/PGDM
+cd /var/www/html/PGDM2026
 git pull
 cd api
 nvm use
@@ -419,54 +698,93 @@ curl -sS https://api.pgdminduction.nextgeninnov8.com/health
 
 ### Optional: reset student/activity data before a live induction
 
-To clear **students, attendance, leaderboards (quiz attempts), re-attempts, and reports** while **keeping quizzes, groups, chairman mappings, admin users, specializations, and system settings**:
+Clears **students, attendance, leaderboards (quiz attempts), re-attempts, and reports** while keeping quizzes, groups, chairman mappings, admin users, specializations, and system settings:
 
 ```bash
-cd /var/www/html/PGDM/api
-# DEV_PRUNE_PASSWORD must be set in api/.env (or the process env)
+cd /var/www/html/PGDM2026/api
+# DEV_PRUNE_PASSWORD must be set in api/.env.prod (or process env)
 npm run prune:all
-# Enter the prune password when prompted
 ```
 
-Media files under `api/media/chairman/` are not deleted. Other prune targets (`students`, `reports`, `attendance`, etc.) remain development-only.
+Media under `api/media/chairman/` is not deleted by that script.
 
 ---
 
-## Checklist
+# Checklist — clean production API
 
 ```
-[ ] DNS A record: api.pgdminduction.nextgeninnov8.com → this VPS
-[ ] Code at /var/www/html/PGDM (api/ + deploy/)
-[ ] Separate Postgres DB + DATABASE_URL
-[ ] api/.env: HOST=127.0.0.1 PORT=3001 CORS + STUDENT/ADMIN URLs
+[ ] LevelUP still healthy (pm2 levelup-api, :3000, its Nginx/TLS untouched)
+[ ] Inventory done; backup under /var/backups/pgdm-induction-*
+[ ] Old induction-api stopped/deleted; :3001 free then reclaimed by new process
+[ ] Old Nginx Induction site disabled/replaced; nginx -t clean
+[ ] TLS: kept OR deleted+reissued OR renewed; certbot certificates OK
+[ ] certbot renew --dry-run OK
+[ ] DNS: api.pgdminduction.nextgeninnov8.com → this VPS
+[ ] Code at /var/www/html/PGDM2026 on intended commit
+[ ] Docker Postgres on 5433 (or equivalent) — not LevelUP DB
+[ ] api/.env.prod: HOST=127.0.0.1 PORT=3001 CORS + STUDENT/ADMIN URLs
 [ ] npm ci && prisma migrate deploy && npm run build
-[ ] pm2: induction-api online on :3001; levelup-api still on :3000
-[ ] Nginx HTTP proxy works, then certbot --nginx for the API host
-[ ] HTTPS /health returns 200 over HTTP/2
-[ ] nginx -t clean; certbot renew --dry-run OK
-[ ] media/ (chairman + questions) writable by the API process user
+[ ] pm2 induction-api online; media/ writable
+[ ] HTTPS /health 200 over HTTP/2
+[ ] CORS / login verified from SWA origins after frontends point here
 ```
 
 ---
 
-## Frontends (out of scope here, but required for end-to-end)
+# Frontends (out of scope here, required end-to-end)
 
 After the API is live:
 
-1. Deploy student SWA → `https://pgdminduction.nextgeninnov8.com` (manual workflow [`.github/workflows/azure-swa-student.yml`](.github/workflows/azure-swa-student.yml)).
-2. Deploy admin SWA → `https://admin.pgdminduction.nextgeninnov8.com` (manual workflow [`.github/workflows/azure-swa-admin.yml`](.github/workflows/azure-swa-admin.yml)).
-3. Both builds already set `VITE_API_URL=https://api.pgdminduction.nextgeninnov8.com`.
-4. Verify login + refresh cookie from each SWA origin (API uses `SameSite=None; Secure` in production).
+1. Student SWA → `https://pgdminduction.nextgeninnov8.com` ([`.github/workflows/azure-swa-student.yml`](.github/workflows/azure-swa-student.yml))
+2. Admin SWA → `https://admin.pgdminduction.nextgeninnov8.com` ([`.github/workflows/azure-swa-admin.yml`](.github/workflows/azure-swa-admin.yml))
+3. Both bake `VITE_API_URL=https://api.pgdminduction.nextgeninnov8.com`
+4. Verify login + refresh cookie from each SWA origin (`SameSite=None; Secure` in production; Nginx must send `X-Forwarded-Proto`)
 
 ---
 
-## Quick troubleshooting
+# Quick troubleshooting
 
 | Symptom | Check |
 |---------|--------|
-| `nginx -t` fails on missing PEM files | Certificates not issued yet — use Step 7a HTTP-only first, then Certbot |
-| Certbot challenge fails | DNS not pointing here; port 80 blocked; wrong `server_name` |
-| 502 Bad Gateway | `pm2 status`; `ss -tlnp \| grep 3001`; API crashed — `pm2 logs induction-api` |
-| CORS errors from SWA | Exact origins in `CORS_ORIGIN`; no trailing slash; rebuild not required for API CORS |
-| Cookies not sent from SWA | HTTPS on API; `X-Forwarded-Proto` present; `NODE_ENV=production` |
-| Port conflict | Something else on 3001; LevelUP must stay on 3000 only |
+| `nginx -t` fails on missing PEM files | Cert not issued yet — HTTP-only block first (F1), then Certbot |
+| Certbot challenge fails | DNS not here; port 80 blocked; wrong `server_name`; old conflicting server block |
+| Certbot rate limited | Wait / use staging carefully; see [rate limits](https://letsencrypt.org/docs/rate-limits/) |
+| 502 Bad Gateway | `pm2 status`; `ss -tlnp \| grep 3001`; `pm2 logs induction-api` |
+| API starts then dies | Missing/invalid `.env.prod`; bad `DATABASE_URL`; Postgres not on 5433 |
+| CORS errors from SWA | Exact origins in `CORS_ORIGIN`; no trailing slash |
+| Cookies not sent from SWA | HTTPS on API; `X-Forwarded-Proto`; `NODE_ENV=production` |
+| Port conflict on 3001 | Leftover process; delete old PM2 app; never move LevelUP off 3000 |
+| Wrong DB / empty data | Confirm Compose volume vs wipe; restore from `$BACKUP_ROOT/db` if needed |
+| Accidental LevelUP impact | Restore LevelUP Nginx from `/etc/nginx.backup.*`; do not reuse Induction steps on LevelUP hosts |
+
+---
+
+# One-page command sequence (after backup)
+
+Use only when Phase B backup is done and you accept Induction downtime.
+
+```bash
+# Stop old Induction
+pm2 delete induction-api; pm2 save
+docker compose -f /var/www/html/PGDM2026/docker-compose-dbgate.yml down 2>/dev/null || true
+sudo mv /etc/nginx/conf.d/api.pgdm.http2.conf \
+  /etc/nginx/conf.d/api.pgdm.http2.conf.disabled.$(date +%F) 2>/dev/null || true
+sudo nginx -t && sudo systemctl reload nginx
+
+# Optional: delete TLS for clean reissue
+# sudo certbot delete --cert-name api.pgdminduction.nextgeninnov8.com
+
+# Optional: wipe Induction DB volume (DESTRUCTIVE)
+# cd /var/www/html/PGDM2026 && docker compose down && docker volume rm induction-postgres-data
+
+# Fresh / updated code
+cd /var/www/html/PGDM2026 && git pull   # or clone into moved-aside tree
+cd /var/www/html/PGDM2026 && docker compose up -d db
+cd /var/www/html/PGDM2026/api
+# write .env.prod from .env.example + secrets
+nvm use && npm ci && npx prisma migrate deploy && npm run build
+pm2 start ../deploy/ecosystem.config.cjs && pm2 save
+
+# HTTP Nginx → certbot → align HTTPS example → smoke
+# (see Phase F and G)
+```
