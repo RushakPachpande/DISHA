@@ -154,15 +154,18 @@ export function ChairmanPage() {
     }
   }
 
+  const playerSrc = youtubeId
+    ? `https://www.youtube.com/watch?v=${youtubeId}`
+    : isHtml5
+      ? nativeSrc
+      : null;
+
   let stage: ReactNode;
-  if (youtubeId) {
-    stage = <ChairmanPlayer provider="youtube" videoId={youtubeId} />;
-  } else if (isHtml5 && nativeSrc && playback) {
+  if (playerSrc) {
     stage = (
       <ChairmanPlayer
-        provider={playback.mode === 'direct' ? 'direct' : 'file'}
-        src={nativeSrc}
-        onEnded={() => void markEnded()}
+        src={playerSrc}
+        onEnded={isHtml5 ? () => void markEnded() : undefined}
         onError={() => setPlayError(true)}
       />
     );
