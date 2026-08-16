@@ -50,6 +50,12 @@ const ReportsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/admin/settings').then((m) => ({ default: m.SettingsPage })),
 );
+const AdminsPage = lazy(() =>
+  import('@/pages/admin/admins').then((m) => ({ default: m.AdminsPage })),
+);
+const ProfilePage = lazy(() =>
+  import('@/pages/admin/profile').then((m) => ({ default: m.ProfilePage })),
+);
 const ReattemptPage = lazy(() =>
   import('@/pages/admin/reattempt').then((m) => ({ default: m.ReattemptPage })),
 );
@@ -88,6 +94,8 @@ export default function App() {
                 <Route path="leaderboards" element={<LeaderboardsPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
+                <Route path="admins" element={<AdminsPage />} />
+                <Route path="profile" element={<ProfilePage />} />
                 <Route path="reattempt" element={<ReattemptPage />} />
                 {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}
               </Route>

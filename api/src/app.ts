@@ -18,12 +18,17 @@ import { attemptsRouter } from './modules/attempts/routes.js';
 import { leaderboardsRouter } from './modules/leaderboards/routes.js';
 import { reportsRouter } from './modules/reports/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
+import { mountDbManageProxy } from './modules/db-manage/proxy.js';
 import { devRouter } from './modules/dev/routes.js';
 
 export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
+
+  // Before Helmet CSP / express.json so DbGate assets and POSTs work.
+  mountDbManageProxy(app);
+
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({

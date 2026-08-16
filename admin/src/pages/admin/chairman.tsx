@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Plus, ScanSearch, Search, Trash2, Upload, UserCog, UserX } from 'lucide-react';
+import { Download, FileSpreadsheet, FilterX, Loader2, Pencil, Plus, ScanSearch, Search, Trash2, Upload, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -22,7 +22,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -53,6 +53,23 @@ type AutoMapResult = {
   studentsUpdated: number;
   unmatchedFiles: string[];
   unmatchedStudents: string[];
+};
+
+type MappingImportResult = {
+  created: number;
+  updated: number;
+  studentsUpdated: number;
+  issues: string[];
+};
+
+type ImportResultDialog = {
+  kind: 'success' | 'warning' | 'error';
+  title: string;
+  summary: string;
+  issues: string[];
+  created?: number;
+  updated?: number;
+  studentsUpdated?: number;
 };
 
 type Student = {
@@ -172,10 +189,16 @@ export function ChairmanPage() {
   const [editActive, setEditActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Mapping | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [applyTarget, setApplyTarget] = useState<Mapping | null>(null);
   const [applyResetViewed, setApplyResetViewed] = useState(true);
   const [autoMapOpen, setAutoMapOpen] = useState(false);
   const [autoMapping, setAutoMapping] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResultDialog | null>(null);
 
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -259,6 +282,10 @@ export function ChairmanPage() {
   }
 
   async function onUpload(file: File) {
+    if (file.size > 250 * 1024 * 1024) {
+      toast.error('Video must be 250 MB or smaller');
+      return;
+    }
     setUploading(true);
     try {
       const body = new FormData();
@@ -353,6 +380,23 @@ export function ChairmanPage() {
     }
   }
 
+  async function onBulkDelete() {
+    const ids = [...mappingSelection.selectedIds];
+    if (ids.length === 0) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all(ids.map((id) => api(`/api/chairman/videos/${id}`, { method: 'DELETE' })));
+      await qc.invalidateQueries({ queryKey: ['chairman-videos'] });
+      toast.success(`Deleted ${ids.length} mapping${ids.length === 1 ? '' : 's'}`);
+      mappingSelection.clear();
+      setBulkDeleteOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
   async function onApply() {
     if (!applyTarget) return;
     try {
@@ -382,6 +426,66 @@ export function ChairmanPage() {
       toast.error(err instanceof ApiError ? err.message : 'Auto-map failed');
     } finally {
       setAutoMapping(false);
+    }
+  }
+
+  async function onSampleDownload() {
+    try {
+      const blob = await api<Blob>('/api/chairman/mappings/sample.xlsx');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'chairman-mappings-sample.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not download sample');
+    }
+  }
+
+  async function onImportMappings(mode: 'overwrite' | 'unassigned') {
+    if (!pendingImportFile) return;
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', pendingImportFile);
+      fd.append('mode', mode);
+      const result = await api<MappingImportResult>('/api/chairman/mappings/import', {
+        method: 'POST',
+        body: fd,
+      });
+      await invalidateAll();
+      const kind =
+        result.created === 0 && result.updated === 0
+          ? 'error'
+          : result.issues.length
+            ? 'warning'
+            : 'success';
+      setImportResult({
+        kind,
+        title:
+          kind === 'success' ? 'Import complete' : kind === 'warning' ? 'Imported with issues' : 'Import failed',
+        summary: `Created ${result.created} mapping${result.created === 1 ? '' : 's'}, updated ${result.updated}, assigned ${result.studentsUpdated} student${result.studentsUpdated === 1 ? '' : 's'}.`,
+        issues: result.issues,
+        created: result.created,
+        updated: result.updated,
+        studentsUpdated: result.studentsUpdated,
+      });
+      if (kind === 'success') {
+        toast.success(
+          `Imported ${result.created + result.updated} mapping${result.created + result.updated === 1 ? '' : 's'}`,
+        );
+      }
+    } catch (err) {
+      setImportResult({
+        kind: 'error',
+        title: 'Import failed',
+        summary: err instanceof ApiError ? err.message : 'Could not import mappings',
+        issues: [],
+      });
+    } finally {
+      setImporting(false);
+      setPendingImportFile(null);
     }
   }
 
@@ -446,7 +550,7 @@ export function ChairmanPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Chairman videos"
-        description="Map first names to an uploaded file or a public video link. Students are assigned automatically from their first name after profile setup."
+        description="Prefer uploading videos to media/chairman. External links (Drive, YouTube, OneDrive, or a direct mp4) remain supported. Students are assigned from first name after profile setup."
       />
 
       <input
@@ -457,6 +561,18 @@ export function ChairmanPage() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) void onUpload(file);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={importRef}
+        type="file"
+        accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/vnd.ms-excel"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) setPendingImportFile(file);
+          e.target.value = '';
         }}
       />
 
@@ -489,6 +605,14 @@ export function ChairmanPage() {
                 {autoMapping ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" />}
                 Auto-map from files
               </Button>
+              <Button variant="outline" onClick={() => void onSampleDownload()}>
+                <Download className="size-4" />
+                Download sample
+              </Button>
+              <Button variant="outline" disabled={importing} onClick={() => importRef.current?.click()}>
+                {importing ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}
+                Import mappings
+              </Button>
             </div>
             <RadioGroup
               className="flex flex-row gap-4"
@@ -505,35 +629,38 @@ export function ChairmanPage() {
               </label>
             </RadioGroup>
             {sourceType === 'FILE' ? (
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Select value={filename || undefined} onValueChange={setFilename}>
-                  <SelectTrigger className="sm:w-56">
-                    <SelectValue placeholder="Select video file" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {videoFiles.map((file) => (
-                        <SelectItem key={file} value={file}>
-                          {file}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                  <span className="hidden sm:inline">Upload</span>
-                </Button>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Select value={filename || undefined} onValueChange={setFilename}>
+                    <SelectTrigger className="sm:w-56">
+                      <SelectValue placeholder="Select video file" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {videoFiles.map((file) => (
+                          <SelectItem key={file} value={file}>
+                            {file}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                    <span className="hidden sm:inline">Upload</span>
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Preferred. MP4 up to 250 MB, stored in media/chairman.</p>
               </div>
             ) : (
               <div className="flex flex-col gap-1.5">
                 <Input
-                  placeholder="https://drive.google.com/... or YouTube / OneDrive / direct mp4"
+                  placeholder="Drive, YouTube, OneDrive, or https://…/video.mp4"
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Drive and OneDrive links must be set to anyone with the link can view.
+                  Secondary option. Drive and OneDrive links must be set to anyone with the link can view.
                 </p>
               </div>
             )}
@@ -558,6 +685,10 @@ export function ChairmanPage() {
             <Button size="sm" variant="outline" onClick={() => void bulkSetMappingActive(false)}>
               <UserX className="size-4" />
               <span className="hidden sm:inline">Deactivate</span>
+            </Button>
+            <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
+              <Trash2 className="size-4" />
+              <span className="hidden sm:inline">Delete</span>
             </Button>
           </TableSelectBar>
 
@@ -1004,18 +1135,19 @@ export function ChairmanPage() {
                     Upload
                   </Button>
                 </div>
+                <p className="text-xs text-muted-foreground">Preferred. MP4 up to 250 MB.</p>
               </div>
             ) : (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-url">Video URL</Label>
                 <Input
                   id="edit-url"
-                  placeholder="https://..."
+                  placeholder="Drive, YouTube, OneDrive, or https://…/video.mp4"
                   value={editUrl}
                   onChange={(e) => setEditUrl(e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Drive and OneDrive links must be set to anyone with the link can view.
+                  Secondary option. Drive and OneDrive links must be set to anyone with the link can view.
                 </p>
               </div>
             )}
@@ -1051,6 +1183,20 @@ export function ChairmanPage() {
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => void onDelete()}
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (bulkDeleting) return;
+          setBulkDeleteOpen(open);
+        }}
+        title="Delete selected mappings?"
+        description={`Remove ${mappingSelection.selectedCount} mapping${mappingSelection.selectedCount === 1 ? '' : 's'}? Student assignments are not changed.`}
+        confirmLabel="Delete"
+        variant="destructive"
+        loading={bulkDeleting}
+        onConfirm={() => void onBulkDelete()}
       />
 
       <ConfirmDialog
@@ -1116,6 +1262,95 @@ export function ChairmanPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog
+        open={!!pendingImportFile}
+        onOpenChange={(open) => {
+          if (importing) return;
+          if (!open) setPendingImportFile(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Import mappings</AlertDialogTitle>
+            <AlertDialogDescription>
+              Import first-name mappings from {pendingImportFile?.name ?? 'the spreadsheet'}. Overwrite
+              remaps matching students. Pass only creates missing mappings and fills students who currently
+              have no video.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-wrap">
+            <AlertDialogCancel disabled={importing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="outline"
+              disabled={importing}
+              onClick={(e) => {
+                e.preventDefault();
+                void onImportMappings('unassigned');
+              }}
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : null}
+              Pass
+            </AlertDialogAction>
+            <AlertDialogAction
+              disabled={importing}
+              onClick={(e) => {
+                e.preventDefault();
+                void onImportMappings('overwrite');
+              }}
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : null}
+              Overwrite
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!importResult} onOpenChange={(open) => !open && setImportResult(null)}>
+        <DialogContent className="flex max-h-[85vh] flex-col p-0">
+          {importResult ? (
+            <>
+              <DialogHeader className="px-6 pt-6">
+                <DialogTitle>{importResult.title}</DialogTitle>
+                <DialogDescription>{importResult.summary}</DialogDescription>
+                {importResult.created != null ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant={importResult.kind === 'error' ? 'outline' : 'success'}>
+                      {importResult.created} created
+                    </Badge>
+                    {importResult.updated ? (
+                      <Badge variant="outline">{importResult.updated} updated</Badge>
+                    ) : null}
+                    {importResult.studentsUpdated != null ? (
+                      <Badge variant="outline">{importResult.studentsUpdated} students</Badge>
+                    ) : null}
+                    {importResult.issues.length > 0 ? (
+                      <Badge variant="warning">
+                        {importResult.issues.length} issue{importResult.issues.length === 1 ? '' : 's'}
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+              </DialogHeader>
+              {importResult.issues.length > 0 ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                  <ul className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                    {importResult.issues.map((issue, index) => (
+                      <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
+                        <span className="text-muted-foreground">{index + 1}.</span>
+                        <span>{issue}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              <DialogFooter className="px-6 pb-6">
+                <Button onClick={() => setImportResult(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

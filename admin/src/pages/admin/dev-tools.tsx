@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, ApiError } from '@/lib/api';
 
-type PruneTarget = 'reports' | 'attendance' | 'leaderboards' | 'reattempts' | 'all';
+type PruneTarget = 'students' | 'reports' | 'attendance' | 'leaderboards' | 'reattempts' | 'all';
 
 type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
 
@@ -21,6 +21,16 @@ const actions: {
   confirmDescription: string;
   confirmLabel: string;
 }[] = [
+  {
+    target: 'students',
+    title: 'Prune students',
+    description:
+      'Deletes all students and their quiz activity, re-attempt grants, and attendance records. Groups, quizzes, sessions, and chairman mappings stay.',
+    confirmTitle: 'Prune students?',
+    confirmDescription:
+      'This deletes every student account and cascaded quiz/attendance data tied to them. Groups, quizzes, attendance sessions, specializations, and chairman mappings are kept.',
+    confirmLabel: 'Prune students',
+  },
   {
     target: 'reports',
     title: 'Prune reports',
@@ -64,10 +74,10 @@ const actions: {
     target: 'all',
     title: 'Prune all',
     description:
-      'Runs reports, attendance, leaderboards, and re-attempts together: full transactional reset plus leaderboard flag reset.',
-    confirmTitle: 'Prune all test data?',
+      'Runs students + attendance + leaderboards + re-attempts + reports. Keeps quizzes, groups, chairman mappings, admin users, specializations, and settings.',
+    confirmTitle: 'Prune all listed data?',
     confirmDescription:
-      'This deletes attendance, quiz attempts, answers, and re-attempt grants, and resets leaderboard flags. Students, groups, specializations, chairman mappings, and quiz definitions are kept.',
+      'This deletes students, attendance sessions/records, quiz attempts/answers, re-attempt grants, and resets leaderboard flags. Quizzes, groups, chairman mappings, admin accounts, specializations, and system settings are kept.',
     confirmLabel: 'Prune all',
   },
 ];
@@ -109,6 +119,9 @@ export function DevToolsPage() {
         qc.invalidateQueries({ queryKey: ['att-status'] }),
         qc.invalidateQueries({ queryKey: ['quizzes'] }),
         qc.invalidateQueries({ queryKey: ['admin-quizzes-list'] }),
+        qc.invalidateQueries({ queryKey: ['students'] }),
+        qc.invalidateQueries({ queryKey: ['groups'] }),
+        qc.invalidateQueries({ queryKey: ['chairman-videos'] }),
       ]);
       setPending(null);
       setPassword('');
@@ -127,8 +140,9 @@ export function DevToolsPage() {
         <div>
           <AlertTitle>Development only — destructive actions</AlertTitle>
           <AlertDescription>
-            These buttons permanently delete transactional data. Students, groups, specializations, and chairman video
-            mappings are never pruned.
+            These buttons permanently delete data. Partial actions never remove quizzes, groups,
+            specializations, or chairman mappings. <strong>Prune all</strong> is only students,
+            attendance, leaderboards, re-attempts, and reports.
           </AlertDescription>
         </div>
       </Alert>

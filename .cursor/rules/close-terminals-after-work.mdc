@@ -1,5 +1,5 @@
 ---
-description: Strict cleanup — kill agent processes and free ports 3000/5173/5174 before ending; prefer external terminals for dev servers
+description: Strict cleanup — kill agent processes and free Induction ports 3001/5173/5174 before ending; prefer external terminals for dev servers
 alwaysApply: true
 ---
 
@@ -11,11 +11,11 @@ Closing a terminal pane is **not** enough. Orphan Node/Vite processes often keep
 
 | Service | Port |
 |---------|------|
-| API (`api/`) | **3000** |
+| API (`api/`) | **3001** (LevelUP uses **3000** — do not free LevelUP’s port) |
 | Student / Vite (`student/`) | **5173** |
 | Admin / Vite (`admin/`) | **5174** |
 
-Do **not** leave **3000**, **5173**, or **5174** occupied after your turn if you started anything that bound them.
+Do **not** leave **3001**, **5173**, or **5174** occupied after your turn if you started anything that bound them.
 
 ## Prefer External Dev Servers
 
@@ -26,16 +26,16 @@ Do **not** leave **3000**, **5173**, or **5174** occupied after your turn if you
 ## Required End-of-Turn Checklist
 
 1. Stop every process/job **you** started this chat (dev, watch, background shells).
-2. If you used or may have bound **3000**, **5173**, or **5174**, **force-free those ports** (see below) — even if you already closed the terminal window.
+2. If you used or may have bound **3001**, **5173**, or **5174**, **force-free those ports** (see below) — even if you already closed the terminal window.
 3. Confirm listeners are gone before the final message.
 4. Never rely on the user to clean up.
 
 ## Force-Free Ports (Windows / PowerShell)
 
-Run before ending the turn whenever 3000/5173/5174 may be held by agent work:
+Run before ending the turn whenever 3001/5173/5174 may be held by agent work:
 
 ```powershell
-foreach ($port in 3000, 5173, 5174) {
+foreach ($port in 3001, 5173, 5174) {
   Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
     Select-Object -ExpandProperty OwningProcess -Unique |
     ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
@@ -45,7 +45,7 @@ foreach ($port in 3000, 5173, 5174) {
 Fallback if `Get-NetTCPConnection` is unavailable:
 
 ```powershell
-netstat -ano | findstr ":3000 :5173 :5174"
+netstat -ano | findstr ":3001 :5173 :5174"
 # then: Stop-Process -Id <PID> -Force
 ```
 
@@ -54,5 +54,6 @@ Killing the terminal session PID alone is insufficient when children keep the po
 ## Exceptions
 
 - Leave a process running **only** if the user explicitly asks (e.g. "leave the server running").
-- Do **not** kill listeners on 3000/5173/5174 that the user already had running in an **external** terminal **unless** you (or an orphan from this chat) are what is holding the port, or the user asked you to free it.
-- Postgres on **5432** (Docker) is out of scope — do not stop the DB container unless asked.
+- Do **not** kill listeners on 3001/5173/5174 that the user already had running in an **external** terminal **unless** you (or an orphan from this chat) are what is holding the port, or the user asked you to free it.
+- Do **not** free port **3000** (LevelUP API) unless you started that process in this chat.
+- Postgres on **5432** (LevelUP) and **5433** (Induction Docker) is out of scope — do not stop DB containers unless asked.

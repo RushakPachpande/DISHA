@@ -1,8 +1,10 @@
 import '../src/config/load-env.js';
+import { createInterface } from 'node:readline';
+import { stdin, stdout } from 'node:process';
 import bcrypt from 'bcryptjs';
 import { PrismaClient, type QuestionType } from '@prisma/client';
+import { z } from 'zod';
 import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
-import { hashToken, createOpaqueToken } from '../src/lib/auth-sessions.js';
 
 const prisma = new PrismaClient();
 
@@ -19,22 +21,20 @@ const GROUP_NAMES = [
   ['G10', 'Trailblazers'],
 ] as const;
 
-const SPECIALIZATIONS = ['Marketing', 'Finance', 'Human Resource', 'Operations', 'Business Analytics'];
+const SPECIALIZATIONS = [
+  'Business Analytics',
+  'Human Resource',
+  'International Finance',
+  'Marketing',
+  'OSCM',
+] as const;
 
-function dateAt(daysOffset: number, hours: number, minutes = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + daysOffset);
-  d.setHours(hours, minutes, 0, 0);
-  return d;
-}
-
-function dateOnly(d: Date) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-
-const SAMPLE_QUESTIONS: { text: string; options: string[]; correct: number | number[]; type?: QuestionType }[] = [
+const SAMPLE_QUESTIONS: {
+  text: string;
+  options: string[];
+  correct: number | number[];
+  type?: QuestionType;
+}[] = [
   {
     text: 'Which of the following is a core function of marketing?',
     options: ['Recruitment', 'Market research', 'Payroll', 'Auditing'],
@@ -47,7 +47,12 @@ const SAMPLE_QUESTIONS: { text: string; options: string[]; correct: number | num
   },
   {
     text: 'Which statements about leadership are true? (Select all that apply)',
-    options: ['Leadership can be situational', 'Leaders never delegate', 'Emotional intelligence matters', 'Authority equals leadership'],
+    options: [
+      'Leadership can be situational',
+      'Leaders never delegate',
+      'Emotional intelligence matters',
+      'Authority equals leadership',
+    ],
     correct: [0, 2],
     type: 'multiple_mcq',
   },
@@ -77,27 +82,241 @@ const SAMPLE_QUESTIONS: { text: string; options: string[]; correct: number | num
     options: ['Just In Time', 'Job In Transit', 'Joint Inventory Track', 'Junior Internal Transfer'],
     correct: 0,
   },
+  {
+    text: 'Which financial statement shows assets and liabilities?',
+    options: ['Income statement', 'Balance sheet', 'Cash budget', 'Sales forecast'],
+    correct: 1,
+  },
+  {
+    text: 'Porter’s Five Forces is used to analyse:',
+    options: ['Employee morale', 'Industry competition', 'Tax compliance', 'Warehouse layout'],
+    correct: 1,
+  },
+  {
+    text: 'Which of these are typical HR functions? (Select all that apply)',
+    options: ['Recruitment', 'Training', 'Hedging', 'Performance appraisal'],
+    correct: [0, 1, 3],
+    type: 'multiple_mcq',
+  },
+  {
+    text: 'A KPI is best described as a:',
+    options: ['Legal clause', 'Performance metric', 'Vendor contract', 'Warehouse bin'],
+    correct: 1,
+  },
 ];
 
-async function createQuiz(opts: {
-  name: string;
-  dayOffset: number;
-  startHour: number;
-  endHour: number;
-  durationSeconds: number;
-  status: 'draft' | 'published' | 'closed';
-  released?: boolean;
-}) {
-  const startsAt = dateAt(opts.dayOffset, opts.startHour);
-  const endsAt = dateAt(opts.dayOffset, opts.endHour);
+const nameSchema = z.string().trim().min(1, 'Name is required').max(120, 'Name must be at most 120 characters');
+const emailSchema = z
+  .string()
+  .trim()
+  .min(1, 'Email is required')
+  .max(200, 'Email must be at most 200 characters')
+  .email('Enter a valid email address')
+  .transform((value) => value.toLowerCase());
+const passwordSchema = z.string().min(8, 'Password must be at least 8 characters');
+
+function dateAt(daysOffset: number, hours: number, minutes = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  d.setHours(hours, minutes, 0, 0);
+  return d;
+}
+
+function dateOnly(d: Date) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+function assertInteractiveTty() {
+  if (!stdin.isTTY || !stdout.isTTY) {
+    throw new Error(
+      'Seed requires an interactive terminal (stdin and stdout must be a TTY).\n' +
+        'Run from PowerShell, cmd, Terminal, bash, zsh, or similar — not a pipe or non-interactive CI job.',
+    );
+  }
+}
+
+function promptLine(question: string): Promise<string> {
+  const rl = createInterface({ input: stdin, output: stdout, terminal: true });
+  return new Promise((resolve, reject) => {
+    const onSigInt = () => {
+      rl.close();
+      reject(new Error('Cancelled'));
+    };
+    process.once('SIGINT', onSigInt);
+    rl.question(question, (answer) => {
+      process.removeListener('SIGINT', onSigInt);
+      rl.close();
+      resolve(answer);
+    });
+  });
+}
+
+/** Hidden password input — works in PowerShell, cmd, bash, zsh, macOS Terminal, etc. */
+function promptHidden(question: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    assertInteractiveTty();
+    stdout.write(question);
+    const wasRaw = stdin.isRaw;
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding('utf8');
+    let value = '';
+    let settled = false;
+    let skippingEscape = false;
+
+    const cleanup = () => {
+      stdin.removeListener('data', onData);
+      try {
+        stdin.setRawMode(wasRaw ?? false);
+      } catch {
+        // Some hosts ignore setRawMode restore; safe to continue.
+      }
+      stdin.pause();
+    };
+
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      stdout.write('\n');
+      fn();
+    };
+
+    const onData = (chunk: string) => {
+      for (const char of chunk) {
+        if (skippingEscape) {
+          if ((char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || char === '~') {
+            skippingEscape = false;
+          }
+          continue;
+        }
+        if (char === '\n' || char === '\r' || char === '\u0004') {
+          finish(() => resolve(value));
+          return;
+        }
+        if (char === '\u0003') {
+          finish(() => {
+            reject(new Error('Cancelled'));
+          });
+          return;
+        }
+        if (char === '\u0008' || char === '\u007f') {
+          if (value.length > 0) value = value.slice(0, -1);
+          continue;
+        }
+        if (char === '\u001b') {
+          skippingEscape = true;
+          continue;
+        }
+        if (char >= ' ') value += char;
+      }
+    };
+
+    stdin.on('data', onData);
+  });
+}
+
+async function promptValidated<T>(
+  label: string,
+  read: () => Promise<string>,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  for (;;) {
+    const raw = await read();
+    const parsed = schema.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    const message = parsed.error.issues[0]?.message ?? 'Invalid value';
+    console.error(`  ✗ ${message}`);
+    console.log(`  (re-enter ${label})`);
+  }
+}
+
+async function promptAdminDetails() {
+  assertInteractiveTty();
+
+  console.log('');
+  console.log('PGDM Induction — database seed');
+  console.log('This will DELETE all existing data, then create:');
+  console.log('  • one admin account (you will enter details)');
+  console.log('  • 10 groups, 5 specializations, default settings');
+  console.log('  • one draft Practice Quiz with sample questions');
+  console.log('');
+
+  const confirm = (await promptLine('Continue and wipe the database? [y/N]: ')).trim().toLowerCase();
+  if (confirm !== 'y' && confirm !== 'yes') {
+    throw new Error('Seed cancelled');
+  }
+
+  console.log('');
+  console.log('Admin account');
+  console.log('  Password rules: at least 8 characters (same as the admin app).');
+  console.log('');
+
+  const name = await promptValidated('name', () => promptLine('Admin name: '), nameSchema);
+  const email = await promptValidated('email', () => promptLine('Admin email: '), emailSchema);
+
+  let password: string;
+  for (;;) {
+    password = await promptValidated('password', () => promptHidden('Admin password: '), passwordSchema);
+    const confirmPassword = await promptHidden('Confirm password: ');
+    if (confirmPassword === password) break;
+    console.error('  ✗ Passwords do not match');
+    console.log('  (re-enter password)');
+  }
+
+  return { name, email, password };
+}
+
+async function seedCatalog(admin: { name: string; email: string; password: string }) {
+  await prisma.studentResponse.deleteMany();
+  await prisma.quizAttempt.deleteMany();
+  await prisma.reattemptGrant.deleteMany();
+  await prisma.attendanceRecord.deleteMany();
+  await prisma.attendanceSession.deleteMany();
+  await prisma.questionOption.deleteMany();
+  await prisma.question.deleteMany();
+  await prisma.quiz.deleteMany();
+  await prisma.authSession.deleteMany();
+  await prisma.student.deleteMany();
+  await prisma.chairmanVideo.deleteMany();
+  await prisma.group.deleteMany();
+  await prisma.specialization.deleteMany();
+  await prisma.adminUser.deleteMany();
+  await prisma.systemSetting.deleteMany();
+
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    await prisma.systemSetting.create({ data: { key, value } });
+  }
+
+  const passwordHash = await bcrypt.hash(admin.password, 10);
+  await prisma.adminUser.create({
+    data: {
+      email: admin.email,
+      passwordHash,
+      name: admin.name,
+    },
+  });
+
+  for (const name of SPECIALIZATIONS) {
+    await prisma.specialization.create({ data: { name } });
+  }
+
+  for (const [code, name] of GROUP_NAMES) {
+    await prisma.group.create({ data: { code, name, capacity: 8 } });
+  }
+
+  const startsAt = dateAt(0, 12);
+  const endsAt = dateAt(0, 15);
   const quiz = await prisma.quiz.create({
     data: {
-      name: opts.name,
+      name: 'Practice Quiz',
       scheduledDate: dateOnly(startsAt),
       startsAt,
       endsAt,
-      durationSeconds: opts.durationSeconds,
-      status: opts.status,
+      durationSeconds: 15 * 60,
+      status: 'draft',
       questionShuffle: true,
       optionShuffle: true,
       scoreVisible: true,
@@ -106,7 +325,7 @@ async function createQuiz(opts: {
       overallLeaderboardVisible: true,
       dailyGroupLeaderboardVisible: true,
       overallGroupLeaderboardVisible: true,
-      leaderboardReleasedAt: opts.released ? new Date() : null,
+      leaderboardReleasedAt: null,
     },
   });
 
@@ -129,127 +348,28 @@ async function createQuiz(opts: {
       },
     });
   }
-  return quiz;
+
+  return quiz.id;
 }
 
 async function main() {
-  await prisma.studentResponse.deleteMany();
-  await prisma.quizAttempt.deleteMany();
-  await prisma.reattemptGrant.deleteMany();
-  await prisma.attendanceRecord.deleteMany();
-  await prisma.attendanceSession.deleteMany();
-  await prisma.questionOption.deleteMany();
-  await prisma.question.deleteMany();
-  await prisma.quiz.deleteMany();
-  await prisma.authSession.deleteMany();
-  await prisma.student.deleteMany();
-  await prisma.chairmanVideo.deleteMany();
-  await prisma.group.deleteMany();
-  await prisma.specialization.deleteMany();
-  await prisma.adminUser.deleteMany();
-  await prisma.systemSetting.deleteMany();
-
-  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-    await prisma.systemSetting.create({ data: { key, value } });
-  }
-
-  const passwordHash = await bcrypt.hash('Student@123', 10);
-  const adminHash = await bcrypt.hash('Admin@123', 10);
-
-  await prisma.adminUser.create({
-    data: {
-      email: 'admin@asmedu.org',
-      passwordHash: adminHash,
-      name: 'ASM Administrator',
-    },
-  });
-
-  const specs = [];
-  for (const name of SPECIALIZATIONS) {
-    specs.push(await prisma.specialization.create({ data: { name } }));
-  }
-
-  for (const [code, name] of GROUP_NAMES) {
-    await prisma.group.create({ data: { code, name, capacity: 8 } });
-  }
-
-  await prisma.chairmanVideo.createMany({
-    data: [
-      { firstNameKey: 'rahul', filename: 'Rahul.mp4' },
-      { firstNameKey: 'priya', filename: 'Priya.mp4' },
-      { firstNameKey: 'generic', filename: 'generic.mp4' },
-    ],
-  });
-
-  await prisma.student.create({
-    data: {
-      email: 'rahul@asm.local',
-      phone: '9876500001',
-      passwordHash,
-      fullName: 'Rahul Sharma',
-      specializationId: specs[0]!.id,
-      chairmanVideoViewed: true,
-      chairmanVideoFilename: 'Rahul.mp4',
-      isActive: true,
-    },
-  });
-
-  await createQuiz({
-    name: 'Day 1 — Business Basics',
-    dayOffset: -1,
-    startHour: 11,
-    endHour: 12,
-    durationSeconds: 15 * 60,
-    status: 'published',
-    released: true,
-  });
-  const today = await createQuiz({
-    name: 'Day 2 — Marketing Challenge',
-    dayOffset: 0,
-    startHour: 0,
-    endHour: 23,
-    durationSeconds: 15 * 60,
-    status: 'published',
-    released: false,
-  });
-  await createQuiz({
-    name: 'Day 3 — Leadership Quiz',
-    dayOffset: 1,
-    startHour: 11,
-    endHour: 12,
-    durationSeconds: 15 * 60,
-    status: 'draft',
-  });
-
-  const token = createOpaqueToken();
-  const attStart = dateAt(0, 8);
-  const attEnd = dateAt(0, 20);
-  await prisma.attendanceSession.create({
-    data: {
-      name: 'PGDM Induction — Day 1',
-      date: dateOnly(new Date()),
-      startsAt: attStart,
-      endsAt: attEnd,
-      qrTokenHash: hashToken(token),
-      qrExpiresAt: attEnd,
-      active: true,
-      latitude: DEFAULT_SETTINGS.campusLatitude,
-      longitude: DEFAULT_SETTINGS.campusLongitude,
-      radiusMeters: DEFAULT_SETTINGS.geofenceRadiusMeters,
-    },
-  });
-
+  const admin = await promptAdminDetails();
+  console.log('');
+  console.log('Seeding…');
+  const quizId = await seedCatalog(admin);
+  console.log('');
   console.log('Seed complete.');
-  console.log('Admin:   admin@asm.local / Admin@123');
-  console.log('Student: rahul@asm.local / Student@123');
-  console.log(`Active attendance token (dev): ${token}`);
-  console.log(`Today quiz id: ${today.id}`);
+  console.log(`Admin: ${admin.email} (${admin.name})`);
+  console.log(`Groups: ${GROUP_NAMES.length}`);
+  console.log(`Specializations: ${SPECIALIZATIONS.join(', ')}`);
+  console.log(`Practice Quiz: ${quizId} (draft, ${SAMPLE_QUESTIONS.length} questions)`);
 }
 
 main()
   .catch((err) => {
-    console.error(err);
-    process.exit(1);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(message);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

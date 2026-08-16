@@ -8,7 +8,9 @@ import {
   QrCode,
   RotateCcw,
   Settings,
+  Shield,
   Trophy,
+  UserCircle,
   Users,
   Video,
   Wrench,
@@ -75,6 +77,8 @@ const groups: { label: string; items: NavItem[] }[] = [
     label: 'System',
     items: [
       { to: '/admin/settings', label: 'Settings', icon: Settings },
+      { to: '/admin/admins', label: 'Admins', icon: Shield },
+      { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       ...(import.meta.env.DEV
         ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true }]
         : []),

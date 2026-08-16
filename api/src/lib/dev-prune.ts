@@ -3,7 +3,14 @@ import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 
-export const PRUNE_TARGETS = ['reports', 'attendance', 'leaderboards', 'reattempts', 'all'] as const;
+export const PRUNE_TARGETS = [
+  'students',
+  'reports',
+  'attendance',
+  'leaderboards',
+  'reattempts',
+  'all',
+] as const;
 export type PruneTarget = (typeof PRUNE_TARGETS)[number];
 
 export type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
@@ -41,17 +48,30 @@ export function formatPruneCliError(err: unknown): string {
   return String(err);
 }
 
+export async function pruneStudents(): Promise<PruneResult> {
+  assertDevMode();
+  return prisma.$transaction(async (tx) => {
+    const activity = await wipeQuizActivity(tx);
+    const records = await tx.attendanceRecord.deleteMany();
+    const students = await tx.student.deleteMany();
+    return {
+      target: 'students',
+      deleted: {
+        ...activity,
+        attendanceRecords: records.count,
+        students: students.count,
+      },
+    };
+  });
+}
+
 export async function pruneAttendance(): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const records = await tx.attendanceRecord.deleteMany();
-    const sessions = await tx.attendanceSession.deleteMany();
+    const attendance = await wipeAttendance(tx);
     return {
       target: 'attendance',
-      deleted: {
-        attendanceRecords: records.count,
-        attendanceSessions: sessions.count,
-      },
+      deleted: attendance,
     };
   });
 }
@@ -115,22 +135,35 @@ export async function pruneReports(): Promise<PruneResult> {
   });
 }
 
+/**
+ * Union of students + attendance + leaderboards + reattempts + reports.
+ * Keeps quizzes, groups, chairman mappings, AdminUser, Specialization, SystemSetting.
+ * Allowed in production via CLI.
+ */
 export async function pruneAll(): Promise<PruneResult> {
-  assertDevMode();
   return prisma.$transaction(async (tx) => {
     const activity = await wipeQuizActivity(tx);
     const attendance = await wipeAttendance(tx);
+    const students = await tx.student.deleteMany();
     const quizzes = await resetLeaderboardMetadata(tx);
+
     return {
       target: 'all',
-      deleted: { ...activity, ...attendance, quizzesReset: quizzes.count },
+      deleted: {
+        ...activity,
+        ...attendance,
+        students: students.count,
+        quizzesReset: quizzes.count,
+      },
     };
   });
 }
 
 export async function runPrune(target: PruneTarget): Promise<PruneResult> {
-  assertDevMode();
+  if (target !== 'all') assertDevMode();
   switch (target) {
+    case 'students':
+      return pruneStudents();
     case 'reports':
       return pruneReports();
     case 'attendance':

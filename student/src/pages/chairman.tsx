@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Play } from 'lucide-react';
@@ -24,6 +24,55 @@ function mediaSrcWithToken(url: string, token: string) {
   return `${url}${sep}access_token=${encodeURIComponent(token)}`;
 }
 
+function embedOpenUrl(playback: Playback): string {
+  if (playback.provider === 'gdrive') {
+    return playback.url.replace(/\/preview(?:[/?#].*)?$/i, '/view');
+  }
+  if (playback.provider === 'onedrive') {
+    try {
+      const next = new URL(playback.url);
+      if (next.hostname.replace(/^www\./, '').endsWith('sharepoint.com')) {
+        next.searchParams.set('action', 'view');
+        return next.toString();
+      }
+      if (next.pathname.includes('/embed')) {
+        next.pathname = next.pathname.replace(/\/embed\/?$/, '/') || '/';
+        return next.toString();
+      }
+    } catch {
+      /* keep embed url */
+    }
+  }
+  return playback.url;
+}
+
+function EmbedShell({ playback }: { playback: Playback }) {
+  const openUrl = embedOpenUrl(playback);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="h-[min(72dvh,640px)] w-full rounded-xl bg-black landscape:max-md:h-[min(85dvh,100svh)] md:aspect-video md:h-auto">
+        <iframe
+          className="h-full w-full rounded-xl border-0"
+          src={playback.url}
+          title="Chairman welcome"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+      <a
+        href={openUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-center text-sm text-primary underline-offset-4 hover:underline"
+      >
+        Open video
+      </a>
+    </div>
+  );
+}
+
 type ChairmanVideoResponse = {
   enabled: boolean;
   viewed: boolean;
@@ -31,6 +80,13 @@ type ChairmanVideoResponse = {
   filename: string | null;
   playback: Playback | null;
 };
+
+function nativeSrcFor(playback: Playback | null, token: string | null): string | null {
+  if (!playback) return null;
+  if (playback.mode === 'file' && token) return mediaSrcWithToken(playback.url, token);
+  if (playback.mode === 'direct') return playback.url;
+  return null;
+}
 
 export function ChairmanPage() {
   const { user, refreshMe, token } = useAuth();
@@ -45,6 +101,15 @@ export function ChairmanPage() {
   });
 
   const playback = q.data?.playback ?? null;
+  const nativeSrc = nativeSrcFor(playback, token);
+  const youtubeId = playback?.provider === 'youtube' ? playback.videoId : undefined;
+  const isEmbed =
+    playback?.provider === 'gdrive' ||
+    playback?.provider === 'onedrive' ||
+    (playback?.provider === 'youtube' && !youtubeId);
+  const isHtml5 = playback?.mode === 'file' || playback?.mode === 'direct';
+  const watched = Boolean(q.data?.playbackEnded) || localEnded;
+  const canContinue = q.isPending ? false : isHtml5 ? playError || !nativeSrc || watched : true;
 
   async function markEnded() {
     if (localEnded || q.data?.playbackEnded || markingEnded.current) return;
@@ -89,64 +154,48 @@ export function ChairmanPage() {
     }
   }
 
-  const nativeSrc =
-    playback?.mode === 'file' && token
-      ? mediaSrcWithToken(playback.url, token)
-      : playback?.mode === 'direct'
-        ? playback.url
-        : null;
-  const youtubeId = playback?.provider === 'youtube' ? playback.videoId : undefined;
-  const driveEmbed =
-    playback?.provider === 'gdrive' || playback?.provider === 'onedrive' ? playback.url : null;
-  const youtubeFallbackEmbed = playback?.provider === 'youtube' && !youtubeId ? playback.url : null;
-  const watched = Boolean(q.data?.playbackEnded) || localEnded;
-  const canContinue =
-    q.isPending
-      ? false
-      : playback?.mode === 'file' || playback?.mode === 'direct'
-        ? playError || !nativeSrc || watched
-        : true;
+  let stage: ReactNode;
+  if (youtubeId) {
+    stage = <ChairmanPlayer provider="youtube" videoId={youtubeId} />;
+  } else if (isHtml5 && nativeSrc && playback) {
+    stage = (
+      <ChairmanPlayer
+        provider={playback.mode === 'direct' ? 'direct' : 'file'}
+        src={nativeSrc}
+        onEnded={() => void markEnded()}
+        onError={() => setPlayError(true)}
+      />
+    );
+  } else if (isEmbed && playback) {
+    stage = <EmbedShell playback={playback} />;
+  } else if (q.isPending) {
+    stage = (
+      <div className="flex aspect-video items-center justify-center rounded-xl bg-muted">
+        <Spinner />
+      </div>
+    );
+  } else {
+    stage = (
+      <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
+        <Play />
+        <p className="text-sm">
+          {playback ? 'Unable to play this video.' : 'A personalized video is not available. You can continue.'}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <AuthShell player>
-      <BrandMark variant="hero" subtitle="A welcome from the Chairman" />
-      <Card className="mt-6">
+      <BrandMark className="md:hidden" subtitle="A welcome from the Chairman" />
+      <BrandMark className="hidden md:block" variant="hero" subtitle="A welcome from the Chairman" />
+      <Card className="mt-4 md:mt-6">
         <CardHeader>
           <CardTitle className="font-display text-2xl">Welcome, {user?.fullName ?? 'student'}</CardTitle>
           <CardDescription>Welcome to the PGDM Induction Program.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {youtubeId ? (
-            <ChairmanPlayer provider="youtube" videoId={youtubeId} />
-          ) : nativeSrc && (playback?.mode === 'file' || playback?.mode === 'direct') ? (
-            <ChairmanPlayer
-              provider={playback.mode}
-              src={nativeSrc}
-              onEnded={() => void markEnded()}
-              onError={() => setPlayError(true)}
-            />
-          ) : driveEmbed || youtubeFallbackEmbed ? (
-            <div className="aspect-video overflow-hidden rounded-xl bg-tech-navy">
-              <iframe
-                className="h-full w-full"
-                src={driveEmbed ?? youtubeFallbackEmbed ?? ''}
-                title="Chairman welcome"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-              />
-            </div>
-          ) : q.isPending ? (
-            <div className="flex aspect-video items-center justify-center rounded-xl bg-muted">
-              <Spinner />
-            </div>
-          ) : (
-            <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
-              <Play />
-              <p className="text-sm">
-                {playback ? 'Unable to play this video.' : 'A personalized video is not available. You can continue.'}
-              </p>
-            </div>
-          )}
+          {stage}
           {!canContinue ? (
             <p className="text-center text-sm text-muted-foreground">Watch the full video to continue.</p>
           ) : null}

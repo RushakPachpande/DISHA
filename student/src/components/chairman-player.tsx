@@ -120,6 +120,16 @@ function toggleFullscreen(host: HTMLElement) {
   void toggleContainerFullscreen(host);
 }
 
+type MediaState = {
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+  error: boolean;
+  ready: boolean;
+  videoWidth?: number;
+  videoHeight?: number;
+};
+
 function Html5Stage({
   src,
   onEnded,
@@ -127,7 +137,7 @@ function Html5Stage({
 }: {
   src: string;
   onEnded?: () => void;
-  onState: (state: { playing: boolean; currentTime: number; duration: number; error: boolean; ready: boolean }) => void;
+  onState: (state: MediaState) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const endedRef = useRef(onEnded);
@@ -140,6 +150,8 @@ function Html5Stage({
       duration: Number.isFinite(video.duration) ? video.duration : 0,
       error: extra?.error ?? false,
       ready: video.readyState >= 1,
+      videoWidth: video.videoWidth || undefined,
+      videoHeight: video.videoHeight || undefined,
     });
   }
 
@@ -174,7 +186,7 @@ function YoutubeStage({
 }: {
   videoId: string;
   onEnded?: () => void;
-  onState: (state: { playing: boolean; currentTime: number; duration: number; error: boolean; ready: boolean }) => void;
+  onState: (state: MediaState) => void;
   commandRef: React.MutableRefObject<{
     play: () => void;
     pause: () => void;
@@ -316,17 +328,24 @@ export function ChairmanPlayer({
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
+  const [aspect, setAspect] = useState<{ w: number; h: number } | null>(null);
 
-  const applyState = useCallback(
-    (state: { playing: boolean; currentTime: number; duration: number; error: boolean; ready: boolean }) => {
-      setPlaying(state.playing);
-      setCurrentTime(state.currentTime);
-      setDuration(state.duration);
-      setError(state.error);
-      setReady(state.ready);
-    },
-    [],
-  );
+  const applyState = useCallback((state: MediaState) => {
+    setPlaying(state.playing);
+    setCurrentTime(state.currentTime);
+    setDuration(state.duration);
+    setError(state.error);
+    setReady(state.ready);
+    if (state.videoWidth && state.videoHeight) {
+      setAspect({ w: state.videoWidth, h: state.videoHeight });
+    }
+  }, []);
+
+  useEffect(() => {
+    setAspect(null);
+    setReady(false);
+    setError(false);
+  }, [src, videoId]);
 
   useEffect(() => {
     if (error) onError?.();
@@ -376,14 +395,25 @@ export function ChairmanPlayer({
   }
 
   const html5 = provider === 'file' || provider === 'direct';
+  const aspectW = aspect?.w ?? 16;
+  const aspectH = aspect?.h ?? 9;
+  const portrait = aspectH > aspectW;
 
   return (
     <div
       ref={wrapRef}
       className={cn(
         'relative flex flex-col overflow-hidden bg-black',
-        fullscreen ? 'h-full w-full rounded-none' : 'aspect-video rounded-xl',
+        fullscreen
+          ? 'h-full w-full rounded-none'
+          : cn(
+              'mx-auto rounded-xl',
+              portrait
+                ? 'h-[min(70dvh,560px)] w-auto max-w-full'
+                : 'w-full max-h-[min(70dvh,560px)]',
+            ),
       )}
+      style={fullscreen ? undefined : { aspectRatio: `${aspectW} / ${aspectH}` }}
     >
       <div className="relative min-h-0 flex-1">
         {html5 && src ? (

@@ -14,7 +14,12 @@ export function AuthShell({
   player?: boolean;
 }) {
   return (
-    <div className="relative flex min-h-svh flex-col justify-center p-4">
+    <div
+      className={cn(
+        'relative flex min-h-svh flex-col p-3 sm:p-4',
+        player ? 'justify-start sm:justify-center' : 'justify-center',
+      )}
+    >
       <ThemeToggle className="absolute top-3 right-3 z-10" />
       <div
         className={cn(

@@ -14,8 +14,9 @@ services:
       TZ: Asia/Kolkata
       PGDATA: /var/lib/postgresql/data/pgdata
 
+    # Host 5433 — LevelUP Postgres keeps host 5432 on the same machine/VPS.
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
 
     volumes:
       - induction_postgres_data:/var/lib/postgresql/data

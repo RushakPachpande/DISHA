@@ -66,6 +66,23 @@ export function listChairmanVideoFiles() {
     .sort((a, b) => a.localeCompare(b));
 }
 
+export function resolveImportedMediaFilename(raw: string) {
+  const normalized = raw.trim().replace(/\\/g, '/');
+  const base = path.basename(normalized);
+  if (!base || base === '.' || base === '..') {
+    throw new AppError(400, 'Invalid video filename');
+  }
+  const wanted = base.toLowerCase().endsWith('.mp4') ? base : `${base}.mp4`;
+  const files = listChairmanVideoFiles();
+  const match =
+    files.find((name) => name === wanted) ??
+    files.find((name) => name.toLowerCase() === wanted.toLowerCase());
+  if (!match) {
+    throw new AppError(400, `Video file not found in media folder: ${wanted}`);
+  }
+  return match;
+}
+
 function assignmentFromMapping(mapping: {
   sourceType: 'FILE' | 'URL';
   filename: string | null;
@@ -271,6 +288,24 @@ export function chairmanPlaybackForStudent(student: {
   return null;
 }
 
+async function loadNamedStudents() {
+  const rows = await prisma.student.findMany({
+    where: { fullName: { not: null } },
+    select: {
+      id: true,
+      fullName: true,
+      chairmanVideoFilename: true,
+      chairmanVideoUrl: true,
+    },
+  });
+  return rows.flatMap((row) => {
+    if (!row.fullName) return [];
+    const firstNameKey = normalizeFirstNameKey(row.fullName);
+    if (!firstNameKey) return [];
+    return [{ ...row, fullName: row.fullName, firstNameKey }];
+  });
+}
+
 function groupStudentsByFirstName(students: NamedStudent[]) {
   const byKey = new Map<string, NamedStudent[]>();
   for (const student of students) {
@@ -389,21 +424,7 @@ export async function autoMapChairmanVideos(opts: {
   const generic = settings.genericVideoFilename.toLowerCase();
   const files = listChairmanVideoFiles().filter((name) => name.toLowerCase() !== generic);
 
-  const rows = await prisma.student.findMany({
-    where: { fullName: { not: null } },
-    select: {
-      id: true,
-      fullName: true,
-      chairmanVideoFilename: true,
-      chairmanVideoUrl: true,
-    },
-  });
-  const students: NamedStudent[] = rows.flatMap((row) => {
-    if (!row.fullName) return [];
-    const firstNameKey = normalizeFirstNameKey(row.fullName);
-    if (!firstNameKey) return [];
-    return [{ ...row, fullName: row.fullName, firstNameKey }];
-  });
+  const students = await loadNamedStudents();
 
   const studentsByKey = groupStudentsByFirstName(students);
   const studentKeys = new Set(studentsByKey.keys());
@@ -421,6 +442,135 @@ export async function autoMapChairmanVideos(opts: {
     unmatchedFiles: [...new Set(unmatchedFiles)].sort((a, b) => a.localeCompare(b)),
     unmatchedStudents,
   };
+}
+
+export type ChairmanImportRow = {
+  firstName: string;
+  video: string;
+  rowNumber: number;
+};
+
+export type ChairmanImportResult = {
+  created: number;
+  updated: number;
+  studentsUpdated: number;
+  issues: string[];
+};
+
+type ImportSource = {
+  sourceType: 'FILE' | 'URL';
+  filename: string | null;
+  sourceUrl: string | null;
+};
+
+function looksLikeVideoUrl(raw: string) {
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  return /^(www\.)?(drive\.google\.com|docs\.google\.com|youtube\.com|youtu\.be|onedrive\.live\.com|1drv\.ms)/i.test(
+    trimmed,
+  );
+}
+
+function parseImportVideo(video: string): ImportSource {
+  const trimmed = video.trim();
+  if (looksLikeVideoUrl(trimmed)) {
+    const href = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    return { sourceType: 'URL', filename: null, sourceUrl: assertChairmanVideoUrl(href) };
+  }
+  return { sourceType: 'FILE', filename: resolveImportedMediaFilename(trimmed), sourceUrl: null };
+}
+
+function assignmentFromImport(source: ImportSource) {
+  return {
+    chairmanVideoFilename: source.sourceType === 'FILE' ? source.filename : null,
+    chairmanVideoUrl: source.sourceType === 'URL' ? source.sourceUrl : null,
+  };
+}
+
+function stripVideoExtension(raw: string) {
+  return raw.trim().replace(/\.mp4$/i, '');
+}
+
+function importFirstNameKey(firstName: string, video: string): string | null {
+  const cleaned = stripVideoExtension(firstName);
+  if (cleaned) return normalizeFirstNameKey(cleaned) || null;
+  if (looksLikeVideoUrl(video)) return null;
+  const stem = stripVideoExtension(path.basename(video.trim().replace(/\\/g, '/')));
+  return stem ? normalizeFirstNameKey(stem) || null : null;
+}
+
+export async function importChairmanMappings(opts: {
+  mode: ChairmanAutoMapMode;
+  rows: ChairmanImportRow[];
+}): Promise<ChairmanImportResult> {
+  const issues: string[] = [];
+  const byKey = new Map<string, ImportSource>();
+
+  for (const row of opts.rows) {
+    const firstName = row.firstName.trim();
+    const video = row.video.trim();
+    if (!firstName && !video) continue;
+    if (!video) {
+      issues.push(`Row ${row.rowNumber}: enter a video filename or link`);
+      continue;
+    }
+    const key = importFirstNameKey(firstName, video);
+    if (!key) {
+      issues.push(
+        firstName
+          ? `Row ${row.rowNumber}: invalid first name`
+          : `Row ${row.rowNumber}: enter a first name (required for links)`,
+      );
+      continue;
+    }
+    try {
+      byKey.set(key, parseImportVideo(video));
+    } catch (err) {
+      const message = err instanceof AppError ? err.message : 'invalid video';
+      issues.push(`Row ${row.rowNumber}: ${message}`);
+    }
+  }
+
+  const studentsByKey = groupStudentsByFirstName(await loadNamedStudents());
+  const existing = await prisma.chairmanVideo.findMany({ select: { firstNameKey: true } });
+  const existingKeys = new Set(existing.map((row) => row.firstNameKey));
+  let created = 0;
+  let updated = 0;
+  let studentsUpdated = 0;
+
+  for (const [key, source] of byKey) {
+    const exists = existingKeys.has(key);
+    if (opts.mode === 'overwrite') {
+      await prisma.chairmanVideo.upsert({
+        where: { firstNameKey: key },
+        create: { firstNameKey: key, ...source, active: true },
+        update: { ...source, active: true },
+      });
+      if (exists) updated += 1;
+      else created += 1;
+    } else if (!exists) {
+      await prisma.chairmanVideo.create({
+        data: { firstNameKey: key, ...source, active: true },
+      });
+      created += 1;
+    }
+
+    const candidates = studentsByKey.get(key) ?? [];
+    const ids =
+      opts.mode === 'overwrite'
+        ? candidates.map((student) => student.id)
+        : candidates
+            .filter((student) => !student.chairmanVideoFilename && !student.chairmanVideoUrl)
+            .map((student) => student.id);
+    if (ids.length === 0) continue;
+    const result = await prisma.student.updateMany({
+      where: { id: { in: ids } },
+      data: assignmentFromImport(source),
+    });
+    studentsUpdated += result.count;
+  }
+
+  return { created, updated, studentsUpdated, issues };
 }
 
 export { assertChairmanVideoUrl };

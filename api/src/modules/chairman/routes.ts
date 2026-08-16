@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { Readable } from 'stream';
+import ExcelJS from 'exceljs';
 import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
@@ -14,8 +16,10 @@ import {
   chairmanDir,
   chairmanFileExists,
   chairmanFilePath,
+  importChairmanMappings,
   listChairmanVideoFiles,
   normalizeFirstNameKey,
+  type ChairmanImportRow,
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 import type { ChairmanVideo, ChairmanVideoSource } from '@prisma/client';
@@ -27,10 +31,29 @@ const upload = multer({
     destination: (_req, _file, cb) => cb(null, chairmanDir()),
     filename: (_req, file, cb) => cb(null, file.originalname.replace(/[^\w.\-]/g, '_')),
   }),
-  limits: { fileSize: 80 * 1024 * 1024 },
+  limits: { fileSize: 250 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!file.mimetype.startsWith('video/')) {
       cb(new Error('Only video uploads are allowed'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const name = file.originalname.toLowerCase();
+    const ok =
+      name.endsWith('.xlsx') ||
+      name.endsWith('.csv') ||
+      file.mimetype.includes('spreadsheet') ||
+      file.mimetype === 'text/csv' ||
+      file.mimetype === 'application/vnd.ms-excel';
+    if (!ok) {
+      cb(new Error('Only Excel or CSV files are allowed'));
       return;
     }
     cb(null, true);
@@ -81,6 +104,75 @@ const applySchema = z.object({
 const autoMapSchema = z.object({
   mode: z.enum(['overwrite', 'unassigned']),
 });
+
+function cellText(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value).trim();
+  }
+  if (typeof value === 'object' && 'text' in value && typeof (value as { text: unknown }).text === 'string') {
+    return (value as { text: string }).text.trim();
+  }
+  return String(value).trim();
+}
+
+function videoCellText(value: unknown): string {
+  if (value && typeof value === 'object') {
+    const cell = value as { hyperlink?: unknown; text?: unknown };
+    if (typeof cell.hyperlink === 'string' && cell.hyperlink.trim()) {
+      return cell.hyperlink.trim();
+    }
+  }
+  return cellText(value);
+}
+
+function headerKey(raw: string) {
+  return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+}
+
+async function parseMappingImportFile(file: Express.Multer.File): Promise<ChairmanImportRow[]> {
+  const workbook = new ExcelJS.Workbook();
+  const name = file.originalname.toLowerCase();
+  const buffer = Buffer.from(file.buffer);
+  if (name.endsWith('.csv') || file.mimetype === 'text/csv') {
+    await workbook.csv.read(Readable.from(buffer));
+  } else {
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+  }
+  const sheet = workbook.worksheets[0];
+  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+
+  const headers: string[] = [];
+  sheet.getRow(1).eachCell((cell, col) => {
+    headers[col] = headerKey(cellText(cell.value));
+  });
+  const alias: Record<string, 'firstName' | 'video'> = {
+    firstname: 'firstName',
+    first: 'firstName',
+    name: 'firstName',
+    video: 'video',
+    url: 'video',
+    filename: 'video',
+    file: 'video',
+    path: 'video',
+    link: 'video',
+  };
+
+  const rows: ChairmanImportRow[] = [];
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    let firstName = '';
+    let video = '';
+    row.eachCell((cell, col) => {
+      const key = alias[headers[col] ?? ''];
+      if (key === 'firstName') firstName = cellText(cell.value);
+      if (key === 'video') video = videoCellText(cell.value);
+    });
+    if (!firstName && !video) return;
+    rows.push({ firstName, video, rowNumber });
+  });
+  return rows;
+}
 
 function normalizeMappingKey(raw: string) {
   const key = normalizeFirstNameKey(raw);
@@ -134,6 +226,52 @@ chairmanRouter.get('/files', requireAuth, requireAdmin, async (_req, res, next) 
     next(err);
   }
 });
+
+chairmanRouter.get('/mappings/sample.xlsx', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Mappings');
+    sheet.columns = [
+      { header: 'firstName', key: 'firstName', width: 20 },
+      { header: 'video', key: 'video', width: 72 },
+    ];
+    sheet.addRow({ firstName: 'Rahul', video: 'Rahul.mp4' });
+    sheet.addRow({
+      firstName: 'Venkatesh',
+      video: 'https://drive.google.com/file/d/FILE_ID/view',
+    });
+    sheet.getRow(1).font = { bold: true };
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="chairman-mappings-sample.xlsx"');
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+chairmanRouter.post(
+  '/mappings/import',
+  requireAuth,
+  requireAdmin,
+  importUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) throw new AppError(400, 'Excel or CSV file is required');
+      const parsedMode = z.enum(['overwrite', 'unassigned']).safeParse(req.body?.mode);
+      if (!parsedMode.success) throw new AppError(400, 'Choose Overwrite or Pass');
+      const rows = await parseMappingImportFile(req.file);
+      if (rows.length === 0) throw new AppError(400, 'No mappings found in the import');
+      const result = await importChairmanMappings({ mode: parsedMode.data, rows });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 chairmanRouter.post(
   '/auto-map',

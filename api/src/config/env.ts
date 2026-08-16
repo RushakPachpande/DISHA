@@ -1,11 +1,25 @@
 import './load-env.js';
 import { z } from 'zod';
 
+/** Parse env booleans without treating the string "false" as true. */
+function envBool(defaultValue: boolean) {
+  return z.preprocess((value) => {
+    if (value === undefined || value === '') return defaultValue;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+      if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
+    }
+    return defaultValue;
+  }, z.boolean());
+}
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(16),
   JWT_EXPIRES_IN: z.string().default('15m'),
-  PORT: z.coerce.number().default(3000),
+  PORT: z.coerce.number().default(3001),
   HOST: z.string().default('0.0.0.0'),
   UPLOAD_DIR: z.string().default('./uploads'),
   MEDIA_DIR: z.string().default('./media'),
@@ -17,6 +31,11 @@ const envSchema = z.object({
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default('openrouter/free'),
   DEV_PRUNE_PASSWORD: z.string().optional(),
+  DB_MANAGE_ENABLED: envBool(false),
+  DB_MANAGE_UPSTREAM: z.string().url().optional(),
+  DB_MANAGE_STRIP_PREFIX: envBool(true),
+  DB_MANAGE_BASIC_USER: z.string().min(1).default('dbadmin'),
+  DB_MANAGE_BASIC_PASSWORD: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
