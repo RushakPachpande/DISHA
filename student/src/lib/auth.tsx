@@ -19,7 +19,15 @@ type AuthState = {
   onboarding: Onboarding | null;
   ready: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (payload: { email: string; password: string; confirmPassword: string; phone: string }) => Promise<void>;
+  register: (payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+    phone: string;
+    specializationId: string;
+  }) => Promise<Onboarding>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 };
@@ -134,7 +142,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (payload: { email: string; password: string; confirmPassword: string; phone: string }) => {
+    async (payload: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      password: string;
+      confirmPassword: string;
+      phone: string;
+      specializationId: string;
+    }) => {
       const data = await api<{ token: string; user: StudentUser; onboarding: Onboarding }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -143,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearQueryCache();
       persist(data.token, data.user);
       setOnboarding(data.onboarding);
+      return data.onboarding;
     },
     [persist],
   );

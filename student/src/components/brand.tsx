@@ -17,7 +17,7 @@ export function BrandMark({ subtitle, variant = 'header', className, inverted }:
         'flex min-w-0',
         hero
           ? 'flex-col items-center text-center'
-          : 'flex-row items-center gap-3 text-left md:flex-col md:items-center md:gap-0 md:text-center',
+          : 'flex-row items-center gap-3 text-left md:flex-col md:items-center md:gap-1 md:text-center',
         className,
       )}
     >
@@ -26,22 +26,22 @@ export function BrandMark({ subtitle, variant = 'header', className, inverted }:
         alt="Audyogik Shikshan Mandal"
         className={cn(
           'w-auto shrink-0 rounded-md object-contain',
-          hero ? 'h-32 sm:h-36' : 'h-18 sm:h-20',
+          hero ? 'h-32 sm:h-36' : 'h-14 sm:h-16',
           inverted && 'rounded-lg bg-white p-2 shadow-sm',
         )}
       />
-      <div className={cn('min-w-0', hero ? 'mt-2' : 'md:mt-2')}>
+      <div className={cn('min-w-0', hero ? 'mt-2' : 'flex flex-col justify-center')}>
         <p
           className={cn(
-            'font-display font-semibold tracking-tight',
-            hero ? 'text-lg' : 'text-sm',
+            'font-display font-semibold tracking-tight text-balance leading-tight',
+            hero ? 'text-lg' : 'max-w-36 text-base sm:max-w-none sm:text-lg md:max-w-40',
             inverted ? 'text-white' : 'text-foreground',
           )}
         >
           PGDM Induction
         </p>
         {subtitle ? (
-          <p className={cn('truncate text-xs sm:text-sm', inverted ? 'text-white/70' : 'text-muted-foreground')}>
+          <p className={cn('mt-0.5 text-xs leading-snug sm:text-sm', inverted ? 'text-white/70' : 'text-muted-foreground')}>
             {subtitle}
           </p>
         ) : null}

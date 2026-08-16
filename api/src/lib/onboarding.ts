@@ -32,6 +32,8 @@ export function publicStudent(student: Student & { specialization?: { id: string
     id: student.id,
     email: student.email,
     phone: student.phone,
+    firstName: student.firstName,
+    lastName: student.lastName,
     fullName: student.fullName,
     specializationId: student.specializationId,
     specialization: student.specialization ?? null,

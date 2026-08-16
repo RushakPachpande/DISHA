@@ -23,6 +23,19 @@ type Settings = {
   geofenceRadiusMeters: number;
 };
 
+type SettingsForm = Omit<Settings, 'campusLatitude' | 'campusLongitude'> & {
+  campusLatitude: string;
+  campusLongitude: string;
+};
+
+function toForm(settings: Settings): SettingsForm {
+  return {
+    ...settings,
+    campusLatitude: String(settings.campusLatitude),
+    campusLongitude: String(settings.campusLongitude),
+  };
+}
+
 export function SettingsPage() {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -31,9 +44,9 @@ export function SettingsPage() {
     queryKey: ['chairman-files'],
     queryFn: () => api<{ files: string[] }>('/api/chairman/files'),
   });
-  const [form, setForm] = useState<Settings | null>(null);
+  const [form, setForm] = useState<SettingsForm | null>(null);
   useEffect(() => {
-    if (q.data) setForm(q.data.settings);
+    if (q.data) setForm(toForm(q.data.settings));
   }, [q.data]);
 
   if (!form) {
@@ -49,7 +62,7 @@ export function SettingsPage() {
     );
   }
 
-  function set<K extends keyof Settings>(key: K, value: Settings[K]) {
+  function set<K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
 
@@ -112,11 +125,23 @@ export function SettingsPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel>Campus latitude</FieldLabel>
-                  <Input type="number" value={form.campusLatitude} onChange={(e) => set('campusLatitude', Number(e.target.value))} />
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={form.campusLatitude}
+                    onChange={(e) => set('campusLatitude', e.target.value)}
+                  />
                 </Field>
                 <Field>
                   <FieldLabel>Campus longitude</FieldLabel>
-                  <Input type="number" value={form.campusLongitude} onChange={(e) => set('campusLongitude', Number(e.target.value))} />
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={form.campusLongitude}
+                    onChange={(e) => set('campusLongitude', e.target.value)}
+                  />
                 </Field>
                 <Field className="sm:col-span-2">
                   <FieldLabel>Radius (m)</FieldLabel>
@@ -146,7 +171,16 @@ export function SettingsPage() {
         onClick={async () => {
           setSaving(true);
           try {
-            await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(form) });
+            const campusLatitude = Number(form.campusLatitude.trim());
+            const campusLongitude = Number(form.campusLongitude.trim());
+            if (!Number.isFinite(campusLatitude) || !Number.isFinite(campusLongitude)) {
+              toast.error('Enter valid campus latitude and longitude');
+              return;
+            }
+            await api('/api/admin/settings', {
+              method: 'PUT',
+              body: JSON.stringify({ ...form, campusLatitude, campusLongitude }),
+            });
             await qc.invalidateQueries({ queryKey: ['settings'] });
             toast.success('Settings saved');
           } catch (err) {

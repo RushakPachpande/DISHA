@@ -1,15 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { LogOut, Trophy, Users } from 'lucide-react';
+import { CalendarCheck, LogOut, Trophy, Users } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { PageEmpty } from '@/components/page-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+
+type AttendanceRow = {
+  id: string;
+  name: string;
+  present: boolean;
+};
 
 export function ProfilePage() {
   const { user, logout } = useAuth();
@@ -27,8 +34,13 @@ export function ProfilePage() {
         attempts: { id: string; quizName: string; status: string; score: number | null; maxScore: number }[];
       }>('/api/students/me/history'),
   });
+  const attendance = useQuery({
+    queryKey: ['attendance-history'],
+    queryFn: () => api<{ sessions: AttendanceRow[] }>('/api/attendance/history'),
+  });
   const ranks = dash.data?.ranks;
   const attempts = hist.data?.attempts ?? [];
+  const attendanceRows = attendance.data?.sessions ?? [];
 
   return (
     <div className="enter-up flex flex-col gap-4">
@@ -47,6 +59,35 @@ export function ProfilePage() {
             </span>
             <span>Group {ranks?.groupRank ? `#${ranks.groupRank}` : '—'}</span>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Attendance</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {attendance.isPending ? (
+            <Skeleton className="h-16" />
+          ) : attendanceRows.length === 0 ? (
+            <PageEmpty
+              icon={CalendarCheck}
+              title="No attendance yet"
+              description="Opened sessions will appear here."
+            />
+          ) : (
+            <>
+              {attendanceRows.slice(0, 5).map((row) => (
+                <div key={row.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{row.name}</span>
+                  <Badge variant={row.present ? 'success' : 'outline'}>{row.present ? 'Present' : 'Absent'}</Badge>
+                </div>
+              ))}
+              <Button variant="outline" asChild>
+                <Link to="/attendance/history">View all attendance</Link>
+              </Button>
+            </>
+          )}
         </CardContent>
       </Card>
 

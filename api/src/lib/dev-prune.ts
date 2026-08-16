@@ -21,7 +21,7 @@ export function isPruneTarget(value: string): value is PruneTarget {
 
 export function assertDevMode() {
   if (process.env.NODE_ENV === 'production') {
-    throw new AppError(403, 'Dev prune is disabled in production');
+    throw new AppError(403, 'This action is only available in development');
   }
 }
 

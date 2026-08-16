@@ -17,12 +17,16 @@ import {
 } from '../../lib/auth-sessions.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
+import { chairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
 
 const registerSchema = z.object({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
   email: z.string().email(),
   password: z.string().min(8),
   confirmPassword: z.string().min(8),
   phone: z.string().min(10),
+  specializationId: z.string().uuid(),
 });
 
 const loginSchema = z.object({
@@ -74,6 +78,11 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
       throw new AppError(400, 'Enter a valid 10-digit mobile number', 'INVALID_PHONE');
     }
 
+    const spec = await prisma.specialization.findFirst({
+      where: { id: body.specializationId, active: true },
+    });
+    if (!spec) throw new AppError(400, 'Select a valid specialization');
+
     const existingEmail = await prisma.student.findUnique({ where: { email } });
     if (existingEmail) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
     const existingPhone = await prisma.student.findUnique({ where: { phone } });
@@ -81,17 +90,29 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
       throw new AppError(409, 'An account with this phone number already exists', 'DUPLICATE_PHONE');
     }
 
+    const firstName = body.firstName.trim();
+    const lastName = body.lastName.trim();
+    const fullName = `${firstName} ${lastName}`.trim();
+    const resolved = await resolveChairmanVideo(firstName);
+
     const student = await prisma.student.create({
       data: {
         email,
         phone,
+        firstName,
+        lastName,
+        fullName,
+        specializationId: spec.id,
         passwordHash: await bcrypt.hash(body.password, 10),
+        ...chairmanAssignment(resolved),
       },
+      include: { specialization: true, group: true },
     });
 
     const updated = await prisma.student.update({
       where: { id: student.id },
       data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      include: { specialization: true, group: true },
     });
     const { session, rawRefresh } = await createAuthSession({
       studentId: updated.id,

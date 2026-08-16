@@ -10,6 +10,8 @@ export type StudentUser = {
   id: string;
   email: string;
   phone: string;
+  firstName: string | null;
+  lastName: string | null;
   fullName: string | null;
   specializationId: string | null;
   specialization?: { id: string; name: string } | null;

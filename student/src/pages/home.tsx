@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { formatDisplayTimeRange } from '@/lib/format-datetime';
 
 type Dashboard = {
   group: { id: string; name: string; memberCount: number; capacity: number } | null;
@@ -58,7 +59,16 @@ export function HomePage() {
       />
 
       <div className="grid gap-4 md:grid-cols-2">
-        <ActionCard icon={<QrCode />} title="Today's attendance" description={att?.name ?? 'No session today'}>
+        <ActionCard
+          icon={<QrCode />}
+          title="Today's attendance"
+          description={att?.name ?? 'No session today'}
+          footer={
+            <Button variant="outline" asChild>
+              <Link to="/attendance/history">View all attendance</Link>
+            </Button>
+          }
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm">Status</span>
             <Badge variant={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'outline'}>
@@ -73,7 +83,7 @@ export function HomePage() {
               </Link>
             </Button>
           ) : att?.status === 'present' ? (
-            <p className="text-sm text-brand-green">You're checked in for today.</p>
+            <p className="text-sm text-brand-green">You're checked in for {att.name}.</p>
           ) : (
             <p className="text-sm text-muted-foreground">Attendance is not open right now.</p>
           )}
@@ -83,7 +93,7 @@ export function HomePage() {
           {quiz ? (
             <>
               <p className="text-sm text-muted-foreground">
-                {new Date(quiz.startsAt).toLocaleTimeString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
+                {formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
                 {' · '}
                 {Math.round(quiz.durationSeconds / 60)} min
               </p>

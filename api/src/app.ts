@@ -55,7 +55,10 @@ export function createApp() {
     legacyHeaders: false,
   });
 
-  app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR)));
+  app.use(
+    '/media/questions',
+    express.static(path.resolve(env.MEDIA_DIR, 'questions')),
+  );
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'induction-api', time: new Date().toISOString() });

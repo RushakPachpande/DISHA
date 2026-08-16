@@ -27,7 +27,7 @@ export default defineConfig({
     hmr: { protocol: 'wss', clientPort: 5173 },
     proxy: {
       '/api': apiProxy,
-      '/uploads': apiProxy,
+      '/media': apiProxy,
     },
   },
 });

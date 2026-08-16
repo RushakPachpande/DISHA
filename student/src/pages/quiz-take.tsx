@@ -14,7 +14,7 @@ type Question = {
   type: string;
   text: string;
   imagePath: string | null;
-  options: { id: string; text: string; imagePath: string | null }[];
+  options: { id: string; text: string }[];
   selectedOptionIds: string[];
 };
 
@@ -246,13 +246,6 @@ export function QuizTakePage() {
                 const on = question.selectedOptionIds.includes(o.id);
                 return (
                   <QuizOption key={o.id} selected={on} onSelect={() => void toggle(o.id)}>
-                    {o.imagePath ? (
-                      <img
-                        src={assetUrl(o.imagePath) ?? ''}
-                        alt=""
-                        className="mb-2 max-h-32 rounded object-contain"
-                      />
-                    ) : null}
                     {o.text}
                   </QuizOption>
                 );

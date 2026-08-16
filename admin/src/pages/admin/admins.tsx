@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { formatDisplayDateTime } from '@/lib/format-datetime';
 
 type AdminRow = {
   id: string;
@@ -27,7 +28,7 @@ type AdminRow = {
 
 function formatWhen(value: string | null) {
   if (!value) return 'Never';
-  return new Date(value).toLocaleString();
+  return formatDisplayDateTime(value);
 }
 
 export function AdminsPage() {

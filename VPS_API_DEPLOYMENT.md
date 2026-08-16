@@ -195,7 +195,6 @@ DATABASE_URL=postgresql://induction:REPLACE_WITH_STRONG_PASSWORD@127.0.0.1:5433/
 JWT_SECRET=REPLACE_WITH_LONG_RANDOM_SECRET_MIN_32_CHARS
 JWT_EXPIRES_IN=15m
 
-UPLOAD_DIR=./uploads
 MEDIA_DIR=./media
 
 CORS_ORIGIN=https://pgdminduction.nextgeninnov8.com,https://admin.pgdminduction.nextgeninnov8.com
@@ -211,10 +210,10 @@ Rules:
 - `PORT=3001` must stay free of LevelUP’s `:3000`.
 - CORS origins must be **exact** SWA origins (scheme + host, no trailing slash).
 
-Create writable upload/media dirs:
+Create writable media dirs:
 
 ```bash
-mkdir -p uploads media/chairman
+mkdir -p media/chairman media/questions
 ```
 
 ---
@@ -397,7 +396,7 @@ sudo chown -R www-data:www-data /var/www/html/PGDM
 If PM2 runs as your deploy user (not `www-data`), either:
 
 - run PM2 as `www-data`, or  
-- ensure that user can read the tree and write `api/uploads` and `api/media`.
+- ensure that user can read the tree and write `api/media`.
 
 Do not lock yourself out of `git pull` — keep a deploy user that can update the repo, or use a documented deploy script with correct ownership after each release.
 
@@ -445,7 +444,7 @@ Media files under `api/media/chairman/` are not deleted. Other prune targets (`s
 [ ] Nginx HTTP proxy works, then certbot --nginx for the API host
 [ ] HTTPS /health returns 200 over HTTP/2
 [ ] nginx -t clean; certbot renew --dry-run OK
-[ ] uploads/ and media/ writable by the API process user
+[ ] media/ (chairman + questions) writable by the API process user
 ```
 
 ---

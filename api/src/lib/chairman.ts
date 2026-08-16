@@ -18,8 +18,35 @@ export function firstNameToken(fullName: string) {
   return (real ?? tokens[0] ?? '').replace(/\.+$/, '');
 }
 
+export function normalizeGivenNameKey(givenName: string) {
+  return givenName.trim().toLowerCase().replace(/[^a-z]/g, '');
+}
+
 export function normalizeFirstNameKey(fullName: string) {
   return firstNameToken(fullName).toLowerCase().replace(/[^a-z]/g, '');
+}
+
+export function mappingNameFromStudent(student: { firstName?: string | null; fullName?: string | null }) {
+  if (student.firstName?.trim()) return student.firstName.trim();
+  if (student.fullName?.trim()) return firstNameToken(student.fullName);
+  return '';
+}
+
+export function mappingKeyFromStudent(student: { firstName?: string | null; fullName?: string | null }) {
+  if (student.firstName?.trim()) return normalizeGivenNameKey(student.firstName);
+  if (student.fullName?.trim()) return normalizeFirstNameKey(student.fullName);
+  return '';
+}
+
+function findConventionFilename(givenName: string) {
+  const trimmed = givenName.trim();
+  if (!trimmed) return null;
+  const candidates = [`${trimmed}.mp4`, `${trimmed.replace(/\s+/g, '_')}.mp4`];
+  for (const name of candidates) {
+    if (chairmanFileExists(name)) return name;
+  }
+  const wanted = new Set(candidates.map((name) => name.toLowerCase()));
+  return listChairmanVideoFiles().find((file) => wanted.has(file.toLowerCase())) ?? null;
 }
 
 export function chairmanDir() {
@@ -220,13 +247,13 @@ async function matchFilesToFirstNameKeysWithLlm(files: string[], keys: string[])
   return matches;
 }
 
-export async function resolveChairmanVideo(fullName: string): Promise<ResolvedChairmanVideo> {
+export async function resolveChairmanVideo(nameForMapping: string): Promise<ResolvedChairmanVideo> {
   const settings = await getSettings();
   if (!settings.chairmanVideoEnabled) {
     return { filename: null, url: null, source: 'disabled' };
   }
 
-  const key = normalizeFirstNameKey(fullName);
+  const key = normalizeGivenNameKey(nameForMapping);
   if (key) {
     const mapped = await prisma.chairmanVideo.findFirst({
       where: { firstNameKey: key, active: true },
@@ -235,12 +262,9 @@ export async function resolveChairmanVideo(fullName: string): Promise<ResolvedCh
     if (fromExact) return fromExact;
   }
 
-  const token = firstNameToken(fullName);
-  if (token) {
-    const convention = `${token}.mp4`;
-    if (chairmanFileExists(convention)) {
-      return { filename: convention, url: null, source: 'personalized' };
-    }
+  const convention = findConventionFilename(nameForMapping);
+  if (convention) {
+    return { filename: convention, url: null, source: 'personalized' };
   }
 
   if (env.OPENROUTER_API_KEY?.trim()) {
@@ -249,7 +273,7 @@ export async function resolveChairmanVideo(fullName: string): Promise<ResolvedCh
       select: { firstNameKey: true, sourceType: true, filename: true, sourceUrl: true },
     });
     const matchedKey = await matchFirstNameKeyWithLlm(
-      token || key,
+      nameForMapping.trim() || key,
       catalog.map((row) => row.firstNameKey),
     );
     const fuzzy = catalog.find((row) => row.firstNameKey === matchedKey);
@@ -290,18 +314,18 @@ export function chairmanPlaybackForStudent(student: {
 
 async function loadNamedStudents() {
   const rows = await prisma.student.findMany({
-    where: { fullName: { not: null } },
+    where: { OR: [{ firstName: { not: null } }, { fullName: { not: null } }] },
     select: {
       id: true,
+      firstName: true,
       fullName: true,
       chairmanVideoFilename: true,
       chairmanVideoUrl: true,
     },
   });
   return rows.flatMap((row) => {
-    if (!row.fullName) return [];
-    const firstNameKey = normalizeFirstNameKey(row.fullName);
-    if (!firstNameKey) return [];
+    const firstNameKey = mappingKeyFromStudent(row);
+    if (!firstNameKey || !row.fullName) return [];
     return [{ ...row, fullName: row.fullName, firstNameKey }];
   });
 }
@@ -493,10 +517,10 @@ function stripVideoExtension(raw: string) {
 
 function importFirstNameKey(firstName: string, video: string): string | null {
   const cleaned = stripVideoExtension(firstName);
-  if (cleaned) return normalizeFirstNameKey(cleaned) || null;
+  if (cleaned) return normalizeGivenNameKey(cleaned) || null;
   if (looksLikeVideoUrl(video)) return null;
   const stem = stripVideoExtension(path.basename(video.trim().replace(/\\/g, '/')));
-  return stem ? normalizeFirstNameKey(stem) || null : null;
+  return stem ? normalizeGivenNameKey(stem) || null : null;
 }
 
 export async function importChairmanMappings(opts: {

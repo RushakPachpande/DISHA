@@ -21,7 +21,6 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('15m'),
   PORT: z.coerce.number().default(3001),
   HOST: z.string().default('0.0.0.0'),
-  UPLOAD_DIR: z.string().default('./uploads'),
   MEDIA_DIR: z.string().default('./media'),
   CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174'),
   STUDENT_APP_URL: z.string().url().default('http://localhost:5173'),

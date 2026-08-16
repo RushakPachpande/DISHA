@@ -31,7 +31,7 @@ export function ReattemptPage() {
         method: 'POST',
         body: JSON.stringify({ studentId, quizId, note }),
       });
-      toast.success('Re-attempt granted. Previous score is no longer authoritative.');
+      toast.success('Re-attempt granted. Previous attempt removed; score and leaderboards updated.');
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       setConfirmOpen(false);
     } catch (err) {
@@ -43,12 +43,14 @@ export function ReattemptPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Grant re-attempt"
-        description="Allow a student to take a quiz again. Their previous score will no longer be authoritative."
+        description="Removes the student's previous attempt for that quiz (score and leaderboard as if they never took it), then lets them take it again."
       />
       <Card>
         <CardHeader>
           <CardTitle>Student and quiz</CardTitle>
-          <CardDescription>Choose who can re-attempt which quiz, then add an optional note for the record.</CardDescription>
+          <CardDescription>
+            Choose who can re-attempt which quiz. Their old attempt is deleted immediately; rankings update when they submit again.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup className="gap-4">
@@ -104,7 +106,7 @@ export function ReattemptPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Grant a re-attempt?"
-        description="The student's previous score for this quiz will no longer be authoritative. They will be able to take the quiz again."
+        description="This permanently deletes the student's attempt(s) for this quiz. Their score for it is removed and leaderboards recalculate as if they never attempted. They can then take the quiz again."
         confirmLabel="Grant re-attempt"
         variant="warning"
         onConfirm={() => void grant()}

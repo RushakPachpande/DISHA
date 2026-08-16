@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Download,
   FilterX,
   ImagePlus,
   Loader2,
@@ -58,6 +59,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
   TableBody,
@@ -67,10 +69,18 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import {
+  canExportQuiz,
+  downloadQuizExport,
+  EXPORT_DISABLED_HINT,
+  quizExportFilename,
+} from '@/lib/quiz-export';
+import { formatDisplayDateTimeRange } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 import { randomId } from '@/lib/utils';
 
@@ -85,7 +95,6 @@ const QUESTION_SORT_OPTIONS: { value: QuestionSortKey; label: string }[] = [
 const QUESTION_TYPES = [
   { value: 'single_mcq', label: 'Single choice' },
   { value: 'multiple_mcq', label: 'Multiple choice' },
-  { value: 'image_mcq', label: 'Image multiple choice' },
 ] as const;
 
 type QuestionType = (typeof QUESTION_TYPES)[number]['value'];
@@ -93,13 +102,13 @@ type QuestionType = (typeof QUESTION_TYPES)[number]['value'];
 type Option = {
   id: string;
   text: string;
-  imagePath: string | null;
   isCorrect: boolean;
   orderIndex: number;
 };
 
 type Question = {
   id: string;
+  quizId?: string;
   type: QuestionType | string;
   text: string;
   imagePath: string | null;
@@ -124,9 +133,10 @@ type Quiz = {
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
   questions: Question[];
+  _count: { attempts: number };
 };
 
-type OptionRow = { id: string; text: string; correct: boolean; imagePath: string };
+type OptionRow = { id: string; text: string; correct: boolean };
 
 type QuestionForm = {
   text: string;
@@ -158,6 +168,7 @@ type ImportResult = {
   summary: string;
   issues: string[];
   created?: number;
+  skippedWrongQuiz?: number;
 };
 
 function toDateInput(value: string) {
@@ -201,7 +212,7 @@ function questionTypeLabel(type: string) {
 }
 
 function newOption(partial?: Partial<OptionRow>): OptionRow {
-  return { id: randomId(), text: '', correct: false, imagePath: '', ...partial };
+  return { id: randomId(), text: '', correct: false, ...partial };
 }
 
 function defaultOptions(): OptionRow[] {
@@ -321,6 +332,7 @@ export function QuizDetailPage() {
   const [quizSaving, setQuizSaving] = useState(false);
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
+  const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -334,7 +346,9 @@ export function QuizDetailPage() {
   const quiz = quizQuery.data?.quiz;
 
   const filtered = useMemo(() => {
-    const rows = quiz?.questions ?? [];
+    const rows = (quiz?.questions ?? []).filter(
+      (question) => !question.quizId || !id || question.quizId === id,
+    );
     if (!searchQ) return rows;
     const needle = searchQ.toLowerCase();
     return rows.filter(
@@ -342,7 +356,7 @@ export function QuizDetailPage() {
         question.text.toLowerCase().includes(needle) ||
         question.type.toLowerCase().includes(needle),
     );
-  }, [quiz?.questions, searchQ]);
+  }, [quiz?.questions, searchQ, id]);
 
   const sorted = useMemo(
     () =>
@@ -385,14 +399,11 @@ export function QuizDetailPage() {
         id: o.id,
         text: o.text,
         correct: o.isCorrect,
-        imagePath: o.imagePath ?? '',
       }));
     setEditingQuestionId(question.id);
     setQuestionForm({
       text: question.text,
-      type: (QUESTION_TYPES.some((t) => t.value === question.type)
-        ? question.type
-        : 'single_mcq') as QuestionType,
+      type: (question.type === 'multiple_mcq' ? 'multiple_mcq' : 'single_mcq') as QuestionType,
       options: options.length >= 2 ? options : defaultOptions(),
       imagePath: question.imagePath ?? '',
       active: question.active,
@@ -459,7 +470,6 @@ export function QuizDetailPage() {
         active: questionForm.active,
         options: filled.map((o) => ({
           text: o.text.trim(),
-          imagePath: o.imagePath.trim() || null,
           isCorrect: o.correct,
         })),
       };
@@ -529,11 +539,17 @@ export function QuizDetailPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await api<{ created: number; issues: string[] }>(`/api/quizzes/${id}/import`, {
+      const res = await api<{
+        created: number;
+        issues: string[];
+        skippedWrongQuiz?: number;
+        quizName?: string;
+      }>(`/api/quizzes/${id}/import`, {
         method: 'POST',
         body: fd,
       });
       await invalidate();
+      const skipped = res.skippedWrongQuiz ?? 0;
       const kind = res.created === 0 ? 'error' : res.issues.length ? 'warning' : 'success';
       setImportResult({
         kind,
@@ -545,10 +561,15 @@ export function QuizDetailPage() {
               : 'Import failed',
         summary:
           res.created === 0
-            ? 'No questions were created.'
-            : `Created ${res.created} question${res.created === 1 ? '' : 's'}.`,
+            ? skipped > 0
+              ? `No questions added. ${skipped} row${skipped === 1 ? '' : 's'} named a different quiz.`
+              : 'No questions were created for this quiz.'
+            : skipped > 0
+              ? `Added ${res.created} to this quiz; ${skipped} row${skipped === 1 ? '' : 's'} skipped (different quiz).`
+              : `Added ${res.created} question${res.created === 1 ? '' : 's'} to this quiz only.`,
         issues: res.issues,
         created: res.created,
+        skippedWrongQuiz: skipped,
       });
     } catch (err) {
       setImportResult({
@@ -631,6 +652,18 @@ export function QuizDetailPage() {
     }
   }
 
+  async function exportQuiz(format: 'xlsx' | 'csv') {
+    if (!quiz) return;
+    setExporting(format);
+    try {
+      await downloadQuizExport(quiz.id, quizExportFilename(quiz), format);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export quiz results');
+    } finally {
+      setExporting(null);
+    }
+  }
+
   if (quizQuery.isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -670,6 +703,50 @@ export function QuizDetailPage() {
                 {quiz.status === 'closed' ? 'Republish' : 'Publish'}
               </Button>
             )}
+            {canExportQuiz(quiz) ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={exporting !== null}
+                  onClick={() => void exportQuiz('xlsx')}
+                >
+                  {exporting === 'xlsx' ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Download data-icon="inline-start" />
+                  )}
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={exporting !== null}
+                  onClick={() => void exportQuiz('csv')}
+                >
+                  {exporting === 'csv' ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Download data-icon="inline-start" />
+                  )}
+                  CSV
+                </Button>
+              </>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex flex-wrap gap-2">
+                    <Button variant="outline" disabled>
+                      <Download data-icon="inline-start" />
+                      Excel
+                    </Button>
+                    <Button variant="outline" disabled>
+                      <Download data-icon="inline-start" />
+                      CSV
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
+              </Tooltip>
+            )}
           </div>
         }
       />
@@ -685,8 +762,7 @@ export function QuizDetailPage() {
         <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
           <p>
             <span className="text-muted-foreground">Window · </span>
-            {new Date(quiz.startsAt).toLocaleString()} –{' '}
-            {new Date(quiz.endsAt).toLocaleTimeString()}
+            {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
           </p>
           <p>
             <span className="text-muted-foreground">Duration · </span>
@@ -898,7 +974,7 @@ export function QuizDetailPage() {
               <div className="flex flex-col gap-2">
                 <Label>Question image (optional)</Label>
                 <Input
-                  placeholder="https://… or /uploads/…"
+                  placeholder="https://… or filename.png (media/questions) or /media/questions/…"
                   value={questionForm.imagePath}
                   onChange={(e) => setQuestionForm({ ...questionForm, imagePath: e.target.value })}
                 />
@@ -1007,50 +1083,6 @@ export function QuizDetailPage() {
                           </Button>
                         ) : null}
                       </div>
-                      {questionForm.type === 'image_mcq' ? (
-                        <div className="flex flex-wrap items-center gap-2 pl-6">
-                          <Input
-                            className="flex-1"
-                            placeholder="Image URL"
-                            value={opt.imagePath}
-                            onChange={(e) =>
-                              setQuestionForm((f) => ({
-                                ...f,
-                                options: f.options.map((o, i) =>
-                                  i === index ? { ...o, imagePath: e.target.value } : o,
-                                ),
-                              }))
-                            }
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={uploading}
-                            onClick={() => {
-                              void uploadImage().then((path) => {
-                                if (!path) return;
-                                setQuestionForm((f) => ({
-                                  ...f,
-                                  options: f.options.map((o, i) =>
-                                    i === index ? { ...o, imagePath: path } : o,
-                                  ),
-                                }));
-                              });
-                            }}
-                          >
-                            <ImagePlus className="size-4" />
-                            Upload
-                          </Button>
-                          {opt.imagePath ? (
-                            <img
-                              src={assetUrl(opt.imagePath) ?? ''}
-                              alt=""
-                              className="size-10 rounded object-cover"
-                            />
-                          ) : null}
-                        </div>
-                      ) : null}
                     </div>
                   ))}
                 </RadioGroup>
@@ -1249,6 +1281,11 @@ export function QuizDetailPage() {
                     <Badge variant={importResult.kind === 'error' ? 'outline' : 'success'}>
                       {importResult.created} created
                     </Badge>
+                    {(importResult.skippedWrongQuiz ?? 0) > 0 ? (
+                      <Badge variant="outline">
+                        {importResult.skippedWrongQuiz} wrong quiz
+                      </Badge>
+                    ) : null}
                     {importResult.issues.length > 0 ? (
                       <Badge variant="warning">
                         {importResult.issues.length} issue
@@ -1295,7 +1332,7 @@ export function QuizDetailPage() {
         open={sampleConfirmOpen}
         onOpenChange={setSampleConfirmOpen}
         title="Download sample Excel?"
-        description="A template with columns text, type, optionA–D, and correct. Type can be single_mcq, multiple_mcq, or image_mcq."
+        description="Template includes a quiz column stamped with this quiz’s name. Rows whose quiz cell names another quiz are skipped. Columns: quiz, text, type, image, optionA–D, correct. Types: single_mcq, multiple_mcq. Options are text only."
         confirmLabel="Download"
         onConfirm={() => void onSampleDownload()}
       />

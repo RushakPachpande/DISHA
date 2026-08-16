@@ -18,7 +18,8 @@ import {
   chairmanFilePath,
   importChairmanMappings,
   listChairmanVideoFiles,
-  normalizeFirstNameKey,
+  mappingKeyFromStudent,
+  normalizeGivenNameKey,
   type ChairmanImportRow,
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
@@ -175,7 +176,7 @@ async function parseMappingImportFile(file: Express.Multer.File): Promise<Chairm
 }
 
 function normalizeMappingKey(raw: string) {
-  const key = normalizeFirstNameKey(raw);
+  const key = normalizeGivenNameKey(raw);
   if (!key) throw new AppError(400, 'Enter a valid first name key');
   return key;
 }
@@ -362,11 +363,11 @@ chairmanRouter.post(
 
       const { resetViewed } = req.body as z.infer<typeof applySchema>;
       const students = await prisma.student.findMany({
-        where: { fullName: { not: null } },
-        select: { id: true, fullName: true },
+        where: { OR: [{ firstName: { not: null } }, { fullName: { not: null } }] },
+        select: { id: true, firstName: true, fullName: true },
       });
       const ids = students
-        .filter((s) => s.fullName && normalizeFirstNameKey(s.fullName) === video.firstNameKey)
+        .filter((s) => mappingKeyFromStudent(s) === video.firstNameKey)
         .map((s) => s.id);
 
       if (ids.length === 0) {

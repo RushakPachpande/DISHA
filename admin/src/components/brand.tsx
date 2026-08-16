@@ -26,7 +26,7 @@ export function BrandMark({
         'flex min-w-0',
         hero
           ? 'flex-col items-center text-center'
-          : 'flex-row items-center gap-3 text-left md:flex-col md:items-center md:gap-0 md:text-center',
+          : 'flex-row items-center gap-3 text-left md:flex-col md:items-center md:gap-1 md:text-center',
         className,
       )}
     >
@@ -35,15 +35,19 @@ export function BrandMark({
         alt="Audyogik Shikshan Mandal"
         className={cn(
           'w-auto shrink-0 rounded-md object-contain',
-          large ? 'h-44 sm:h-52' : hero ? 'h-32 sm:h-36' : 'h-18 sm:h-20',
+          large ? 'h-44 sm:h-52' : hero ? 'h-32 sm:h-36' : 'h-14 sm:h-16',
           inverted && 'rounded-lg bg-white p-2 shadow-sm',
         )}
       />
-      <div className={cn('min-w-0', hero || large ? 'mt-3' : 'md:mt-2')}>
+      <div className={cn('min-w-0', hero || large ? 'mt-3' : 'flex flex-col justify-center')}>
         <p
           className={cn(
-            'font-display font-semibold tracking-tight',
-            large ? 'text-2xl sm:text-3xl' : hero ? 'text-lg' : 'text-sm',
+            'font-display font-semibold tracking-tight text-balance leading-tight',
+            large
+              ? 'text-2xl sm:text-3xl'
+              : hero
+                ? 'text-lg'
+                : 'max-w-36 text-base sm:max-w-none sm:text-lg md:max-w-40',
             inverted ? 'text-white' : 'text-foreground',
           )}
         >
@@ -52,8 +56,8 @@ export function BrandMark({
         {subtitle ? (
           <p
             className={cn(
-              'truncate',
-              large ? 'mt-1 text-sm sm:text-base' : 'text-xs sm:text-sm',
+              'mt-0.5 leading-snug',
+              large ? 'text-sm sm:text-base' : 'text-xs sm:text-sm',
               inverted ? 'text-white/70' : 'text-muted-foreground',
             )}
           >

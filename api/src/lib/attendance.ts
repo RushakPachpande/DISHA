@@ -4,7 +4,7 @@ import { AppError } from './errors.js';
 import { getSettings } from './settings.js';
 import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
-import { istDayBounds, istYmd } from './ist-date.js';
+import { istDayBounds, istDateTime, istDisplayDate, istYmd } from './ist-date.js';
 import { env } from '../config/env.js';
 import { resolveStudentAppUrl } from './app-url.js';
 
@@ -31,6 +31,87 @@ export function assertSessionWindow(scheduledDate: string, startsAt: Date, endsA
   if (istYmd(startsAt) !== scheduledDate || istYmd(endsAt) !== scheduledDate) {
     throw new AppError(400, 'Starts at and ends at must fall on the scheduled date');
   }
+}
+
+export function sessionTimesFromInput(input: {
+  scheduledDate: string;
+  startTime: string;
+  endTime: string;
+}) {
+  const startsAt = combineDateTime(input.scheduledDate, input.startTime);
+  const endsAt = combineDateTime(input.scheduledDate, input.endTime);
+  assertSessionWindow(input.scheduledDate, startsAt, endsAt);
+  return { date: new Date(input.scheduledDate), startsAt, endsAt };
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+export function formatSessionHm(value: Date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(value);
+  const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
+  const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
+  return `${pad2(Number(hour))}:${pad2(Number(minute))}`;
+}
+
+export function encodeAttendanceQrPayload(
+  session: { name: string; date: Date; startsAt: Date; endsAt: Date },
+  token: string,
+) {
+  return [
+    'PGDM1',
+    istYmd(session.date),
+    formatSessionHm(session.startsAt),
+    formatSessionHm(session.endsAt),
+    token,
+    session.name,
+  ].join('|');
+}
+
+export function assertQrPayloadMatchesSession(
+  session: { name: string; date: Date; startsAt: Date; endsAt: Date },
+  payload: { name: string; scheduledDate: string; startTime: string; endTime: string },
+) {
+  const sameName = session.name.trim() === payload.name.trim();
+  const sameDate = istYmd(session.date) === payload.scheduledDate;
+  const sameStart = formatSessionHm(session.startsAt) === payload.startTime;
+  const sameEnd = formatSessionHm(session.endsAt) === payload.endTime;
+  if (sameName && sameDate && sameStart && sameEnd) return;
+  throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+}
+
+export function sessionIsToday(date: Date, now = new Date()) {
+  const { start, end } = istDayBounds(now);
+  return date >= start && date < end;
+}
+
+export function sessionIsLive(
+  session: { active: boolean; startsAt: Date; endsAt: Date },
+  now = new Date(),
+) {
+  return session.active && now >= session.startsAt && now <= session.endsAt;
+}
+
+export function assertSessionIsToday(date: Date, action: 'marked' | 'activated') {
+  if (sessionIsToday(date)) return;
+  const message =
+    action === 'activated'
+      ? "Only today's attendance session can be activated."
+      : "Attendance can only be marked for today's session.";
+  throw new AppError(400, message, 'NOT_TODAY');
+}
+
+export function pickLiveOrLatestSession<T extends { active: boolean; startsAt: Date; endsAt: Date }>(
+  sessions: T[],
+  now = new Date(),
+) {
+  return sessions.find((s) => sessionIsLive(s, now)) ?? sessions[sessions.length - 1] ?? null;
 }
 
 export function sessionStatus(session: { active: boolean; startsAt: Date; endsAt: Date }): AdminSessionStatus {
@@ -63,43 +144,164 @@ export function serializeAdminSession<
   };
 }
 
-export async function studentAttendanceContext(studentId: string) {
-  const { start, end } = istDayBounds();
-  const session = await prisma.attendanceSession.findFirst({
-    where: { date: { gte: start, lt: end } },
-    include: { records: { where: { studentId } } },
-  });
-  if (!session) {
+export function studentDisplayName(student: {
+  fullName: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+}) {
+  const full = student.fullName?.trim();
+  if (full) return full;
+  const composed = [student.firstName, student.lastName]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ');
+  return composed || student.email;
+}
+
+export function serializeAttendanceMark(record: {
+  id: string;
+  scannedAt: Date;
+  student: {
+    fullName: string | null;
+    firstName: string | null;
+    lastName: string | null;
+    email: string;
+  };
+}) {
+  return {
+    id: record.id,
+    scannedAt: record.scannedAt,
+    studentName: studentDisplayName(record.student),
+  };
+}
+
+function unavailableContext() {
+  return {
+    status: 'unavailable' as const satisfies StudentAttendanceStatus,
+    canScan: false,
+    message: 'No attendance session today.',
+    session: null,
+    record: null,
+  };
+}
+
+function pickTodayStudentSession<T extends { active: boolean; startsAt: Date; endsAt: Date }>(
+  sessions: T[],
+  now: Date,
+) {
+  const live = sessions.find((s) => sessionIsLive(s, now));
+  if (live) return live;
+  const upcoming = sessions.find((s) => now < s.startsAt);
+  return upcoming ?? sessions[sessions.length - 1] ?? null;
+}
+
+function contextStatusForSession(
+  session: { active: boolean; startsAt: Date; endsAt: Date },
+  hasRecord: boolean,
+  now: Date,
+) {
+  if (hasRecord) {
     return {
-      status: 'unavailable' as const satisfies StudentAttendanceStatus,
+      status: 'present' as const satisfies StudentAttendanceStatus,
       canScan: false,
-      message: 'No attendance session today.',
-      session: null,
-      record: null,
+      message: 'Your attendance has already been recorded for this session.',
     };
   }
+  if (now < session.startsAt) {
+    return {
+      status: 'upcoming' as const satisfies StudentAttendanceStatus,
+      canScan: false,
+      message: 'Attendance has not opened yet.',
+    };
+  }
+  if (!sessionIsLive(session, now)) {
+    return {
+      status: 'closed' as const satisfies StudentAttendanceStatus,
+      canScan: false,
+      message: 'Attendance for this session is currently closed.',
+    };
+  }
+  return {
+    status: 'pending' as const satisfies StudentAttendanceStatus,
+    canScan: true,
+    message: 'Scan the QR displayed by ASM to mark attendance.',
+  };
+}
 
-  const record = session.records[0] ?? null;
+export async function studentAttendanceHistory(studentId: string) {
   const now = new Date();
-  let status: StudentAttendanceStatus;
-  let canScan = false;
-  let message: string;
+  const sessions = await prisma.attendanceSession.findMany({
+    where: { startsAt: { lte: now } },
+    include: { records: { where: { studentId }, select: { scannedAt: true }, take: 1 } },
+    orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
+  });
+  return {
+    sessions: sessions.map((session) => {
+      const record = session.records[0] ?? null;
+      return {
+        id: session.id,
+        name: session.name,
+        date: session.date,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        present: Boolean(record),
+        scannedAt: record?.scannedAt ?? null,
+      };
+    }),
+  };
+}
 
-  if (record) {
-    status = 'present';
-    message = 'Your attendance has already been recorded for this session.';
-  } else if (now < session.startsAt) {
-    status = 'upcoming';
-    message = 'Attendance has not opened yet.';
-  } else if (now > session.endsAt || !session.active) {
-    status = 'closed';
-    message = 'Attendance for this session is currently closed.';
-  } else {
-    status = 'pending';
-    canScan = true;
-    message = 'Scan the QR displayed by ASM to mark attendance.';
+export function sessionExportFilename(session: { date: Date; name: string }) {
+  const slug = session.name.trim().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || 'session';
+  return `attendance-${istYmd(session.date)}-${slug}`;
+}
+
+export async function sessionAttendanceExport(sessionId: string) {
+  const session = await prisma.attendanceSession.findUnique({
+    where: { id: sessionId },
+    include: { _count: { select: { records: true } } },
+  });
+  if (!session) throw new AppError(404, 'Session not found');
+  if (session.active) {
+    throw new AppError(409, 'Deactivate the session before exporting', 'SESSION_ACTIVE');
+  }
+  if (session._count.records < 1) {
+    throw new AppError(400, 'No attendance marked for this session', 'NO_MARKS');
   }
 
+  const students = await prisma.student.findMany({
+    include: { attendanceRecords: { where: { sessionId: session.id } }, group: true },
+    orderBy: { fullName: 'asc' },
+  });
+  const sessionLabel = `${istDisplayDate(session.date)} - ${session.name}`;
+  const rows = students.map((student) => {
+    const record = student.attendanceRecords[0];
+    return {
+      name: student.fullName ?? '',
+      email: student.email,
+      group: student.group?.name ?? '',
+      session: sessionLabel,
+      status: record ? 'Present' : 'Absent',
+      markedAt: record ? istDateTime(record.scannedAt) : '',
+    };
+  });
+  return { rows, filename: sessionExportFilename(session) };
+}
+
+export async function studentAttendanceContext(studentId: string) {
+  const { start, end } = istDayBounds();
+  const sessions = await prisma.attendanceSession.findMany({
+    where: { date: { gte: start, lt: end } },
+    include: { records: { where: { studentId } } },
+    orderBy: { startsAt: 'asc' },
+  });
+  const now = new Date();
+  const session = pickTodayStudentSession(sessions, now);
+  if (!session) return unavailableContext();
+
+  const record = session.records[0] ?? null;
+  const { status, canScan, message } = contextStatusForSession(session, Boolean(record), now);
   return {
     status,
     canScan,
@@ -117,7 +319,16 @@ export async function studentAttendanceContext(studentId: string) {
 
 export async function validateAndMark(
   studentId: string,
-  input: { token: string; latitude: number; longitude: number; accuracy?: number },
+  input: {
+    token: string;
+    name: string;
+    scheduledDate: string;
+    startTime: string;
+    endTime: string;
+    latitude: number;
+    longitude: number;
+    accuracy?: number;
+  },
 ) {
   const { token, latitude, longitude, accuracy } = input;
   const settings = await getSettings();
@@ -125,7 +336,9 @@ export async function validateAndMark(
     where: { qrTokenHash: hashToken(token) },
   });
   if (!session) throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+  assertQrPayloadMatchesSession(session, input);
 
+  assertSessionIsToday(session.date, 'marked');
   const now = new Date();
   if (!session.active) {
     throw new AppError(400, 'Attendance for this session is currently closed.', 'INACTIVE');
@@ -159,13 +372,18 @@ export async function validateAndMark(
         },
       );
     }
-    distanceMeters = haversineMeters(session.latitude, session.longitude, latitude, longitude);
-    if (distanceMeters > session.radiusMeters) {
+    distanceMeters = haversineMeters(
+      settings.campusLatitude,
+      settings.campusLongitude,
+      latitude,
+      longitude,
+    );
+    if (distanceMeters > settings.geofenceRadiusMeters) {
       throw new AppError(
         400,
         `You are outside the allowed campus area (${Math.round(distanceMeters)} m). Move closer and try again.`,
         'OUTSIDE_GEOFENCE',
-        { distanceMeters: Math.round(distanceMeters), radiusMeters: session.radiusMeters },
+        { distanceMeters: Math.round(distanceMeters), radiusMeters: settings.geofenceRadiusMeters },
       );
     }
   }

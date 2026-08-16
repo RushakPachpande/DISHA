@@ -286,13 +286,13 @@ export function LeaderboardsPage() {
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
+        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
           <TabsList>
             <TabsTrigger value="individual">Individual</TabsTrigger>
             <TabsTrigger value="group">Group</TabsTrigger>
           </TabsList>
         </Tabs>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-1 sm:flex-row">
           {period === 'daily' ? (
             <Select value={selectedQuizId} onValueChange={setSelectedQuizId}>
               <SelectTrigger className="w-full sm:w-56">

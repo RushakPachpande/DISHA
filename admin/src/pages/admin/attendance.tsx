@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Plus, QrCode, Trash2 } from 'lucide-react';
+import { Download, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
@@ -30,11 +30,20 @@ import {
 } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import {
+  canExportSession,
+  downloadSessionExport,
+  EXPORT_DISABLED_HINT,
+  sessionExportFilename,
+} from '@/lib/session-export';
+import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Session = {
@@ -80,12 +89,110 @@ function parseTime(value: string): Date | null {
   return d;
 }
 
+function SessionExportButton({ session }: { session: Session }) {
+  const [exporting, setExporting] = useState(false);
+  const enabled = canExportSession(session);
+
+  async function download(format: 'xlsx' | 'csv') {
+    setExporting(true);
+    try {
+      await downloadSessionExport(session.id, sessionExportFilename(session), format);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export attendance');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const trigger = (
+    <Button
+      size="icon"
+      variant="ghost"
+      disabled={!enabled || exporting}
+      aria-label={`Export ${session.name}`}
+    >
+      {exporting ? <Spinner /> : <Download />}
+    </Button>
+  );
+
+  if (!enabled) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">{trigger}</span>
+        </TooltipTrigger>
+        <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent className="w-40 p-1" align="end">
+        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('xlsx')}>
+          Excel
+        </Button>
+        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('csv')}>
+          CSV
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const TIME_STEP_MINUTES = 5;
+const DEFAULT_DURATION_MINUTES = 30;
+
+function roundToNearestMinutes(date: Date, stepMinutes: number) {
+  const ms = stepMinutes * 60 * 1000;
+  return new Date(Math.round(date.getTime() / ms) * ms);
+}
+
+function clampToSameDay(date: Date, day: Date) {
+  const start = new Date(day);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(day);
+  end.setHours(23, 55, 0, 0);
+  if (date < start) return start;
+  if (date > end) return end;
+  return date;
+}
+
 function emptyForm(): FormState {
+  const now = new Date();
+  let start = clampToSameDay(roundToNearestMinutes(now, TIME_STEP_MINUTES), now);
+  let end = clampToSameDay(new Date(start.getTime() + DEFAULT_DURATION_MINUTES * 60 * 1000), now);
+  if (end <= start) {
+    start = new Date(now);
+    start.setHours(23, 25, 0, 0);
+    end = new Date(now);
+    end.setHours(23, 55, 0, 0);
+  }
   return {
     name: '',
-    scheduledDate: format(new Date(), 'yyyy-MM-dd'),
-    startTime: '09:00',
-    endTime: '10:00',
+    scheduledDate: format(now, 'yyyy-MM-dd'),
+    startTime: format(start, 'HH:mm'),
+    endTime: format(end, 'HH:mm'),
+  };
+}
+
+function toForm(session: Session): FormState {
+  const date = parseLocalDate(session.date) ?? new Date(session.date);
+  return {
+    name: session.name,
+    scheduledDate: format(date, 'yyyy-MM-dd'),
+    startTime: format(new Date(session.startsAt), 'HH:mm'),
+    endTime: format(new Date(session.endsAt), 'HH:mm'),
+  };
+}
+
+function sessionPayload(form: FormState) {
+  return {
+    name: form.name.trim(),
+    scheduledDate: form.scheduledDate,
+    startTime: form.startTime,
+    endTime: form.endTime,
   };
 }
 
@@ -102,13 +209,13 @@ function statusLabel(status: Session['status']) {
 }
 
 function formatSessionDate(value: string) {
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : format(d, 'dd MMM yyyy');
+  return formatDisplayDate(value) || value;
 }
 
 export function AttendancePage() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -121,11 +228,35 @@ export function AttendancePage() {
   });
 
   function openCreate() {
+    setEditingId(null);
     setForm(emptyForm());
     setOpen(true);
   }
 
-  async function onCreate(e: FormEvent) {
+  function openEdit(session: Session) {
+    setEditingId(session.id);
+    setForm(toForm(session));
+    setOpen(true);
+  }
+
+  function closeForm() {
+    setOpen(false);
+    setEditingId(null);
+  }
+
+  async function persistSession() {
+    const payload = sessionPayload(form);
+    if (editingId) {
+      await api(`/api/attendance/admin/${editingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      await qc.invalidateQueries({ queryKey: ['att-status', editingId] });
+      toast.success('Attendance session updated');
+      return;
+    }
+    await api('/api/attendance/admin', { method: 'POST', body: JSON.stringify(payload) });
+    toast.success('Attendance session created');
+  }
+
+  async function onSave(e: FormEvent) {
     e.preventDefault();
     if (form.name.trim().length < 2) {
       toast.error('Enter a session name (at least 2 characters).');
@@ -133,20 +264,11 @@ export function AttendancePage() {
     }
     setSaving(true);
     try {
-      await api('/api/attendance/admin', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: form.name.trim(),
-          scheduledDate: form.scheduledDate,
-          startTime: form.startTime,
-          endTime: form.endTime,
-        }),
-      });
+      await persistSession();
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
-      toast.success('Attendance session created');
-      setOpen(false);
+      closeForm();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Create failed');
+      toast.error(err instanceof ApiError ? err.message : editingId ? 'Update failed' : 'Create failed');
     } finally {
       setSaving(false);
     }
@@ -278,8 +400,7 @@ export function AttendancePage() {
                       <TableCell className="font-medium">{s.name}</TableCell>
                       <TableCell>{formatSessionDate(s.date)}</TableCell>
                       <TableCell>
-                        {new Date(s.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} –{' '}
-                        {new Date(s.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {formatDisplayTimeRange(s.startsAt, s.endsAt)}
                       </TableCell>
                       <TableCell>
                         <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
@@ -287,6 +408,10 @@ export function AttendancePage() {
                       <TableCell>{s.presentCount}</TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-1">
+                          <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
+                            <Pencil />
+                          </Button>
+                          <SessionExportButton session={s} />
                           <Button size="sm" asChild>
                             <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
                           </Button>
@@ -324,13 +449,16 @@ export function AttendancePage() {
               </div>
               <p className="text-xs text-muted-foreground">
                 {formatSessionDate(s.date)} ·{' '}
-                {new Date(s.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} –{' '}
-                {new Date(s.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {formatDisplayTimeRange(s.startsAt, s.endsAt)}
               </p>
               <p className="text-xs text-muted-foreground">{s.presentCount} present</p>
               <div className="flex gap-2">
                 <Button size="sm" asChild>
                   <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
+                </Button>
+                <SessionExportButton session={s} />
+                <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
+                  <Pencil />
                 </Button>
                 <Button size="icon" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => setDeleteTarget(s)}>
                   <Trash2 />
@@ -344,11 +472,17 @@ export function AttendancePage() {
         </>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setEditingId(null);
+        }}
+      >
         <DialogContent className="sm:max-w-md">
-          <form onSubmit={(e) => void onCreate(e)}>
+          <form onSubmit={(e) => void onSave(e)}>
             <DialogHeader>
-              <DialogTitle>Create attendance session</DialogTitle>
+              <DialogTitle>{editingId ? 'Edit attendance session' : 'Create attendance session'}</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-4 py-4">
               <div className="flex flex-col gap-2">
@@ -389,12 +523,12 @@ export function AttendancePage() {
               </div>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
+              <Button type="button" variant="outline" onClick={closeForm} disabled={saving}>
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
                 {saving ? <Spinner data-icon="inline-start" /> : null}
-                {saving ? 'Creating…' : 'Create session'}
+                {saving ? (editingId ? 'Saving…' : 'Creating…') : editingId ? 'Save changes' : 'Create session'}
               </Button>
             </DialogFooter>
           </form>
@@ -411,8 +545,8 @@ export function AttendancePage() {
           deleteTarget ? (
             <>
               Permanently delete <span className="font-medium">{deleteTarget.name}</span>? This removes the session
-              and all {deleteTarget.presentCount} attendance record{deleteTarget.presentCount === 1 ? '' : 's'}. This
-              cannot be undone.
+              and all {deleteTarget.presentCount} present record{deleteTarget.presentCount === 1 ? '' : 's'} for it.
+              Reports and Excel/CSV exports will no longer include these records. This cannot be undone.
             </>
           ) : null
         }
@@ -426,7 +560,7 @@ export function AttendancePage() {
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
         title="Delete selected sessions?"
-        description={`${selection.selectedCount} attendance session${selection.selectedCount === 1 ? '' : 's'} and their records will be permanently deleted. This cannot be undone.`}
+        description={`${selection.selectedCount} attendance session${selection.selectedCount === 1 ? '' : 's'} and every present record for them will be permanently deleted. Reports and Excel/CSV exports will no longer include those records. This cannot be undone.`}
         confirmLabel="Delete sessions"
         variant="destructive"
         loading={deleting}

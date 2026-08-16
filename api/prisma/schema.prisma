@@ -10,7 +10,6 @@ datasource db {
 enum QuestionType {
   single_mcq
   multiple_mcq
-  image_mcq
 }
 
 enum QuizStatus {
@@ -55,6 +54,8 @@ model Student {
   email                  String    @unique
   passwordHash           String    @map("password_hash")
   phone                  String    @unique
+  firstName              String?   @map("first_name")
+  lastName               String?   @map("last_name")
   fullName               String?   @map("full_name")
   specializationId       String?   @map("specialization_id")
   groupId                String?   @map("group_id")
@@ -173,7 +174,8 @@ model AttendanceSession {
 
   records AttendanceRecord[]
 
-  @@unique([date])
+  @@unique([date, name])
+  @@index([date])
   @@map("attendance_sessions")
 }
 
@@ -248,7 +250,6 @@ model QuestionOption {
   id        String  @id @default(uuid())
   questionId String @map("question_id")
   text      String
-  imagePath String? @map("image_path")
   isCorrect Boolean @default(false) @map("is_correct")
   orderIndex Int    @map("order_index")
 

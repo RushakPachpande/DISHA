@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Overview = {
@@ -26,7 +27,13 @@ type Overview = {
     topGroupName: string | null;
     topIndividualName: string | null;
   };
-  attendance: { sessionName: string | null; present: number; absent: number; registered: number };
+  attendance: {
+    sessionName: string | null;
+    present: number;
+    absent: number;
+    registered: number;
+    todaySessions: { name: string; present: number }[];
+  };
   quizSeries: { id: string; name: string; date: string; attempts: number; avgScorePct: number }[];
   topGroups: { groupId: string; groupName: string; score: number; memberCount: number; rank: number }[];
   students: {
@@ -57,6 +64,7 @@ const exportTypes = [
   ['groups', 'Group report'],
   ['attendance', 'Attendance report'],
   ['quizzes', 'Quiz report'],
+  ['reattempts', 'Re-attempt grants'],
 ] as const;
 
 type SummarySort = 'name' | 'group' | 'attendance' | 'quizzes' | 'score' | 'rank';
@@ -235,22 +243,12 @@ export function ReportsPage() {
       <PageHeader title="Reports" description="View, analyze and export induction data." />
 
       <Tabs defaultValue="overview" className="flex flex-col">
-        <TabsList className="flex w-full lg:grid lg:grid-cols-5">
-          <TabsTrigger value="overview" className="lg:w-full">
-            Overview
-          </TabsTrigger>
-          <TabsTrigger value="students" className="lg:w-full">
-            Students
-          </TabsTrigger>
-          <TabsTrigger value="groups" className="lg:w-full">
-            Groups
-          </TabsTrigger>
-          <TabsTrigger value="attendance" className="lg:w-full">
-            Attendance
-          </TabsTrigger>
-          <TabsTrigger value="quizzes" className="lg:w-full">
-            Quizzes
-          </TabsTrigger>
+        <TabsList className="lg:grid lg:grid-cols-5">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="students">Students</TabsTrigger>
+          <TabsTrigger value="groups">Groups</TabsTrigger>
+          <TabsTrigger value="attendance">Attendance</TabsTrigger>
+          <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="flex flex-col gap-4">
@@ -317,7 +315,7 @@ export function ReportsPage() {
                           style={{ height: `${Math.max(8, (s.avgScorePct / maxQuizPct) * 100)}%` }}
                           title={`${s.avgScorePct}%`}
                         />
-                        <span className="truncate text-[10px] text-muted-foreground">{s.date.slice(5)}</span>
+                        <span className="truncate text-[10px] text-muted-foreground">{formatDisplayDate(s.date)}</span>
                       </div>
                     ))}
                   </div>
@@ -603,8 +601,8 @@ export function ReportsPage() {
             <CardContent className="flex flex-col gap-4">
               <Donut present={d?.attendance.present ?? 0} absent={d?.attendance.absent ?? 0} />
               <p className="text-sm text-muted-foreground">
-                {d?.attendance.sessionName
-                  ? `Today: ${d.attendance.sessionName}. Full day-by-day matrix is in the Excel/CSV export.`
+                {d?.attendance.todaySessions?.length
+                  ? `Today: ${d.attendance.todaySessions.map((s) => `${s.name} (${s.present})`).join(', ')}. Full session matrix is in the Excel/CSV export.`
                   : 'No attendance session today. Historical matrix is in the Excel/CSV export.'}
               </p>
             </CardContent>
@@ -646,7 +644,7 @@ export function ReportsPage() {
                   {quizRows.map((s) => (
                     <TableRow key={s.id}>
                       <TableCell>{s.name}</TableCell>
-                      <TableCell>{s.date}</TableCell>
+                      <TableCell>{formatDisplayDate(s.date)}</TableCell>
                       <TableCell>{s.attempts}</TableCell>
                       <TableCell>{s.avgScorePct}%</TableCell>
                     </TableRow>

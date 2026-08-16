@@ -11,18 +11,25 @@ import {
   assertChairmanVideoUrl,
   chairmanAssignment,
   chairmanPlaybackForStudent,
+  mappingNameFromStudent,
   resolveChairmanVideo,
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 import { dailyGroup, dailyIndividual } from '../../lib/leaderboard.js';
-import { studentAttendanceContext } from '../../lib/attendance.js';
+import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 
-const profileSchema = z.object({
-  fullName: z.string().trim().min(2).max(120),
-  specializationId: z.string().uuid(),
-});
+const profileSchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(80).optional(),
+    lastName: z.string().trim().min(1).max(80).optional(),
+    fullName: z.string().trim().min(2).max(120).optional(),
+    specializationId: z.string().uuid(),
+  })
+  .refine((v) => Boolean((v.firstName && v.lastName) || v.fullName), {
+    message: 'Enter your name',
+  });
 
 const groupSchema = z.object({
   groupId: z.string().uuid(),
@@ -85,16 +92,24 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
 
 studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchema), async (req: AuthedRequest, res, next) => {
   try {
-    const { fullName, specializationId } = req.body as z.infer<typeof profileSchema>;
+    const { firstName, lastName, fullName: bodyFullName, specializationId } = req.body as z.infer<
+      typeof profileSchema
+    >;
     const spec = await prisma.specialization.findFirst({
       where: { id: specializationId, active: true },
     });
     if (!spec) throw new AppError(400, 'Select a valid specialization');
 
-    const resolved = await resolveChairmanVideo(fullName);
+    const givenName = firstName?.trim() ?? '';
+    const familyName = lastName?.trim() ?? '';
+    const fullName = givenName && familyName ? `${givenName} ${familyName}` : (bodyFullName ?? '').trim();
+    const mappingName = givenName || mappingNameFromStudent({ firstName: givenName || null, fullName });
+    const resolved = await resolveChairmanVideo(mappingName);
     const student = await prisma.student.update({
       where: { id: req.auth!.sub },
       data: {
+        ...(givenName ? { firstName: givenName } : {}),
+        ...(familyName ? { lastName: familyName } : {}),
         fullName,
         specializationId,
         ...chairmanAssignment(resolved),
@@ -178,7 +193,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
           }
         : null,
-      attendanceMarkedToday: attendanceCtx.status === 'present',
+      attendanceMarkedToday: await hasTodayAttendanceMarked(student.id),
       ranks: { individualRank, groupRank },
     });
   } catch (err) {
@@ -477,6 +492,8 @@ function videoAssignmentFromBody(body: {
 
 type AdminStudentPatch = {
   isActive?: boolean;
+  firstName?: string | null;
+  lastName?: string | null;
   fullName?: string;
   email?: string;
   phone?: string;
@@ -493,12 +510,20 @@ type AdminStudentPatch = {
 };
 
 async function buildAdminStudentPatch(
-  student: { id: string; fullName: string | null },
+  student: { id: string; firstName: string | null; lastName: string | null; fullName: string | null },
   body: z.infer<typeof adminPatchSchema>,
 ): Promise<AdminStudentPatch> {
   const data: AdminStudentPatch = {};
   if (body.isActive !== undefined) data.isActive = body.isActive;
-  if (body.fullName !== undefined) data.fullName = body.fullName;
+  if (body.fullName !== undefined) {
+    data.fullName = body.fullName;
+    const composed =
+      student.firstName && student.lastName ? `${student.firstName} ${student.lastName}`.trim() : student.fullName;
+    if (body.fullName.trim() !== (composed ?? '').trim()) {
+      data.firstName = null;
+      data.lastName = null;
+    }
+  }
   if (body.email !== undefined) {
     const email = normalizeEmail(body.email);
     const clash = await prisma.student.findFirst({ where: { email, id: { not: student.id } } });
@@ -522,9 +547,12 @@ async function buildAdminStudentPatch(
     data.specializationId = body.specializationId;
   }
   if (body.reResolveVideo) {
-    const name = body.fullName ?? student.fullName;
-    if (!name) throw new AppError(400, 'Full name is required to resolve a video');
-    const resolved = await resolveChairmanVideo(name);
+    const mappingName = mappingNameFromStudent({
+      firstName: data.firstName !== undefined ? data.firstName : student.firstName,
+      fullName: data.fullName ?? student.fullName,
+    });
+    if (!mappingName) throw new AppError(400, 'Full name is required to resolve a video');
+    const resolved = await resolveChairmanVideo(mappingName);
     Object.assign(data, chairmanAssignment(resolved));
     data.chairmanVideoPlaybackEnded = false;
   } else if (body.chairmanVideoFilename !== undefined || body.chairmanVideoUrl !== undefined) {

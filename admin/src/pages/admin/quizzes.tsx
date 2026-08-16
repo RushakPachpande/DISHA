@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Pencil, Plus, Power, PowerOff, Search } from 'lucide-react';
+import { Download, FilterX, Pencil, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Select,
   SelectContent,
@@ -45,10 +46,18 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import {
+  canExportQuiz,
+  downloadQuizExport,
+  EXPORT_DISABLED_HINT,
+  quizExportFilename,
+} from '@/lib/quiz-export';
+import { formatDisplayDateTimeRange } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Quiz = {
@@ -200,6 +209,58 @@ function formPayload(form: FormState) {
   };
 }
 
+function QuizExportButton({ quiz }: { quiz: Quiz }) {
+  const [exporting, setExporting] = useState(false);
+  const enabled = canExportQuiz(quiz);
+
+  async function download(format: 'xlsx' | 'csv') {
+    setExporting(true);
+    try {
+      await downloadQuizExport(quiz.id, quizExportFilename(quiz), format);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export quiz results');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const trigger = (
+    <Button
+      size="icon"
+      variant="ghost"
+      disabled={!enabled || exporting}
+      aria-label={`Export ${quiz.name}`}
+    >
+      {exporting ? <Spinner /> : <Download />}
+    </Button>
+  );
+
+  if (!enabled) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">{trigger}</span>
+        </TooltipTrigger>
+        <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent className="w-40 p-1" align="end">
+        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('xlsx')}>
+          Excel
+        </Button>
+        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('csv')}>
+          CSV
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function statusVariant(status: string): 'success' | 'warning' | 'outline' {
   if (status === 'published') return 'success';
   if (status === 'draft') return 'warning';
@@ -326,6 +387,7 @@ export function QuizzesPage() {
             <Power />
           </Button>
         )}
+        <QuizExportButton quiz={quiz} />
         <Button size="sm" variant="outline" asChild>
           <Link to={`/admin/quizzes/${quiz.id}`}>Manage</Link>
         </Button>
@@ -532,8 +594,7 @@ export function QuizzesPage() {
                       {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {new Date(quiz.startsAt).toLocaleString()} –{' '}
-                      {new Date(quiz.endsAt).toLocaleTimeString()}
+                      {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
                     </TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       {quizRowActions(quiz)}
@@ -573,7 +634,7 @@ export function QuizzesPage() {
                     <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(quiz.startsAt).toLocaleString()} – {new Date(quiz.endsAt).toLocaleTimeString()}
+                    {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
                   </p>
                   {quizRowActions(quiz)}
                 </RecordCard>
@@ -602,19 +663,11 @@ export function QuizzesPage() {
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSave(e)}>
             <SheetBody className="flex flex-col gap-4">
               <Tabs defaultValue="details">
-                <TabsList className="w-full">
-                  <TabsTrigger value="details" className="flex-1">
-                    Details
-                  </TabsTrigger>
-                  <TabsTrigger value="rules" className="flex-1">
-                    Rules
-                  </TabsTrigger>
-                  <TabsTrigger value="visibility" className="flex-1">
-                    Visibility
-                  </TabsTrigger>
-                  <TabsTrigger value="preview" className="flex-1">
-                    Preview
-                  </TabsTrigger>
+                <TabsList>
+                  <TabsTrigger value="details">Details</TabsTrigger>
+                  <TabsTrigger value="rules">Rules</TabsTrigger>
+                  <TabsTrigger value="visibility">Visibility</TabsTrigger>
+                  <TabsTrigger value="preview">Preview</TabsTrigger>
                 </TabsList>
                 <TabsContent value="details" className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">

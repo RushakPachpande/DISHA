@@ -820,21 +820,58 @@ export function ChairmanPage() {
                     <TableSelectPageLabel selection={mappingSelection} entityLabel="mappings" />
                     {mappingRows.map((v) => (
                     <RecordCard key={v.id}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Checkbox
-                            checked={mappingSelection.selectedIds.has(v.id)}
-                            onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
-                            aria-label={`Select ${v.firstNameKey}`}
-                          />
-                          <div>
-                          <p className="font-medium">{v.firstNameKey}</p>
-                          <p className="text-xs text-muted-foreground">{mappingSourceLabel(v)}</p>
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          className="mt-1 shrink-0"
+                          checked={mappingSelection.selectedIds.has(v.id)}
+                          onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
+                          aria-label={`Select ${v.firstNameKey}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="min-w-0 truncate font-medium">{v.firstNameKey}</p>
+                            <Badge className="shrink-0" variant={v.active ? 'success' : 'outline'}>
+                              {v.active ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </div>
+                          <p
+                            className="mt-0.5 break-all text-xs leading-snug text-muted-foreground"
+                            title={mappingSourceLabel(v)}
+                          >
+                            <span className="mr-1 text-muted-foreground/80">
+                              {v.sourceType === 'URL' ? 'Link' : 'File'}
+                            </span>
+                            {mappingSourceLabel(v)}
+                          </p>
+                          <div className="mt-1.5">
+                            <Badge variant={v.sourceReady ? 'success' : 'warning'}>
+                              {v.sourceType === 'URL'
+                                ? v.sourceReady
+                                  ? 'Link ready'
+                                  : 'Missing'
+                                : v.fileExists
+                                  ? 'On disk'
+                                  : 'Missing'}
+                            </Badge>
                           </div>
                         </div>
-                        <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
                       </div>
-                      <div className="flex justify-end gap-1">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label="Edit mapping"
+                          onClick={() => {
+                            setEditTarget(v);
+                            setEditKey(v.firstNameKey);
+                            setEditSourceType(v.sourceType);
+                            setEditFile(v.filename ?? '');
+                            setEditUrl(v.sourceUrl ?? '');
+                            setEditActive(v.active);
+                          }}
+                        >
+                          <Pencil />
+                        </Button>
                         <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
                           {v.active ? 'Off' : 'On'}
                         </Button>
@@ -848,6 +885,14 @@ export function ChairmanPage() {
                           }}
                         >
                           Apply
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label="Delete mapping"
+                          onClick={() => setDeleteTarget(v)}
+                        >
+                          <Trash2 />
                         </Button>
                       </div>
                     </RecordCard>

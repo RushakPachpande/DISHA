@@ -104,7 +104,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <Toaster position="top-right" />
+        <Toaster position="top-right" style={{ zIndex: 100 }} />
       </AuthProvider>
       </TooltipProvider>
       </ThemeProvider>

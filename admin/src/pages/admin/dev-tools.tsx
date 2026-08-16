@@ -135,7 +135,7 @@ export function DevToolsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Dev Tools" description="Destructive prune actions for local testing. Hidden in production builds." />
-      <Alert variant="warning">
+      <Alert variant="destructive">
         <CircleAlert className="mt-0.5 size-4 shrink-0" />
         <div>
           <AlertTitle>Development only — destructive actions</AlertTitle>
