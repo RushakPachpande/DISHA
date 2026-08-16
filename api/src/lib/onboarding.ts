@@ -1,4 +1,4 @@
-import type { Student } from '@prisma/client';
+import type { Student } from '../generated/prisma/client.js';
 import { getSettings } from './settings.js';
 
 export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';

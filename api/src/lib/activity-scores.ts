@@ -1,4 +1,4 @@
-import { ActivityType } from '@prisma/client';
+import { ActivityType } from '../generated/prisma/client.js';
 import { AppError } from './errors.js';
 
 export function assertMarksInRange(marks: number, maxMarks: number) {

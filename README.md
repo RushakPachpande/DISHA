@@ -16,6 +16,8 @@ Runs beside LevelUP on the same machine/VPS: Induction uses API **3001** and Pos
 
 `npm run prisma:seed` (or `npx prisma db seed`) from `api/` runs in an interactive terminal (PowerShell, cmd, bash, zsh, macOS Terminal, etc.). It asks for admin name, email, and password (min 8 characters, confirmed), then wipes the DB and seeds that admin, 10 groups, five specializations, default settings, and a draft Practice Quiz. No students.
 
+Prisma 7 no longer auto-seeds after `migrate` / `migrate reset`, and `migrate` no longer runs `generate` automatically. Use `npm run prisma:seed` (or `npm run db:reset`), and `npm run prisma:generate` / `postinstall` for the client.
+
 Campus geofence defaults to Pimpri, Pune (`18.6298, 73.7997`, 150 m). Disable enforcement in Admin → Settings for remote demos.
 
 Chairman videos: put `.mp4` files in `api/media/chairman/` (e.g. `Rahul.mp4`, `generic.mp4`) **or** paste a public https link (Google Drive / OneDrive / YouTube / direct file) in Admin → Chairman. Mapping is first-name based and is applied automatically when a student saves their full name during profile setup. Google Drive links must be set to **Anyone with the link can view**.

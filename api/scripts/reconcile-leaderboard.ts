@@ -1,10 +1,9 @@
-import { PrismaClient } from '@prisma/client';
+import '../src/config/load-env.js';
 import { finalizeAttempt, rescoreAttempt } from '../src/lib/attempt-lifecycle.js';
 import { dailyIndividual, dailyGroup } from '../src/lib/leaderboard.js';
+import { prisma } from '../src/lib/prisma.js';
 import { LEADERBOARD_ATTEMPT_STATUSES } from '../src/lib/resolve-quiz.js';
 import { resolveDailyQuizId } from '../src/lib/resolve-quiz.js';
-
-const prisma = new PrismaClient();
 
 async function main() {
   const now = new Date();

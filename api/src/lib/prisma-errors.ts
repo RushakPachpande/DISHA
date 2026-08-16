@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from './errors.js';
 
 export function mapPrismaError(err: unknown): unknown {

@@ -3,7 +3,7 @@ import { Readable } from 'stream';
 import ExcelJS from 'exceljs';
 import multer from 'multer';
 import { z } from 'zod';
-import { ActivityStatus, ActivityType, Prisma } from '@prisma/client';
+import { ActivityStatus, ActivityType, Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';

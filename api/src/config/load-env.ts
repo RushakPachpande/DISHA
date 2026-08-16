@@ -6,8 +6,14 @@ import { config } from 'dotenv';
 const apiRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 function resolveEnvPath(): string | undefined {
+  // Prefer by NODE_ENV, but always fall through so Prisma CLI works when
+  // migrate/generate run without NODE_ENV already set (common on VPS).
+  // Chicken-and-egg: NODE_ENV often lives *inside* .env.prod, so we cannot
+  // require it in the process env before choosing a file.
   const isProduction = process.env.NODE_ENV === 'production';
-  const candidates = isProduction ? ['.env.prod', '.env'] : ['.env.dev', '.env'];
+  const candidates = isProduction
+    ? ['.env.prod', '.env', '.env.dev']
+    : ['.env.dev', '.env', '.env.prod'];
 
   for (const name of candidates) {
     const fullPath = resolve(apiRoot, name);

@@ -23,7 +23,7 @@ import {
   type ChairmanImportRow,
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
-import type { ChairmanVideo, ChairmanVideoSource } from '@prisma/client';
+import type { ChairmanVideo, ChairmanVideoSource } from '../../generated/prisma/client.js';
 
 fs.mkdirSync(chairmanDir(), { recursive: true });
 

@@ -2,11 +2,10 @@ import '../src/config/load-env.js';
 import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
 import bcrypt from 'bcryptjs';
-import { PrismaClient, type QuestionType } from '@prisma/client';
+import type { QuestionType } from '../src/generated/prisma/client.js';
 import { z } from 'zod';
+import { prisma } from '../src/lib/prisma.js';
 import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
-
-const prisma = new PrismaClient();
 
 const GROUP_NAMES = [
   ['G01', 'Phoenix'],
