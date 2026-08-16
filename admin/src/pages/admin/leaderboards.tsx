@@ -13,7 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -49,6 +49,8 @@ type IndividualRow = {
   specializationId: string | null;
   specializationName: string | null;
   score: number;
+  quizPoints?: number;
+  activityPoints?: number;
   attempted: boolean;
   status?: string;
   quizzesAttempted?: number;
@@ -64,6 +66,9 @@ type GroupRow = {
   attemptedCount?: number;
   attempted?: boolean;
   score: number;
+  quizPoints?: number;
+  memberPoints?: number;
+  activityPoints?: number;
   rank: number;
 };
 
@@ -270,7 +275,7 @@ export function LeaderboardsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Leaderboards"
-        description="View and analyze performance rankings."
+        description="View and analyze performance rankings. Overall boards separate quiz and activity points."
         actions={
           <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!canExport} onClick={() => void download('xlsx')}>
@@ -528,6 +533,19 @@ export function LeaderboardsPage() {
                           <SortableHead label="Members" column="members" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                         )}
                         <SortableHead label="Attempted" column="attempted" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                        {period === 'overall' ? (
+                          kind === 'individual' ? (
+                            <>
+                              <TableHead>Quiz</TableHead>
+                              <TableHead>Activities</TableHead>
+                            </>
+                          ) : (
+                            <>
+                              <TableHead>Students</TableHead>
+                              <TableHead>Activities</TableHead>
+                            </>
+                          )
+                        ) : null}
                         <SortableHead label="Score" column="score" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                       </TableRow>
                     </TableHeader>
@@ -560,6 +578,16 @@ export function LeaderboardsPage() {
                                       : '—'
                                   : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
                               </TableCell>
+                              {period === 'overall' ? (
+                                <>
+                                  <TableCell className="tabular-nums text-muted-foreground">
+                                    {r.quizPoints ?? 0}
+                                  </TableCell>
+                                  <TableCell className="tabular-nums text-muted-foreground">
+                                    {r.activityPoints ?? 0}
+                                  </TableCell>
+                                </>
+                              ) : null}
                               <TableCell className="font-semibold text-foreground">{r.score}</TableCell>
                             </TableRow>
                           ))
@@ -573,6 +601,16 @@ export function LeaderboardsPage() {
                               <TableCell>
                                 {r.attemptedCount ?? 0}/{r.memberCount}
                               </TableCell>
+                              {period === 'overall' ? (
+                                <>
+                                  <TableCell className="tabular-nums text-muted-foreground">
+                                    {r.memberPoints ?? r.quizPoints ?? 0}
+                                  </TableCell>
+                                  <TableCell className="tabular-nums text-muted-foreground">
+                                    {r.activityPoints ?? 0}
+                                  </TableCell>
+                                </>
+                              ) : null}
                               <TableCell className="font-semibold text-foreground">{r.score}</TableCell>
                             </TableRow>
                           ))}
@@ -592,7 +630,14 @@ export function LeaderboardsPage() {
                                     <p className="text-xs text-muted-foreground">{r.groupName ?? '—'}</p>
                                   </div>
                                 </div>
-                                <p className="font-semibold">{r.score}</p>
+                                <div className="text-right">
+                                  <p className="font-semibold">{r.score}</p>
+                                  {period === 'overall' ? (
+                                    <p className="text-xs text-muted-foreground">
+                                      Quiz {r.quizPoints ?? 0} · Act {r.activityPoints ?? 0}
+                                    </p>
+                                  ) : null}
+                                </div>
                               </div>
                             </RecordCard>
                           ))
@@ -606,7 +651,15 @@ export function LeaderboardsPage() {
                                     <p className="text-xs text-muted-foreground">{r.memberCount} members</p>
                                   </div>
                                 </div>
-                                <p className="font-semibold">{r.score}</p>
+                                <div className="text-right">
+                                  <p className="font-semibold">{r.score}</p>
+                                  {period === 'overall' ? (
+                                    <p className="text-xs text-muted-foreground">
+                                      Students {r.memberPoints ?? r.quizPoints ?? 0} · Act{' '}
+                                      {r.activityPoints ?? 0}
+                                    </p>
+                                  ) : null}
+                                </div>
                               </div>
                             </RecordCard>
                           ))

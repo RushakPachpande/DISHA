@@ -24,6 +24,8 @@ type IndividualRow = {
   groupName: string | null;
   specializationName: string | null;
   score: number;
+  quizPoints?: number;
+  activityPoints?: number;
   attempted: boolean;
   status?: string;
   rank: number;
@@ -35,6 +37,9 @@ type GroupRow = {
   memberCount: number;
   attempted?: boolean;
   score: number;
+  quizPoints?: number;
+  memberPoints?: number;
+  activityPoints?: number;
   rank: number;
 };
 
@@ -135,10 +140,10 @@ function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind })
             {group
               ? daily
                 ? 'No squad has scored yet. Finish today’s quiz together and put your group on the podium.'
-                : 'Overall group ranks fill in as squads rack up quiz points. Rally your teammates and climb.'
+                : 'Overall group ranks combine member scores with group activity marks. Rally your teammates and climb.'
               : daily
                 ? 'Nobody has locked in a score yet. Take the quiz, climb the ranks, and make the rest chase you.'
-                : 'Overall rankings build as you complete quizzes. Jump in, stack points, and claim your spot.'}
+                : 'Overall rankings combine quiz points and individual activity marks. Jump in, stack points, and claim your spot.'}
           </p>
         </div>
 
@@ -226,8 +231,19 @@ function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
   );
 }
 
-function YouBar({ row }: { row: IndividualRow | GroupRow }) {
+function scoreBreakdown(row: IndividualRow | GroupRow, period: Period) {
+  if (period !== 'overall') return null;
+  if ('studentId' in row) {
+    if (row.quizPoints == null && row.activityPoints == null) return null;
+    return `Quiz ${row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
+  }
+  if (row.memberPoints == null && row.activityPoints == null && row.quizPoints == null) return null;
+  return `Students ${row.memberPoints ?? row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
+}
+
+function YouBar({ row, period }: { row: IndividualRow | GroupRow; period: Period }) {
   const name = rowName(row);
+  const breakdown = scoreBreakdown(row, period);
   return (
     <div className="sticky top-0 z-10 rounded-xl border border-brand-green/40 bg-brand-green/15 px-3 py-2.5 shadow-sm backdrop-blur-sm">
       <div className="flex items-center gap-3">
@@ -239,7 +255,7 @@ function YouBar({ row }: { row: IndividualRow | GroupRow }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
-          <p className="text-xs text-muted-foreground">You</p>
+          <p className="text-xs text-muted-foreground">{breakdown ?? 'You'}</p>
         </div>
         <p className="shrink-0 text-sm font-semibold text-brand-green">{row.score} pts</p>
       </div>
@@ -251,16 +267,19 @@ function RankList({
   rows,
   userId,
   groupId,
+  period,
 }: {
   rows: (IndividualRow | GroupRow)[];
   userId?: string;
   groupId?: string | null;
+  period: Period;
 }) {
   return (
     <ul className="flex flex-col">
       {rows.map((r) => {
         const mine = isSelf(r, userId, groupId);
         const name = rowName(r);
+        const breakdown = scoreBreakdown(r, period);
         return (
           <li
             key={rowKey(r)}
@@ -289,7 +308,9 @@ function RankList({
             </div>
             <div className="min-w-0 flex-1">
               <p className={cn('truncate text-sm font-medium', mine && 'font-semibold text-foreground')}>{name}</p>
-              {'groupName' in r && 'studentId' in r && r.groupName ? (
+              {breakdown ? (
+                <p className="truncate text-xs text-muted-foreground">{breakdown}</p>
+              ) : 'groupName' in r && 'studentId' in r && r.groupName ? (
                 <p className="truncate text-xs text-muted-foreground">{r.groupName}</p>
               ) : 'studentId' in r && r.status === 'in_progress' ? (
                 <p className="text-xs text-muted-foreground">In progress</p>
@@ -379,7 +400,11 @@ export function LeaderboardPage() {
       {board && !board.pending ? (
         <p className="text-xs text-muted-foreground">
           {period === 'daily' && board.quizName ? board.quizName : null}
-          {period === 'overall' && board.quizCount != null ? `Across ${board.quizCount} quizzes` : null}
+          {period === 'overall' && board.quizCount != null
+            ? kind === 'individual'
+              ? `Across ${board.quizCount} quizzes + individual activities`
+              : `Member scores + group activities · ${board.quizCount} quizzes`
+            : null}
           {updated ? ` · Last updated ${updated}` : null}
         </p>
       ) : null}
@@ -413,7 +438,7 @@ export function LeaderboardPage() {
               </CardContent>
             </Card>
           ) : null}
-          {selfRow ? <YouBar row={selfRow} /> : null}
+          {selfRow ? <YouBar row={selfRow} period={period} /> : null}
           <Card>
             <CardContent className="pt-4">
               {rows.length === 0 ? (
@@ -423,7 +448,7 @@ export function LeaderboardPage() {
                   <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                     Full leaderboard
                   </p>
-                  <RankList rows={rows} userId={user?.id} groupId={user?.groupId} />
+                  <RankList rows={rows} userId={user?.id} groupId={user?.groupId} period={period} />
                 </>
               )}
             </CardContent>

@@ -31,7 +31,23 @@ export function ProfilePage() {
     queryKey: ['history'],
     queryFn: () =>
       api<{
-        attempts: { id: string; quizName: string; status: string; score: number | null; maxScore: number }[];
+        attempts: {
+          id: string;
+          quizName: string;
+          status: string;
+          score: number | null;
+          maxScore: number;
+          scoreHidden?: boolean;
+          submittedAt?: string | null;
+          startedAt?: string;
+        }[];
+        activities: {
+          id: string;
+          name: string;
+          marks: number;
+          maxMarks: number;
+          recordedAt: string;
+        }[];
       }>('/api/students/me/history'),
   });
   const attendance = useQuery({
@@ -40,6 +56,7 @@ export function ProfilePage() {
   });
   const ranks = dash.data?.ranks;
   const attempts = hist.data?.attempts ?? [];
+  const activities = hist.data?.activities ?? [];
   const attendanceRows = attendance.data?.sessions ?? [];
 
   return (
@@ -93,20 +110,35 @@ export function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Quiz history</CardTitle>
+          <CardTitle>Score history</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {hist.isPending ? (
             <Skeleton className="h-16" />
-          ) : attempts.length === 0 ? (
-            <PageEmpty title="No quiz history yet" description="Completed quizzes will appear here." />
+          ) : attempts.length === 0 && activities.length === 0 ? (
+            <PageEmpty title="No scores yet" description="Quiz and activity marks will appear here." />
           ) : (
-            attempts.map((a) => (
-              <div key={a.id} className="flex justify-between text-sm">
-                <span>{a.quizName}</span>
-                <span className="font-semibold">{a.score != null ? `${a.score}/${a.maxScore}` : a.status}</span>
-              </div>
-            ))
+            <>
+              {attempts.slice(0, 3).map((a) => (
+                <div key={a.id} className="flex justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{a.quizName}</span>
+                  <span className="shrink-0 font-semibold">
+                    {a.score != null ? `${a.score}/${a.maxScore}` : a.scoreHidden ? 'Hidden' : a.status}
+                  </span>
+                </div>
+              ))}
+              {activities.slice(0, 3).map((a) => (
+                <div key={a.id} className="flex justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{a.name}</span>
+                  <span className="shrink-0 font-semibold">
+                    {a.marks}/{a.maxMarks}
+                  </span>
+                </div>
+              ))}
+              <Button variant="outline" asChild>
+                <Link to="/scores/history">View full score history</Link>
+              </Button>
+            </>
           )}
         </CardContent>
       </Card>

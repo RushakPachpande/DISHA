@@ -25,6 +25,13 @@ type Dashboard = {
     attempt: { status: string; score: number | null } | null;
   } | null;
   ranks: { individualRank: number | null; groupRank: number | null };
+  performance?: {
+    quizPoints: number;
+    activityPoints: number;
+    total: number;
+    overallRank: number | null;
+    activities: { id: string; name: string; marks: number; maxMarks: number }[];
+  };
 };
 
 export function HomePage() {
@@ -146,6 +153,53 @@ export function HomePage() {
           <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
         </ActionCard>
       </div>
+
+      {d?.performance ? (
+        <ActionCard
+          icon={<Trophy />}
+          title="Your performance"
+          footer={
+            <Button variant="outline" asChild>
+              <Link to="/scores/history">View score history</Link>
+            </Button>
+          }
+        >
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Quiz attempts</p>
+              <p className="font-display text-xl font-bold tabular-nums">{d.performance.quizPoints}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Individual activities</p>
+              <p className="font-display text-xl font-bold tabular-nums">{d.performance.activityPoints}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Total</p>
+              <p className="font-display text-xl font-bold tabular-nums text-brand-green">
+                {d.performance.total}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Overall rank</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {d.performance.overallRank != null ? `#${d.performance.overallRank}` : '—'}
+              </p>
+            </div>
+          </div>
+          {d.performance.activities.length > 0 ? (
+            <ul className="mt-2 space-y-1.5 border-t pt-3">
+              {d.performance.activities.map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="truncate text-muted-foreground">{a.name}</span>
+                  <span className="shrink-0 font-medium tabular-nums">
+                    {a.marks} / {a.maxMarks}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </ActionCard>
+      ) : null}
 
       <ConfirmDialog
         open={attendanceBlock}

@@ -167,6 +167,157 @@ async function groupRows() {
   }));
 }
 
+function pct(marks: number, maxMarks: number) {
+  return maxMarks > 0 ? Math.round((marks / maxMarks) * 1000) / 10 : 0;
+}
+
+async function activityMarksRows() {
+  const [individual, group] = await Promise.all([
+    prisma.individualActivityScore.findMany({
+      include: {
+        activity: true,
+        student: { include: { group: { select: { code: true, name: true } } } },
+      },
+      orderBy: [{ activity: { activityDate: 'asc' } }, { marks: 'desc' }],
+    }),
+    prisma.groupActivityScore.findMany({
+      include: { activity: true, group: true },
+      orderBy: [{ activity: { activityDate: 'asc' } }, { marks: 'desc' }],
+    }),
+  ]);
+
+  return [
+    ...individual.map((s) => ({
+      Activity: s.activity.name,
+      Type: s.activity.type,
+      Date: istDisplayDate(s.activity.activityDate),
+      'Maximum Marks': s.activity.maxMarks,
+      Entity: s.student.fullName?.trim() || s.student.email,
+      Identifier: s.student.email,
+      Group: s.student.group?.name ?? '',
+      Marks: s.marks,
+      Percentage: pct(s.marks, s.activity.maxMarks),
+    })),
+    ...group.map((s) => ({
+      Activity: s.activity.name,
+      Type: s.activity.type,
+      Date: istDisplayDate(s.activity.activityDate),
+      'Maximum Marks': s.activity.maxMarks,
+      Entity: s.group.name,
+      Identifier: s.group.code,
+      Group: s.group.name,
+      Marks: s.marks,
+      Percentage: pct(s.marks, s.activity.maxMarks),
+    })),
+  ];
+}
+
+async function studentPerformanceRows() {
+  const overall = await overallIndividual();
+  return overall.map((r) => ({
+    Student: r.fullName,
+    Email: r.email,
+    Group: r.groupName ?? '',
+    'Quiz Points': r.quizPoints,
+    'Individual Activity Points': r.activityPoints,
+    Total: r.score,
+    Rank: r.rank,
+  }));
+}
+
+async function groupPerformanceRows() {
+  const overall = await overallGroup();
+  return overall.map((r) => ({
+    Group: r.groupName,
+    'Students Points': r.memberPoints,
+    'Quiz Points': r.quizPoints,
+    'Group Activity Points': r.activityPoints,
+    Total: r.score,
+    Rank: r.rank,
+    Members: r.memberCount,
+  }));
+}
+
+async function activityPerformanceRows(activityId?: string) {
+  const activities = await prisma.activity.findMany({
+    where: activityId ? { id: activityId } : undefined,
+    orderBy: { activityDate: 'asc' },
+  });
+  const rows: Record<string, unknown>[] = [];
+
+  for (const activity of activities) {
+    if (activity.type === 'individual') {
+      const scores = await prisma.individualActivityScore.findMany({
+        where: { activityId: activity.id },
+        include: {
+          student: { include: { group: { select: { name: true } } } },
+        },
+        orderBy: { marks: 'desc' },
+      });
+      const ranked = scores
+        .map((s) => ({
+          score: s.marks,
+          student: s.student.fullName?.trim() || s.student.email,
+          group: s.student.group?.name ?? '',
+          marks: s.marks,
+        }))
+        .sort((a, b) => b.score - a.score);
+      let last: number | null = null;
+      let rank = 0;
+      for (const r of ranked) {
+        if (last === null || r.score !== last) {
+          rank += 1;
+          last = r.score;
+        }
+        rows.push({
+          Activity: activity.name,
+          Type: activity.type,
+          Rank: rank,
+          Student: r.student,
+          Group: r.group,
+          Marks: r.marks,
+          Percentage: pct(r.marks, activity.maxMarks),
+        });
+      }
+    } else {
+      const scores = await prisma.groupActivityScore.findMany({
+        where: { activityId: activity.id },
+        include: {
+          group: { include: { _count: { select: { students: { where: { isActive: true } } } } } },
+        },
+        orderBy: { marks: 'desc' },
+      });
+      const ranked = scores
+        .map((s) => ({
+          score: s.marks,
+          group: s.group.name,
+          memberCount: s.group._count.students,
+          marks: s.marks,
+        }))
+        .sort((a, b) => b.score - a.score);
+      let last: number | null = null;
+      let rank = 0;
+      for (const r of ranked) {
+        if (last === null || r.score !== last) {
+          rank += 1;
+          last = r.score;
+        }
+        rows.push({
+          Activity: activity.name,
+          Type: activity.type,
+          Rank: rank,
+          Group: r.group,
+          'Member Count': r.memberCount,
+          Marks: r.marks,
+          Percentage: pct(r.marks, activity.maxMarks),
+        });
+      }
+    }
+  }
+
+  return rows;
+}
+
 function serializeTodayAttendance<
   T extends { name: string; active: boolean; startsAt: Date; endsAt: Date; _count: { records: number } },
 >(sessions: T[], registered: number) {
@@ -371,6 +522,19 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
     } else if (type === 'overall-group') {
       rows = await overallGroup();
       name = 'overall-group';
+    } else if (type === 'activity-marks') {
+      rows = await activityMarksRows();
+      name = 'activity-marks';
+    } else if (type === 'student-performance') {
+      rows = await studentPerformanceRows();
+      name = 'student-performance';
+    } else if (type === 'group-performance') {
+      rows = await groupPerformanceRows();
+      name = 'group-performance';
+    } else if (type === 'activity-performance') {
+      const activityId = String(req.query.activityId ?? '');
+      rows = await activityPerformanceRows(activityId || undefined);
+      name = 'activity-performance';
     }
 
     await sendTabularExport(res, rows, name, format);

@@ -33,6 +33,17 @@ enum ChairmanVideoSource {
   URL
 }
 
+enum ActivityType {
+  individual
+  group
+}
+
+enum ActivityStatus {
+  draft
+  active
+  completed
+}
+
 model AdminUser {
   id             String    @id @default(uuid())
   email          String    @unique
@@ -77,6 +88,7 @@ model Student {
   attendanceRecords AttendanceRecord[]
   attempts         QuizAttempt[]
   reattemptGrants  ReattemptGrant[]
+  individualActivityScores IndividualActivityScore[]
 
   @@index([groupId])
   @@index([specializationId])
@@ -132,6 +144,7 @@ model Group {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   students Student[]
+  groupActivityScores GroupActivityScore[]
 
   @@map("groups")
 }
@@ -315,4 +328,59 @@ model ReattemptGrant {
 
   @@index([studentId, quizId])
   @@map("reattempt_grants")
+}
+
+model Activity {
+  id                   String         @id @default(uuid())
+  name                 String
+  description          String?
+  type                 ActivityType
+  maxMarks             Int            @map("max_marks")
+  activityDate         DateTime       @map("activity_date") @db.Date
+  status               ActivityStatus @default(draft)
+  countsForLeaderboard Boolean        @default(true) @map("counts_for_leaderboard")
+  visibleToStudents    Boolean        @default(true) @map("visible_to_students")
+  createdAt            DateTime       @default(now()) @map("created_at")
+  updatedAt            DateTime       @updatedAt @map("updated_at")
+
+  individualScores IndividualActivityScore[]
+  groupScores      GroupActivityScore[]
+
+  @@index([type, status])
+  @@index([activityDate])
+  @@map("activities")
+}
+
+model IndividualActivityScore {
+  id         String   @id @default(uuid())
+  activityId String   @map("activity_id")
+  studentId  String   @map("student_id")
+  marks      Int
+  remarks    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, studentId])
+  @@index([studentId])
+  @@map("individual_activity_scores")
+}
+
+model GroupActivityScore {
+  id         String   @id @default(uuid())
+  activityId String   @map("activity_id")
+  groupId    String   @map("group_id")
+  marks      Int
+  remarks    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, groupId])
+  @@index([groupId])
+  @@map("group_activity_scores")
 }

@@ -29,6 +29,9 @@ const AttendancePage = lazy(() =>
 const AttendanceHistoryPage = lazy(() =>
   import('@/pages/attendance-history').then((m) => ({ default: m.AttendanceHistoryPage })),
 );
+const ScoreHistoryPage = lazy(() =>
+  import('@/pages/score-history').then((m) => ({ default: m.ScoreHistoryPage })),
+);
 const QuizListPage = lazy(() =>
   import('@/pages/quiz-list').then((m) => ({ default: m.QuizListPage })),
 );
@@ -104,6 +107,7 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/attendance" element={<AttendancePage />} />
                 <Route path="/attendance/history" element={<AttendanceHistoryPage />} />
+                <Route path="/scores/history" element={<ScoreHistoryPage />} />
                 <Route path="/quiz" element={<QuizListPage />} />
                 <Route path="/quiz/:attemptId" element={<QuizTakePage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />

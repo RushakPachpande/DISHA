@@ -17,6 +17,7 @@ import { quizzesRouter } from './modules/quizzes/routes.js';
 import { attemptsRouter } from './modules/attempts/routes.js';
 import { leaderboardsRouter } from './modules/leaderboards/routes.js';
 import { reportsRouter } from './modules/reports/routes.js';
+import { activitiesRouter } from './modules/activities/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { mountDbManageProxy } from './modules/db-manage/proxy.js';
 import { devRouter } from './modules/dev/routes.js';
@@ -73,6 +74,7 @@ export function createApp() {
   app.use('/api/attendance', attendanceRouter);
   app.use('/api/quizzes', quizzesRouter);
   app.use('/api/attempts', attemptsRouter);
+  app.use('/api/activities', activitiesRouter);
   app.use('/api/leaderboards', leaderboardsRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/admin', adminRouter);
