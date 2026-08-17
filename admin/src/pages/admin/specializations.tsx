@@ -37,6 +37,8 @@ export function SpecializationsPage() {
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Spec | null>(null);
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [editError, setEditError] = useState('');
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('name');
 
   const list = useQuery({
@@ -60,6 +62,11 @@ export function SpecializationsPage() {
   });
 
   async function create() {
+    if (!name.trim()) {
+      setCreateError('Specialization name is required.');
+      return;
+    }
+    setCreateError('');
     setCreating(true);
     try {
       await api('/api/specializations', { method: 'POST', body: JSON.stringify({ name }) });
@@ -75,6 +82,11 @@ export function SpecializationsPage() {
 
   async function saveEdit() {
     if (!editTarget) return;
+    if (!editName.trim()) {
+      setEditError('Specialization name is required.');
+      return;
+    }
+    setEditError('');
     setSaving(true);
     try {
       await api(`/api/specializations/${editTarget.id}`, {
@@ -136,15 +148,19 @@ export function SpecializationsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader title="Specializations" description="Rename specializations and activate or deactivate them." />
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <Button disabled={creating || !name.trim()} onClick={() => void create()}>
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
+          {createError ? <p className="text-sm text-destructive">{createError}</p> : null}
+        </div>
+        <Button disabled={creating} onClick={() => void create()}>
           {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-          Add
+          {creating ? 'Adding…' : 'Add'}
         </Button>
         <TableSortSelect
           sortBy={sortBy}
           sortDir={sortDir}
           onSort={onSort}
+          onSetSort={setSort}
           onClear={() => setSort('name')}
           options={SPEC_SORT_OPTIONS}
           defaultLabel="Name"
@@ -197,6 +213,7 @@ export function SpecializationsPage() {
                           onClick={() => {
                             setEditTarget(s);
                             setEditName(s.name);
+                            setEditError('');
                           }}
                         >
                           <Pencil />
@@ -242,6 +259,7 @@ export function SpecializationsPage() {
                 onClick={() => {
                   setEditTarget(s);
                   setEditName(s.name);
+                    setEditError('');
                 }}
               >
                 <Pencil />
@@ -265,6 +283,7 @@ export function SpecializationsPage() {
       <Dialog
         open={!!editTarget}
         onOpenChange={(open) => {
+          if (saving) return;
           if (!open) setEditTarget(null);
         }}
       >
@@ -272,17 +291,20 @@ export function SpecializationsPage() {
           <DialogHeader>
             <DialogTitle>Edit specialization</DialogTitle>
           </DialogHeader>
+          <fieldset disabled={saving} className="contents">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="spec-name">Name</Label>
-            <Input id="spec-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+            <Input id="spec-name" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={saving} aria-invalid={!!editError} />
+            {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
           </div>
+          </fieldset>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)}>
+            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
               Cancel
             </Button>
-            <Button disabled={saving || !editName.trim()} onClick={() => void saveEdit()}>
+            <Button disabled={saving} onClick={() => void saveEdit()}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              Save changes
+              {saving ? 'Saving changes…' : 'Save changes'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, ClipboardList, Clock, Play } from 'lucide-react';
+import { CheckCircle2, Clock, Flame, Play, Swords, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { ActionCard } from '@/components/action-cards';
+import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { PageEmpty, PageError } from '@/components/page-state';
+import { PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +29,7 @@ type QuizRow = {
   startsAt: string;
   endsAt: string;
   durationSeconds: number;
+  requireAttendance: boolean;
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
   attempt: { id: string; status: string; score: number | null } | null;
@@ -55,7 +57,11 @@ export function QuizListPage() {
   const attendanceMarkedToday = q.data?.attendanceMarkedToday ?? false;
 
   function requestStart(quiz: QuizRow) {
-    if (!attendanceMarkedToday) {
+    if (quiz.attempt?.status === 'in_progress') {
+      navigate(`/quiz/${quiz.attempt.id}`);
+      return;
+    }
+    if (quiz.requireAttendance && !attendanceMarkedToday) {
       setAttendanceBlock(true);
       return;
     }
@@ -68,7 +74,7 @@ export function QuizListPage() {
         navigate(`/quiz/${quiz.attempt.id}`);
         return;
       }
-      if (!attendanceMarkedToday) {
+      if (quiz.requireAttendance && !attendanceMarkedToday) {
         setPrestart(null);
         setAttendanceBlock(true);
         return;
@@ -105,10 +111,11 @@ export function QuizListPage() {
 
   if (quizzes.length === 0) {
     return (
-      <PageEmpty
-        icon={ClipboardList}
-        title="No quiz yet"
-        description="Today's challenge hasn't been published. Check back later."
+      <BrandEmptyState
+        kicker="Arena ready"
+        title="Your next challenge is coming"
+        description="No quiz is scheduled right now. Stay sharp and return when the next BrainPulse goes live."
+        icons={[Trophy, Swords, Flame]}
       />
     );
   }
@@ -119,6 +126,7 @@ export function QuizListPage() {
         <h1 className="font-display text-2xl font-bold">Quizzes</h1>
         <p className="text-sm text-muted-foreground">Pick a challenge to start or resume.</p>
       </div>
+      <BrandBanner kicker="BrainPulses" title="Compete. Climb. Conquer." icons={[Trophy, Swords, Flame]} />
 
       <div className="grid gap-4 md:grid-cols-2">
         {quizzes.map((quiz) => {
@@ -162,11 +170,11 @@ export function QuizListPage() {
                     Completed · {quiz.attempt!.status.replace('_', ' ')}
                   </p>
                 ) : inProgress ? (
-                  <Button variant="success" size="lg" onClick={() => void start(quiz)}>
+                  <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => void start(quiz)}>
                     Resume
                   </Button>
                 ) : showStart ? (
-                  <Button variant="success" size="lg" onClick={() => requestStart(quiz)}>
+                  <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => requestStart(quiz)}>
                     {canRetake ? 'Retake quiz' : 'Start quiz'}
                   </Button>
                 ) : quiz.window === 'upcoming' ? (

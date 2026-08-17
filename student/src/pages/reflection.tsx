@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock, PenLine } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clock, PenLine, Sparkles } from 'lucide-react';
 import { ActionCard } from '@/components/action-cards';
-import { PageEmpty, PageError } from '@/components/page-state';
+import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
+import { PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,6 +22,8 @@ type ReflectionRow = {
   completed: boolean;
   submittedAt: string | null;
 };
+
+const REFLECTION_ICONS = [BookOpen, PenLine, Sparkles] as const;
 
 export function ReflectionListPage() {
   const q = useQuery({
@@ -43,10 +46,11 @@ export function ReflectionListPage() {
   const rows = q.data?.reflections ?? [];
   if (rows.length === 0) {
     return (
-      <PageEmpty
-        icon={PenLine}
-        title="No reflection yet"
-        description="Today’s reflection hasn’t been published. Check back later."
+      <BrandEmptyState
+        kicker="Reflect"
+        title="Your next reflection is coming"
+        description="Today’s reflection hasn’t been published. Check back later to capture what you learned."
+        icons={REFLECTION_ICONS}
       />
     );
   }
@@ -57,6 +61,7 @@ export function ReflectionListPage() {
         <h1 className="font-display text-2xl font-bold">Reflection</h1>
         <p className="text-sm text-muted-foreground">Share what you learned, one question at a time.</p>
       </div>
+      <BrandBanner kicker="Reflect" title="Pause. Write. Grow." icons={REFLECTION_ICONS} />
       <div className="grid gap-4 md:grid-cols-2">
         {rows.map((row) => {
           const live = row.window === 'live';
@@ -76,11 +81,11 @@ export function ReflectionListPage() {
               }
               footer={
                 row.completed ? (
-                  <Button variant="outline" size="lg" asChild>
+                  <Button className="w-full sm:w-auto" variant="outline" size="lg" asChild>
                     <Link to={`/reflection/${row.id}`}>View answers</Link>
                   </Button>
                 ) : live ? (
-                  <Button variant="success" size="lg" asChild>
+                  <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
                     <Link to={`/reflection/${row.id}`}>{row.submittedAt ? 'Continue' : 'Open reflection'}</Link>
                   </Button>
                 ) : row.window === 'upcoming' ? (

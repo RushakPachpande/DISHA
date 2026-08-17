@@ -35,6 +35,23 @@ type PolicyInfo = {
 
 const DEFAULT_LINK_TEXT = 'Terms & Conditions';
 const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline';
+type FieldKey =
+  | 'firstName'
+  | 'lastName'
+  | 'email'
+  | 'phone'
+  | 'password'
+  | 'confirmPassword'
+  | 'specializationId'
+  | 'medicalChoice'
+  | 'medicalCondition'
+  | 'emergencyName'
+  | 'emergencyPhone'
+  | 'emergencyRelationship'
+  | 'policy';
+type FormErrors = Partial<Record<FieldKey, string>>;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phonePattern = /^\d{10}$/;
 
 function PolicyLink({ href, children }: { href: string | null; children: string }) {
   if (!href) return <>{children}</>;
@@ -82,8 +99,12 @@ export function RegisterPage() {
   const [specializationId, setSpecializationId] = useState('');
   const [hasMedicalCondition, setHasMedicalCondition] = useState<'yes' | 'no' | ''>('');
   const [medicalCondition, setMedicalCondition] = useState('');
+  const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [emergencyRelationship, setEmergencyRelationship] = useState('');
   const [agreedToPolicy, setAgreedToPolicy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<FormErrors>({});
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const tooShort = password.length > 0 && password.length < 8;
   const specs = useQuery({
@@ -99,10 +120,34 @@ export function RegisterPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (password.length < 8 || password !== confirmPassword || !specializationId) return;
-    if (hasMedicalCondition === '') return;
-    if (hasMedicalCondition === 'yes' && !medicalCondition.trim()) return;
-    if (policyRequired && !agreedToPolicy) return;
+    const nextErrors: FormErrors = {};
+    if (!firstName.trim()) nextErrors.firstName = 'First name is required.';
+    if (!lastName.trim()) nextErrors.lastName = 'Last name is required.';
+    if (!email.trim()) nextErrors.email = 'Email is required.';
+    else if (!emailPattern.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    const normalizedPhone = phone.replace(/\D/g, '');
+    if (!normalizedPhone) nextErrors.phone = 'Mobile number is required.';
+    else if (!phonePattern.test(normalizedPhone)) nextErrors.phone = 'Enter a valid 10-digit mobile number.';
+    if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
+    if (!confirmPassword) nextErrors.confirmPassword = 'Confirm your password.';
+    else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    if (!specializationId) nextErrors.specializationId = 'Select your PGDM specialization.';
+    if (!hasMedicalCondition) nextErrors.medicalChoice = 'Select Yes or No.';
+    if (hasMedicalCondition === 'yes' && !medicalCondition.trim()) {
+      nextErrors.medicalCondition = 'Describe your medical condition.';
+    }
+    if (!emergencyName.trim()) nextErrors.emergencyName = 'Emergency contact name is required.';
+    const normalizedEmergencyPhone = emergencyPhone.replace(/\D/g, '');
+    if (!normalizedEmergencyPhone) nextErrors.emergencyPhone = 'Emergency contact phone is required.';
+    else if (!phonePattern.test(normalizedEmergencyPhone)) {
+      nextErrors.emergencyPhone = 'Enter a valid 10-digit contact number.';
+    }
+    if (!emergencyRelationship) {
+      nextErrors.emergencyRelationship = 'Select the contact relationship.';
+    }
+    if (policyRequired && !agreedToPolicy) nextErrors.policy = 'You must agree before registering.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
       const onboarding = await register({
@@ -115,6 +160,11 @@ export function RegisterPage() {
         specializationId,
         hasMedicalCondition: hasMedicalCondition === 'yes',
         medicalCondition: hasMedicalCondition === 'yes' ? medicalCondition.trim() : undefined,
+        emergencyContact: {
+          name: emergencyName.trim(),
+          phone: normalizedEmergencyPhone,
+          relationship: emergencyRelationship,
+        },
         agreedToPolicy: policyRequired ? true : undefined,
       });
       toast.success('Your account has been created successfully.');
@@ -137,27 +187,33 @@ export function RegisterPage() {
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
             <FieldGroup>
-              <Field>
+              <Field data-invalid={Boolean(errors.firstName) || undefined}>
                 <FieldLabel htmlFor="firstName">First name</FieldLabel>
                 <Input
                   id="firstName"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
+                  aria-invalid={Boolean(errors.firstName)}
+                  disabled={busy}
                   required
                   autoComplete="given-name"
                 />
+                {errors.firstName ? <p className="text-sm text-destructive">{errors.firstName}</p> : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.lastName) || undefined}>
                 <FieldLabel htmlFor="lastName">Last name</FieldLabel>
                 <Input
                   id="lastName"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
+                  aria-invalid={Boolean(errors.lastName)}
+                  disabled={busy}
                   required
                   autoComplete="family-name"
                 />
+                {errors.lastName ? <p className="text-sm text-destructive">{errors.lastName}</p> : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.email) || undefined}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
                 <InputGroup>
                   <InputGroupAddon>
@@ -168,12 +224,15 @@ export function RegisterPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    aria-invalid={Boolean(errors.email)}
+                    disabled={busy}
                     required
                     autoComplete="email"
                   />
                 </InputGroup>
+                {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.phone) || undefined}>
                 <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
                 <InputGroup>
                   <InputGroupAddon>
@@ -183,13 +242,16 @@ export function RegisterPage() {
                     id="phone"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                    aria-invalid={Boolean(errors.phone)}
+                    disabled={busy}
                     required
                     placeholder="10-digit mobile"
                     autoComplete="tel"
                   />
                 </InputGroup>
+                {errors.phone ? <p className="text-sm text-destructive">{errors.phone}</p> : null}
               </Field>
-              <Field data-invalid={tooShort || undefined}>
+              <Field data-invalid={Boolean(errors.password) || tooShort || undefined}>
                 <FieldLabel htmlFor="password">Password</FieldLabel>
                 <PasswordInput
                   id="password"
@@ -197,23 +259,29 @@ export function RegisterPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={8}
-                  aria-invalid={tooShort}
+                  aria-invalid={Boolean(errors.password) || tooShort}
+                  disabled={busy}
                 />
+                {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
               </Field>
-              <Field data-invalid={mismatch || undefined}>
+              <Field data-invalid={Boolean(errors.confirmPassword) || mismatch || undefined}>
                 <FieldLabel htmlFor="confirm">Confirm password</FieldLabel>
                 <PasswordInput
                   id="confirm"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
-                  aria-invalid={mismatch}
+                  aria-invalid={Boolean(errors.confirmPassword) || mismatch}
+                  disabled={busy}
                 />
+                {errors.confirmPassword ? (
+                  <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+                ) : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.specializationId) || undefined}>
                 <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>
-                <Select value={specializationId || undefined} onValueChange={setSpecializationId}>
-                  <SelectTrigger id="spec">
+                <Select value={specializationId || undefined} onValueChange={setSpecializationId} disabled={busy}>
+                  <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
                     <SelectValue placeholder="Select specialization" />
                   </SelectTrigger>
                   <SelectContent>
@@ -226,8 +294,11 @@ export function RegisterPage() {
                     </SelectGroup>
                   </SelectContent>
                 </Select>
+                {errors.specializationId ? (
+                  <p className="text-sm text-destructive">{errors.specializationId}</p>
+                ) : null}
               </Field>
-              <FieldSet className="gap-3">
+              <FieldSet className="gap-3" data-invalid={Boolean(errors.medicalChoice) || undefined}>
                 <FieldLegend variant="label">Do you have any medical condition?</FieldLegend>
                 <ToggleGroup
                   type="single"
@@ -237,6 +308,7 @@ export function RegisterPage() {
                   }}
                   variant="outline"
                   className="flex w-full"
+                  disabled={busy}
                 >
                   <ToggleGroupItem value="yes" className="flex-1">
                     Yes
@@ -245,9 +317,10 @@ export function RegisterPage() {
                     No
                   </ToggleGroupItem>
                 </ToggleGroup>
+                {errors.medicalChoice ? <p className="text-sm text-destructive">{errors.medicalChoice}</p> : null}
               </FieldSet>
               {hasMedicalCondition === 'yes' ? (
-                <Field>
+                <Field data-invalid={Boolean(errors.medicalCondition) || undefined}>
                   <FieldLabel htmlFor="medicalCondition">Declare your medical condition</FieldLabel>
                   <Textarea
                     id="medicalCondition"
@@ -256,22 +329,101 @@ export function RegisterPage() {
                     required
                     maxLength={2000}
                     rows={4}
+                    aria-invalid={Boolean(errors.medicalCondition)}
+                    disabled={busy}
                   />
+                  {errors.medicalCondition ? (
+                    <p className="text-sm text-destructive">{errors.medicalCondition}</p>
+                  ) : null}
                 </Field>
               ) : null}
+              <FieldSet className="gap-4 rounded-xl border bg-muted/20 p-4">
+                <FieldLegend className="font-display text-base font-semibold">
+                  Emergency / Local Contact
+                </FieldLegend>
+                <p className="-mt-2 text-sm text-muted-foreground">
+                  Provide someone we can contact locally in an emergency.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field data-invalid={Boolean(errors.emergencyName) || undefined}>
+                    <FieldLabel htmlFor="emergencyName">Full name</FieldLabel>
+                    <Input
+                      id="emergencyName"
+                      value={emergencyName}
+                      onChange={(e) => setEmergencyName(e.target.value)}
+                      aria-invalid={Boolean(errors.emergencyName)}
+                      disabled={busy}
+                      autoComplete="name"
+                    />
+                    {errors.emergencyName ? (
+                      <p className="text-sm text-destructive">{errors.emergencyName}</p>
+                    ) : null}
+                  </Field>
+                  <Field data-invalid={Boolean(errors.emergencyRelationship) || undefined}>
+                    <FieldLabel htmlFor="emergencyRelationship">Relationship</FieldLabel>
+                    <Select
+                      value={emergencyRelationship || undefined}
+                      onValueChange={setEmergencyRelationship}
+                      disabled={busy}
+                    >
+                      <SelectTrigger
+                        id="emergencyRelationship"
+                        aria-invalid={Boolean(errors.emergencyRelationship)}
+                      >
+                        <SelectValue placeholder="Select relationship" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="parent">Parent</SelectItem>
+                        <SelectItem value="guardian">Guardian</SelectItem>
+                        <SelectItem value="spouse">Spouse</SelectItem>
+                        <SelectItem value="sibling">Sibling</SelectItem>
+                        <SelectItem value="friend">Friend</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {errors.emergencyRelationship ? (
+                      <p className="text-sm text-destructive">{errors.emergencyRelationship}</p>
+                    ) : null}
+                  </Field>
+                </div>
+                <Field data-invalid={Boolean(errors.emergencyPhone) || undefined}>
+                  <FieldLabel htmlFor="emergencyPhone">Phone number</FieldLabel>
+                  <InputGroup>
+                    <InputGroupAddon>
+                      <Phone />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      id="emergencyPhone"
+                      value={emergencyPhone}
+                      onChange={(e) => setEmergencyPhone(e.target.value)}
+                      placeholder="10-digit mobile"
+                      autoComplete="tel"
+                      inputMode="numeric"
+                      aria-invalid={Boolean(errors.emergencyPhone)}
+                      disabled={busy}
+                    />
+                  </InputGroup>
+                  {errors.emergencyPhone ? (
+                    <p className="text-sm text-destructive">{errors.emergencyPhone}</p>
+                  ) : null}
+                </Field>
+              </FieldSet>
               {policyRequired ? (
-                <Field>
+                <Field data-invalid={Boolean(errors.policy) || undefined}>
                   <label className="flex items-start gap-3 text-sm leading-snug">
                     <Checkbox
                       id="policy"
                       checked={agreedToPolicy}
                       onCheckedChange={(value) => setAgreedToPolicy(value === true)}
                       className="mt-0.5"
+                      aria-invalid={Boolean(errors.policy)}
+                      disabled={busy}
                     />
                     <span>
                       <PolicyAgreementLabel message={policy.data?.message} url={policyUrl} />
                     </span>
                   </label>
+                  {errors.policy ? <p className="text-sm text-destructive">{errors.policy}</p> : null}
                 </Field>
               ) : null}
             </FieldGroup>
@@ -280,15 +432,7 @@ export function RegisterPage() {
             <Button
               type="submit"
               size="lg"
-              disabled={
-                busy ||
-                password.length < 8 ||
-                password !== confirmPassword ||
-                !specializationId ||
-                hasMedicalCondition === '' ||
-                (hasMedicalCondition === 'yes' && !medicalCondition.trim()) ||
-                (policyRequired && !agreedToPolicy)
-              }
+              disabled={busy}
             >
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Creating…' : 'Create account'}

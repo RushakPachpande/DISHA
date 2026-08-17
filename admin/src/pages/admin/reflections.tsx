@@ -1,16 +1,27 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Plus, Power, PowerOff } from 'lucide-react';
+import { FilterX, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Sheet,
   SheetBody,
@@ -22,8 +33,11 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
+import { sortRecords } from '@/lib/sort-records';
 
 type Reflection = {
   id: string;
@@ -43,6 +57,16 @@ type FormState = {
   startTime: string;
   endTime: string;
 };
+
+type SortKey = 'title' | 'status' | 'window' | 'questions' | 'responses';
+
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'title', label: 'Title' },
+  { value: 'status', label: 'Status' },
+  { value: 'window', label: 'Window' },
+  { value: 'questions', label: 'Questions' },
+  { value: 'responses', label: 'Responses' },
+];
 
 function parseLocalDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
@@ -92,7 +116,11 @@ function statusBadge(status: Reflection['status']) {
 
 export function ReflectionsPage() {
   const qc = useQueryClient();
-  const q = useQuery({
+  const [q, setQ] = useState('');
+  const searchQ = useDebounce(q, 250).trim();
+  const [statusFilter, setStatusFilter] = useState('all');
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('window');
+  const list = useQuery({
     queryKey: ['reflections'],
     queryFn: () => api<{ reflections: Reflection[] }>('/api/reflections'),
   });
@@ -105,9 +133,75 @@ export function ReflectionsPage() {
     label: string;
   } | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const filtered = useMemo(() => {
+    let rows = list.data?.reflections ?? [];
+    const needle = searchQ.toLowerCase();
+    if (needle) {
+      rows = rows.filter((row) => row.title.toLowerCase().includes(needle));
+    }
+    if (statusFilter !== 'all') {
+      rows = rows.filter((row) => row.status === statusFilter);
+    }
+    return rows;
+  }, [list.data?.reflections, searchQ, statusFilter]);
+
+  const rows = useMemo(
+    () =>
+      sortRecords(filtered, sortBy || 'window', sortDir, {
+        title: (row) => row.title,
+        status: (row) => row.status,
+        window: (row) => row.startsAt,
+        questions: (row) => row._count.questions,
+        responses: (row) => row._count.submissions,
+      }),
+    [filtered, sortBy, sortDir],
+  );
+
+  const filtersActive = q.length > 0 || statusFilter !== 'all';
+
+  function rowActions(row: Reflection) {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {row.status === 'published' ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Close reflection"
+            onClick={() => setStatusConfirm({ id: row.id, action: 'close', label: row.title })}
+          >
+            <PowerOff />
+          </Button>
+        ) : (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={row.status === 'closed' ? 'Republish reflection' : 'Publish reflection'}
+            onClick={() => setStatusConfirm({ id: row.id, action: 'publish', label: row.title })}
+          >
+            <Power />
+          </Button>
+        )}
+        <Button className="min-w-24" size="sm" variant="outline" asChild>
+          <Link to={`/admin/reflections/${row.id}`}>Manage</Link>
+        </Button>
+      </div>
+    );
+  }
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (form.title.trim().length < 2) nextErrors.title = 'Enter a title with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
+    if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
+    if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) {
+      nextErrors.endTime = 'End time must be after start time.';
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
       await api('/api/reflections', {
@@ -143,8 +237,6 @@ export function ReflectionsPage() {
     }
   }
 
-  const rows = q.data?.reflections ?? [];
-
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -152,8 +244,10 @@ export function ReflectionsPage() {
         description="Daily student feedback forms. No scores."
         actions={
           <Button
+            className="w-full sm:w-auto"
             onClick={() => {
               setForm(emptyForm());
+              setErrors({});
               setOpen(true);
             }}
           >
@@ -162,76 +256,156 @@ export function ReflectionsPage() {
           </Button>
         }
       />
-      {q.isPending ? (
-        <Skeleton className="h-64" />
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            placeholder="Search reflections"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full sm:w-40">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+                <SelectItem value="closed">Closed</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {filtersActive ? (
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Clear filters"
+              onClick={() => {
+                setQ('');
+                setStatusFilter('all');
+              }}
+            >
+              <FilterX className="size-4" />
+            </Button>
+          ) : null}
+          <TableSortSelect
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSort={onSort}
+            onSetSort={setSort}
+            onClear={() => setSort('')}
+            options={SORT_OPTIONS}
+            defaultLabel="Window"
+            className="w-full sm:w-44 md:hidden"
+          />
+        </div>
+      </div>
+
+      {list.isPending ? (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-28 md:h-64" />
+          <Skeleton className="h-28 md:hidden" />
+        </div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Window</TableHead>
-              <TableHead>Questions</TableHead>
-              <TableHead>Responses</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
-                  No reflections yet.
-                </TableCell>
-              </TableRow>
+        <ResponsiveRecordList
+          table={
+            <div className="overflow-x-auto rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="Questions"
+                      column="questions"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                    />
+                    <SortableHead
+                      label="Responses"
+                      column="responses"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                    />
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-muted-foreground">
+                        {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    rows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="font-medium">{row.title}</TableCell>
+                        <TableCell>{statusBadge(row.status)}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
+                        </TableCell>
+                        <TableCell>{row._count.questions}</TableCell>
+                        <TableCell>{row._count.submissions}</TableCell>
+                        <TableCell>{rowActions(row)}</TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          }
+          cards={
+            rows.length === 0 ? (
+              <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
+              </p>
             ) : (
               rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="font-medium">{row.title}</TableCell>
-                  <TableCell>{statusBadge(row.status)}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                  </TableCell>
-                  <TableCell>{row._count.questions}</TableCell>
-                  <TableCell>{row._count.submissions}</TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      {row.status === 'published' ? (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Close reflection"
-                          onClick={() => setStatusConfirm({ id: row.id, action: 'close', label: row.title })}
-                        >
-                          <PowerOff />
-                        </Button>
-                      ) : (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={row.status === 'closed' ? 'Republish reflection' : 'Publish reflection'}
-                          onClick={() => setStatusConfirm({ id: row.id, action: 'publish', label: row.title })}
-                        >
-                          <Power />
-                        </Button>
-                      )}
-                      <Button size="sm" variant="outline" asChild>
-                        <Link to={`/admin/reflections/${row.id}`}>Manage</Link>
-                      </Button>
+                <RecordCard key={row.id}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium leading-snug">{row.title}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
+                      </p>
                     </div>
-                  </TableCell>
-                </TableRow>
+                    {statusBadge(row.status)}
+                  </div>
+                  <div className="flex gap-4 text-sm">
+                    <span>
+                      <span className="text-muted-foreground">Questions</span>{' '}
+                      <span className="font-medium tabular-nums">{row._count.questions}</span>
+                    </span>
+                    <span>
+                      <span className="text-muted-foreground">Responses</span>{' '}
+                      <span className="font-medium tabular-nums">{row._count.submissions}</span>
+                    </span>
+                  </div>
+                  {rowActions(row)}
+                </RecordCard>
               ))
-            )}
-          </TableBody>
-        </Table>
+            )
+          }
+        />
       )}
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent>
+      <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
+        <SheetContent className="w-[min(100%,36rem)]">
           <form className="flex h-full flex-col" onSubmit={onSave}>
             <SheetHeader>
               <SheetTitle>New reflection</SheetTitle>
             </SheetHeader>
+            <fieldset disabled={saving} className="contents">
             <SheetBody className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="title">Title</Label>
@@ -240,7 +414,10 @@ export function ReflectionsPage() {
                   value={form.title}
                   onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
                   required
+                  disabled={saving}
+                  aria-invalid={!!errors.title}
                 />
+                {errors.title ? <p className="text-sm text-destructive">{errors.title}</p> : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Scheduled date</Label>
@@ -248,7 +425,10 @@ export function ReflectionsPage() {
                   value={parseLocalDate(form.scheduledDate)}
                   onChange={(d) => setForm((prev) => ({ ...prev, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' }))}
                   placeholder="Pick scheduled date"
+                  disabled={saving}
+                  aria-invalid={!!errors.scheduledDate}
                 />
+                {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
@@ -257,7 +437,10 @@ export function ReflectionsPage() {
                     value={parseTime(form.startTime)}
                     onChange={(d) => setForm((prev) => ({ ...prev, startTime: d ? format(d, 'HH:mm') : '' }))}
                     placeholder="Pick start time"
+                    disabled={saving}
+                    aria-invalid={!!errors.startTime}
                   />
+                  {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Ends at</Label>
@@ -265,14 +448,18 @@ export function ReflectionsPage() {
                     value={parseTime(form.endTime)}
                     onChange={(d) => setForm((prev) => ({ ...prev, endTime: d ? format(d, 'HH:mm') : '' }))}
                     placeholder="Pick end time"
+                    disabled={saving}
+                    aria-invalid={!!errors.endTime}
                   />
+                  {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
                 </div>
               </div>
             </SheetBody>
+            </fieldset>
             <SheetFooter>
-              <Button type="submit" disabled={saving || form.title.trim().length < 2}>
+              <Button type="submit" disabled={saving}>
                 {saving ? <Spinner data-icon="inline-start" /> : null}
-                Create
+                {saving ? 'Creating…' : 'Create'}
               </Button>
             </SheetFooter>
           </form>

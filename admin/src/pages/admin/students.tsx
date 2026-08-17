@@ -157,6 +157,7 @@ export function StudentsPage() {
   const [bulkViewed, setBulkViewed] = useState(NO_CHANGE);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setPage(1);
@@ -258,13 +259,17 @@ export function StudentsPage() {
 
   function requestSaveEdit() {
     if (!form) return;
+    const nextErrors: Record<string, string> = {};
+    if (form.fullName.trim().length < 2) nextErrors.fullName = 'Full name must be at least 2 characters.';
+    if (!form.email.trim()) nextErrors.email = 'Email is required.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) nextErrors.email = 'Enter a valid email address.';
+    if (form.phone.trim() && !/^\+?[0-9\s()-]{7,20}$/.test(form.phone.trim())) nextErrors.phone = 'Enter a valid phone number.';
     const nextPassword = form.password.trim();
+    if (nextPassword && nextPassword.length < 8) nextErrors.password = 'New password must be at least 8 characters.';
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     if (!nextPassword) {
       void onSaveEdit();
-      return;
-    }
-    if (nextPassword.length < 8) {
-      toast.error('New password must be at least 8 characters.');
       return;
     }
     setResetConfirmOpen(true);
@@ -399,6 +404,7 @@ export function StudentsPage() {
           sortBy={sortBy}
           sortDir={sortDir}
           onSort={onSort}
+          onSetSort={setSort}
           onClear={() => setSort('')}
           options={STUDENT_SORT_OPTIONS}
           defaultLabel="Newest first"
@@ -527,6 +533,7 @@ export function StudentsPage() {
                               onClick={() => {
                                 setEditTarget(s);
                                 setForm(toEditForm(s, videos));
+                                setEditErrors({});
                               }}
                             >
                               <Pencil />
@@ -604,6 +611,7 @@ export function StudentsPage() {
                       onClick={() => {
                         setEditTarget(s);
                         setForm(toEditForm(s, videos));
+                        setEditErrors({});
                       }}
                     >
                       <Pencil />
@@ -636,6 +644,7 @@ export function StudentsPage() {
       <Dialog
         open={!!editTarget}
         onOpenChange={(open) => {
+          if (saving) return;
           if (!open) {
             setEditTarget(null);
             setForm(null);
@@ -647,6 +656,7 @@ export function StudentsPage() {
             <DialogTitle>Edit student</DialogTitle>
           </DialogHeader>
           {form ? (
+            <fieldset disabled={saving} className="contents">
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-name">Full name</Label>
@@ -654,7 +664,10 @@ export function StudentsPage() {
                   id="edit-name"
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                  disabled={saving}
+                  aria-invalid={!!editErrors.fullName}
                 />
+                {editErrors.fullName ? <p className="text-sm text-destructive">{editErrors.fullName}</p> : null}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
@@ -664,7 +677,10 @@ export function StudentsPage() {
                     type="email"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    disabled={saving}
+                    aria-invalid={!!editErrors.email}
                   />
+                  {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="edit-phone">Phone</Label>
@@ -672,12 +688,16 @@ export function StudentsPage() {
                     id="edit-phone"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    disabled={saving}
+                    aria-invalid={!!editErrors.phone}
                   />
+                  {editErrors.phone ? <p className="text-sm text-destructive">{editErrors.phone}</p> : null}
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Specialization</Label>
                 <Select
+                  disabled={saving}
                   value={form.specializationId}
                   onValueChange={(value) => setForm({ ...form, specializationId: value })}
                 >
@@ -698,7 +718,7 @@ export function StudentsPage() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Group</Label>
-                <Select value={form.groupId} onValueChange={(value) => setForm({ ...form, groupId: value })}>
+                <Select disabled={saving} value={form.groupId} onValueChange={(value) => setForm({ ...form, groupId: value })}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -718,6 +738,7 @@ export function StudentsPage() {
                 <Label>Chairman video</Label>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Select
+                    disabled={saving}
                     value={form.chairmanVideo}
                     onValueChange={(value) => setForm({ ...form, chairmanVideo: value })}
                   >
@@ -750,6 +771,7 @@ export function StudentsPage() {
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
+                  disabled={saving}
                   checked={form.chairmanVideoViewed}
                   onCheckedChange={(checked) => setForm({ ...form, chairmanVideoViewed: checked === true })}
                 />
@@ -763,11 +785,13 @@ export function StudentsPage() {
                   onChange={(e) => setForm({ ...form, medicalCondition: e.target.value })}
                   maxLength={2000}
                   placeholder="Leave blank if none declared"
+                  disabled={saving}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Status</Label>
                 <Select
+                  disabled={saving}
                   value={form.isActive ? 'active' : 'inactive'}
                   onValueChange={(value) => setForm({ ...form, isActive: value === 'active' })}
                 >
@@ -791,33 +815,37 @@ export function StudentsPage() {
                   placeholder="Leave blank to keep current"
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  aria-invalid={form.password.length > 0 && form.password.trim().length < 8}
+                  disabled={saving}
+                  aria-invalid={!!editErrors.password}
                 />
+                {editErrors.password ? <p className="text-sm text-destructive">{editErrors.password}</p> : null}
                 {form.password ? <PasswordRequirements password={form.password} /> : null}
               </div>
             </div>
+            </fieldset>
           ) : null}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)}>
+            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
               Cancel
             </Button>
             <Button disabled={saving || !form} onClick={() => requestSaveEdit()}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              Save changes
+              {saving ? 'Saving changes…' : 'Save changes'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={bulkEditOpen} onOpenChange={setBulkEditOpen}>
+      <Dialog open={bulkEditOpen} onOpenChange={(next) => { if (!bulkSaving) setBulkEditOpen(next); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit {selectedCount} selected</DialogTitle>
           </DialogHeader>
+          <fieldset disabled={bulkSaving} className="contents">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label>Group</Label>
-              <Select value={bulkGroupId} onValueChange={setBulkGroupId}>
+              <Select disabled={bulkSaving} value={bulkGroupId} onValueChange={setBulkGroupId}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -836,7 +864,7 @@ export function StudentsPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Specialization</Label>
-              <Select value={bulkSpecId} onValueChange={setBulkSpecId}>
+              <Select disabled={bulkSaving} value={bulkSpecId} onValueChange={setBulkSpecId}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -855,7 +883,7 @@ export function StudentsPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Status</Label>
-              <Select value={bulkStatus} onValueChange={setBulkStatus}>
+              <Select disabled={bulkSaving} value={bulkStatus} onValueChange={setBulkStatus}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -870,7 +898,7 @@ export function StudentsPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Chairman video</Label>
-              <Select value={bulkVideo} onValueChange={setBulkVideo}>
+              <Select disabled={bulkSaving} value={bulkVideo} onValueChange={setBulkVideo}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -894,7 +922,7 @@ export function StudentsPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Video viewed</Label>
-              <Select value={bulkViewed} onValueChange={setBulkViewed}>
+              <Select disabled={bulkSaving} value={bulkViewed} onValueChange={setBulkViewed}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -908,13 +936,14 @@ export function StudentsPage() {
               </Select>
             </div>
           </div>
+          </fieldset>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setBulkEditOpen(false)}>
+            <Button variant="outline" onClick={() => setBulkEditOpen(false)} disabled={bulkSaving}>
               Cancel
             </Button>
             <Button disabled={!bulkHasChange || bulkSaving} onClick={() => void onBulkEdit()}>
               {bulkSaving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              Apply
+              {bulkSaving ? 'Applying changes…' : 'Apply'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -22,6 +22,7 @@ type Dashboard = {
     startsAt: string;
     endsAt: string;
     durationSeconds: number;
+    requireAttendance: boolean;
     attempt: { status: string; score: number | null } | null;
   } | null;
   ranks: { individualRank: number | null; groupRank: number | null };
@@ -54,7 +55,8 @@ export function HomePage() {
   const attPending = att?.status === 'pending';
   const quizInProgress = quiz?.attempt?.status === 'in_progress';
   const quizLive = quiz && (!quiz.attempt || quizInProgress);
-  const quizNeedsAttendance = Boolean(quiz) && !quizInProgress && !d?.attendanceMarkedToday;
+  const quizNeedsAttendance =
+    Boolean(quiz?.requireAttendance) && !quizInProgress && !d?.attendanceMarkedToday;
 
   return (
     <div className="enter-up flex flex-col gap-4">
@@ -71,7 +73,7 @@ export function HomePage() {
           title="Today's attendance"
           description={att?.name ?? 'No session today'}
           footer={
-            <Button variant="outline" asChild>
+            <Button className="w-full sm:w-auto" variant="outline" asChild>
               <Link to="/attendance/history">View all attendance</Link>
             </Button>
           }
@@ -83,7 +85,7 @@ export function HomePage() {
             </Badge>
           </div>
           {attPending ? (
-            <Button variant="success" size="lg" asChild>
+            <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
               <Link to="/attendance">
                 <QrCode data-icon="inline-start" />
                 Scan attendance QR
@@ -105,12 +107,12 @@ export function HomePage() {
                 {Math.round(quiz.durationSeconds / 60)} min
               </p>
               {quizNeedsAttendance ? (
-                <Button variant={quizLive ? 'success' : 'default'} size="lg" onClick={() => setAttendanceBlock(true)}>
+                <Button className="w-full sm:w-auto" variant={quizLive ? 'success' : 'default'} size="lg" onClick={() => setAttendanceBlock(true)}>
                   <ClipboardList data-icon="inline-start" />
                   Open quiz
                 </Button>
               ) : (
-                <Button variant={quizLive ? 'success' : 'default'} size="lg" asChild>
+                <Button className="w-full sm:w-auto" variant={quizLive ? 'success' : 'default'} size="lg" asChild>
                   <Link to="/quiz">
                     <ClipboardList data-icon="inline-start" />
                     {quizInProgress ? 'Resume quiz' : 'Open quiz'}
@@ -142,7 +144,7 @@ export function HomePage() {
           icon={<Trophy />}
           title="Your ranking"
           footer={
-            <Button variant="outline" asChild>
+            <Button className="w-full sm:w-auto" variant="outline" asChild>
               <Link to="/leaderboard">View leaderboard</Link>
             </Button>
           }
@@ -159,27 +161,27 @@ export function HomePage() {
           icon={<Trophy />}
           title="Your performance"
           footer={
-            <Button variant="outline" asChild>
+            <Button className="w-full sm:w-auto" variant="outline" asChild>
               <Link to="/scores/history">View score history</Link>
             </Button>
           }
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div>
+            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Quiz attempts</p>
               <p className="font-display text-xl font-bold tabular-nums">{d.performance.quizPoints}</p>
             </div>
-            <div>
+            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Individual activities</p>
               <p className="font-display text-xl font-bold tabular-nums">{d.performance.activityPoints}</p>
             </div>
-            <div>
+            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Total</p>
               <p className="font-display text-xl font-bold tabular-nums text-brand-green">
                 {d.performance.total}
               </p>
             </div>
-            <div>
+            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Overall rank</p>
               <p className="font-display text-xl font-bold tabular-nums">
                 {d.performance.overallRank != null ? `#${d.performance.overallRank}` : '—'}

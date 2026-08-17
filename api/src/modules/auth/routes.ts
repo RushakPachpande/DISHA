@@ -32,14 +32,25 @@ const registerSchema = z
     agreedToPolicy: z.boolean().optional(),
     hasMedicalCondition: z.boolean(),
     medicalCondition: z.string().max(2000).optional(),
+    emergencyContact: z.object({
+      name: z.string().trim().min(1).max(120),
+      phone: z.string().trim().min(10),
+      relationship: z.string().trim().min(1).max(80),
+    }),
   })
   .superRefine((data, ctx) => {
-    if (!data.hasMedicalCondition) return;
-    if ((data.medicalCondition?.trim() ?? '').length === 0) {
+    if (data.hasMedicalCondition && (data.medicalCondition?.trim() ?? '').length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Declare your medical condition',
         path: ['medicalCondition'],
+      });
+    }
+    if (!isValidPhone(normalizePhone(data.emergencyContact.phone))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Enter a valid 10-digit emergency contact number',
+        path: ['emergencyContact', 'phone'],
       });
     }
   });
@@ -113,6 +124,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     const lastName = body.lastName.trim();
     const fullName = `${firstName} ${lastName}`.trim();
     const medicalCondition = body.hasMedicalCondition ? (body.medicalCondition ?? '').trim() : null;
+    const emergencyContactPhone = normalizePhone(body.emergencyContact.phone);
     const resolved = await resolveChairmanVideo(firstName);
 
     const student = await prisma.student.create({
@@ -125,6 +137,9 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
         specializationId: spec.id,
         passwordHash: await bcrypt.hash(body.password, 10),
         medicalCondition,
+        emergencyContactName: body.emergencyContact.name.trim(),
+        emergencyContactPhone,
+        emergencyContactRelationship: body.emergencyContact.relationship.trim(),
         ...chairmanAssignment(resolved),
       },
       include: { specialization: true, group: true },

@@ -1,0 +1,76 @@
+---
+description: After every codebase edit, document any manual VPS deployment steps in deploy/CHANGES.md
+alwaysApply: true
+---
+
+# VPS Deployment Change Log
+
+After completing any edit or update to the codebase, assess whether the change requires **manual steps on the VPS** (environment variables, migrations, service restarts, config changes, etc.).
+
+If it does, **append an entry** to `deploy/CHANGES.md`.
+
+## When to Add an Entry
+
+Add an entry whenever a change involves any of the following:
+
+- New or changed `.env` variable (API, student, or admin)
+- New Prisma migration (requires `npx prisma migrate deploy`)
+- New npm dependency (requires `npm ci` in the relevant app)
+- Changes to `api/src/` server code (requires API service restart)
+- Changes to `student/` or `admin/` frontend (requires rebuild + static re-serve)
+- New or changed Docker / reverse-proxy / nginx config
+- Port, CORS, or allowed-origin changes
+- Any cron job, systemd unit, or background worker change
+
+If the change is **purely cosmetic or docs-only with no runtime impact**, skip the entry.
+
+## Entry Format
+
+Append to `deploy/CHANGES.md` using this structure:
+
+```markdown
+## YYYY-MM-DD — <short description of the change>
+
+**Apps affected:** api | student | admin (list relevant ones)
+
+### Steps
+1. Step one (exact command or action)
+2. Step two
+3. ...
+
+### Notes
+- Any warnings, ordering constraints, or rollback hints (omit section if none)
+```
+
+## Examples
+
+```markdown
+## 2026-08-17 — Add emergency contact fields to Student
+
+**Apps affected:** api, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-17 — New SMTP_HOST env variable added
+
+**Apps affected:** api
+
+### Steps
+1. Add `SMTP_HOST=<value>` to `/etc/pgdm/api/.env` on the VPS
+2. Restart API service: `pm2 restart api`
+```
+
+## Rules
+
+- Keep steps **short and actionable** — exact commands preferred over prose.
+- List steps in **execution order** (pull → install → migrate → build → restart).
+- Do **not** include secrets or real values — reference variable names only.
+- Create `deploy/CHANGES.md` if it does not exist yet.

@@ -21,6 +21,7 @@ type PickerProps = {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  'aria-invalid'?: boolean;
 };
 
 function pad(n: number) {
@@ -33,6 +34,7 @@ export function DatePicker({
   placeholder = 'Pick a date',
   className,
   disabled,
+  'aria-invalid': ariaInvalid,
 }: PickerProps) {
   const [open, setOpen] = useState(false);
 
@@ -43,6 +45,7 @@ export function DatePicker({
           type="button"
           variant="outline"
           disabled={disabled}
+          aria-invalid={ariaInvalid}
           className={cn(
             'w-full justify-start text-left font-normal',
             !value && 'text-muted-foreground',
@@ -74,6 +77,7 @@ export function TimePicker({
   placeholder = 'Pick a time',
   className,
   disabled,
+  'aria-invalid': ariaInvalid,
 }: PickerProps) {
   const [open, setOpen] = useState(false);
   const hours = value ? value.getHours() : 10;
@@ -95,6 +99,7 @@ export function TimePicker({
           type="button"
           variant="outline"
           disabled={disabled}
+          aria-invalid={ariaInvalid}
           className={cn(
             'w-full justify-start text-left font-normal',
             !value && 'text-muted-foreground',
