@@ -290,6 +290,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
   try {
     const activity = await loadActivity(req.params.id);
     const q = String(req.query.q ?? '').trim().toLowerCase();
+    const scoredFilter = String(req.query.scored ?? 'all');
 
     if (activity.type === 'individual') {
       const students = await prisma.student.findMany({
@@ -326,6 +327,8 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
             (r.groupName?.toLowerCase().includes(q) ?? false),
         );
       }
+      if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
+      if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
       res.json({ type: 'individual', maxMarks: activity.maxMarks, rows });
       return;
     }
@@ -357,6 +360,8 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
           r.displayName.toLowerCase().includes(q) || r.identifier.toLowerCase().includes(q),
       );
     }
+    if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
+    if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
     res.json({ type: 'group', maxMarks: activity.maxMarks, rows });
   } catch (err) {
     next(err);

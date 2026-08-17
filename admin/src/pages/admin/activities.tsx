@@ -8,8 +8,14 @@ import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
+import {
+  TableSelectBar,
+  TableSelectCheckbox,
+  TableSelectPageLabel,
+} from '@/components/table-select-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,9 +35,11 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
+import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 import { calendarYmd, formatDisplayDate, todayYmd } from '@/lib/format-datetime';
@@ -62,6 +70,7 @@ type FormState = {
 };
 
 type SortKey = 'name' | 'date' | 'type' | 'status' | 'scores' | 'maxMarks';
+type FormErrors = Partial<Record<'name' | 'maxMarks' | 'activityDate', string>>;
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'date', label: 'Date' },
@@ -121,6 +130,7 @@ export function ActivitiesPage() {
   const [editing, setEditing] = useState<Activity | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<FormErrors>({});
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('date');
 
   const list = useQuery({
@@ -147,25 +157,36 @@ export function ActivitiesPage() {
       }),
     [list.data?.activities, sortBy, sortDir],
   );
+  const selection = useTableSelection({
+    pageIds: rows.map((row) => row.id),
+    allIds: rows.map((row) => row.id),
+    filterKey: `${debouncedQ}|${typeFilter}|${statusFilter}`,
+  });
 
   function openCreate() {
     setEditing(null);
     setForm(emptyForm());
+    setErrors({});
     setSheetOpen(true);
   }
 
   function openEdit(a: Activity) {
     setEditing(a);
     setForm(toForm(a));
+    setErrors({});
     setSheetOpen(true);
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!form.name.trim() || !form.activityDate || form.maxMarks < 1) {
-      toast.error('Name, date, and max marks are required');
-      return;
+    const nextErrors: FormErrors = {};
+    if (!form.name.trim()) nextErrors.name = 'Activity name is required.';
+    if (!form.activityDate) nextErrors.activityDate = 'Activity date is required.';
+    if (!Number.isInteger(form.maxMarks) || form.maxMarks < 1) {
+      nextErrors.maxMarks = 'Maximum marks must be a positive whole number.';
     }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
       const payload = {
@@ -266,10 +287,13 @@ export function ActivitiesPage() {
           sortBy={sortBy}
           sortDir={sortDir}
           onSort={onSort}
+          onSetSort={setSort}
           onClear={() => setSort('')}
           options={SORT_OPTIONS}
         />
       </div>
+
+      <TableSelectBar selection={selection} />
 
       {list.isPending ? (
         <p className="text-sm text-muted-foreground">Loading activities…</p>
@@ -284,6 +308,9 @@ export function ActivitiesPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={selection} entityLabel="activities" />
+                    </TableHead>
                     <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
@@ -300,6 +327,13 @@ export function ActivitiesPage() {
                       className="cursor-pointer"
                       onClick={() => navigate(`/admin/activities/${a.id}`)}
                     >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selection.selectedIds.has(a.id)}
+                          onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
+                          aria-label={`Select ${a.name}`}
+                        />
+                      </TableCell>
                       <TableCell className="font-medium">{a.name}</TableCell>
                       <TableCell className="capitalize">{a.type}</TableCell>
                       <TableCell>{a.maxMarks}</TableCell>
@@ -317,8 +351,18 @@ export function ActivitiesPage() {
               </Table>
             </div>
           }
-          cards={rows.map((a) => (
+          cards={[
+            <TableSelectPageLabel key="select-page" selection={selection} entityLabel="activities" />,
+            ...rows.map((a) => (
             <RecordCard key={a.id}>
+              <label className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
+                <Checkbox
+                  checked={selection.selectedIds.has(a.id)}
+                  onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
+                  aria-label={`Select ${a.name}`}
+                />
+                Select
+              </label>
               <button
                 type="button"
                 className="w-full text-left"
@@ -341,7 +385,7 @@ export function ActivitiesPage() {
                 </Button>
               </div>
             </RecordCard>
-          ))}
+          ))]}
         />
       )}
 
@@ -356,9 +400,15 @@ export function ActivitiesPage() {
                 <Label>Activity name</Label>
                 <Input
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, name: e.target.value });
+                    if (errors.name) setErrors({ ...errors, name: undefined });
+                  }}
+                  aria-invalid={Boolean(errors.name)}
+                  disabled={saving}
                   required
                 />
+                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Description</Label>
@@ -366,6 +416,7 @@ export function ActivitiesPage() {
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   rows={3}
+                  disabled={saving}
                 />
               </div>
               <div className="flex flex-col gap-2">
@@ -373,7 +424,7 @@ export function ActivitiesPage() {
                 <Select
                   value={form.type}
                   onValueChange={(v) => setForm({ ...form, type: v as FormState['type'] })}
-                  disabled={Boolean(editing && (editing.scoreCount ?? 0) > 0)}
+                  disabled={saving || Boolean(editing && (editing.scoreCount ?? 0) > 0)}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -395,7 +446,10 @@ export function ActivitiesPage() {
                     min={1}
                     value={form.maxMarks}
                     onChange={(e) => setForm({ ...form, maxMarks: Number(e.target.value) || 0 })}
+                    aria-invalid={Boolean(errors.maxMarks)}
+                    disabled={saving}
                   />
+                  {errors.maxMarks ? <p className="text-sm text-destructive">{errors.maxMarks}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Activity date</Label>
@@ -404,7 +458,9 @@ export function ActivitiesPage() {
                     onChange={(d) =>
                       setForm({ ...form, activityDate: d ? format(d, 'yyyy-MM-dd') : '' })
                     }
+                    disabled={saving}
                   />
+                  {errors.activityDate ? <p className="text-sm text-destructive">{errors.activityDate}</p> : null}
                 </div>
               </div>
               <div className="flex flex-col gap-2">
@@ -412,6 +468,7 @@ export function ActivitiesPage() {
                 <Select
                   value={form.status}
                   onValueChange={(v) => setForm({ ...form, status: v as FormState['status'] })}
+                  disabled={saving}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -431,6 +488,7 @@ export function ActivitiesPage() {
                 <Switch
                   checked={form.countsForLeaderboard}
                   onCheckedChange={(v) => setForm({ ...form, countsForLeaderboard: v })}
+                  disabled={saving}
                 />
               </div>
               <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
@@ -441,14 +499,16 @@ export function ActivitiesPage() {
                 <Switch
                   checked={form.visibleToStudents}
                   onCheckedChange={(v) => setForm({ ...form, visibleToStudents: v })}
+                  disabled={saving}
                 />
               </div>
             </SheetBody>
             <SheetFooter>
-              <Button type="button" variant="outline" onClick={() => setSheetOpen(false)}>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => setSheetOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
+                {saving ? <Spinner /> : null}
                 {saving ? 'Saving…' : editing ? 'Save changes' : 'Create'}
               </Button>
             </SheetFooter>

@@ -222,6 +222,7 @@ export function AttendancePage() {
   const [deleting, setDeleting] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>();
   const list = useQuery({
     queryKey: ['att-admin'],
@@ -231,12 +232,14 @@ export function AttendancePage() {
   function openCreate() {
     setEditingId(null);
     setForm(emptyForm());
+    setErrors({});
     setOpen(true);
   }
 
   function openEdit(session: Session) {
     setEditingId(session.id);
     setForm(toForm(session));
+    setErrors({});
     setOpen(true);
   }
 
@@ -259,10 +262,16 @@ export function AttendancePage() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
-    if (form.name.trim().length < 2) {
-      toast.error('Enter a session name (at least 2 characters).');
-      return;
+    const nextErrors: Record<string, string> = {};
+    if (form.name.trim().length < 2) nextErrors.name = 'Enter a session name with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid session date.';
+    if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
+    if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
+    if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) {
+      nextErrors.endTime = 'End time must be after start time.';
     }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
       await persistSession();
@@ -337,6 +346,7 @@ export function AttendancePage() {
               sortBy={sortBy}
               sortDir={sortDir}
               onSort={onSort}
+              onSetSort={setSort}
               onClear={() => setSort('')}
               options={ATT_SORT_OPTIONS}
               className="w-40 md:hidden"
@@ -476,6 +486,7 @@ export function AttendancePage() {
       <Dialog
         open={open}
         onOpenChange={(next) => {
+          if (saving) return;
           setOpen(next);
           if (!next) setEditingId(null);
         }}
@@ -494,7 +505,10 @@ export function AttendancePage() {
                   placeholder="Day 1 — Orientation"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  disabled={saving}
+                  aria-invalid={!!errors.name}
                 />
+                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Date</Label>
@@ -502,7 +516,10 @@ export function AttendancePage() {
                   value={parseLocalDate(form.scheduledDate)}
                   onChange={(d) => setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })}
                   placeholder="Pick session date"
+                  disabled={saving}
+                  aria-invalid={!!errors.scheduledDate}
                 />
+                {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
@@ -511,7 +528,10 @@ export function AttendancePage() {
                     value={parseTime(form.startTime)}
                     onChange={(d) => setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })}
                     placeholder="Pick start time"
+                    disabled={saving}
+                    aria-invalid={!!errors.startTime}
                   />
+                  {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Ends at</Label>
@@ -519,7 +539,10 @@ export function AttendancePage() {
                     value={parseTime(form.endTime)}
                     onChange={(d) => setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })}
                     placeholder="Pick end time"
+                    disabled={saving}
+                    aria-invalid={!!errors.endTime}
                   />
+                  {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
                 </div>
               </div>
             </div>

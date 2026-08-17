@@ -376,6 +376,7 @@ export function ReportsPage() {
                     sortBy={summarySort.sortBy}
                     sortDir={summarySort.sortDir}
                     onSort={summarySort.onSort}
+                    onSetSort={summarySort.setSort}
                     onClear={() => summarySort.setSort('')}
                     options={SUMMARY_SORT_OPTIONS}
                   />
@@ -463,6 +464,7 @@ export function ReportsPage() {
                   sortBy={studentsSort.sortBy}
                   sortDir={studentsSort.sortDir}
                   onSort={studentsSort.onSort}
+                  onSetSort={studentsSort.setSort}
                   onClear={() => studentsSort.setSort('')}
                   options={STUDENT_EXPORT_SORT_OPTIONS}
                 />
@@ -530,6 +532,7 @@ export function ReportsPage() {
                   sortBy={groupsSort.sortBy}
                   sortDir={groupsSort.sortDir}
                   onSort={groupsSort.onSort}
+                  onSetSort={groupsSort.setSort}
                   onClear={() => groupsSort.setSort('')}
                   options={GROUP_SORT_OPTIONS}
                 />
@@ -623,6 +626,7 @@ export function ReportsPage() {
                   sortBy={quizzesSort.sortBy}
                   sortDir={quizzesSort.sortDir}
                   onSort={quizzesSort.onSort}
+                  onSetSort={quizzesSort.setSort}
                   onClear={() => quizzesSort.setSort('')}
                   options={QUIZ_SERIES_SORT_OPTIONS}
                 />

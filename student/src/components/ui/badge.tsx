@@ -9,7 +9,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
+        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize',
         variant === 'default' && 'border border-primary/30 bg-primary text-primary-foreground',
         variant === 'secondary' && 'border border-brand-green/30 bg-secondary text-secondary-foreground',
         variant === 'outline' && 'border border-border bg-transparent text-foreground',

@@ -126,6 +126,7 @@ type Quiz = {
   startTime?: string;
   endTime?: string;
   durationSeconds: number;
+  requireAttendance: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
   scoreVisible: boolean;
@@ -154,6 +155,7 @@ type QuizForm = {
   startTime: string;
   endTime: string;
   durationMinutes: number;
+  requireAttendance: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
   scoreVisible: boolean;
@@ -234,6 +236,7 @@ function toQuizForm(quiz: Quiz): QuizForm {
     startTime: quiz.startTime || formatTimeHm(quiz.startsAt),
     endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
+    requireAttendance: quiz.requireAttendance,
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
     scoreVisible: quiz.scoreVisible,
@@ -270,6 +273,7 @@ function quizPayload(form: QuizForm) {
     startsAt,
     endsAt,
     durationSeconds,
+    requireAttendance: form.requireAttendance,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
     scoreVisible: form.scoreVisible,
@@ -317,6 +321,8 @@ export function QuizDetailPage() {
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
+  const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
+  const [quizErrors, setQuizErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setPage(1);
@@ -373,6 +379,7 @@ export function QuizDetailPage() {
   function openCreateQuestion() {
     setEditingQuestionId(null);
     setQuestionForm(emptyQuestionForm());
+    setQuestionErrors({});
     setQuestionOpen(true);
   }
 
@@ -392,6 +399,7 @@ export function QuizDetailPage() {
       imagePath: question.imagePath ?? '',
       active: question.active,
     });
+    setQuestionErrors({});
     setQuestionOpen(true);
   }
 
@@ -433,18 +441,12 @@ export function QuizDetailPage() {
     e.preventDefault();
     if (!id) return;
     const filled = questionForm.options.filter((o) => o.text.trim());
-    if (!questionForm.text.trim()) {
-      toast.error('Question text is required');
-      return;
-    }
-    if (filled.length < 2) {
-      toast.error('Add at least two options');
-      return;
-    }
-    if (!filled.some((o) => o.correct)) {
-      toast.error('Select at least one correct answer');
-      return;
-    }
+    const nextErrors: Record<string, string> = {};
+    if (!questionForm.text.trim()) nextErrors.text = 'Question text is required.';
+    if (filled.length < 2) nextErrors.options = 'Add at least two answer options.';
+    else if (!filled.some((o) => o.correct)) nextErrors.options = 'Select at least one correct answer.';
+    setQuestionErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setQuestionSaving(true);
     try {
       const body = {
@@ -594,12 +596,22 @@ export function QuizDetailPage() {
   function openQuizEdit() {
     if (!quiz) return;
     setQuizForm(toQuizForm(quiz));
+    setQuizErrors({});
     setQuizOpen(true);
   }
 
   async function onSaveQuiz(e: FormEvent) {
     e.preventDefault();
     if (!id || !quizForm) return;
+    const nextErrors: Record<string, string> = {};
+    if (quizForm.name.trim().length < 2) nextErrors.name = 'Enter a quiz name with at least 2 characters.';
+    if (!parseLocalDate(quizForm.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (!parseTime(quizForm.startTime)) nextErrors.startTime = 'Select a valid start time.';
+    if (!parseTime(quizForm.endTime)) nextErrors.endTime = 'Select a valid end time.';
+    if (parseTime(quizForm.startTime) && parseTime(quizForm.endTime) && quizForm.endTime <= quizForm.startTime) nextErrors.endTime = 'End time must be after start time.';
+    if (!Number.isFinite(quizForm.durationMinutes) || quizForm.durationMinutes < 1) nextErrors.durationMinutes = 'Duration must be a positive number.';
+    setQuizErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setQuizSaving(true);
     try {
       await api(`/api/quizzes/${id}`, {
@@ -822,6 +834,7 @@ export function QuizDetailPage() {
           sortBy={sortBy}
           sortDir={sortDir}
           onSort={onSort}
+          onSetSort={setSort}
           onClear={() => setSort('')}
           options={QUESTION_SORT_OPTIONS}
         />
@@ -918,12 +931,13 @@ export function QuizDetailPage() {
         }}
       />
 
-      <Sheet open={questionOpen} onOpenChange={setQuestionOpen}>
+      <Sheet open={questionOpen} onOpenChange={(next) => { if (!questionSaving) setQuestionOpen(next); }}>
         <SheetContent className="w-[min(100%,36rem)]">
           <SheetHeader>
             <SheetTitle>{editingQuestionId ? 'Edit question' : 'Add question'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuestion(e)}>
+            <fieldset disabled={questionSaving} className="contents">
             <SheetBody className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Label>Question text</Label>
@@ -931,11 +945,15 @@ export function QuizDetailPage() {
                   required
                   value={questionForm.text}
                   onChange={(e) => setQuestionForm({ ...questionForm, text: e.target.value })}
+                  disabled={questionSaving}
+                  aria-invalid={!!questionErrors.text}
                 />
+                {questionErrors.text ? <p className="text-sm text-destructive">{questionErrors.text}</p> : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Type</Label>
                 <Select
+                  disabled={questionSaving}
                   value={questionForm.type}
                   onValueChange={(v) =>
                     setQuestionForm((f) => mapOptionsOnTypeChange(f, v as QuestionType))
@@ -961,6 +979,7 @@ export function QuizDetailPage() {
                   placeholder="https://… or filename.png (media/questions) or /media/questions/…"
                   value={questionForm.imagePath}
                   onChange={(e) => setQuestionForm({ ...questionForm, imagePath: e.target.value })}
+                  disabled={questionSaving}
                 />
                 <div className="flex gap-2">
                   <Button
@@ -1008,6 +1027,7 @@ export function QuizDetailPage() {
                     type="button"
                     size="sm"
                     variant="outline"
+                    disabled={questionSaving}
                     onClick={() =>
                       setQuestionForm((f) => ({ ...f, options: [...f.options, newOption()] }))
                     }
@@ -1032,6 +1052,7 @@ export function QuizDetailPage() {
                       <div className="flex items-center gap-2">
                         {multiCorrect ? (
                           <Checkbox
+                            disabled={questionSaving}
                             checked={opt.correct}
                             onCheckedChange={() => toggleMultiCorrect(index)}
                             aria-label="Mark as correct"
@@ -1050,6 +1071,8 @@ export function QuizDetailPage() {
                               ),
                             }))
                           }
+                          disabled={questionSaving}
+                          aria-invalid={!!questionErrors.options}
                         />
                         {questionForm.options.length > 2 ? (
                           <Button
@@ -1075,35 +1098,39 @@ export function QuizDetailPage() {
                     ? 'Check all correct answers.'
                     : 'Select the radio next to the correct answer.'}
                 </p>
+                {questionErrors.options ? <p className="text-sm text-destructive">{questionErrors.options}</p> : null}
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={questionForm.active}
                   onCheckedChange={(v) => setQuestionForm({ ...questionForm, active: v === true })}
+                  disabled={questionSaving}
                 />
                 Active (included in new attempts)
               </label>
             </SheetBody>
+            </fieldset>
             <SheetFooter>
-              <Button type="button" variant="outline" onClick={() => setQuestionOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setQuestionOpen(false)} disabled={questionSaving}>
                 Cancel
               </Button>
               <Button type="submit" disabled={questionSaving}>
                 {questionSaving ? <Loader2 className="size-4 animate-spin" /> : null}
-                {editingQuestionId ? 'Save' : 'Create'}
+                {questionSaving ? (editingQuestionId ? 'Saving…' : 'Creating…') : editingQuestionId ? 'Save' : 'Create'}
               </Button>
             </SheetFooter>
           </form>
         </SheetContent>
       </Sheet>
 
-      <Sheet open={quizOpen} onOpenChange={setQuizOpen}>
+      <Sheet open={quizOpen} onOpenChange={(next) => { if (!quizSaving) setQuizOpen(next); }}>
         <SheetContent className="w-[min(100%,36rem)]">
           <SheetHeader>
             <SheetTitle>Edit quiz</SheetTitle>
           </SheetHeader>
           {quizForm ? (
             <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuiz(e)}>
+              <fieldset disabled={quizSaving} className="contents">
               <SheetBody className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <Label>Name</Label>
@@ -1112,7 +1139,10 @@ export function QuizDetailPage() {
                     minLength={2}
                     value={quizForm.name}
                     onChange={(e) => setQuizForm({ ...quizForm, name: e.target.value })}
+                    disabled={quizSaving}
+                    aria-invalid={!!quizErrors.name}
                   />
+                  {quizErrors.name ? <p className="text-sm text-destructive">{quizErrors.name}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Scheduled date</Label>
@@ -1122,7 +1152,10 @@ export function QuizDetailPage() {
                       setQuizForm({ ...quizForm, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
                     }
                     placeholder="Pick scheduled date"
+                    disabled={quizSaving}
+                    aria-invalid={!!quizErrors.scheduledDate}
                   />
+                  {quizErrors.scheduledDate ? <p className="text-sm text-destructive">{quizErrors.scheduledDate}</p> : null}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-2">
@@ -1133,7 +1166,10 @@ export function QuizDetailPage() {
                         setQuizForm({ ...quizForm, startTime: d ? format(d, 'HH:mm') : '' })
                       }
                       placeholder="Pick start time"
+                      disabled={quizSaving}
+                      aria-invalid={!!quizErrors.startTime}
                     />
+                    {quizErrors.startTime ? <p className="text-sm text-destructive">{quizErrors.startTime}</p> : null}
                   </div>
                   <div className="flex flex-col gap-2">
                     <Label>Ends At</Label>
@@ -1143,7 +1179,10 @@ export function QuizDetailPage() {
                         setQuizForm({ ...quizForm, endTime: d ? format(d, 'HH:mm') : '' })
                       }
                       placeholder="Pick end time"
+                      disabled={quizSaving}
+                      aria-invalid={!!quizErrors.endTime}
                     />
+                    {quizErrors.endTime ? <p className="text-sm text-destructive">{quizErrors.endTime}</p> : null}
                   </div>
                 </div>
                 <div className="flex flex-col gap-2">
@@ -1157,14 +1196,33 @@ export function QuizDetailPage() {
                     onChange={(e) =>
                       setQuizForm({ ...quizForm, durationMinutes: Number(e.target.value) })
                     }
+                    disabled={quizSaving}
+                    aria-invalid={!!quizErrors.durationMinutes}
                   />
+                  {quizErrors.durationMinutes ? <p className="text-sm text-destructive">{quizErrors.durationMinutes}</p> : null}
                 </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={quizForm.requireAttendance}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, requireAttendance: v === true })
+                    }
+                    disabled={quizSaving}
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span>Require attendance marking?</span>
+                    <span className="text-xs text-muted-foreground">
+                      Students must mark today's attendance before starting this quiz.
+                    </span>
+                  </span>
+                </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.questionShuffle}
                     onCheckedChange={(v) =>
                       setQuizForm({ ...quizForm, questionShuffle: v === true })
                     }
+                    disabled={quizSaving}
                   />
                   Shuffle questions
                 </label>
@@ -1172,6 +1230,7 @@ export function QuizDetailPage() {
                   <Checkbox
                     checked={quizForm.optionShuffle}
                     onCheckedChange={(v) => setQuizForm({ ...quizForm, optionShuffle: v === true })}
+                    disabled={quizSaving}
                   />
                   Shuffle options
                 </label>
@@ -1228,13 +1287,14 @@ export function QuizDetailPage() {
                   Overall group leaderboard
                 </label>
               </SheetBody>
+              </fieldset>
               <SheetFooter>
-                <Button type="button" variant="outline" onClick={() => setQuizOpen(false)}>
+                <Button type="button" variant="outline" onClick={() => setQuizOpen(false)} disabled={quizSaving}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={quizSaving}>
                   {quizSaving ? <Loader2 className="size-4 animate-spin" /> : null}
-                  Save
+                  {quizSaving ? 'Saving…' : 'Save'}
                 </Button>
               </SheetFooter>
             </form>

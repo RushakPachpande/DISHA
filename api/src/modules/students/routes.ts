@@ -21,7 +21,7 @@ import { dailyGroup, dailyIndividual, overallIndividual } from '../../lib/leader
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
-import { istYmd } from '../../lib/ist-date.js';
+import { buildStudentScoreHistory } from '../../lib/score-history.js';
 
 const profileSchema = z
   .object({
@@ -226,6 +226,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             startsAt: todayQuiz.startsAt,
             endsAt: todayQuiz.endsAt,
             durationSeconds: todayQuiz.durationSeconds,
+            requireAttendance: todayQuiz.requireAttendance,
             scoreVisible: todayQuiz.scoreVisible,
             attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
           }
@@ -241,170 +242,8 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
 
 studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
-    const studentId = req.auth!.sub;
-    const student = await prisma.student.findUnique({
-      where: { id: studentId },
-      select: { groupId: true },
-    });
-    if (!student) throw new AppError(404, 'Student not found');
-
-    const [attempts, individualScores, groupScores] = await Promise.all([
-      prisma.quizAttempt.findMany({
-        where: {
-          studentId,
-          isAuthoritative: true,
-          status: { in: ['submitted', 'auto_submitted', 'in_progress'] },
-        },
-        include: { quiz: true },
-        orderBy: { startedAt: 'desc' },
-      }),
-      prisma.individualActivityScore.findMany({
-        where: {
-          studentId,
-          activity: { type: 'individual', visibleToStudents: true },
-        },
-        include: {
-          activity: {
-            select: {
-              id: true,
-              name: true,
-              maxMarks: true,
-              activityDate: true,
-              countsForLeaderboard: true,
-              visibleToStudents: true,
-            },
-          },
-        },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      student.groupId
-        ? prisma.groupActivityScore.findMany({
-            where: {
-              groupId: student.groupId,
-              activity: { type: 'group', visibleToStudents: true },
-            },
-            include: {
-              activity: {
-                select: {
-                  id: true,
-                  name: true,
-                  maxMarks: true,
-                  activityDate: true,
-                  countsForLeaderboard: true,
-                  visibleToStudents: true,
-                },
-              },
-              group: { select: { id: true, name: true, code: true } },
-            },
-            orderBy: { updatedAt: 'desc' },
-          })
-        : Promise.resolve([]),
-    ]);
-
-    const quizEntries = attempts.map((a) => {
-      const occurredAt = a.submittedAt ?? a.startedAt;
-      const scoreHidden = !a.quiz.scoreVisible;
-      return {
-        id: `quiz:${a.id}`,
-        kind: 'quiz' as const,
-        title: a.quiz.name,
-        marks: scoreHidden ? null : a.score,
-        maxMarks: a.maxScore,
-        scoreHidden,
-        countsForLeaderboard: true,
-        status: a.status,
-        occurredAt,
-        recordedAt: a.submittedAt ?? a.updatedAt,
-        activityDate: istYmd(a.quiz.scheduledDate),
-        groupName: null as string | null,
-      };
-    });
-
-    const individualEntries = individualScores.map((s) => ({
-      id: `activity:${s.id}`,
-      kind: 'individual_activity' as const,
-      title: s.activity.name,
-      marks: s.marks,
-      maxMarks: s.activity.maxMarks,
-      scoreHidden: false,
-      countsForLeaderboard: s.activity.countsForLeaderboard,
-      status: null as string | null,
-      occurredAt: s.updatedAt,
-      recordedAt: s.updatedAt,
-      activityDate: istYmd(s.activity.activityDate),
-      groupName: null as string | null,
-      remarks: s.remarks,
-    }));
-
-    const groupEntries = groupScores.map((s) => ({
-      id: `group-activity:${s.id}`,
-      kind: 'group_activity' as const,
-      title: s.activity.name,
-      marks: s.marks,
-      maxMarks: s.activity.maxMarks,
-      scoreHidden: false,
-      countsForLeaderboard: s.activity.countsForLeaderboard,
-      status: null as string | null,
-      occurredAt: s.updatedAt,
-      recordedAt: s.updatedAt,
-      activityDate: istYmd(s.activity.activityDate),
-      groupName: s.group.name,
-      remarks: s.remarks,
-    }));
-
-    const entries = [...quizEntries, ...individualEntries, ...groupEntries].sort(
-      (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
-    );
-
-    const quizPoints = quizEntries.reduce(
-      (sum, e) => sum + (e.scoreHidden || e.marks == null ? 0 : e.marks),
-      0,
-    );
-    const activityPoints = individualEntries
-      .filter((e) => e.countsForLeaderboard)
-      .reduce((sum, e) => sum + (e.marks ?? 0), 0);
-
-    res.json({
-      summary: {
-        quizPoints,
-        activityPoints,
-        total: quizPoints + activityPoints,
-      },
-      attempts: attempts.map((a) => ({
-        id: a.id,
-        quizId: a.quizId,
-        quizName: a.quiz.name,
-        scheduledDate: istYmd(a.quiz.scheduledDate),
-        status: a.status,
-        score: a.quiz.scoreVisible ? a.score : null,
-        maxScore: a.maxScore,
-        startedAt: a.startedAt,
-        submittedAt: a.submittedAt,
-        scoreHidden: !a.quiz.scoreVisible,
-      })),
-      activities: individualEntries.map((e) => ({
-        id: e.id.replace(/^activity:/, ''),
-        name: e.title,
-        marks: e.marks,
-        maxMarks: e.maxMarks,
-        activityDate: e.activityDate,
-        recordedAt: e.recordedAt,
-        countsForLeaderboard: e.countsForLeaderboard,
-        remarks: e.remarks ?? null,
-      })),
-      groupActivities: groupEntries.map((e) => ({
-        id: e.id.replace(/^group-activity:/, ''),
-        name: e.title,
-        marks: e.marks,
-        maxMarks: e.maxMarks,
-        activityDate: e.activityDate,
-        recordedAt: e.recordedAt,
-        countsForLeaderboard: e.countsForLeaderboard,
-        groupName: e.groupName,
-        remarks: e.remarks ?? null,
-      })),
-      entries,
-    });
+    const history = await buildStudentScoreHistory(req.auth!.sub);
+    res.json(history);
   } catch (err) {
     next(err);
   }
@@ -596,6 +435,18 @@ studentsRouter.get('/ids', requireAuth, requireAdmin, async (req, res, next) => 
     const where = studentListWhere(req);
     const rows = await prisma.student.findMany({ where, select: { id: true } });
     res.json({ ids: rows.map((r) => r.id), total: rows.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/:id/history', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const history = await buildStudentScoreHistory(req.params.id, {
+      revealScores: true,
+      includeHiddenActivities: true,
+    });
+    res.json(history);
   } catch (err) {
     next(err);
   }

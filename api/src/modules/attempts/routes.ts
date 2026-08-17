@@ -69,7 +69,9 @@ attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: A
       throw new AppError(400, "Today's quiz has ended.", 'ENDED');
     }
 
-    await assertTodayAttendanceMarked(req.auth!.sub);
+    if (quiz.requireAttendance) {
+      await assertTodayAttendanceMarked(req.auth!.sub);
+    }
 
     const orders = await buildAttemptOrders(quiz.id, quiz.questionShuffle, quiz.optionShuffle);
     const startedAt = new Date();

@@ -22,5 +22,10 @@ export type StudentUser = {
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
   medicalCondition: string | null;
+  emergencyContact: {
+    name: string | null;
+    phone: string | null;
+    relationship: string | null;
+  };
   role: 'student';
 };

@@ -5,6 +5,7 @@ export function TableSortSelect<K extends string>({
   sortBy,
   sortDir,
   onSort,
+  onSetSort,
   onClear,
   options,
   defaultLabel = 'Default',
@@ -13,6 +14,7 @@ export function TableSortSelect<K extends string>({
   sortBy: K | '';
   sortDir: SortDir;
   onSort: (column: K) => void;
+  onSetSort?: (column: K | '', dir?: SortDir) => void;
   onClear?: () => void;
   options: { value: K; label: string }[];
   defaultLabel?: string;
@@ -20,13 +22,16 @@ export function TableSortSelect<K extends string>({
 }) {
   return (
     <Select
-      value={sortBy || 'default'}
+      value={sortBy ? `${sortBy}:${sortDir}` : 'default'}
       onValueChange={(value) => {
         if (value === 'default') {
-          onClear?.();
+          if (onSetSort) onSetSort('');
+          else onClear?.();
           return;
         }
-        onSort(value as K);
+        const [column, direction] = value.split(':') as [K, SortDir];
+        if (onSetSort) onSetSort(column, direction);
+        else onSort(column);
       }}
     >
       <SelectTrigger className={className}>
@@ -34,13 +39,15 @@ export function TableSortSelect<K extends string>({
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          <SelectItem value="default">{defaultLabel}</SelectItem>
-          {options.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              {opt.label}
-              {sortBy === opt.value ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
-            </SelectItem>
-          ))}
+          <SelectItem value="default">Clear sort · {defaultLabel}</SelectItem>
+          {options.flatMap((opt) => [
+            <SelectItem key={`${opt.value}:asc`} value={`${opt.value}:asc`}>
+              {opt.label} · ascending
+            </SelectItem>,
+            <SelectItem key={`${opt.value}:desc`} value={`${opt.value}:desc`}>
+              {opt.label} · descending
+            </SelectItem>,
+          ])}
         </SelectGroup>
       </SelectContent>
     </Select>

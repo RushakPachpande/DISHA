@@ -56,6 +56,8 @@ export function GroupsPage() {
   const [membersGroupId, setMembersGroupId] = useState<string | null>(null);
   const [movingStudentId, setMovingStudentId] = useState<string | null>(null);
   const [moveReset, setMoveReset] = useState(0);
+  const [createError, setCreateError] = useState('');
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
   const list = useQuery({
     queryKey: ['groups-all'],
@@ -67,6 +69,11 @@ export function GroupsPage() {
   const moveTargets = groups.filter((g) => g.active && g.id !== membersGroupId);
 
   async function create() {
+    if (!name.trim()) {
+      setCreateError('Group name is required.');
+      return;
+    }
+    setCreateError('');
     setCreating(true);
     try {
       await api('/api/groups', { method: 'POST', body: JSON.stringify({ name }) });
@@ -82,6 +89,12 @@ export function GroupsPage() {
 
   async function saveEdit(active = editActive) {
     if (!editTarget) return;
+    const nextErrors: Record<string, string> = {};
+    if (!editName.trim()) nextErrors.name = 'Group name is required.';
+    if (!editCode.trim()) nextErrors.code = 'Group code is required.';
+    if (!Number.isInteger(editCapacity) || editCapacity < 1) nextErrors.capacity = 'Capacity must be a positive whole number.';
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
       await api(`/api/groups/${editTarget.id}`, {
@@ -110,6 +123,7 @@ export function GroupsPage() {
     setEditCode(g.code);
     setEditCapacity(g.capacity);
     setEditActive(g.active);
+    setEditErrors({});
   }
 
   async function moveStudent(studentId: string, targetGroupId: string) {
@@ -136,10 +150,13 @@ export function GroupsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader title="Groups" description="Create groups, view members, and move students between groups." />
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Input placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)} />
-        <Button disabled={creating || !name.trim()} onClick={() => void create()}>
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Input placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
+          {createError ? <p className="text-sm text-destructive">{createError}</p> : null}
+        </div>
+        <Button disabled={creating} onClick={() => void create()}>
           {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-          Add
+          {creating ? 'Adding…' : 'Add'}
         </Button>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -256,6 +273,7 @@ export function GroupsPage() {
       <Dialog
         open={!!editTarget}
         onOpenChange={(open) => {
+          if (saving) return;
           if (!open) setEditTarget(null);
         }}
       >
@@ -263,14 +281,17 @@ export function GroupsPage() {
           <DialogHeader>
             <DialogTitle>Edit group</DialogTitle>
           </DialogHeader>
+          <fieldset disabled={saving} className="contents">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="group-name">Name</Label>
-              <Input id="group-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+              <Input id="group-name" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={saving} aria-invalid={!!editErrors.name} />
+              {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="group-code">Code</Label>
-              <Input id="group-code" value={editCode} onChange={(e) => setEditCode(e.target.value)} />
+              <Input id="group-code" value={editCode} onChange={(e) => setEditCode(e.target.value)} disabled={saving} aria-invalid={!!editErrors.code} />
+              {editErrors.code ? <p className="text-sm text-destructive">{editErrors.code}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="group-capacity">Capacity</Label>
@@ -280,19 +301,23 @@ export function GroupsPage() {
                 min={1}
                 value={editCapacity}
                 onChange={(e) => setEditCapacity(Number(e.target.value))}
+                disabled={saving}
+                aria-invalid={!!editErrors.capacity}
               />
+              {editErrors.capacity ? <p className="text-sm text-destructive">{editErrors.capacity}</p> : null}
             </div>
             <label className="flex items-center justify-between gap-3 text-sm">
               Active
-              <Switch checked={editActive} onCheckedChange={setEditActive} />
+              <Switch checked={editActive} onCheckedChange={setEditActive} disabled={saving} />
             </label>
           </div>
+          </fieldset>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)}>
+            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
               Cancel
             </Button>
             <Button
-              disabled={saving || !editName.trim() || !editCode.trim()}
+              disabled={saving}
               onClick={() => {
                 if (editTarget?.active && !editActive) {
                   setDeactivateTarget(editTarget);
@@ -302,7 +327,7 @@ export function GroupsPage() {
               }}
             >
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              Save changes
+              {saving ? 'Saving changes…' : 'Save changes'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -77,7 +77,7 @@ export function StudentShell() {
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
         <Outlet />
       </main>
-      <nav className="fixed inset-x-0 bottom-0 flex border-t bg-card pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-card/98 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur md:hidden">
         {tabs.map((t) => {
           const Icon = t.icon;
           return (
@@ -87,17 +87,17 @@ export function StudentShell() {
               end={t.end}
               className={({ isActive }) =>
                 cn(
-                  'relative flex flex-1 flex-col items-center gap-1 py-3 text-xs transition-colors duration-150',
-                  isActive ? 'text-primary' : 'text-muted-foreground',
+                  'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2.5 text-[0.65rem] font-medium transition-colors duration-150',
+                  isActive ? 'bg-primary/10 text-primary dark:bg-primary/20' : 'text-muted-foreground',
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <Icon className="size-5" />
-                  {t.label}
+                  <Icon className="size-5 shrink-0" />
+                  <span className="max-w-full truncate">{t.label}</span>
                   {isActive ? (
-                    <span className="absolute inset-x-5 bottom-1 h-0.5 rounded-full bg-brand-green" />
+                    <span className="absolute inset-x-4 bottom-0.5 h-0.5 rounded-full bg-brand-green" />
                   ) : null}
                 </>
               )}

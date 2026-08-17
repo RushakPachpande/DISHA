@@ -18,9 +18,16 @@ export function AdminLoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (!email.trim()) nextErrors.email = 'Email is required.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    if (!password) nextErrors.password = 'Password is required.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
       await login(email, password);
@@ -38,12 +45,15 @@ export function AdminLoginPage() {
         <BrandMark
           variant="hero"
           size="lg"
-          subtitle="DISHA Admin"
           className="items-center text-center"
         />
         <div className="max-w-md text-center">
-          <p className="font-display text-4xl font-extrabold tracking-tight text-foreground">
-            Engage · Compete · Learn
+          <p className="font-display text-4xl font-extrabold tracking-tight">
+            <span className="text-primary">Engage</span>
+            <span className="text-muted-foreground"> · </span>
+            <span className="text-brand-green">Compete</span>
+            <span className="text-muted-foreground"> · </span>
+            <span className="text-primary">Learn</span>
           </p>
           <p className="mt-3 text-base text-muted-foreground">
             Operational control for attendance, quizzes, and leaderboards.
@@ -66,11 +76,13 @@ export function AdminLoginPage() {
                 <FieldGroup>
                   <Field>
                     <FieldLabel>Email</FieldLabel>
-                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={busy} aria-invalid={!!errors.email} />
+                    {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
                   </Field>
                   <Field>
                     <FieldLabel>Password</FieldLabel>
-                    <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required />
+                    <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required disabled={busy} aria-invalid={!!errors.password} />
+                    {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
                   </Field>
                 </FieldGroup>
                 <Button type="submit" size="lg" disabled={busy}>

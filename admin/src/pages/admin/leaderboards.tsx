@@ -10,12 +10,14 @@ import { TableSortSelect } from '@/components/table-sort-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { sortRecords } from '@/lib/sort-records';
@@ -83,6 +85,54 @@ type Board = {
   rows: IndividualRow[] | GroupRow[];
 };
 
+type BreakdownTarget =
+  | { kind: 'individual'; id: string; name: string }
+  | { kind: 'group'; id: string; name: string };
+
+type StudentHistory = {
+  student?: { fullName: string; email: string };
+  summary: { quizPoints: number; activityPoints: number; total: number };
+  attempts: {
+    id: string;
+    quizName: string;
+    scheduledDate: string;
+    status: string;
+    score: number | null;
+    maxScore: number;
+  }[];
+  activities: {
+    id: string;
+    name: string;
+    marks: number;
+    maxMarks: number;
+    activityDate: string;
+  }[];
+  groupActivities: {
+    id: string;
+    name: string;
+    marks: number;
+    maxMarks: number;
+    activityDate: string;
+    groupName: string;
+  }[];
+};
+
+type GroupHistory = {
+  group: { name: string; code: string };
+  summary: { quizPoints: number; activityPoints: number; memberPoints: number; total: number };
+  members: {
+    studentId: string;
+    fullName: string;
+    email: string;
+    quizPoints: number;
+    activityPoints: number;
+    total: number;
+  }[];
+  attempts: (StudentHistory['attempts'][number] & { studentId: string; studentName: string })[];
+  activities: (StudentHistory['activities'][number] & { studentId: string; studentName: string })[];
+  groupActivities: StudentHistory['groupActivities'];
+};
+
 const UNASSIGNED = '__unassigned__';
 
 function isForbidden(err: unknown) {
@@ -111,9 +161,275 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
+function scoreLabel(score: number | null, maxScore: number) {
+  return score == null ? 'Hidden' : `${score} / ${maxScore}`;
+}
+
+function ScoreBreakdownDialog({
+  target,
+  onOpenChange,
+}: {
+  target: BreakdownTarget | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const studentHistory = useQuery({
+    queryKey: ['admin-student-history', target?.kind === 'individual' ? target.id : null],
+    queryFn: () => api<StudentHistory>(`/api/students/${target!.id}/history`),
+    enabled: target?.kind === 'individual',
+  });
+  const groupHistory = useQuery({
+    queryKey: ['admin-group-history', target?.kind === 'group' ? target.id : null],
+    queryFn: () => api<GroupHistory>(`/api/groups/${target!.id}/history`),
+    enabled: target?.kind === 'group',
+  });
+
+  const pending = target?.kind === 'individual' ? studentHistory.isPending : groupHistory.isPending;
+  const error = target?.kind === 'individual' ? studentHistory.isError : groupHistory.isError;
+  const student = studentHistory.data;
+  const group = groupHistory.data;
+  const memberActivityPoints = group?.members.reduce((sum, member) => sum + member.activityPoints, 0) ?? 0;
+
+  return (
+    <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[88svh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{target ? `${target.name} — score breakdown` : 'Score breakdown'}</DialogTitle>
+          <DialogDescription>
+            Quiz-wise and activity-wise points that explain this leaderboard total.
+          </DialogDescription>
+        </DialogHeader>
+        {pending ? (
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-28 w-full" />
+          </div>
+        ) : error ? (
+          <Alert variant="destructive">
+            <AlertDescription>Could not load the score breakdown.</AlertDescription>
+          </Alert>
+        ) : student && target?.kind === 'individual' ? (
+          <div className="flex flex-col gap-5">
+            <section>
+              <h3 className="mb-2 font-semibold">Quiz scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quiz</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {student.attempts.length ? (
+                      student.attempts.map((attempt) => (
+                        <TableRow key={attempt.id}>
+                          <TableCell className="font-medium">{attempt.quizName}</TableCell>
+                          <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                          <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                          <TableCell className="text-right">{scoreLabel(attempt.score, attempt.maxScore)}</TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+                          No quiz attempts yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3}>Quiz points</TableCell>
+                      <TableCell className="text-right">{student.summary.quizPoints}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-2 font-semibold">Activity scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Activity</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="text-right">Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...student.activities, ...student.groupActivities].length ? (
+                      [
+                        ...student.activities.map((entry) => ({ ...entry, type: 'Individual' })),
+                        ...student.groupActivities.map((entry) => ({ ...entry, type: 'Group' })),
+                      ].map((entry) => (
+                        <TableRow key={`${entry.type}-${entry.id}`}>
+                          <TableCell className="font-medium">{entry.name}</TableCell>
+                          <TableCell>{entry.type}</TableCell>
+                          <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell className="text-right">
+                            {entry.marks} / {entry.maxMarks}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+                          No activity scores yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3}>Leaderboard activity points</TableCell>
+                      <TableCell className="text-right">{student.summary.activityPoints}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={3} className="font-bold">
+                        Combined total
+                      </TableCell>
+                      <TableCell className="text-right font-bold">{student.summary.total}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+          </div>
+        ) : group && target?.kind === 'group' ? (
+          <div className="flex flex-col gap-5">
+            <section>
+              <h3 className="mb-2 font-semibold">Quiz scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quiz</TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {group.attempts.length ? (
+                      group.attempts.map((attempt) => (
+                        <TableRow key={attempt.id}>
+                          <TableCell className="font-medium">{attempt.quizName}</TableCell>
+                          <TableCell>{attempt.studentName}</TableCell>
+                          <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                          <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                          <TableCell className="text-right">{scoreLabel(attempt.score, attempt.maxScore)}</TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                          No quiz attempts yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4}>Quiz points</TableCell>
+                      <TableCell className="text-right">{group.summary.quizPoints}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-2 font-semibold">Activity scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Activity</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="text-right">Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...group.activities, ...group.groupActivities].length ? (
+                      [
+                        ...group.activities.map((entry) => ({
+                          ...entry,
+                          type: 'Individual',
+                          studentName: entry.studentName,
+                        })),
+                        ...group.groupActivities.map((entry) => ({
+                          ...entry,
+                          type: 'Group',
+                          studentName: '—',
+                        })),
+                      ].map((entry) => (
+                        <TableRow key={`${entry.type}-${entry.id}`}>
+                          <TableCell className="font-medium">{entry.name}</TableCell>
+                          <TableCell>{entry.type}</TableCell>
+                          <TableCell>{entry.studentName}</TableCell>
+                          <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell className="text-right">
+                            {entry.marks} / {entry.maxMarks}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                          No activity scores yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4}>Member activity points</TableCell>
+                      <TableCell className="text-right">{memberActivityPoints}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={4}>Group activity points</TableCell>
+                      <TableCell className="text-right">{group.summary.activityPoints}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={4} className="font-bold">
+                        Combined total
+                      </TableCell>
+                      <TableCell className="text-right font-bold">{group.summary.total}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function pendingCopy(reason?: string) {
   if (reason === 'no_quiz') return 'No quiz is scheduled yet.';
   return 'Leaderboard is not available.';
+}
+
+function breakdownRowProps(open: () => void) {
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    onClick: open,
+    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        open();
+      }
+    },
+  };
 }
 
 export function LeaderboardsPage() {
@@ -125,6 +441,7 @@ export function LeaderboardsPage() {
   const [specFilter, setSpecFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [target, setTarget] = useState<BreakdownTarget | null>(null);
   const { sortBy, sortDir, onSort, setSort } = useTableSort<LbSortKey>();
 
   const dailyPath =
@@ -164,6 +481,7 @@ export function LeaderboardsPage() {
     setGroupFilter('all');
     setSpecFilter('all');
     setSort('');
+    setTarget(null);
   }, [kind, period, setSort]);
 
 
@@ -489,6 +807,7 @@ export function LeaderboardsPage() {
                   sortBy={sortBy}
                   sortDir={sortDir}
                   onSort={onSort}
+                  onSetSort={setSort}
                   onClear={() => setSort('')}
                   options={kind === 'individual' ? INDIVIDUAL_SORT_OPTIONS : GROUP_SORT_OPTIONS}
                   defaultLabel="Rank"
@@ -552,7 +871,13 @@ export function LeaderboardsPage() {
                     <TableBody>
                       {kind === 'individual'
                         ? (pageRows as IndividualRow[]).map((r) => (
-                            <TableRow key={r.studentId} className={cn(!r.attempted && 'text-muted-foreground')}>
+                            <TableRow
+                              key={r.studentId}
+                              className={cn(!r.attempted && 'text-muted-foreground', 'cursor-pointer')}
+                              {...breakdownRowProps(() =>
+                                setTarget({ kind: 'individual', id: r.studentId, name: r.fullName }),
+                              )}
+                            >
                               <TableCell>
                                 <RankBadge rank={r.rank} />
                               </TableCell>
@@ -592,7 +917,13 @@ export function LeaderboardsPage() {
                             </TableRow>
                           ))
                         : (pageRows as GroupRow[]).map((r) => (
-                            <TableRow key={r.groupId} className={cn(!r.attempted && 'text-muted-foreground')}>
+                            <TableRow
+                              key={r.groupId}
+                              className={cn(!r.attempted && 'text-muted-foreground', 'cursor-pointer')}
+                              {...breakdownRowProps(() =>
+                                setTarget({ kind: 'group', id: r.groupId, name: r.groupName }),
+                              )}
+                            >
                               <TableCell>
                                 <RankBadge rank={r.rank} />
                               </TableCell>
@@ -621,7 +952,10 @@ export function LeaderboardsPage() {
                     cards={
                       kind === 'individual'
                         ? (pageRows as IndividualRow[]).map((r) => (
-                            <RecordCard key={r.studentId}>
+                            <RecordCard
+                              key={r.studentId}
+                              onClick={() => setTarget({ kind: 'individual', id: r.studentId, name: r.fullName })}
+                            >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-3">
                                   <RankBadge rank={r.rank} />
@@ -642,7 +976,10 @@ export function LeaderboardsPage() {
                             </RecordCard>
                           ))
                         : (pageRows as GroupRow[]).map((r) => (
-                            <RecordCard key={r.groupId}>
+                            <RecordCard
+                              key={r.groupId}
+                              onClick={() => setTarget({ kind: 'group', id: r.groupId, name: r.groupName })}
+                            >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-3">
                                   <RankBadge rank={r.rank} />
@@ -678,6 +1015,7 @@ export function LeaderboardsPage() {
           </Card>
         </>
       )}
+      <ScoreBreakdownDialog target={target} onOpenChange={(open) => { if (!open) setTarget(null); }} />
     </div>
   );
 }
