@@ -9,7 +9,7 @@ import { ChairmanPlayer } from '@/components/chairman-player';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, assetUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 type Playback = {
@@ -20,8 +20,9 @@ type Playback = {
 };
 
 function mediaSrcWithToken(url: string, token: string) {
-  const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}access_token=${encodeURIComponent(token)}`;
+  const resolved = assetUrl(url) ?? url;
+  const sep = resolved.includes('?') ? '&' : '?';
+  return `${resolved}${sep}access_token=${encodeURIComponent(token)}`;
 }
 
 function embedOpenUrl(playback: Playback): string {
@@ -79,11 +80,20 @@ type ChairmanVideoResponse = {
   playbackEnded: boolean;
   filename: string | null;
   playback: Playback | null;
+  mediaToken: string | null;
 };
 
-function nativeSrcFor(playback: Playback | null, token: string | null): string | null {
+function nativeSrcFor(
+  playback: Playback | null,
+  mediaToken: string | null,
+  sessionToken: string | null,
+): string | null {
   if (!playback) return null;
-  if (playback.mode === 'file' && token) return mediaSrcWithToken(playback.url, token);
+  if (playback.mode === 'file') {
+    const token = mediaToken || sessionToken;
+    if (!token) return null;
+    return mediaSrcWithToken(playback.url, token);
+  }
   if (playback.mode === 'direct') return playback.url;
   return null;
 }
@@ -94,6 +104,7 @@ export function ChairmanPage() {
   const [playError, setPlayError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localEnded, setLocalEnded] = useState(false);
+  const [playerKey, setPlayerKey] = useState(0);
   const markingEnded = useRef(false);
   const q = useQuery({
     queryKey: ['chairman'],
@@ -101,7 +112,7 @@ export function ChairmanPage() {
   });
 
   const playback = q.data?.playback ?? null;
-  const nativeSrc = nativeSrcFor(playback, token);
+  const nativeSrc = nativeSrcFor(playback, q.data?.mediaToken ?? null, token);
   const youtubeId = playback?.provider === 'youtube' ? playback.videoId : undefined;
   const isEmbed =
     playback?.provider === 'gdrive' ||
@@ -109,7 +120,13 @@ export function ChairmanPage() {
     (playback?.provider === 'youtube' && !youtubeId);
   const isHtml5 = playback?.mode === 'file' || playback?.mode === 'direct';
   const watched = Boolean(q.data?.playbackEnded) || localEnded;
-  const canContinue = q.isPending ? false : isHtml5 ? playError || !nativeSrc || watched : true;
+  const canContinue = q.isPending ? false : isHtml5 ? watched : true;
+
+  function retryPlayback() {
+    setPlayError(false);
+    setPlayerKey((key) => key + 1);
+    void q.refetch();
+  }
 
   async function markEnded() {
     if (localEnded || q.data?.playbackEnded || markingEnded.current) return;
@@ -161,10 +178,22 @@ export function ChairmanPage() {
       : null;
 
   let stage: ReactNode;
-  if (playerSrc) {
+  if (playError && playerSrc) {
+    stage = (
+      <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl bg-muted px-4 text-center text-muted-foreground">
+        <Play />
+        <p className="text-sm">The video could not start. Check your connection and try again.</p>
+        <Button type="button" variant="outline" onClick={retryPlayback}>
+          Retry
+        </Button>
+      </div>
+    );
+  } else if (playerSrc) {
     stage = (
       <ChairmanPlayer
+        key={playerKey}
         src={playerSrc}
+        youtube={Boolean(youtubeId)}
         onEnded={isHtml5 ? () => void markEnded() : undefined}
         onError={() => setPlayError(true)}
       />
@@ -195,7 +224,7 @@ export function ChairmanPage() {
       <Card className="mt-4 md:mt-6">
         <CardHeader>
           <CardTitle className="font-display text-2xl">Welcome, {user?.fullName ?? 'student'}</CardTitle>
-          <CardDescription>Welcome to the PGDM Induction Program.</CardDescription>
+          <CardDescription>Welcome to the DISHA Program.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {stage}

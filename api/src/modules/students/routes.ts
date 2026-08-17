@@ -15,6 +15,7 @@ import {
   resolveChairmanVideo,
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
+import { signMediaToken } from '../../lib/jwt.js';
 import { dailyGroup, dailyIndividual, overallIndividual } from '../../lib/leaderboard.js';
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
@@ -485,12 +486,17 @@ studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req
     if (!student) throw new AppError(404, 'Student not found');
     const settings = await getSettings();
     const playback = chairmanPlaybackForStudent(student);
+    const mediaToken =
+      playback?.mode === 'file' && student.chairmanVideoFilename
+        ? signMediaToken({ sub: student.id, filename: student.chairmanVideoFilename })
+        : null;
     res.json({
       enabled: settings.chairmanVideoEnabled,
       viewed: student.chairmanVideoViewed,
       playbackEnded: student.chairmanVideoPlaybackEnded,
       filename: student.chairmanVideoFilename,
       playback,
+      mediaToken,
       url: playback?.mode === 'file' ? playback.url : null,
     });
   } catch (err) {

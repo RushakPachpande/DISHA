@@ -18,6 +18,7 @@ import {
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { chairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
+import { getSettings } from '../../lib/settings.js';
 
 const registerSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
@@ -27,6 +28,7 @@ const registerSchema = z.object({
   confirmPassword: z.string().min(8),
   phone: z.string().min(10),
   specializationId: z.string().uuid(),
+  agreedToPolicy: z.boolean().optional(),
 });
 
 const loginSchema = z.object({
@@ -71,6 +73,10 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     const body = req.body as z.infer<typeof registerSchema>;
     if (body.password !== body.confirmPassword) {
       throw new AppError(400, 'Passwords do not match', 'PASSWORD_MISMATCH');
+    }
+    const settings = await getSettings();
+    if (settings.registrationPolicyEnabled && body.agreedToPolicy !== true) {
+      throw new AppError(400, 'You must agree to the policy to register');
     }
     const email = normalizeEmail(body.email);
     const phone = normalizePhone(body.phone);

@@ -1,11 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
-import { verifyToken, JwtPayload, JwtRole } from '../lib/jwt.js';
+import { verifyToken, JwtPayload, JwtRole, tryVerifyMediaToken, type MediaJwtPayload } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../lib/errors.js';
 import { sessionStatus, touchSessionActivity } from '../lib/auth-sessions.js';
 
 export type AuthedRequest = Request & {
   auth?: JwtPayload;
+  mediaAuth?: MediaJwtPayload;
 };
 
 function readAccessToken(req: Request, allowQueryToken: boolean) {
@@ -73,6 +74,15 @@ export async function requireAuth(req: AuthedRequest, _res: Response, next: Next
 
 export async function requireMediaAuth(req: AuthedRequest, _res: Response, next: NextFunction) {
   try {
+    const token = readAccessToken(req, true);
+    if (token) {
+      const media = tryVerifyMediaToken(token);
+      if (media) {
+        req.mediaAuth = media;
+        next();
+        return;
+      }
+    }
     await authenticate(req, true);
     next();
   } catch (err) {

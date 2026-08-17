@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 
-const apiRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+export const apiRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 function resolveEnvPath(): string | undefined {
   // Prefer by NODE_ENV, but always fall through so Prisma CLI works when

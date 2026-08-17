@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
-import { Home, Trophy, UserRound, ClipboardList, LogOut } from 'lucide-react';
+import { Home, Trophy, UserRound, ClipboardList, LogOut, PenLine } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { BrandMark } from '@/components/brand';
@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button';
 
 const tabs = [
   { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/quiz', label: 'Quiz', icon: ClipboardList },
+  { to: '/quiz', label: 'BrainPulses', icon: ClipboardList },
+  { to: '/reflection', label: 'Reflection', icon: PenLine },
   { to: '/leaderboard', label: 'Ranks', icon: Trophy },
   { to: '/profile', label: 'Profile', icon: UserRound },
 ];

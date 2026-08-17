@@ -27,6 +27,7 @@ type AuthState = {
     confirmPassword: string;
     phone: string;
     specializationId: string;
+    agreedToPolicy?: boolean;
   }) => Promise<Onboarding>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
@@ -150,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       confirmPassword: string;
       phone: string;
       specializationId: string;
+      agreedToPolicy?: boolean;
     }) => {
       const data = await api<{ token: string; user: StudentUser; onboarding: Onboarding }>('/api/auth/register', {
         method: 'POST',

@@ -33,12 +33,12 @@ export function BrandMark({ subtitle, variant = 'header', className, inverted }:
       <div className={cn('min-w-0', hero ? 'mt-2' : 'flex flex-col justify-center')}>
         <p
           className={cn(
-            'font-display font-semibold tracking-tight text-balance leading-tight',
-            hero ? 'text-lg' : 'max-w-36 text-base sm:max-w-none sm:text-lg md:max-w-40',
-            inverted ? 'text-white' : 'text-foreground',
+            'font-semibold tracking-[0.18em] text-balance uppercase leading-tight',
+            hero ? 'text-2xl' : 'text-xl sm:text-2xl md:text-3xl',
+            inverted ? 'text-white' : 'text-brand-green',
           )}
         >
-          PGDM Induction
+          DISHA
         </p>
         {subtitle ? (
           <p className={cn('mt-0.5 text-xs leading-snug sm:text-sm', inverted ? 'text-white/70' : 'text-muted-foreground')}>

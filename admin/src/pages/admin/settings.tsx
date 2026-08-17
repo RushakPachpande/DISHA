@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, assetUrl } from '@/lib/api';
 
 type Settings = {
   chairmanVideoEnabled: boolean;
@@ -21,6 +21,9 @@ type Settings = {
   campusLatitude: number;
   campusLongitude: number;
   geofenceRadiusMeters: number;
+  registrationPolicyEnabled: boolean;
+  registrationPolicyFilename: string | null;
+  registrationPolicyLabel: string;
 };
 
 type SettingsForm = Omit<Settings, 'campusLatitude' | 'campusLongitude'> & {
@@ -39,6 +42,7 @@ function toForm(settings: Settings): SettingsForm {
 export function SettingsPage() {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
+  const [uploadingPolicy, setUploadingPolicy] = useState(false);
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ settings: Settings }>('/api/admin/settings') });
   const files = useQuery({
     queryKey: ['chairman-files'],
@@ -74,7 +78,7 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description="Campus geofence, group defaults, and chairman video fallback." />
+      <PageHeader title="Settings" description="Campus geofence, group defaults, registration policy, and chairman video fallback." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
@@ -161,6 +165,80 @@ export function SettingsPage() {
               <FieldLabel>Default group capacity</FieldLabel>
               <Input type="number" value={form.defaultGroupCapacity} onChange={(e) => set('defaultGroupCapacity', Number(e.target.value))} />
             </Field>
+          </CardContent>
+        </Card>
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <CardTitle>Registration policy</CardTitle>
+            <CardDescription>Students must agree to this PDF before creating an account.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <Field orientation="horizontal">
+                <FieldLabel>Require agreement</FieldLabel>
+                <Switch
+                  checked={form.registrationPolicyEnabled}
+                  onCheckedChange={(v) => set('registrationPolicyEnabled', v)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Link label</FieldLabel>
+                <Input
+                  value={form.registrationPolicyLabel}
+                  onChange={(e) => set('registrationPolicyLabel', e.target.value)}
+                  placeholder="Terms & Conditions"
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Policy PDF</FieldLabel>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    disabled={uploadingPolicy}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setUploadingPolicy(true);
+                      try {
+                        const body = new FormData();
+                        body.append('file', file);
+                        const res = await api<{ settings: Settings; filename: string }>(
+                          '/api/admin/settings/policy',
+                          { method: 'POST', body },
+                        );
+                        setForm((prev) =>
+                          prev ? { ...prev, registrationPolicyFilename: res.settings.registrationPolicyFilename } : prev,
+                        );
+                        await qc.invalidateQueries({ queryKey: ['settings'] });
+                        toast.success('Policy PDF uploaded');
+                      } catch (err) {
+                        toast.error(err instanceof ApiError ? err.message : 'Upload failed');
+                      } finally {
+                        setUploadingPolicy(false);
+                      }
+                    }}
+                  />
+                  {uploadingPolicy ? <Spinner /> : null}
+                </div>
+                {form.registrationPolicyFilename ? (
+                  <p className="text-sm text-muted-foreground">
+                    Current file:{' '}
+                    <a
+                      href={assetUrl(`/api/public/policies/${encodeURIComponent(form.registrationPolicyFilename)}`) ?? '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      {form.registrationPolicyFilename}
+                    </a>
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No PDF uploaded yet.</p>
+                )}
+              </Field>
+            </FieldGroup>
           </CardContent>
         </Card>
       </div>

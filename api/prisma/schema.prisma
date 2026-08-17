@@ -44,6 +44,12 @@ enum ActivityStatus {
   completed
 }
 
+enum ReflectionStatus {
+  draft
+  published
+  closed
+}
+
 model AdminUser {
   id             String    @id @default(uuid())
   email          String    @unique
@@ -89,6 +95,7 @@ model Student {
   attempts         QuizAttempt[]
   reattemptGrants  ReattemptGrant[]
   individualActivityScores IndividualActivityScore[]
+  reflectionSubmissions    ReflectionSubmission[]
 
   @@index([groupId])
   @@index([specializationId])
@@ -383,4 +390,66 @@ model GroupActivityScore {
   @@unique([activityId, groupId])
   @@index([groupId])
   @@map("group_activity_scores")
+}
+
+model Reflection {
+  id            String           @id @default(uuid())
+  title         String
+  scheduledDate DateTime         @map("scheduled_date") @db.Date
+  startsAt      DateTime         @map("starts_at")
+  endsAt        DateTime         @map("ends_at")
+  status        ReflectionStatus @default(draft)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  questions   ReflectionQuestion[]
+  submissions ReflectionSubmission[]
+
+  @@index([scheduledDate, status])
+  @@map("reflections")
+}
+
+model ReflectionQuestion {
+  id           String   @id @default(uuid())
+  reflectionId String   @map("reflection_id")
+  text         String
+  orderIndex   Int      @map("order_index")
+  required     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
+  answers    ReflectionAnswer[]
+
+  @@index([reflectionId])
+  @@map("reflection_questions")
+}
+
+model ReflectionSubmission {
+  id           String   @id @default(uuid())
+  reflectionId String   @map("reflection_id")
+  studentId    String   @map("student_id")
+  submittedAt  DateTime @default(now()) @map("submitted_at")
+
+  reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
+  student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers    ReflectionAnswer[]
+
+  @@unique([reflectionId, studentId])
+  @@index([studentId])
+  @@map("reflection_submissions")
+}
+
+model ReflectionAnswer {
+  id           String @id @default(uuid())
+  submissionId String @map("submission_id")
+  questionId   String @map("question_id")
+  text         String
+
+  submission ReflectionSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question   ReflectionQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, questionId])
+  @@index([questionId])
+  @@map("reflection_answers")
 }

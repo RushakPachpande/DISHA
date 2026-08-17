@@ -332,7 +332,7 @@ function RankList({
 
 export function LeaderboardPage() {
   const { user } = useAuth();
-  const [kind, setKind] = useState<Kind>('individual');
+  const [kind, setKind] = useState<Kind>('group');
   const [period, setPeriod] = useState<Period>('daily');
 
   const dailyPath =

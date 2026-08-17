@@ -10,18 +10,25 @@ import { PasswordRequirements } from '@/components/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, assetUrl } from '@/lib/api';
 
 function onboardingPath(step: 'profile' | 'chairman' | 'group' | 'dashboard') {
   if (step === 'dashboard') return '/';
   return `/onboarding/${step}`;
 }
+
+type PolicyInfo = {
+  enabled: boolean;
+  label: string;
+  url: string | null;
+};
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -33,6 +40,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [specializationId, setSpecializationId] = useState('');
+  const [agreedToPolicy, setAgreedToPolicy] = useState(false);
   const [busy, setBusy] = useState(false);
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const tooShort = password.length > 0 && password.length < 8;
@@ -40,10 +48,17 @@ export function RegisterPage() {
     queryKey: ['specializations'],
     queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
   });
+  const policy = useQuery({
+    queryKey: ['registration-policy'],
+    queryFn: () => api<PolicyInfo>('/api/public/registration-policy'),
+  });
+  const policyRequired = Boolean(policy.data?.enabled);
+  const policyUrl = assetUrl(policy.data?.url);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (password.length < 8 || password !== confirmPassword || !specializationId) return;
+    if (policyRequired && !agreedToPolicy) return;
     setBusy(true);
     try {
       const onboarding = await register({
@@ -54,6 +69,7 @@ export function RegisterPage() {
         password,
         confirmPassword,
         specializationId,
+        agreedToPolicy: policyRequired ? true : undefined,
       });
       toast.success('Your account has been created successfully.');
       navigate(onboardingPath(onboarding.nextStep));
@@ -66,7 +82,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell>
-      <BrandMark variant="hero" subtitle="PGDM Induction" />
+      <BrandMark variant="hero" subtitle="DISHA" />
       <Card className="mt-6">
         <CardHeader>
           <CardTitle className="font-display text-2xl">Create your account</CardTitle>
@@ -165,13 +181,46 @@ export function RegisterPage() {
                   </SelectContent>
                 </Select>
               </Field>
+              {policyRequired ? (
+                <Field>
+                  <label className="flex items-start gap-3 text-sm leading-snug">
+                    <Checkbox
+                      id="policy"
+                      checked={agreedToPolicy}
+                      onCheckedChange={(value) => setAgreedToPolicy(value === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      I have read and agree to the{' '}
+                      {policyUrl ? (
+                        <a
+                          href={policyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          Terms &amp; Conditions
+                        </a>
+                      ) : (
+                        'Terms & Conditions'
+                      )}
+                    </span>
+                  </label>
+                </Field>
+              ) : null}
             </FieldGroup>
             <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
             <Button
               type="submit"
               size="lg"
-              disabled={busy || password.length < 8 || password !== confirmPassword || !specializationId}
+              disabled={
+                busy ||
+                password.length < 8 ||
+                password !== confirmPassword ||
+                !specializationId ||
+                (policyRequired && !agreedToPolicy)
+              }
             >
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Creating…' : 'Create account'}

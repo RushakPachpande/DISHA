@@ -10,6 +10,7 @@ const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
 
 const server = app.listen(env.PORT, env.HOST, () => {
   console.log(`Induction API listening on http://${env.HOST}:${env.PORT}`);
+  console.log(`Media directory: ${env.MEDIA_DIR}`);
   console.log(`Student app URL: ${resolveStudentAppUrl()}`);
   console.log(`Admin app URL: ${resolveAdminAppUrl()}`);
   console.log(`CORS origins: ${staticCorsOrigins().join(', ')}`);

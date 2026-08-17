@@ -51,7 +51,7 @@ export function BrandMark({
             inverted ? 'text-white' : 'text-foreground',
           )}
         >
-          Induction Admin
+          DISHA Admin
         </p>
         {subtitle ? (
           <p

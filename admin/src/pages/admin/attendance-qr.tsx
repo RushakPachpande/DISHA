@@ -354,7 +354,7 @@ export function AttendanceQrPage() {
       <div className="hero-mesh fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden text-foreground">
         <header className="flex shrink-0 flex-col items-center px-4 pt-4 pb-3">
           <div className="flex flex-col items-center">
-            <BrandMark variant="header" subtitle="PGDM Induction" className="md:flex-row md:gap-3" />
+            <BrandMark variant="header" subtitle="DISHA" className="md:flex-row md:gap-3" />
           </div>
           <div className="mt-4 flex w-full max-w-md flex-col items-center gap-1.5 border-t border-border/70 pt-4">
             <p className="font-display text-center text-xl font-bold tracking-wide text-foreground uppercase md:text-2xl">

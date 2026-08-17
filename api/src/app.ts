@@ -7,11 +7,12 @@ import path from 'path';
 import { env } from './config/env.js';
 import { corsOriginCallback } from './lib/cors-origin.js';
 import { errorHandler } from './lib/errors.js';
+import { requireMediaAuth } from './middleware/auth.js';
 import { authRouter } from './modules/auth/routes.js';
 import { studentsRouter } from './modules/students/routes.js';
 import { specializationsRouter } from './modules/specializations/routes.js';
 import { groupsRouter } from './modules/groups/routes.js';
-import { chairmanRouter } from './modules/chairman/routes.js';
+import { chairmanRouter, streamChairmanMediaFile } from './modules/chairman/routes.js';
 import { attendanceRouter } from './modules/attendance/routes.js';
 import { quizzesRouter } from './modules/quizzes/routes.js';
 import { attemptsRouter } from './modules/attempts/routes.js';
@@ -19,7 +20,9 @@ import { leaderboardsRouter } from './modules/leaderboards/routes.js';
 import { reportsRouter } from './modules/reports/routes.js';
 import { activitiesRouter } from './modules/activities/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
+import { reflectionsRouter } from './modules/reflections/routes.js';
 import { mountDbManageProxy } from './modules/db-manage/proxy.js';
+import { publicRouter } from './modules/public/routes.js';
 import { devRouter } from './modules/dev/routes.js';
 
 export function createApp() {
@@ -46,8 +49,13 @@ export function createApp() {
     max: 180,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) =>
-      req.method === 'GET' && req.originalUrl.split('?')[0].includes('/chairman/media/'),
+    skip: (req) => {
+      const pathname = req.originalUrl.split('?')[0];
+      return (
+        req.method === 'GET' &&
+        (pathname.includes('/chairman/media/') || pathname.startsWith('/media/chairman/'))
+      );
+    },
   });
   const authLimiter = rateLimit({
     windowMs: 60_000,
@@ -60,12 +68,14 @@ export function createApp() {
     '/media/questions',
     express.static(path.resolve(env.MEDIA_DIR, 'questions')),
   );
+  app.get('/media/chairman/:filename', requireMediaAuth, streamChairmanMediaFile);
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'induction-api', time: new Date().toISOString() });
   });
 
   app.use('/api', limiter);
+  app.use('/api/public', publicRouter);
   app.use('/api/auth', authLimiter, authRouter);
   app.use('/api/students', studentsRouter);
   app.use('/api/specializations', specializationsRouter);
@@ -77,6 +87,7 @@ export function createApp() {
   app.use('/api/activities', activitiesRouter);
   app.use('/api/leaderboards', leaderboardsRouter);
   app.use('/api/reports', reportsRouter);
+  app.use('/api/reflections', reflectionsRouter);
   app.use('/api/admin', adminRouter);
   if (process.env.NODE_ENV !== 'production') {
     app.use('/api/dev', devRouter);

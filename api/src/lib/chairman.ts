@@ -53,6 +53,10 @@ export function chairmanDir() {
   return path.resolve(env.MEDIA_DIR, 'chairman');
 }
 
+export function chairmanMediaPublicPath(filename: string) {
+  return `/media/chairman/${encodeURIComponent(path.basename(filename))}`;
+}
+
 export function chairmanFilePath(filename: string) {
   const safe = path.basename(filename);
   return path.join(chairmanDir(), safe);
@@ -303,9 +307,15 @@ export function chairmanPlaybackForStudent(student: {
     return tryParseChairmanVideoUrl(student.chairmanVideoUrl);
   }
   if (student.chairmanVideoFilename) {
+    if (!chairmanFileExists(student.chairmanVideoFilename)) {
+      console.warn(
+        `Chairman video file missing on disk: ${student.chairmanVideoFilename}`,
+      );
+      return null;
+    }
     return {
       mode: 'file',
-      url: `/api/chairman/media/${encodeURIComponent(student.chairmanVideoFilename)}`,
+      url: chairmanMediaPublicPath(student.chairmanVideoFilename),
       provider: 'file',
     };
   }

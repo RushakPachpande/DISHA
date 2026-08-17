@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
@@ -7,6 +9,28 @@ import { revokeAdminSessions } from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAdmin, requireAuth, type AuthedRequest } from '../../middleware/auth.js';
 import { getSettings, upsertSettings } from '../../lib/settings.js';
+import {
+  ensurePoliciesDir,
+  policiesDir,
+  sanitizePolicyFilename,
+} from '../../lib/policy.js';
+
+ensurePoliciesDir();
+
+const policyUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, policiesDir()),
+    filename: (_req, file, cb) => cb(null, sanitizePolicyFilename(file.originalname)),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype !== 'application/pdf' && !file.originalname.toLowerCase().endsWith('.pdf')) {
+      cb(new Error('Only PDF uploads are allowed'));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 const settingsSchema = z.object({
   chairmanVideoEnabled: z.boolean().optional(),
@@ -17,6 +41,8 @@ const settingsSchema = z.object({
   campusLatitude: z.number().optional(),
   campusLongitude: z.number().optional(),
   geofenceRadiusMeters: z.number().int().min(20).max(2000).optional(),
+  registrationPolicyEnabled: z.boolean().optional(),
+  registrationPolicyLabel: z.string().trim().min(1).max(80).optional(),
 });
 
 const changePasswordSchema = z.object({
@@ -78,6 +104,30 @@ adminRouter.put('/settings', requireAuth, requireAdmin, validateBody(settingsSch
     next(err);
   }
 });
+
+adminRouter.post(
+  '/settings/policy',
+  requireAuth,
+  requireAdmin,
+  policyUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) throw new AppError(400, 'PDF file is required');
+      const previous = await getSettings();
+      if (
+        previous.registrationPolicyFilename &&
+        previous.registrationPolicyFilename !== req.file.filename
+      ) {
+        const oldPath = `${policiesDir()}/${previous.registrationPolicyFilename}`;
+        fs.unlink(oldPath, () => undefined);
+      }
+      const settings = await upsertSettings({ registrationPolicyFilename: req.file.filename });
+      res.json({ settings, filename: req.file.filename });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 adminRouter.get('/stats', requireAuth, requireAdmin, async (_req, res, next) => {
   try {

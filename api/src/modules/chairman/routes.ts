@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
@@ -399,22 +399,29 @@ chairmanRouter.post('/upload', requireAuth, requireAdmin, upload.single('file'),
   }
 });
 
-chairmanRouter.get('/media/:filename', requireMediaAuth, async (req: AuthedRequest, res, next) => {
+export async function streamChairmanMediaFile(req: AuthedRequest, res: Response, next: NextFunction) {
   try {
     const filename = path.basename(req.params.filename);
     const filePath = chairmanFilePath(filename);
     if (!fs.existsSync(filePath)) {
       throw new AppError(404, 'Video not found');
     }
-    if (req.auth?.typ === 'student') {
+    if (req.mediaAuth) {
+      if (req.mediaAuth.filename !== filename) throw new AppError(403, 'Forbidden');
+    } else if (req.auth?.typ === 'student') {
       const student = await prisma.student.findUnique({ where: { id: req.auth.sub } });
       const settings = await getSettings();
       const allowed =
         student?.chairmanVideoFilename === filename || filename === settings.genericVideoFilename;
       if (!allowed) throw new AppError(403, 'Forbidden');
     }
-    res.sendFile(filePath, { acceptRanges: true });
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(filePath, { acceptRanges: true, headers: { 'Content-Type': 'video/mp4' } });
   } catch (err) {
     next(err);
   }
-});
+}
+
+chairmanRouter.get('/media/:filename', requireMediaAuth, streamChairmanMediaFile);

@@ -38,6 +38,12 @@ const QuizzesPage = lazy(() =>
 const QuizDetailPage = lazy(() =>
   import('@/pages/admin/quiz-detail').then((m) => ({ default: m.QuizDetailPage })),
 );
+const ReflectionsPage = lazy(() =>
+  import('@/pages/admin/reflections').then((m) => ({ default: m.ReflectionsPage })),
+);
+const ReflectionDetailPage = lazy(() =>
+  import('@/pages/admin/reflection-detail').then((m) => ({ default: m.ReflectionDetailPage })),
+);
 const ActivitiesPage = lazy(() =>
   import('@/pages/admin/activities').then((m) => ({ default: m.ActivitiesPage })),
 );
@@ -96,6 +102,8 @@ export default function App() {
                 <Route path="attendance/:id" element={<AttendanceQrPage />} />
                 <Route path="quizzes" element={<QuizzesPage />} />
                 <Route path="quizzes/:id" element={<QuizDetailPage />} />
+                <Route path="reflections" element={<ReflectionsPage />} />
+                <Route path="reflections/:id" element={<ReflectionDetailPage />} />
                 <Route path="activities" element={<ActivitiesPage />} />
                 <Route path="activities/:id" element={<ActivityDetailPage />} />
                 <Route path="chairman" element={<ChairmanPage />} />
