@@ -469,6 +469,8 @@ CloudBeaver is at `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/`. It
 CLOUDBEAVER_SERVER_URL=https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/
 ```
 
+Must be a single `https://…` URL (trailing slash). If the UI loads but GraphQL fails with `Illegal character in scheme name … https,http://…`, rebuild/restart the API so the CloudBeaver proxy sends one `X-Forwarded-Proto` value (`https`). Do not set `CB_SERVER_URL` / `CLOUDBEAVER_SERVER_URL` to a comma-joined scheme.
+
 ## E4 — Production environment file
 
 In production the API loads **`api/.env.prod` first**, then falls back to `api/.env` ([`api/src/config/load-env.ts`](api/src/config/load-env.ts)).

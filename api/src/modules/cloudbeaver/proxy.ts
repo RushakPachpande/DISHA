@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'http';
+import type { ClientRequest, IncomingMessage } from 'http';
 import type { Express, Request, RequestHandler } from 'express';
 import type { Socket } from 'net';
 import { createProxyMiddleware } from 'http-proxy-middleware';
@@ -15,6 +15,23 @@ function requestPath(req: IncomingMessage): string {
 function isCloudBeaverPath(req: IncomingMessage): boolean {
   const pathOnly = requestPath(req);
   return pathOnly === CLOUDBEAVER_PATH || pathOnly.startsWith(`${CLOUDBEAVER_PATH}/`);
+}
+
+function firstForwardedValue(value: string | string[] | undefined, fallback: string): string {
+  const raw = Array.isArray(value) ? value.join(',') : (value ?? fallback);
+  return raw.split(',')[0].trim() || fallback;
+}
+
+/** CloudBeaver parses X-Forwarded-Proto as a URI scheme; "https,http" crashes session open. */
+function setSingleForwardedHeaders(proxyReq: ClientRequest, req: IncomingMessage) {
+  const proto = firstForwardedValue(req.headers['x-forwarded-proto'], 'http');
+  const host = firstForwardedValue(
+    req.headers['x-forwarded-host'] ?? req.headers.host,
+    'localhost',
+  );
+  proxyReq.setHeader('x-forwarded-proto', proto);
+  proxyReq.setHeader('x-forwarded-host', host);
+  proxyReq.setHeader('forwarded', `proto=${proto};host=${host}`);
 }
 
 type UpgradeHandler = (req: IncomingMessage, socket: Socket, head: Buffer) => void;
@@ -39,10 +56,15 @@ export function mountCloudBeaverProxy(app: Express): void {
     target: env.CLOUDBEAVER_UPSTREAM,
     changeOrigin: true,
     ws: true,
-    xfwd: true,
     pathFilter: (pathname) =>
       pathname === CLOUDBEAVER_PATH || pathname.startsWith(`${CLOUDBEAVER_PATH}/`),
     on: {
+      proxyReq(proxyReq, req) {
+        setSingleForwardedHeaders(proxyReq, req);
+      },
+      proxyReqWs(proxyReq, req) {
+        setSingleForwardedHeaders(proxyReq, req);
+      },
       error(err, _req, res) {
         console.error('[cloudbeaver] proxy error:', err.message);
         if (res && 'writeHead' in res && typeof res.writeHead === 'function' && !res.headersSent) {
