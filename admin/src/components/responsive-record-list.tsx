@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 export function ResponsiveRecordList({
   table,
@@ -16,9 +17,32 @@ export function ResponsiveRecordList({
   );
 }
 
-export function RecordCard({ children }: { children: ReactNode }) {
+export function RecordCard({
+  children,
+  className,
+  onClick,
+}: {
+  children: ReactNode;
+  className?: string;
+  onClick?: () => void;
+}) {
   return (
-    <Card className="min-w-0 overflow-hidden">
+    <Card
+      className={cn('min-w-0 overflow-hidden', onClick && 'cursor-pointer', className)}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
       <CardContent className="flex min-w-0 flex-col gap-2 pt-4">{children}</CardContent>
     </Card>
   );

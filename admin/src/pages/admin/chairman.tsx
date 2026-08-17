@@ -671,6 +671,7 @@ export function ChairmanPage() {
               sortBy={mappingSort.sortBy}
               sortDir={mappingSort.sortDir}
               onSort={mappingSort.onSort}
+              onSetSort={mappingSort.setSort}
               onClear={() => mappingSort.setSort('firstName')}
               options={MAPPING_SORT_OPTIONS}
               defaultLabel="First name"
@@ -934,6 +935,7 @@ export function ChairmanPage() {
               sortBy={studentSort.sortBy}
               sortDir={studentSort.sortDir}
               onSort={studentSort.onSort}
+              onSetSort={studentSort.setSort}
               onClear={() => studentSort.setSort('')}
               options={CHAIRMAN_STUDENT_SORT_OPTIONS}
               defaultLabel="Newest first"

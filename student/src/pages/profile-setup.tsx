@@ -28,6 +28,11 @@ export function ProfileSetupPage() {
   const [lastName, setLastName] = useState(user?.lastName ?? legacy.lastName);
   const [specializationId, setSpecializationId] = useState(user?.specializationId ?? '');
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<{
+    firstName?: string;
+    lastName?: string;
+    specializationId?: string;
+  }>({});
   const specs = useQuery({
     queryKey: ['specializations'],
     queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
@@ -35,6 +40,12 @@ export function ProfileSetupPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    const nextErrors: typeof errors = {};
+    if (!firstName.trim()) nextErrors.firstName = 'First name is required.';
+    if (!lastName.trim()) nextErrors.lastName = 'Last name is required.';
+    if (!specializationId) nextErrors.specializationId = 'Select your specialization.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
       await api('/api/students/me', {
@@ -63,7 +74,7 @@ export function ProfileSetupPage() {
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
             <FieldGroup>
-              <Field>
+              <Field data-invalid={Boolean(errors.firstName) || undefined}>
                 <FieldLabel>Email</FieldLabel>
                 <Input value={user?.email ?? ''} disabled />
               </Field>
@@ -77,24 +88,30 @@ export function ProfileSetupPage() {
                   id="firstName"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
+                  aria-invalid={Boolean(errors.firstName)}
+                  disabled={busy}
                   required
                   autoComplete="given-name"
                 />
+                {errors.firstName ? <p className="text-sm text-destructive">{errors.firstName}</p> : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.lastName) || undefined}>
                 <FieldLabel htmlFor="lastName">Last name</FieldLabel>
                 <Input
                   id="lastName"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
+                  aria-invalid={Boolean(errors.lastName)}
+                  disabled={busy}
                   required
                   autoComplete="family-name"
                 />
+                {errors.lastName ? <p className="text-sm text-destructive">{errors.lastName}</p> : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.specializationId) || undefined}>
                 <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>
-                <Select value={specializationId || undefined} onValueChange={setSpecializationId}>
-                  <SelectTrigger id="spec">
+                <Select value={specializationId || undefined} onValueChange={setSpecializationId} disabled={busy}>
+                  <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
                     <SelectValue placeholder="Select specialization" />
                   </SelectTrigger>
                   <SelectContent>
@@ -107,9 +124,12 @@ export function ProfileSetupPage() {
                     </SelectGroup>
                   </SelectContent>
                 </Select>
+                {errors.specializationId ? (
+                  <p className="text-sm text-destructive">{errors.specializationId}</p>
+                ) : null}
               </Field>
             </FieldGroup>
-            <Button variant="success" size="lg" type="submit" disabled={busy || !specializationId}>
+            <Button variant="success" size="lg" type="submit" disabled={busy}>
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Saving…' : 'Continue'}
             </Button>

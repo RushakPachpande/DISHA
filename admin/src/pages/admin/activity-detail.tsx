@@ -113,11 +113,13 @@ export function ActivityDetailPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const debouncedQ = useDebounce(q, 250);
+  const [scoredFilter, setScoredFilter] = useState<'all' | 'scored' | 'unscored'>('all');
   const [editOpen, setEditOpen] = useState(false);
   const [scoreTarget, setScoreTarget] = useState<ScoreRow | null>(null);
   const [marks, setMarks] = useState('');
   const [remarks, setRemarks] = useState('');
   const [savingScore, setSavingScore] = useState(false);
+  const [scoreError, setScoreError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScoreRow | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importing, setImporting] = useState(false);
@@ -132,6 +134,11 @@ export function ActivityDetailPage() {
     visibleToStudents: true,
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editErrors, setEditErrors] = useState<{
+    name?: string;
+    maxMarks?: string;
+    activityDate?: string;
+  }>({});
 
   const detail = useQuery({
     queryKey: ['activity', id],
@@ -143,11 +150,12 @@ export function ActivityDetailPage() {
   });
 
   const scores = useQuery({
-    queryKey: ['activity-scores', id, debouncedQ],
+    queryKey: ['activity-scores', id, debouncedQ, scoredFilter],
     enabled: Boolean(id),
     queryFn: () => {
       const params = new URLSearchParams();
       if (debouncedQ) params.set('q', debouncedQ);
+      if (scoredFilter !== 'all') params.set('scored', scoredFilter);
       const qs = params.toString();
       return api<{ type: string; maxMarks: number; rows: ScoreRow[] }>(
         `/api/activities/${id}/scores${qs ? `?${qs}` : ''}`,
@@ -176,11 +184,20 @@ export function ActivityDetailPage() {
       countsForLeaderboard: activity.countsForLeaderboard,
       visibleToStudents: activity.visibleToStudents,
     });
+    setEditErrors({});
     setEditOpen(true);
   }
 
   async function saveEdit() {
     if (!id) return;
+    const nextErrors: typeof editErrors = {};
+    if (!editForm.name.trim()) nextErrors.name = 'Activity name is required.';
+    if (!Number.isInteger(editForm.maxMarks) || editForm.maxMarks < 1) {
+      nextErrors.maxMarks = 'Maximum marks must be a positive whole number.';
+    }
+    if (!editForm.activityDate) nextErrors.activityDate = 'Activity date is required.';
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setSavingEdit(true);
     try {
       await api(`/api/activities/${id}`, {
@@ -210,13 +227,14 @@ export function ActivityDetailPage() {
     setScoreTarget(row);
     setMarks(row.marks != null ? String(row.marks) : '');
     setRemarks(row.remarks ?? '');
+    setScoreError(null);
   }
 
   async function saveScore() {
     if (!id || !scoreTarget || !activity) return;
     const value = Number(marks);
     if (!Number.isInteger(value) || value < 0 || value > activity.maxMarks) {
-      toast.error(`Marks must be an integer between 0 and ${activity.maxMarks}`);
+      setScoreError(`Marks must be an integer between 0 and ${activity.maxMarks}.`);
       return;
     }
     setSavingScore(true);
@@ -415,14 +433,29 @@ export function ActivityDetailPage() {
         </div>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-        <Input
-          className="pl-8"
-          placeholder={activity.type === 'group' ? 'Search groups…' : 'Search students…'}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder={activity.type === 'group' ? 'Search groups…' : 'Search students…'}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <Select
+          value={scoredFilter}
+          onValueChange={(value) => setScoredFilter(value as typeof scoredFilter)}
+        >
+          <SelectTrigger className="sm:w-44" aria-label="Filter by score status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All records</SelectItem>
+            <SelectItem value="scored">Scored</SelectItem>
+            <SelectItem value="unscored">Not scored</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {scores.isPending ? (
@@ -440,6 +473,7 @@ export function ActivityDetailPage() {
                   <TableRow>
                     <TableHead>{activity.type === 'group' ? 'Group' : 'Student'}</TableHead>
                     <TableHead>Identifier</TableHead>
+                    {activity.type === 'individual' ? <TableHead>Group</TableHead> : null}
                     <TableHead>Marks</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-35">Actions</TableHead>
@@ -450,6 +484,9 @@ export function ActivityDetailPage() {
                     <TableRow key={r.entityId}>
                       <TableCell className="font-medium">{r.displayName}</TableCell>
                       <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
+                      {activity.type === 'individual' ? (
+                        <TableCell>{r.groupName ?? '—'}</TableCell>
+                      ) : null}
                       <TableCell>
                         {r.scored ? `${r.marks} / ${activity.maxMarks}` : '—'}
                       </TableCell>
@@ -484,6 +521,9 @@ export function ActivityDetailPage() {
                 <div>
                   <p className="font-medium">{r.displayName}</p>
                   <p className="text-sm text-muted-foreground">{r.identifier}</p>
+                  {activity.type === 'individual' ? (
+                    <p className="text-xs text-muted-foreground">Group: {r.groupName ?? 'Not assigned'}</p>
+                  ) : null}
                 </div>
                 {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
               </div>
@@ -516,13 +556,17 @@ export function ActivityDetailPage() {
               <Input
                 value={editForm.name}
                 onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                aria-invalid={Boolean(editErrors.name)}
+                disabled={savingEdit}
               />
+              {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
             </div>
             <div className="flex flex-col gap-2">
               <Label>Description</Label>
               <Textarea
                 value={editForm.description}
                 onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                disabled={savingEdit}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -535,7 +579,12 @@ export function ActivityDetailPage() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, maxMarks: Number(e.target.value) || 0 })
                   }
+                  aria-invalid={Boolean(editErrors.maxMarks)}
+                  disabled={savingEdit}
                 />
+                {editErrors.maxMarks ? (
+                  <p className="text-sm text-destructive">{editErrors.maxMarks}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Date</Label>
@@ -547,7 +596,11 @@ export function ActivityDetailPage() {
                       activityDate: d ? format(d, 'yyyy-MM-dd') : '',
                     })
                   }
+                  disabled={savingEdit}
                 />
+                {editErrors.activityDate ? (
+                  <p className="text-sm text-destructive">{editErrors.activityDate}</p>
+                ) : null}
               </div>
             </div>
             <div className="flex flex-col gap-2">
@@ -557,6 +610,7 @@ export function ActivityDetailPage() {
                 onValueChange={(v) =>
                   setEditForm({ ...editForm, status: v as Activity['status'] })
                 }
+                disabled={savingEdit}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -573,6 +627,7 @@ export function ActivityDetailPage() {
               <Switch
                 checked={editForm.countsForLeaderboard}
                 onCheckedChange={(v) => setEditForm({ ...editForm, countsForLeaderboard: v })}
+                disabled={savingEdit}
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border px-3 py-2">
@@ -580,14 +635,16 @@ export function ActivityDetailPage() {
               <Switch
                 checked={editForm.visibleToStudents}
                 onCheckedChange={(v) => setEditForm({ ...editForm, visibleToStudents: v })}
+                disabled={savingEdit}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditOpen(false)}>
+            <Button variant="outline" disabled={savingEdit} onClick={() => setEditOpen(false)}>
               Cancel
             </Button>
             <Button disabled={savingEdit} onClick={() => void saveEdit()}>
+              {savingEdit ? <Loader2 className="size-4 animate-spin" /> : null}
               {savingEdit ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>
@@ -616,18 +673,27 @@ export function ActivityDetailPage() {
                 max={activity.maxMarks}
                 value={marks}
                 onChange={(e) => setMarks(e.target.value)}
+                aria-invalid={Boolean(scoreError)}
+                disabled={savingScore}
               />
+              {scoreError ? <p className="text-sm text-destructive">{scoreError}</p> : null}
             </div>
             <div className="flex flex-col gap-2">
               <Label>Remarks</Label>
-              <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={2} />
+              <Textarea
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                rows={2}
+                disabled={savingScore}
+              />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setScoreTarget(null)}>
+            <Button variant="outline" disabled={savingScore} onClick={() => setScoreTarget(null)}>
               Cancel
             </Button>
             <Button disabled={savingScore} onClick={() => void saveScore()}>
+              {savingScore ? <Loader2 className="size-4 animate-spin" /> : null}
               {savingScore ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>

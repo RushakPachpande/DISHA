@@ -34,8 +34,12 @@ export function BrandMark({
         src={logo}
         alt="Audyogik Shikshan Mandal"
         className={cn(
-          'w-auto shrink-0 rounded-md object-contain',
-          large ? 'h-44 sm:h-52' : hero ? 'h-32 sm:h-36' : 'h-14 sm:h-16',
+          'h-auto w-auto max-w-full shrink-0 rounded-md object-contain',
+          large
+            ? 'max-h-44 sm:max-h-52 sm:max-w-80'
+            : hero
+              ? 'max-h-32 max-w-64 sm:max-h-36'
+              : 'max-h-14 max-w-40 sm:max-h-16',
           inverted && 'rounded-lg bg-white p-2 shadow-sm',
         )}
       />

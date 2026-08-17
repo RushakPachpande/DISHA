@@ -40,6 +40,11 @@ export function publicStudent(student: Student & { specialization?: { id: string
     chairmanVideoFilename: student.chairmanVideoFilename,
     chairmanVideoUrl: student.chairmanVideoUrl,
     medicalCondition: student.medicalCondition,
+    emergencyContact: {
+      name: student.emergencyContactName,
+      phone: student.emergencyContactPhone,
+      relationship: student.emergencyContactRelationship,
+    },
     isActive: student.isActive,
     role: 'student' as const,
   };

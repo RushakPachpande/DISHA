@@ -2,10 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Flame, Swords, Trophy, Zap } from 'lucide-react';
+import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
@@ -54,6 +63,33 @@ type Board = {
   rows: IndividualRow[] | GroupRow[];
 };
 
+type ScoreHistory = {
+  summary: { quizPoints: number; activityPoints: number; total: number };
+  attempts: {
+    id: string;
+    quizName: string;
+    scheduledDate: string;
+    status: string;
+    score: number | null;
+    maxScore: number;
+  }[];
+  activities: {
+    id: string;
+    name: string;
+    marks: number;
+    maxMarks: number;
+    activityDate: string;
+  }[];
+  groupActivities: {
+    id: string;
+    name: string;
+    marks: number;
+    maxMarks: number;
+    activityDate: string;
+    groupName: string;
+  }[];
+};
+
 function isForbidden(err: unknown) {
   return err instanceof ApiError && err.status === 403;
 }
@@ -95,83 +131,56 @@ function formatUpdated(iso?: string | null) {
   return `${formatDisplayDate(d)} - ${time}`;
 }
 
+const ARENA_ICONS = [Trophy, Swords, Flame] as const;
+
 function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind }) {
   const daily = period === 'daily';
   const group = kind === 'group';
+  const title = group
+    ? daily
+      ? 'Your squad can own the board'
+      : 'Group glory still up for grabs'
+    : daily
+      ? 'Be first on the board'
+      : 'The overall race hasn’t started';
+  const description = group
+    ? daily
+      ? 'No squad has scored yet. Finish today’s quiz together and put your group on the podium.'
+      : 'Overall group ranks combine member scores with group activity marks. Rally your teammates and climb.'
+    : daily
+      ? 'Nobody has locked in a score yet. Take the quiz, climb the ranks, and make the rest chase you.'
+      : 'Overall rankings combine quiz points and individual activity marks. Jump in, stack points, and claim your spot.';
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-brand-green/35 bg-[linear-gradient(145deg,color-mix(in_srgb,var(--brand-green)_14%,transparent),transparent_48%,color-mix(in_srgb,var(--medal-gold)_16%,transparent))] px-5 py-8 text-center sm:px-8">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-10 -right-8 size-36 rounded-full bg-medal-gold/15 blur-2xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-12 -left-10 size-40 rounded-full bg-brand-green/20 blur-2xl"
-      />
-
-      <div className="relative mx-auto flex max-w-sm flex-col items-center gap-4">
-        <div className="flex items-center gap-2">
-          <span className="flex size-10 items-center justify-center rounded-full bg-medal-gold text-medal-gold-foreground shadow-sm">
-            <Trophy className="size-5" />
-          </span>
-          <span className="flex size-10 items-center justify-center rounded-full bg-brand-green text-brand-green-foreground shadow-sm">
-            <Swords className="size-5" />
-          </span>
-          <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
-            <Flame className="size-5" />
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <p className="text-[0.7rem] font-semibold tracking-[0.2em] text-brand-green uppercase">
-            {daily ? 'Arena open' : 'Season standings'}
-          </p>
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-foreground">
-            {group
-              ? daily
-                ? 'Your squad can own the board'
-                : 'Group glory still up for grabs'
-              : daily
-                ? 'Be first on the board'
-                : 'The overall race hasn’t started'}
-          </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {group
-              ? daily
-                ? 'No squad has scored yet. Finish today’s quiz together and put your group on the podium.'
-                : 'Overall group ranks combine member scores with group activity marks. Rally your teammates and climb.'
-              : daily
-                ? 'Nobody has locked in a score yet. Take the quiz, climb the ranks, and make the rest chase you.'
-                : 'Overall rankings combine quiz points and individual activity marks. Jump in, stack points, and claim your spot.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
-          <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
-            <Zap className="size-3.5 text-medal-gold" />
-            Score high
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
-            <Trophy className="size-3.5 text-medal-gold" />
-            Climb fast
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
-            <Flame className="size-3.5 text-brand-green" />
-            Stay on top
-          </span>
-        </div>
-
-        {daily ? (
-          <Button asChild className="mt-1">
-            <Link to="/quiz">
-              <Zap className="size-4" />
-              Enter today’s quiz
-            </Link>
-          </Button>
-        ) : null}
+    <BrandEmptyState
+      kicker={daily ? 'Arena open' : 'Season standings'}
+      title={title}
+      description={description}
+      icons={ARENA_ICONS}
+    >
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
+        <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
+          <Zap className="size-3.5 text-primary" />
+          Score high
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
+          <Trophy className="size-3.5 text-brand-green" />
+          Climb fast
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
+          <Flame className="size-3.5 text-primary" />
+          Stay on top
+        </span>
       </div>
-    </div>
+      {daily ? (
+        <Button asChild className="mt-1">
+          <Link to="/quiz">
+            <Zap className="size-4" />
+            Enter today’s quiz
+          </Link>
+        </Button>
+      ) : null}
+    </BrandEmptyState>
   );
 }
 
@@ -241,25 +250,38 @@ function scoreBreakdown(row: IndividualRow | GroupRow, period: Period) {
   return `Students ${row.memberPoints ?? row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
 }
 
-function YouBar({ row, period }: { row: IndividualRow | GroupRow; period: Period }) {
+function YouBar({
+  row,
+  period,
+  onOpen,
+}: {
+  row: IndividualRow | GroupRow;
+  period: Period;
+  onOpen: () => void;
+}) {
   const name = rowName(row);
   const breakdown = scoreBreakdown(row, period);
   return (
-    <div className="sticky top-0 z-10 rounded-xl border border-brand-green/40 bg-brand-green/15 px-3 py-2.5 shadow-sm backdrop-blur-sm">
+    <button
+      type="button"
+      onClick={onOpen}
+      className="sticky top-0 z-10 w-full rounded-xl border border-primary/25 bg-primary/8 px-3 py-2.5 text-left shadow-xs backdrop-blur-sm transition hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label="View your score breakdown"
+    >
       <div className="flex items-center gap-3">
         <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold', rankChipClass(row.rank))}>
           {row.rank}
         </span>
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-green/25 text-xs font-semibold">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
           {initials(name)}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
           <p className="text-xs text-muted-foreground">{breakdown ?? 'You'}</p>
         </div>
-        <p className="shrink-0 text-sm font-semibold text-brand-green">{row.score} pts</p>
+        <p className="shrink-0 text-sm font-semibold text-primary">{row.score} pts</p>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -268,11 +290,13 @@ function RankList({
   userId,
   groupId,
   period,
+  onOpenSelf,
 }: {
   rows: (IndividualRow | GroupRow)[];
   userId?: string;
   groupId?: string | null;
   period: Period;
+  onOpenSelf: () => void;
 }) {
   return (
     <ul className="flex flex-col">
@@ -284,16 +308,26 @@ function RankList({
           <li
             key={rowKey(r)}
             className={cn(
-              'flex items-center gap-3 border-b px-1 py-3 last:border-0',
+              'flex items-center gap-3 border-b px-1 py-3 last:border-0 max-sm:gap-2 max-sm:py-2.5',
               mine &&
-                'rounded-lg border border-brand-green/50 bg-brand-green/20 px-2 shadow-[inset_3px_0_0_0_var(--brand-green)]',
+                'cursor-pointer rounded-lg border border-primary/25 bg-primary/8 px-2 shadow-[inset_3px_0_0_0_var(--primary)] hover:bg-primary/12',
             )}
+            onClick={mine ? onOpenSelf : undefined}
+            onKeyDown={
+              mine
+                ? (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') onOpenSelf();
+                  }
+                : undefined
+            }
+            tabIndex={mine ? 0 : undefined}
+            role={mine ? 'button' : undefined}
           >
             <span
               className={cn(
                 'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
                 r.rank <= 3 ? rankChipClass(r.rank) : 'text-sm font-semibold text-muted-foreground',
-                mine && r.rank > 3 && 'bg-brand-green text-brand-green-foreground',
+                mine && r.rank > 3 && 'bg-primary text-primary-foreground',
               )}
             >
               {r.rank}
@@ -301,7 +335,7 @@ function RankList({
             <div
               className={cn(
                 'flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold',
-                mine && 'bg-brand-green/25 text-brand-green',
+                mine && 'bg-primary/15 text-primary',
               )}
             >
               {initials(name)}
@@ -320,7 +354,7 @@ function RankList({
                 </p>
               ) : null}
             </div>
-            <p className={cn('shrink-0 text-sm font-semibold', mine ? 'text-brand-green' : 'text-foreground')}>
+            <p className={cn('shrink-0 text-sm font-semibold', mine ? 'text-primary' : 'text-foreground')}>
               {r.score} pts
             </p>
           </li>
@@ -334,6 +368,7 @@ export function LeaderboardPage() {
   const { user } = useAuth();
   const [kind, setKind] = useState<Kind>('group');
   const [period, setPeriod] = useState<Period>('daily');
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
 
   const dailyPath =
     kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
@@ -349,6 +384,11 @@ export function LeaderboardPage() {
     queryKey: ['lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
+  });
+  const scoreHistory = useQuery({
+    queryKey: ['student-score-history'],
+    queryFn: () => api<ScoreHistory>('/api/students/me/history'),
+    enabled: breakdownOpen,
   });
 
   const overallVisible = !isForbidden(overall.error);
@@ -369,6 +409,8 @@ export function LeaderboardPage() {
         <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
         <p className="text-sm text-muted-foreground">{user?.group?.name ? `Your group: ${user.group.name}` : ''}</p>
       </div>
+
+      <BrandBanner kicker="The arena" title="Compete. Climb. Conquer." icons={ARENA_ICONS} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
@@ -438,7 +480,7 @@ export function LeaderboardPage() {
               </CardContent>
             </Card>
           ) : null}
-          {selfRow ? <YouBar row={selfRow} period={period} /> : null}
+          {selfRow ? <YouBar row={selfRow} period={period} onOpen={() => setBreakdownOpen(true)} /> : null}
           <Card>
             <CardContent className="pt-4">
               {rows.length === 0 ? (
@@ -448,13 +490,132 @@ export function LeaderboardPage() {
                   <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                     Full leaderboard
                   </p>
-                  <RankList rows={rows} userId={user?.id} groupId={user?.groupId} period={period} />
+                  <RankList
+                    rows={rows}
+                    userId={user?.id}
+                    groupId={user?.groupId}
+                    period={period}
+                    onOpenSelf={() => setBreakdownOpen(true)}
+                  />
                 </>
               )}
             </CardContent>
           </Card>
         </div>
       )}
+
+      <Dialog open={breakdownOpen} onOpenChange={setBreakdownOpen}>
+        <DialogContent className="max-h-[88svh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Your score breakdown</DialogTitle>
+            <DialogDescription>
+              Quiz-wise and activity-wise points used to explain your leaderboard total.
+            </DialogDescription>
+          </DialogHeader>
+          {scoreHistory.isPending ? (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-28 w-full" />
+              <Skeleton className="h-28 w-full" />
+            </div>
+          ) : scoreHistory.isError ? (
+            <Alert variant="destructive">
+              <AlertDescription>Could not load your score breakdown.</AlertDescription>
+            </Alert>
+          ) : scoreHistory.data ? (
+            <div className="flex flex-col gap-5">
+              <section>
+                <h3 className="mb-2 font-display font-semibold">Quiz scores</h3>
+                <div className="overflow-x-auto rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Quiz</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Score</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {scoreHistory.data.attempts.length ? (
+                        scoreHistory.data.attempts.map((attempt) => (
+                          <TableRow key={attempt.id}>
+                            <TableCell className="font-medium">{attempt.quizName}</TableCell>
+                            <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                            <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                            <TableCell className="text-right">
+                              {attempt.score == null ? 'Hidden' : `${attempt.score} / ${attempt.maxScore}`}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center text-muted-foreground">
+                            No quiz attempts yet.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                    <TableFooter>
+                      <TableRow>
+                        <TableCell colSpan={3}>Quiz points</TableCell>
+                        <TableCell className="text-right">{scoreHistory.data.summary.quizPoints}</TableCell>
+                      </TableRow>
+                    </TableFooter>
+                  </Table>
+                </div>
+              </section>
+              <section>
+                <h3 className="mb-2 font-display font-semibold">Activity scores</h3>
+                <div className="overflow-x-auto rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Activity</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead className="text-right">Score</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {[...scoreHistory.data.activities, ...scoreHistory.data.groupActivities].length ? (
+                        [...scoreHistory.data.activities.map((entry) => ({ ...entry, type: 'Individual' })),
+                          ...scoreHistory.data.groupActivities.map((entry) => ({ ...entry, type: 'Group' }))].map(
+                          (entry) => (
+                            <TableRow key={`${entry.type}-${entry.id}`}>
+                              <TableCell className="font-medium">{entry.name}</TableCell>
+                              <TableCell>{entry.type}</TableCell>
+                              <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
+                              <TableCell className="text-right">
+                                {entry.marks} / {entry.maxMarks}
+                              </TableCell>
+                            </TableRow>
+                          ),
+                        )
+                      ) : (
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center text-muted-foreground">
+                            No activity scores yet.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                    <TableFooter>
+                      <TableRow>
+                        <TableCell colSpan={3}>Leaderboard activity points</TableCell>
+                        <TableCell className="text-right">{scoreHistory.data.summary.activityPoints}</TableCell>
+                      </TableRow>
+                      <TableRow>
+                        <TableCell colSpan={3} className="font-bold">Combined total</TableCell>
+                        <TableCell className="text-right font-bold">{scoreHistory.data.summary.total}</TableCell>
+                      </TableRow>
+                    </TableFooter>
+                  </Table>
+                </div>
+              </section>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

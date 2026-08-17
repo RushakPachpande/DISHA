@@ -19,9 +19,18 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    const nextErrors: typeof errors = {};
+    if (!email.trim()) nextErrors.email = 'Email is required.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = 'Enter a valid email address.';
+    }
+    if (!password) nextErrors.password = 'Password is required.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
       await login(email, password);
@@ -44,7 +53,7 @@ export function LoginPage() {
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
             <FieldGroup>
-              <Field>
+              <Field data-invalid={Boolean(errors.email) || undefined}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
                 <InputGroup>
                   <InputGroupAddon>
@@ -55,20 +64,26 @@ export function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    aria-invalid={Boolean(errors.email)}
+                    disabled={busy}
                     required
                     autoComplete="email"
                   />
                 </InputGroup>
+                {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(errors.password) || undefined}>
                 <FieldLabel htmlFor="password">Password</FieldLabel>
                 <PasswordInput
                   id="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={Boolean(errors.password)}
+                  disabled={busy}
                   required
                   autoComplete="current-password"
                 />
+                {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
               </Field>
             </FieldGroup>
             <Button type="submit" size="lg" disabled={busy}>

@@ -19,16 +19,18 @@ export function ProfilePage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
-
-  const canSubmit =
-    currentPassword.length > 0 &&
-    newPassword.length >= 8 &&
-    newPassword === confirmPassword &&
-    !saving;
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!canSubmit) return;
+    const nextErrors: Record<string, string> = {};
+    if (!currentPassword) nextErrors.currentPassword = 'Current password is required.';
+    if (!newPassword) nextErrors.newPassword = 'New password is required.';
+    else if (newPassword.length < 8) nextErrors.newPassword = 'New password must be at least 8 characters.';
+    if (!confirmPassword) nextErrors.confirmPassword = 'Confirm your new password.';
+    else if (newPassword !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
       await api('/api/admin/account/password', {
@@ -83,7 +85,10 @@ export function ProfilePage() {
                     autoComplete="current-password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
+                    disabled={saving}
+                    aria-invalid={!!errors.currentPassword}
                   />
+                  {errors.currentPassword ? <p className="text-sm text-destructive">{errors.currentPassword}</p> : null}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="new-password">New password</FieldLabel>
@@ -92,7 +97,10 @@ export function ProfilePage() {
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
+                    disabled={saving}
+                    aria-invalid={!!errors.newPassword}
                   />
+                  {errors.newPassword ? <p className="text-sm text-destructive">{errors.newPassword}</p> : null}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
@@ -101,13 +109,16 @@ export function ProfilePage() {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={saving}
+                    aria-invalid={!!errors.confirmPassword}
                   />
+                  {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
                 </Field>
               </FieldGroup>
               <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
-              <Button type="submit" disabled={!canSubmit}>
+              <Button type="submit" disabled={saving}>
                 {saving ? <Spinner /> : null}
-                Update password
+                {saving ? 'Updating password…' : 'Update password'}
               </Button>
             </form>
           </CardContent>

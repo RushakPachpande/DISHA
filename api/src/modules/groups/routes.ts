@@ -5,6 +5,7 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { getSettings } from '../../lib/settings.js';
+import { buildGroupScoreHistory } from '../../lib/score-history.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -75,6 +76,15 @@ groupsRouter.post('/', requireAuth, requireAdmin, validateBody(schema), async (r
       },
     });
     res.status(201).json({ group: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+groupsRouter.get('/:id/history', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const history = await buildGroupScoreHistory(req.params.id);
+    res.json(history);
   } catch (err) {
     next(err);
   }

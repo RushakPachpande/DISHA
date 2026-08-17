@@ -121,6 +121,8 @@ export function ReflectionDetailPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
+  const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!reflection) return;
@@ -133,6 +135,14 @@ export function ReflectionDetailPage() {
   async function saveDetails(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
+    const nextErrors: Record<string, string> = {};
+    if (title.trim().length < 2) nextErrors.title = 'Enter a title with at least 2 characters.';
+    if (!parseLocalDate(scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (!parseTime(startTime)) nextErrors.startTime = 'Select a valid start time.';
+    if (!parseTime(endTime)) nextErrors.endTime = 'Select a valid end time.';
+    if (parseTime(startTime) && parseTime(endTime) && endTime <= startTime) nextErrors.endTime = 'End time must be after start time.';
+    setDetailErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     const startsAt = combineIstIso(scheduledDate, startTime);
     const endsAt = combineIstIso(scheduledDate, endTime);
     if (!startsAt || !endsAt) {
@@ -163,7 +173,12 @@ export function ReflectionDetailPage() {
 
   async function addQuestion(e: FormEvent) {
     e.preventDefault();
-    if (!id || !questionText.trim() || !expectedAnswer.trim()) return;
+    if (!id) return;
+    const nextErrors: Record<string, string> = {};
+    if (!questionText.trim()) nextErrors.questionText = 'Question text is required.';
+    if (!expectedAnswer.trim()) nextErrors.expectedAnswer = 'Expected answer is required.';
+    setQuestionErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setAdding(true);
     try {
       const payload = {
@@ -291,7 +306,8 @@ export function ReflectionDetailPage() {
           <form className="flex flex-col gap-4" onSubmit={saveDetails}>
             <div className="flex flex-col gap-2">
               <Label htmlFor="title">Title</Label>
-              <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+              <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required disabled={saving} aria-invalid={!!detailErrors.title} />
+              {detailErrors.title ? <p className="text-sm text-destructive">{detailErrors.title}</p> : null}
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="flex flex-col gap-2">
@@ -299,26 +315,35 @@ export function ReflectionDetailPage() {
                 <DatePicker
                   value={parseLocalDate(scheduledDate)}
                   onChange={(d) => setScheduledDate(d ? format(d, 'yyyy-MM-dd') : '')}
+                  disabled={saving}
+                  aria-invalid={!!detailErrors.scheduledDate}
                 />
+                {detailErrors.scheduledDate ? <p className="text-sm text-destructive">{detailErrors.scheduledDate}</p> : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Starts at</Label>
                 <TimePicker
                   value={parseTime(startTime)}
                   onChange={(d) => setStartTime(d ? format(d, 'HH:mm') : '')}
+                  disabled={saving}
+                  aria-invalid={!!detailErrors.startTime}
                 />
+                {detailErrors.startTime ? <p className="text-sm text-destructive">{detailErrors.startTime}</p> : null}
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Ends at</Label>
                 <TimePicker
                   value={parseTime(endTime)}
                   onChange={(d) => setEndTime(d ? format(d, 'HH:mm') : '')}
+                  disabled={saving}
+                  aria-invalid={!!detailErrors.endTime}
                 />
+                {detailErrors.endTime ? <p className="text-sm text-destructive">{detailErrors.endTime}</p> : null}
               </div>
             </div>
             <Button type="submit" disabled={saving} className="w-fit">
               {saving ? <Spinner data-icon="inline-start" /> : null}
-              Save schedule
+              {saving ? 'Saving schedule…' : 'Save schedule'}
             </Button>
           </form>
         </CardContent>
@@ -338,7 +363,10 @@ export function ReflectionDetailPage() {
                 onChange={(e) => setQuestionText(e.target.value)}
                 placeholder="What did you learn today?"
                 rows={3}
+                disabled={adding}
+                aria-invalid={!!questionErrors.questionText}
               />
+              {questionErrors.questionText ? <p className="text-sm text-destructive">{questionErrors.questionText}</p> : null}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="expected-answer">Expected answer</Label>
@@ -348,16 +376,19 @@ export function ReflectionDetailPage() {
                 onChange={(e) => setExpectedAnswer(e.target.value)}
                 placeholder="Key points the student should cover"
                 rows={3}
+                disabled={adding}
+                aria-invalid={!!questionErrors.expectedAnswer}
               />
+              {questionErrors.expectedAnswer ? <p className="text-sm text-destructive">{questionErrors.expectedAnswer}</p> : null}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-sm">
-                <Switch checked={questionRequired} onCheckedChange={setQuestionRequired} />
+                <Switch checked={questionRequired} onCheckedChange={setQuestionRequired} disabled={adding} />
                 Required
               </label>
-              <Button type="submit" disabled={adding || !questionText.trim() || !expectedAnswer.trim()}>
+              <Button type="submit" disabled={adding}>
                 {adding ? <Spinner data-icon="inline-start" /> : editingId ? <Pencil /> : <Plus />}
-                {editingId ? 'Update question' : 'Add question'}
+                {adding ? (editingId ? 'Updating question…' : 'Adding question…') : editingId ? 'Update question' : 'Add question'}
               </Button>
             </div>
           </form>

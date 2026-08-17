@@ -40,6 +40,7 @@ export function AdminsPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [creating, setCreating] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [statusTarget, setStatusTarget] = useState<AdminRow | null>(null);
 
   const list = useQuery({
@@ -55,9 +56,20 @@ export function AdminsPage() {
     setEmail('');
     setPassword('');
     setConfirmPassword('');
+    setErrors({});
   }
 
   async function createAdmin() {
+    const nextErrors: Record<string, string> = {};
+    if (!name.trim()) nextErrors.name = 'Name is required.';
+    if (!email.trim()) nextErrors.email = 'Email is required.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    if (!password) nextErrors.password = 'Password is required.';
+    else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
+    if (!confirmPassword) nextErrors.confirmPassword = 'Confirm the password.';
+    else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     setCreating(true);
     try {
       await api('/api/admin/admins', {
@@ -93,13 +105,6 @@ export function AdminsPage() {
       toast.error(err instanceof ApiError ? err.message : 'Update failed');
     }
   }
-
-  const canCreate =
-    name.trim().length > 0 &&
-    email.trim().length > 0 &&
-    password.length >= 8 &&
-    password === confirmPassword &&
-    !creating;
 
   return (
     <div className="flex flex-col gap-4">
@@ -219,6 +224,7 @@ export function AdminsPage() {
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
+          if (creating) return;
           setCreateOpen(open);
           if (!open) resetCreateForm();
         }}
@@ -227,10 +233,12 @@ export function AdminsPage() {
           <DialogHeader>
             <DialogTitle>Create admin</DialogTitle>
           </DialogHeader>
+          <fieldset disabled={creating} className="contents">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admin-name">Name</Label>
-              <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!errors.name} />
+              {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admin-email">Email</Label>
@@ -240,7 +248,10 @@ export function AdminsPage() {
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                disabled={creating}
+                aria-invalid={!!errors.email}
               />
+              {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admin-password">Password</Label>
@@ -249,7 +260,10 @@ export function AdminsPage() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                disabled={creating}
+                aria-invalid={!!errors.password}
               />
+              {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admin-confirm">Confirm password</Label>
@@ -258,17 +272,21 @@ export function AdminsPage() {
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={creating}
+                aria-invalid={!!errors.confirmPassword}
               />
+              {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
             </div>
             <PasswordRequirements password={password} confirmPassword={confirmPassword} />
           </div>
+          </fieldset>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
               Cancel
             </Button>
-            <Button disabled={!canCreate} onClick={() => void createAdmin()}>
+            <Button disabled={creating} onClick={() => void createAdmin()}>
               {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-              Create
+              {creating ? 'Creating…' : 'Create'}
             </Button>
           </DialogFooter>
         </DialogContent>
