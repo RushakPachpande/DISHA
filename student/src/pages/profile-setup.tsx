@@ -13,10 +13,19 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useQuery } from '@tanstack/react-query';
 
+function splitLegacyFullName(fullName: string | null | undefined) {
+  const tokens = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return { firstName: '', lastName: '' };
+  if (tokens.length === 1) return { firstName: tokens[0], lastName: '' };
+  return { firstName: tokens.slice(0, -1).join(' '), lastName: tokens[tokens.length - 1] ?? '' };
+}
+
 export function ProfileSetupPage() {
   const { user, refreshMe } = useAuth();
   const navigate = useNavigate();
-  const [fullName, setFullName] = useState(user?.fullName ?? '');
+  const legacy = splitLegacyFullName(user?.fullName);
+  const [firstName, setFirstName] = useState(user?.firstName ?? legacy.firstName);
+  const [lastName, setLastName] = useState(user?.lastName ?? legacy.lastName);
   const [specializationId, setSpecializationId] = useState(user?.specializationId ?? '');
   const [busy, setBusy] = useState(false);
   const specs = useQuery({
@@ -30,7 +39,7 @@ export function ProfileSetupPage() {
     try {
       await api('/api/students/me', {
         method: 'PUT',
-        body: JSON.stringify({ fullName, specializationId }),
+        body: JSON.stringify({ firstName, lastName, specializationId }),
       });
       await refreshMe();
       toast.success('Your profile has been completed successfully.');
@@ -63,8 +72,24 @@ export function ProfileSetupPage() {
                 <Input value={user?.phone ?? ''} disabled />
               </Field>
               <Field>
-                <FieldLabel htmlFor="name">Full name</FieldLabel>
-                <Input id="name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                <FieldLabel htmlFor="firstName">First name</FieldLabel>
+                <Input
+                  id="firstName"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  required
+                  autoComplete="given-name"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="lastName">Last name</FieldLabel>
+                <Input
+                  id="lastName"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  required
+                  autoComplete="family-name"
+                />
               </Field>
               <Field>
                 <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>

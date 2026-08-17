@@ -22,11 +22,13 @@ build
 .env
 .env.*
 !.env.example
+!.env.*.example
 
 # Misc
 docker-api-build.log
+*.tsbuildinfo
 
-# non-requried
+# Leftover copies (not part of this product)
 reference-apps
 reference-images
-questions
+deploy

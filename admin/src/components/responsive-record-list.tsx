@@ -18,8 +18,8 @@ export function ResponsiveRecordList({
 
 export function RecordCard({ children }: { children: ReactNode }) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-2 pt-4">{children}</CardContent>
+    <Card className="min-w-0 overflow-hidden">
+      <CardContent className="flex min-w-0 flex-col gap-2 pt-4">{children}</CardContent>
     </Card>
   );
 }

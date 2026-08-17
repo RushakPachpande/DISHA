@@ -10,6 +10,8 @@ export type StudentUser = {
   id: string;
   email: string;
   phone: string;
+  firstName: string | null;
+  lastName: string | null;
   fullName: string | null;
   specializationId: string | null;
   specialization?: { id: string; name: string } | null;
@@ -18,5 +20,7 @@ export type StudentUser = {
   groupSelectionLocked: boolean;
   chairmanVideoViewed: boolean;
   chairmanVideoFilename: string | null;
+  chairmanVideoUrl: string | null;
+  medicalCondition: string | null;
   role: 'student';
 };

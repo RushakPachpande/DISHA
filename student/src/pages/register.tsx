@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Mail, Phone } from 'lucide-react';
 import { toast } from 'sonner';
+import { useQuery } from '@tanstack/react-query';
 import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
 import { PasswordInput } from '@/components/password-input';
@@ -9,31 +10,115 @@ import { PasswordRequirements } from '@/components/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useAuth } from '@/lib/auth';
-import { ApiError } from '@/lib/api';
+import { api, ApiError, assetUrl } from '@/lib/api';
+
+function onboardingPath(step: 'profile' | 'chairman' | 'group' | 'dashboard') {
+  if (step === 'dashboard') return '/';
+  return `/onboarding/${step}`;
+}
+
+type PolicyInfo = {
+  enabled: boolean;
+  label: string;
+  message: string | null;
+  url: string | null;
+};
+
+const DEFAULT_LINK_TEXT = 'Terms & Conditions';
+const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline';
+
+function PolicyLink({ href, children }: { href: string | null; children: string }) {
+  if (!href) return <>{children}</>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+      {children}
+    </a>
+  );
+}
+
+function PolicyAgreementLabel({ message, url }: { message: string | null | undefined; url: string | null }) {
+  const trimmed = message?.trim() ?? '';
+  if (!trimmed) {
+    return (
+      <span>
+        I have read and agree to the <PolicyLink href={url}>{DEFAULT_LINK_TEXT}</PolicyLink>
+      </span>
+    );
+  }
+  const parts = trimmed.split(/<a>(.*?)<\/a>/gi);
+  return (
+    <span>
+      {parts.map((part, index) =>
+        index % 2 === 1 ? (
+          <PolicyLink key={index} href={url}>
+            {part}
+          </PolicyLink>
+        ) : (
+          part
+        ),
+      )}
+    </span>
+  );
+}
 
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [specializationId, setSpecializationId] = useState('');
+  const [hasMedicalCondition, setHasMedicalCondition] = useState<'yes' | 'no' | ''>('');
+  const [medicalCondition, setMedicalCondition] = useState('');
+  const [agreedToPolicy, setAgreedToPolicy] = useState(false);
   const [busy, setBusy] = useState(false);
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const tooShort = password.length > 0 && password.length < 8;
+  const specs = useQuery({
+    queryKey: ['specializations'],
+    queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
+  });
+  const policy = useQuery({
+    queryKey: ['registration-policy'],
+    queryFn: () => api<PolicyInfo>('/api/public/registration-policy'),
+  });
+  const policyRequired = Boolean(policy.data?.enabled);
+  const policyUrl = assetUrl(policy.data?.url);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (password.length < 8 || password !== confirmPassword) return;
+    if (password.length < 8 || password !== confirmPassword || !specializationId) return;
+    if (hasMedicalCondition === '') return;
+    if (hasMedicalCondition === 'yes' && !medicalCondition.trim()) return;
+    if (policyRequired && !agreedToPolicy) return;
     setBusy(true);
     try {
-      await register({ email, phone, password, confirmPassword });
+      const onboarding = await register({
+        firstName,
+        lastName,
+        email,
+        phone,
+        password,
+        confirmPassword,
+        specializationId,
+        hasMedicalCondition: hasMedicalCondition === 'yes',
+        medicalCondition: hasMedicalCondition === 'yes' ? medicalCondition.trim() : undefined,
+        agreedToPolicy: policyRequired ? true : undefined,
+      });
       toast.success('Your account has been created successfully.');
-      navigate('/onboarding/profile');
+      navigate(onboardingPath(onboarding.nextStep));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Registration failed');
     } finally {
@@ -43,15 +128,35 @@ export function RegisterPage() {
 
   return (
     <AuthShell>
-      <BrandMark variant="hero" subtitle="PGDM Induction" />
+      <BrandMark variant="hero" subtitle="DISHA" />
       <Card className="mt-6">
         <CardHeader>
           <CardTitle className="font-display text-2xl">Create your account</CardTitle>
-          <CardDescription>Use your email and mobile number to register.</CardDescription>
+          <CardDescription>Enter your details to register for the induction.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
             <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="firstName">First name</FieldLabel>
+                <Input
+                  id="firstName"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  required
+                  autoComplete="given-name"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="lastName">Last name</FieldLabel>
+                <Input
+                  id="lastName"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  required
+                  autoComplete="family-name"
+                />
+              </Field>
               <Field>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
                 <InputGroup>
@@ -105,10 +210,86 @@ export function RegisterPage() {
                   aria-invalid={mismatch}
                 />
               </Field>
+              <Field>
+                <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>
+                <Select value={specializationId || undefined} onValueChange={setSpecializationId}>
+                  <SelectTrigger id="spec">
+                    <SelectValue placeholder="Select specialization" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {(specs.data?.specializations ?? []).map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <FieldSet className="gap-3">
+                <FieldLegend variant="label">Do you have any medical condition?</FieldLegend>
+                <ToggleGroup
+                  type="single"
+                  value={hasMedicalCondition}
+                  onValueChange={(value) => {
+                    if (value === 'yes' || value === 'no') setHasMedicalCondition(value);
+                  }}
+                  variant="outline"
+                  className="flex w-full"
+                >
+                  <ToggleGroupItem value="yes" className="flex-1">
+                    Yes
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="no" className="flex-1">
+                    No
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </FieldSet>
+              {hasMedicalCondition === 'yes' ? (
+                <Field>
+                  <FieldLabel htmlFor="medicalCondition">Declare your medical condition</FieldLabel>
+                  <Textarea
+                    id="medicalCondition"
+                    value={medicalCondition}
+                    onChange={(e) => setMedicalCondition(e.target.value)}
+                    required
+                    maxLength={2000}
+                    rows={4}
+                  />
+                </Field>
+              ) : null}
+              {policyRequired ? (
+                <Field>
+                  <label className="flex items-start gap-3 text-sm leading-snug">
+                    <Checkbox
+                      id="policy"
+                      checked={agreedToPolicy}
+                      onCheckedChange={(value) => setAgreedToPolicy(value === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <PolicyAgreementLabel message={policy.data?.message} url={policyUrl} />
+                    </span>
+                  </label>
+                </Field>
+              ) : null}
             </FieldGroup>
             <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
-            <Button type="submit" size="lg" disabled={busy || password.length < 8 || password !== confirmPassword}>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={
+                busy ||
+                password.length < 8 ||
+                password !== confirmPassword ||
+                !specializationId ||
+                hasMedicalCondition === '' ||
+                (hasMedicalCondition === 'yes' && !medicalCondition.trim()) ||
+                (policyRequired && !agreedToPolicy)
+              }
+            >
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Creating…' : 'Create account'}
             </Button>

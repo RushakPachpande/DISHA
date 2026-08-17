@@ -1,16 +1,15 @@
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum QuestionType {
   single_mcq
   multiple_mcq
-  image_mcq
 }
 
 enum QuizStatus {
@@ -27,6 +26,35 @@ enum AttemptStatus {
 
 enum AttendanceRecordStatus {
   present
+}
+
+enum ChairmanVideoSource {
+  FILE
+  URL
+}
+
+enum ActivityType {
+  individual
+  group
+}
+
+enum ActivityStatus {
+  draft
+  active
+  completed
+}
+
+enum ReflectionStatus {
+  draft
+  published
+  closed
+}
+
+enum ReflectionReviewStatus {
+  auto_passed
+  pending_review
+  approved
+  rejected
 }
 
 model AdminUser {
@@ -50,13 +78,18 @@ model Student {
   email                  String    @unique
   passwordHash           String    @map("password_hash")
   phone                  String    @unique
+  firstName              String?   @map("first_name")
+  lastName               String?   @map("last_name")
   fullName               String?   @map("full_name")
   specializationId       String?   @map("specialization_id")
   groupId                String?   @map("group_id")
   groupSelectionLocked   Boolean   @default(false) @map("group_selection_locked")
   groupSelectedAt        DateTime? @map("group_selected_at")
-  chairmanVideoViewed    Boolean   @default(false) @map("chairman_video_viewed")
-  chairmanVideoFilename  String?   @map("chairman_video_filename")
+  chairmanVideoViewed         Boolean   @default(false) @map("chairman_video_viewed")
+  chairmanVideoPlaybackEnded  Boolean   @default(false) @map("chairman_video_playback_ended")
+  chairmanVideoFilename       String?   @map("chairman_video_filename")
+  chairmanVideoUrl            String?   @map("chairman_video_url")
+  medicalCondition       String?   @map("medical_condition")
   isActive               Boolean   @default(true) @map("is_active")
   sessionVersion         Int       @default(0) @map("session_version")
   lastLoginAt            DateTime? @map("last_login_at")
@@ -69,6 +102,8 @@ model Student {
   attendanceRecords AttendanceRecord[]
   attempts         QuizAttempt[]
   reattemptGrants  ReattemptGrant[]
+  individualActivityScores IndividualActivityScore[]
+  reflectionSubmissions    ReflectionSubmission[]
 
   @@index([groupId])
   @@index([specializationId])
@@ -124,17 +159,20 @@ model Group {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   students Student[]
+  groupActivityScores GroupActivityScore[]
 
   @@map("groups")
 }
 
 model ChairmanVideo {
-  id           String   @id @default(uuid())
-  firstNameKey String   @unique @map("first_name_key")
-  filename     String
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id           String               @id @default(uuid())
+  firstNameKey String               @unique @map("first_name_key")
+  sourceType   ChairmanVideoSource  @default(FILE) @map("source_type")
+  filename     String?
+  sourceUrl    String?              @map("source_url")
+  active       Boolean              @default(true)
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
 
   @@map("chairman_videos")
 }
@@ -164,7 +202,8 @@ model AttendanceSession {
 
   records AttendanceRecord[]
 
-  @@unique([date])
+  @@unique([date, name])
+  @@index([date])
   @@map("attendance_sessions")
 }
 
@@ -239,7 +278,6 @@ model QuestionOption {
   id        String  @id @default(uuid())
   questionId String @map("question_id")
   text      String
-  imagePath String? @map("image_path")
   isCorrect Boolean @default(false) @map("is_correct")
   orderIndex Int    @map("order_index")
 
@@ -305,4 +343,129 @@ model ReattemptGrant {
 
   @@index([studentId, quizId])
   @@map("reattempt_grants")
+}
+
+model Activity {
+  id                   String         @id @default(uuid())
+  name                 String
+  description          String?
+  type                 ActivityType
+  maxMarks             Int            @map("max_marks")
+  activityDate         DateTime       @map("activity_date") @db.Date
+  status               ActivityStatus @default(draft)
+  countsForLeaderboard Boolean        @default(true) @map("counts_for_leaderboard")
+  visibleToStudents    Boolean        @default(true) @map("visible_to_students")
+  createdAt            DateTime       @default(now()) @map("created_at")
+  updatedAt            DateTime       @updatedAt @map("updated_at")
+
+  individualScores IndividualActivityScore[]
+  groupScores      GroupActivityScore[]
+
+  @@index([type, status])
+  @@index([activityDate])
+  @@map("activities")
+}
+
+model IndividualActivityScore {
+  id         String   @id @default(uuid())
+  activityId String   @map("activity_id")
+  studentId  String   @map("student_id")
+  marks      Int
+  remarks    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, studentId])
+  @@index([studentId])
+  @@map("individual_activity_scores")
+}
+
+model GroupActivityScore {
+  id         String   @id @default(uuid())
+  activityId String   @map("activity_id")
+  groupId    String   @map("group_id")
+  marks      Int
+  remarks    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, groupId])
+  @@index([groupId])
+  @@map("group_activity_scores")
+}
+
+model Reflection {
+  id            String           @id @default(uuid())
+  title         String
+  scheduledDate DateTime         @map("scheduled_date") @db.Date
+  startsAt      DateTime         @map("starts_at")
+  endsAt        DateTime         @map("ends_at")
+  status        ReflectionStatus @default(draft)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  questions   ReflectionQuestion[]
+  submissions ReflectionSubmission[]
+
+  @@index([scheduledDate, status])
+  @@map("reflections")
+}
+
+model ReflectionQuestion {
+  id             String   @id @default(uuid())
+  reflectionId   String   @map("reflection_id")
+  text           String
+  expectedAnswer String   @map("expected_answer")
+  orderIndex     Int      @map("order_index")
+  required       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
+  answers    ReflectionAnswer[]
+
+  @@index([reflectionId])
+  @@map("reflection_questions")
+}
+
+model ReflectionSubmission {
+  id           String    @id @default(uuid())
+  reflectionId String    @map("reflection_id")
+  studentId    String    @map("student_id")
+  submittedAt  DateTime  @default(now()) @map("submitted_at")
+  completedAt  DateTime? @map("completed_at")
+
+  reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
+  student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers    ReflectionAnswer[]
+
+  @@unique([reflectionId, studentId])
+  @@index([studentId])
+  @@map("reflection_submissions")
+}
+
+model ReflectionAnswer {
+  id           String                  @id @default(uuid())
+  submissionId String                  @map("submission_id")
+  questionId   String                  @map("question_id")
+  text         String
+  matchScore   Float?                  @map("match_score")
+  reviewStatus ReflectionReviewStatus  @map("review_status")
+  reviewNotes  String?                 @map("review_notes")
+  gradedAt     DateTime?               @map("graded_at")
+  reviewedAt   DateTime?               @map("reviewed_at")
+
+  submission ReflectionSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question   ReflectionQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, questionId])
+  @@index([questionId])
+  @@index([reviewStatus])
+  @@map("reflection_answers")
 }

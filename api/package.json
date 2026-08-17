@@ -4,30 +4,32 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "node dist/index.js",
+    "dev": "nodemon",
+    "start": "NODE_ENV=production node dist/index.js",
     "build": "tsc",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate": "prisma migrate dev && prisma generate",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
-    "prisma:seed:dummy": "tsx prisma/seed-dummy.ts",
-    "db:reset": "prisma migrate reset --force",
+    "db:reset": "prisma migrate reset --force && prisma db seed",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "reconcile:leaderboard": "tsx scripts/reconcile-leaderboard.ts",
+    "prune:students": "tsx scripts/prune-students.ts",
     "prune:reports": "tsx scripts/prune-reports.ts",
     "prune:attendance": "tsx scripts/prune-attendance.ts",
     "prune:leaderboards": "tsx scripts/prune-leaderboards.ts",
     "prune:reattempts": "tsx scripts/prune-reattempts.ts",
+    "prune:reflections": "tsx scripts/prune-reflections.ts",
     "prune:all": "tsx scripts/prune-all.ts"
   },
   "engines": {
     "node": ">=24"
   },
   "dependencies": {
-    "@prisma/client": "^6.5.0",
+    "@prisma/adapter-pg": "^7.9.1",
+    "@prisma/client": "^7.9.1",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -37,8 +39,10 @@
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.1.0",
+    "http-proxy-middleware": "^3.0.7",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.2",
+    "multer": "^2.2.0",
+    "pg": "^8.23.0",
     "qrcode": "^1.5.4",
     "uuid": "^11.1.1",
     "zod": "^3.24.2"
@@ -55,12 +59,13 @@
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/multer": "^1.4.12",
-    "@types/node": "^22.13.10",
+    "@types/node": "^22.20.1",
+    "@types/pg": "^8.21.0",
     "@types/qrcode": "^1.5.5",
     "nodemon": "^3.1.14",
     "prettier": "^3.9.6",
-    "prisma": "^6.5.0",
+    "prisma": "^7.9.1",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "typescript": "^5.9.3"
   }
 }

@@ -9,6 +9,10 @@ export type AppSettings = {
   campusLatitude: number;
   campusLongitude: number;
   geofenceRadiusMeters: number;
+  registrationPolicyEnabled: boolean;
+  registrationPolicyFilename: string | null;
+  registrationPolicyLabel: string;
+  registrationPolicyMessage: string | null;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -20,6 +24,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   campusLatitude: 18.6298,
   campusLongitude: 73.7997,
   geofenceRadiusMeters: 150,
+  registrationPolicyEnabled: false,
+  registrationPolicyFilename: null,
+  registrationPolicyLabel: 'Terms & Conditions',
+  registrationPolicyMessage: null,
 };
 
 export async function getSettings(): Promise<AppSettings> {
@@ -36,6 +44,20 @@ export async function getSettings(): Promise<AppSettings> {
     campusLatitude: Number(map.campusLatitude ?? DEFAULT_SETTINGS.campusLatitude),
     campusLongitude: Number(map.campusLongitude ?? DEFAULT_SETTINGS.campusLongitude),
     geofenceRadiusMeters: Number(map.geofenceRadiusMeters ?? DEFAULT_SETTINGS.geofenceRadiusMeters),
+    registrationPolicyEnabled: Boolean(
+      map.registrationPolicyEnabled ?? DEFAULT_SETTINGS.registrationPolicyEnabled,
+    ),
+    registrationPolicyFilename:
+      map.registrationPolicyFilename == null || map.registrationPolicyFilename === ''
+        ? null
+        : String(map.registrationPolicyFilename),
+    registrationPolicyLabel: String(
+      map.registrationPolicyLabel ?? DEFAULT_SETTINGS.registrationPolicyLabel,
+    ),
+    registrationPolicyMessage:
+      map.registrationPolicyMessage == null || map.registrationPolicyMessage === ''
+        ? null
+        : String(map.registrationPolicyMessage),
   };
 }
 
@@ -43,10 +65,11 @@ export async function upsertSettings(patch: Partial<AppSettings>) {
   const entries = Object.entries(patch) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
   for (const [key, value] of entries) {
     if (value === undefined) continue;
+    const jsonValue = value === null ? '' : value;
     await prisma.systemSetting.upsert({
       where: { key },
-      create: { key, value },
-      update: { value },
+      create: { key, value: jsonValue },
+      update: { value: jsonValue },
     });
   }
   return getSettings();

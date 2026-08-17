@@ -1,16 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
-import { format } from 'date-fns';
+import { ArrowLeft, Download, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { BrandMark } from '@/components/brand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api, ApiError } from '@/lib/api';
+import {
+  canExportSession,
+  downloadSessionExport,
+  EXPORT_DISABLED_HINT,
+  sessionExportFilename,
+} from '@/lib/session-export';
+import { formatDisplayDate, formatDisplayTime, formatDisplayTimeRange } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
 type SessionInfo = {
@@ -22,6 +37,176 @@ type SessionInfo = {
   endsAt: string;
   status: 'inactive' | 'active' | 'closed';
 };
+
+interface RecentMark {
+  id: string;
+  studentName: string;
+  scannedAt: string;
+}
+
+function rememberAndToastMarks(
+  seenIds: Set<string>,
+  baselined: { current: boolean },
+  sessionName: string,
+  marks: RecentMark[],
+) {
+  if (!baselined.current) {
+    for (const mark of marks) seenIds.add(mark.id);
+    baselined.current = true;
+    return;
+  }
+  for (const mark of marks) {
+    if (seenIds.has(mark.id)) continue;
+    seenIds.add(mark.id);
+    toast.success(`${mark.studentName} just marked attendance in ${sessionName}`);
+  }
+}
+
+function useAttendanceMarkToasts(
+  sessionId: string | undefined,
+  sessionName: string | undefined,
+  marks: RecentMark[] | undefined,
+) {
+  const seenIds = useRef(new Set<string>());
+  const baselined = useRef(false);
+
+  useEffect(() => {
+    seenIds.current = new Set();
+    baselined.current = false;
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!marks || !sessionName) return;
+    rememberAndToastMarks(seenIds.current, baselined, sessionName, marks);
+  }, [marks, sessionName]);
+}
+
+function formatMarkTime(scannedAt: string) {
+  return formatDisplayTime(scannedAt);
+}
+
+function PresentMarksList({
+  marks,
+  onDeleteMark,
+}: {
+  marks: RecentMark[];
+  onDeleteMark?: (mark: RecentMark) => void;
+}) {
+  if (marks.length === 0) {
+    return (
+      <Empty className="border-0 p-6 md:p-6">
+        <EmptyHeader>
+          <EmptyTitle>No one present yet</EmptyTitle>
+          <EmptyDescription>Students who scan the QR will appear here.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  return (
+    <ul className="flex max-h-[min(60vh,24rem)] flex-col gap-1 overflow-y-auto">
+      {marks.map((mark) => (
+        <li key={mark.id} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm">
+          <span className="min-w-0 truncate font-medium">{mark.studentName}</span>
+          <span className="flex shrink-0 items-center gap-1">
+            <span className="tabular-nums text-muted-foreground">{formatMarkTime(mark.scannedAt)}</span>
+            {onDeleteMark ? (
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                aria-label={`Clear attendance for ${mark.studentName}`}
+                onClick={() => onDeleteMark(mark)}
+              >
+                <Trash2 />
+              </Button>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PresentMarksDialog({
+  open,
+  onOpenChange,
+  sessionId,
+  sessionName,
+  marks,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  sessionId: string | undefined;
+  sessionName: string;
+  marks: RecentMark[];
+}) {
+  const qc = useQueryClient();
+  const [deleteTarget, setDeleteTarget] = useState<RecentMark | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const canClearMarks = import.meta.env.DEV;
+
+  async function onClearMark() {
+    if (!deleteTarget || !sessionId) return;
+    setClearing(true);
+    try {
+      await api(`/api/attendance/admin/${sessionId}/records/${deleteTarget.id}`, { method: 'DELETE' });
+      toast.success(`${deleteTarget.studentName}'s attendance was cleared`);
+      setDeleteTarget(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['att-status', sessionId] }),
+        qc.invalidateQueries({ queryKey: ['att-admin'] }),
+        qc.invalidateQueries({ queryKey: ['reports-overview'] }),
+        qc.invalidateQueries({ queryKey: ['admin-dash'] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not clear attendance');
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  return (
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          onOpenChange(next);
+          if (!next) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Present students</DialogTitle>
+            <DialogDescription>
+              {marks.length} marked in {sessionName}
+            </DialogDescription>
+          </DialogHeader>
+          <PresentMarksList marks={marks} onDeleteMark={canClearMarks ? setDeleteTarget : undefined} />
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(next) => {
+          if (!next) setDeleteTarget(null);
+        }}
+        title="Clear this attendance mark?"
+        description={
+          deleteTarget ? (
+            <>
+              Remove <span className="font-medium">{deleteTarget.studentName}</span> from this session? They can scan
+              again as if they never marked. Reports will no longer include this record. Dev only.
+            </>
+          ) : null
+        }
+        confirmLabel="Clear mark"
+        variant="destructive"
+        loading={clearing}
+        onConfirm={() => void onClearMark()}
+      />
+    </>
+  );
+}
 
 function statusVariant(status: SessionInfo['status']): 'success' | 'warning' | 'outline' {
   if (status === 'active') return 'success';
@@ -46,11 +231,9 @@ function clampQrScale(value: number) {
 function QrZoomControls({
   scale,
   onChange,
-  inverted = false,
 }: {
   scale: number;
   onChange: (next: number) => void;
-  inverted?: boolean;
 }) {
   return (
     <div className="flex items-center justify-center gap-2">
@@ -64,7 +247,7 @@ function QrZoomControls({
         <ZoomOut data-icon="inline-start" />
         Zoom out
       </Button>
-      <Button type="button" variant={inverted ? 'outline' : 'ghost'} size="sm" onClick={() => onChange(1)}>
+      <Button type="button" variant="ghost" size="sm" onClick={() => onChange(1)}>
         {Math.round(scale * 100)}%
       </Button>
       <Button
@@ -93,14 +276,18 @@ export function AttendanceQrPage() {
   const [present, setPresent] = useState(false);
   const [activating, setActivating] = useState(false);
   const [qrScale, setQrScale] = useState(1);
+  const [marksOpen, setMarksOpen] = useState(false);
+  const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
 
   const q = useQuery({
     queryKey: ['att-status', id],
-    queryFn: () => api<{ session: SessionInfo }>(`/api/attendance/admin/${id}/status`),
+    queryFn: () =>
+      api<{ session: SessionInfo; recentMarks: RecentMark[] }>(`/api/attendance/admin/${id}/status`),
     refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
   });
 
   const session = q.data?.session;
+  useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
 
   async function activate() {
     setActivating(true);
@@ -150,38 +337,54 @@ export function AttendanceQrPage() {
     }
   }
 
+  async function exportSession(format: 'xlsx' | 'csv') {
+    if (!id || !session) return;
+    setExporting(format);
+    try {
+      await downloadSessionExport(id, sessionExportFilename(session), format);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export attendance');
+    } finally {
+      setExporting(null);
+    }
+  }
+
   if (present) {
     return (
-      <div className="hero-mesh-dark fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden text-white">
-        <header className="flex shrink-0 flex-col items-center gap-1 px-4 pt-3 pb-2">
-          <BrandMark variant="header" inverted subtitle="PGDM Induction" className="md:flex-row md:gap-3" />
-          <p className="font-display text-lg font-bold tracking-wide uppercase md:text-xl">
-            {session?.name ?? 'Attendance'}
-          </p>
-          {session ? (
-            <p className="text-xs text-white/70 md:text-sm">
-              {format(new Date(session.startsAt), 'HH:mm')} – {format(new Date(session.endsAt), 'HH:mm')}
+      <div className="hero-mesh fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden text-foreground">
+        <header className="flex shrink-0 flex-col items-center px-4 pt-4 pb-3">
+          <div className="flex flex-col items-center">
+            <BrandMark variant="header" subtitle="DISHA" className="md:flex-row md:gap-3" />
+          </div>
+          <div className="mt-4 flex w-full max-w-md flex-col items-center gap-1.5 border-t border-border/70 pt-4">
+            <p className="font-display text-center text-xl font-bold tracking-wide text-foreground uppercase md:text-2xl">
+              {session?.name ?? 'Attendance'}
             </p>
-          ) : null}
+            {session ? (
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {formatDisplayTimeRange(session.startsAt, session.endsAt)}
+              </p>
+            ) : null}
+          </div>
         </header>
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2">
           {qr ? (
             <img
               src={qr}
               alt="Attendance QR"
-              className="max-h-full max-w-full origin-center rounded-2xl bg-white p-3 object-contain"
+              className="max-h-full max-w-full origin-center rounded-2xl bg-white p-3 object-contain shadow-elevated"
               style={{ transform: `scale(${qrScale})` }}
             />
           ) : (
-            <p className="text-center text-white/80">Activate to display a live QR.</p>
+            <p className="text-center text-muted-foreground">Activate to display a live QR.</p>
           )}
         </div>
         <footer className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-4">
-          <p className="text-sm md:text-base">Scan in the student app to mark attendance</p>
-          <p className="flex items-center gap-2 text-sm text-white/70">
+          <p className="text-sm text-foreground md:text-base">Scan in the student portal to mark attendance</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Spinner /> {session?.presentCount ?? 0} present
           </p>
-          <QrZoomControls scale={qrScale} onChange={setQrScale} inverted />
+          <QrZoomControls scale={qrScale} onChange={setQrScale} />
           <Button variant="outline" onClick={() => setPresent(false)}>
             Exit present mode
           </Button>
@@ -206,8 +409,8 @@ export function AttendanceQrPage() {
               <CardTitle>{session?.name ?? 'Attendance session'}</CardTitle>
               {session ? (
                 <CardDescription>
-                  {format(new Date(session.date), 'dd MMM yyyy')} ·{' '}
-                  {format(new Date(session.startsAt), 'HH:mm')} – {format(new Date(session.endsAt), 'HH:mm')}
+                  {formatDisplayDate(session.date)} ·{' '}
+                  {formatDisplayTimeRange(session.startsAt, session.endsAt)}
                 </CardDescription>
               ) : null}
             </div>
@@ -215,10 +418,14 @@ export function AttendanceQrPage() {
           </div>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-4">
-          <div className="w-full rounded-lg border bg-muted/30 p-4 text-center">
+          <button
+            type="button"
+            className="w-full rounded-lg border bg-muted/30 p-4 text-center transition-colors hover:bg-muted/50"
+            onClick={() => setMarksOpen(true)}
+          >
             <p className="text-3xl font-bold tabular-nums">{session?.presentCount ?? 0}</p>
             <p className="text-sm text-muted-foreground">students present</p>
-          </div>
+          </button>
 
           {qr ? (
             <div className="flex w-full flex-col items-center gap-3">
@@ -241,10 +448,14 @@ export function AttendanceQrPage() {
           )}
 
           <p className="text-center text-sm text-muted-foreground">
-            Students scan this code in the student app. The QR contains the session token only.
+            Students scan this code in the student app. The QR identifies this session's date, time window, title, and
+            a one-time token.
           </p>
 
-          {deepLink && !deepLink.includes('localhost') && !deepLink.includes('127.0.0.1') ? (
+          {import.meta.env.DEV &&
+          deepLink &&
+          !deepLink.includes('localhost') &&
+          !deepLink.includes('127.0.0.1') ? (
             <p className="w-full rounded-lg border border-warning/30 bg-warning-muted/30 p-3 text-center text-sm text-warning-muted-foreground">
               On mobile, open the student app at{' '}
               <span className="font-mono font-medium">{deepLink}</span> (same WiFi) before scanning.
@@ -262,6 +473,42 @@ export function AttendanceQrPage() {
             <Button variant="warning" disabled={!session?.active} onClick={() => setDeactivateOpen(true)}>
               Deactivate
             </Button>
+            {session && canExportSession(session) ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={exporting !== null}
+                  onClick={() => void exportSession('xlsx')}
+                >
+                  {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={exporting !== null}
+                  onClick={() => void exportSession('csv')}
+                >
+                  {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+                  CSV
+                </Button>
+              </>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex flex-wrap justify-center gap-2">
+                    <Button variant="outline" disabled>
+                      <Download data-icon="inline-start" />
+                      Excel
+                    </Button>
+                    <Button variant="outline" disabled>
+                      <Download data-icon="inline-start" />
+                      CSV
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
+              </Tooltip>
+            )}
             <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 data-icon="inline-start" />
               Delete session
@@ -276,6 +523,13 @@ export function AttendanceQrPage() {
         </CardContent>
       </Card>
 
+      <PresentMarksDialog
+        open={marksOpen}
+        onOpenChange={setMarksOpen}
+        sessionId={id}
+        sessionName={session?.name ?? 'this session'}
+        marks={q.data?.recentMarks ?? []}
+      />
       <ConfirmDialog
         open={deactivateOpen}
         onOpenChange={setDeactivateOpen}
@@ -293,11 +547,11 @@ export function AttendanceQrPage() {
           session ? (
             <>
               Permanently delete <span className="font-medium">{session.name}</span>? This removes the session and
-              all {session.presentCount} attendance record{session.presentCount === 1 ? '' : 's'}. This cannot be
-              undone.
+              all {session.presentCount} present record{session.presentCount === 1 ? '' : 's'} for it. Reports and
+              Excel/CSV exports will no longer include these records. This cannot be undone.
             </>
           ) : (
-            'Permanently delete this session and all attendance records?'
+            'Permanently delete this session and all of its attendance records? Reports will no longer include them. This cannot be undone.'
           )
         }
         confirmLabel="Delete session"

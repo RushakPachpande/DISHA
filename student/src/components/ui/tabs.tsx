@@ -7,7 +7,7 @@ export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrim
   return (
     <TabsPrimitive.List
       className={cn(
-        'inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-muted p-1.5 shadow-sm scrollbar-none [&::-webkit-scrollbar]:hidden',
+        'flex w-full min-w-0 gap-1 overflow-x-auto rounded-xl border border-border bg-muted p-1.5 shadow-sm scrollbar-none [&::-webkit-scrollbar]:hidden',
         className,
       )}
       {...props}
@@ -18,7 +18,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'inline-flex h-9 shrink-0 items-center justify-center rounded-md px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm',
+        'inline-flex h-9 min-w-0 flex-1 items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm',
         className,
       )}
       {...props}

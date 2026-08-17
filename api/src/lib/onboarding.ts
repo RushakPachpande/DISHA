@@ -1,4 +1,4 @@
-import type { Student } from '@prisma/client';
+import type { Student } from '../generated/prisma/client.js';
 import { getSettings } from './settings.js';
 
 export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';
@@ -6,11 +6,7 @@ export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';
 export async function onboardingState(student: Student) {
   const settings = await getSettings();
   const profileComplete = Boolean(student.fullName && student.specializationId && student.phone);
-  const chairmanNeeded =
-    settings.chairmanVideoEnabled &&
-    profileComplete &&
-    !student.chairmanVideoViewed &&
-    Boolean(student.chairmanVideoFilename);
+  const chairmanNeeded = settings.chairmanVideoEnabled && profileComplete && !student.chairmanVideoViewed;
   const groupNeeded = !student.groupId || !student.groupSelectionLocked;
 
   let nextStep: OnboardingStep = 'dashboard';
@@ -32,6 +28,8 @@ export function publicStudent(student: Student & { specialization?: { id: string
     id: student.id,
     email: student.email,
     phone: student.phone,
+    firstName: student.firstName,
+    lastName: student.lastName,
     fullName: student.fullName,
     specializationId: student.specializationId,
     specialization: student.specialization ?? null,
@@ -40,6 +38,8 @@ export function publicStudent(student: Student & { specialization?: { id: string
     groupSelectionLocked: student.groupSelectionLocked,
     chairmanVideoViewed: student.chairmanVideoViewed,
     chairmanVideoFilename: student.chairmanVideoFilename,
+    chairmanVideoUrl: student.chairmanVideoUrl,
+    medicalCondition: student.medicalCondition,
     isActive: student.isActive,
     role: 'student' as const,
   };

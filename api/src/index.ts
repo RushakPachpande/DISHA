@@ -3,12 +3,14 @@ import { env } from './config/env.js';
 import { resolveAdminAppUrl, resolveStudentAppUrl } from './lib/app-url.js';
 import { staticCorsOrigins } from './lib/cors-origin.js';
 import { startAttemptSweeper } from './lib/attempt-sweeper.js';
+import { getCloudBeaverUpgradeHandler } from './modules/cloudbeaver/proxy.js';
 
 const app = createApp();
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
 
 const server = app.listen(env.PORT, env.HOST, () => {
   console.log(`Induction API listening on http://${env.HOST}:${env.PORT}`);
+  console.log(`Media directory: ${env.MEDIA_DIR}`);
   console.log(`Student app URL: ${resolveStudentAppUrl()}`);
   console.log(`Admin app URL: ${resolveAdminAppUrl()}`);
   console.log(`CORS origins: ${staticCorsOrigins().join(', ')}`);
@@ -18,6 +20,11 @@ const server = app.listen(env.PORT, env.HOST, () => {
   }
   startAttemptSweeper();
 });
+
+const cloudBeaverUpgrade = getCloudBeaverUpgradeHandler();
+if (cloudBeaverUpgrade) {
+  server.on('upgrade', cloudBeaverUpgrade);
+}
 
 server.requestTimeout = EXPORT_TIMEOUT_MS;
 server.headersTimeout = EXPORT_TIMEOUT_MS + 5_000;

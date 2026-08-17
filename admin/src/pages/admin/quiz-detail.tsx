@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Download,
   FilterX,
   ImagePlus,
   Loader2,
@@ -21,6 +22,10 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -54,6 +59,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
   TableBody,
@@ -63,14 +69,32 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import {
+  canExportQuiz,
+  downloadQuizExport,
+  EXPORT_DISABLED_HINT,
+  quizExportFilename,
+} from '@/lib/quiz-export';
+import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm } from '@/lib/format-datetime';
+import { sortRecords } from '@/lib/sort-records';
 import { randomId } from '@/lib/utils';
+
+type QuestionSortKey = 'text' | 'type' | 'status';
+
+const QUESTION_SORT_OPTIONS: { value: QuestionSortKey; label: string }[] = [
+  { value: 'text', label: 'Question' },
+  { value: 'type', label: 'Type' },
+  { value: 'status', label: 'Status' },
+];
 
 const QUESTION_TYPES = [
   { value: 'single_mcq', label: 'Single choice' },
   { value: 'multiple_mcq', label: 'Multiple choice' },
-  { value: 'image_mcq', label: 'Image multiple choice' },
 ] as const;
 
 type QuestionType = (typeof QUESTION_TYPES)[number]['value'];
@@ -78,13 +102,13 @@ type QuestionType = (typeof QUESTION_TYPES)[number]['value'];
 type Option = {
   id: string;
   text: string;
-  imagePath: string | null;
   isCorrect: boolean;
   orderIndex: number;
 };
 
 type Question = {
   id: string;
+  quizId?: string;
   type: QuestionType | string;
   text: string;
   imagePath: string | null;
@@ -99,6 +123,8 @@ type Quiz = {
   scheduledDate: string;
   startsAt: string;
   endsAt: string;
+  startTime?: string;
+  endTime?: string;
   durationSeconds: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -109,9 +135,10 @@ type Quiz = {
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
   questions: Question[];
+  _count: { attempts: number };
 };
 
-type OptionRow = { id: string; text: string; correct: boolean; imagePath: string };
+type OptionRow = { id: string; text: string; correct: boolean };
 
 type QuestionForm = {
   text: string;
@@ -143,15 +170,8 @@ type ImportResult = {
   summary: string;
   issues: string[];
   created?: number;
+  skippedWrongQuiz?: number;
 };
-
-function toDateInput(value: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return format(d, 'yyyy-MM-dd');
-}
 
 function parseLocalDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
@@ -168,13 +188,6 @@ function parseTime(value: string): Date | null {
   return d;
 }
 
-function combine(dateYmd: string, hm: string) {
-  const [y, mo, d] = dateYmd.split('-').map(Number);
-  const [h, mi] = hm.split(':').map(Number);
-  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
-  return new Date(y, mo - 1, d, h, mi, 0, 0);
-}
-
 function statusVariant(status: string): 'success' | 'warning' | 'outline' {
   if (status === 'published') return 'success';
   if (status === 'draft') return 'warning';
@@ -186,7 +199,7 @@ function questionTypeLabel(type: string) {
 }
 
 function newOption(partial?: Partial<OptionRow>): OptionRow {
-  return { id: randomId(), text: '', correct: false, imagePath: '', ...partial };
+  return { id: randomId(), text: '', correct: false, ...partial };
 }
 
 function defaultOptions(): OptionRow[] {
@@ -217,9 +230,9 @@ function mapOptionsOnTypeChange(prev: QuestionForm, nextType: QuestionType): Que
 function toQuizForm(quiz: Quiz): QuizForm {
   return {
     name: quiz.name,
-    scheduledDate: toDateInput(quiz.scheduledDate),
-    startTime: format(new Date(quiz.startsAt), 'HH:mm'),
-    endTime: format(new Date(quiz.endsAt), 'HH:mm'),
+    scheduledDate: calendarYmd(quiz.scheduledDate),
+    startTime: quiz.startTime || formatTimeHm(quiz.startsAt),
+    endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -233,17 +246,12 @@ function toQuizForm(quiz: Quiz): QuizForm {
 }
 
 function quizPayload(form: QuizForm) {
-  const startsAt = combine(form.scheduledDate, form.startTime);
-  const endsAt = combine(form.scheduledDate, form.endTime);
-  if (
-    !startsAt ||
-    !endsAt ||
-    Number.isNaN(startsAt.getTime()) ||
-    Number.isNaN(endsAt.getTime())
-  ) {
+  const startsAt = combineIstIso(form.scheduledDate, form.startTime);
+  const endsAt = combineIstIso(form.scheduledDate, form.endTime);
+  if (!startsAt || !endsAt) {
     throw new Error('Enter a scheduled date plus starts at and ends at times');
   }
-  const diffMs = endsAt.getTime() - startsAt.getTime();
+  const diffMs = new Date(endsAt).getTime() - new Date(startsAt).getTime();
   if (diffMs < 5 * 60 * 1000) {
     throw new Error('Ends at must be at least 5 minutes after starts at');
   }
@@ -257,8 +265,10 @@ function quizPayload(form: QuizForm) {
   return {
     name: form.name.trim(),
     scheduledDate: form.scheduledDate,
-    startsAt: startsAt.toISOString(),
-    endsAt: endsAt.toISOString(),
+    startTime: form.startTime,
+    endTime: form.endTime,
+    startsAt,
+    endsAt,
     durationSeconds,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
@@ -288,6 +298,7 @@ export function QuizDetailPage() {
   const searchQ = useDebounce(q, 1000).trim();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<QuestionSortKey>();
   const [questionOpen, setQuestionOpen] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [questionForm, setQuestionForm] = useState<QuestionForm>(emptyQuestionForm);
@@ -295,6 +306,8 @@ export function QuizDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Question | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [bulkActiveOpen, setBulkActiveOpen] = useState(false);
+  const [bulkInactiveOpen, setBulkInactiveOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [sampleConfirmOpen, setSampleConfirmOpen] = useState(false);
@@ -303,10 +316,11 @@ export function QuizDetailPage() {
   const [quizSaving, setQuizSaving] = useState(false);
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
+  const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
 
   useEffect(() => {
     setPage(1);
-  }, [searchQ]);
+  }, [searchQ, sortBy, sortDir]);
 
   const quizQuery = useQuery({
     queryKey: ['quiz', id],
@@ -316,7 +330,9 @@ export function QuizDetailPage() {
   const quiz = quizQuery.data?.quiz;
 
   const filtered = useMemo(() => {
-    const rows = quiz?.questions ?? [];
+    const rows = (quiz?.questions ?? []).filter(
+      (question) => !question.quizId || !id || question.quizId === id,
+    );
     if (!searchQ) return rows;
     const needle = searchQ.toLowerCase();
     return rows.filter(
@@ -324,10 +340,29 @@ export function QuizDetailPage() {
         question.text.toLowerCase().includes(needle) ||
         question.type.toLowerCase().includes(needle),
     );
-  }, [quiz?.questions, searchQ]);
+  }, [quiz?.questions, searchQ, id]);
 
-  const total = filtered.length;
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const sorted = useMemo(
+    () =>
+      sortBy
+        ? sortRecords(filtered, sortBy, sortDir, {
+            text: (question) => question.text,
+            type: (question) => questionTypeLabel(question.type),
+            status: (question) => question.active,
+          })
+        : filtered,
+    [filtered, sortBy, sortDir],
+  );
+  const total = sorted.length;
+  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = useMemo(() => pageRows.map((question) => question.id), [pageRows]);
+  const allIds = useMemo(() => sorted.map((question) => question.id), [sorted]);
+  const selection = useTableSelection({
+    pageIds,
+    allIds,
+    filterKey: searchQ,
+    pageKey: `${page}|${pageSize}`,
+  });
   const multiCorrect = questionForm.type === 'multiple_mcq';
 
   async function invalidate() {
@@ -348,14 +383,11 @@ export function QuizDetailPage() {
         id: o.id,
         text: o.text,
         correct: o.isCorrect,
-        imagePath: o.imagePath ?? '',
       }));
     setEditingQuestionId(question.id);
     setQuestionForm({
       text: question.text,
-      type: (QUESTION_TYPES.some((t) => t.value === question.type)
-        ? question.type
-        : 'single_mcq') as QuestionType,
+      type: (question.type === 'multiple_mcq' ? 'multiple_mcq' : 'single_mcq') as QuestionType,
       options: options.length >= 2 ? options : defaultOptions(),
       imagePath: question.imagePath ?? '',
       active: question.active,
@@ -422,7 +454,6 @@ export function QuizDetailPage() {
         active: questionForm.active,
         options: filled.map((o) => ({
           text: o.text.trim(),
-          imagePath: o.imagePath.trim() || null,
           isCorrect: o.correct,
         })),
       };
@@ -460,17 +491,49 @@ export function QuizDetailPage() {
     }
   }
 
+  async function bulkSetQuestionActive(active: boolean) {
+    if (!id) return;
+    const ids = [...selection.selectedIds];
+    try {
+      await Promise.all(
+        ids.map((questionId) =>
+          api(`/api/quizzes/${id}/questions/${questionId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ active }),
+          }),
+        ),
+      );
+      await invalidate();
+      toast.success(
+        active
+          ? `Activated ${ids.length} question${ids.length === 1 ? '' : 's'}`
+          : `Deactivated ${ids.length} question${ids.length === 1 ? '' : 's'}`,
+      );
+      selection.clear();
+      setBulkActiveOpen(false);
+      setBulkInactiveOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    }
+  }
+
   async function importQuestions(file: File) {
     if (!id) return;
     setImporting(true);
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await api<{ created: number; issues: string[] }>(`/api/quizzes/${id}/import`, {
+      const res = await api<{
+        created: number;
+        issues: string[];
+        skippedWrongQuiz?: number;
+        quizName?: string;
+      }>(`/api/quizzes/${id}/import`, {
         method: 'POST',
         body: fd,
       });
       await invalidate();
+      const skipped = res.skippedWrongQuiz ?? 0;
       const kind = res.created === 0 ? 'error' : res.issues.length ? 'warning' : 'success';
       setImportResult({
         kind,
@@ -482,10 +545,15 @@ export function QuizDetailPage() {
               : 'Import failed',
         summary:
           res.created === 0
-            ? 'No questions were created.'
-            : `Created ${res.created} question${res.created === 1 ? '' : 's'}.`,
+            ? skipped > 0
+              ? `No questions added. ${skipped} row${skipped === 1 ? '' : 's'} named a different quiz.`
+              : 'No questions were created for this quiz.'
+            : skipped > 0
+              ? `Added ${res.created} to this quiz; ${skipped} row${skipped === 1 ? '' : 's'} skipped (different quiz).`
+              : `Added ${res.created} question${res.created === 1 ? '' : 's'} to this quiz only.`,
         issues: res.issues,
         created: res.created,
+        skippedWrongQuiz: skipped,
       });
     } catch (err) {
       setImportResult({
@@ -568,6 +636,18 @@ export function QuizDetailPage() {
     }
   }
 
+  async function exportQuiz(format: 'xlsx' | 'csv') {
+    if (!quiz) return;
+    setExporting(format);
+    try {
+      await downloadQuizExport(quiz.id, quizExportFilename(quiz), format);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export quiz results');
+    } finally {
+      setExporting(null);
+    }
+  }
+
   if (quizQuery.isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -585,33 +665,75 @@ export function QuizDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <Button variant="ghost" size="sm" asChild className="-ml-2">
-            <Link to="/admin/quizzes">
-              <ArrowLeft className="size-4" />
-              Quizzes
-            </Link>
-          </Button>
+      <Button variant="ghost" size="sm" className="w-fit text-muted-foreground" asChild>
+        <Link to="/admin/quizzes">
+          <ArrowLeft />
+          Back to quizzes
+        </Link>
+      </Button>
+      <PageHeader
+        title={quiz.name}
+        actions={
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{quiz.name}</h1>
             <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
+            {quiz.status === 'published' ? (
+              <Button variant="outline" onClick={() => setStatusConfirm('close')}>
+                <PowerOff className="size-4" />
+                Close
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setStatusConfirm('publish')}>
+                <Power className="size-4" />
+                {quiz.status === 'closed' ? 'Republish' : 'Publish'}
+              </Button>
+            )}
+            {canExportQuiz(quiz) ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={exporting !== null}
+                  onClick={() => void exportQuiz('xlsx')}
+                >
+                  {exporting === 'xlsx' ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Download data-icon="inline-start" />
+                  )}
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={exporting !== null}
+                  onClick={() => void exportQuiz('csv')}
+                >
+                  {exporting === 'csv' ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Download data-icon="inline-start" />
+                  )}
+                  CSV
+                </Button>
+              </>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex flex-wrap gap-2">
+                    <Button variant="outline" disabled>
+                      <Download data-icon="inline-start" />
+                      Excel
+                    </Button>
+                    <Button variant="outline" disabled>
+                      <Download data-icon="inline-start" />
+                      CSV
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
+              </Tooltip>
+            )}
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {quiz.status === 'published' ? (
-            <Button variant="outline" onClick={() => setStatusConfirm('close')}>
-              <PowerOff className="size-4" />
-              Close
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={() => setStatusConfirm('publish')}>
-              <Power className="size-4" />
-              {quiz.status === 'closed' ? 'Republish' : 'Publish'}
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -624,8 +746,7 @@ export function QuizDetailPage() {
         <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
           <p>
             <span className="text-muted-foreground">Window · </span>
-            {new Date(quiz.startsAt).toLocaleString()} –{' '}
-            {new Date(quiz.endsAt).toLocaleTimeString()}
+            {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
           </p>
           <p>
             <span className="text-muted-foreground">Duration · </span>
@@ -656,8 +777,12 @@ export function QuizDetailPage() {
           <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Card
-            className="flex min-h-24 flex-1 items-center justify-center border-dashed"
+          <Button
+            variant="outline"
+            className="border-dashed"
+            disabled={importing}
+            title="Import or drop .xlsx / .csv here"
+            onClick={() => void onImport()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -665,14 +790,9 @@ export function QuizDetailPage() {
               if (file) void importQuestions(file);
             }}
           >
-            <CardContent className="flex flex-wrap items-center justify-center gap-2 pt-4">
-              <Button variant="outline" disabled={importing} onClick={() => void onImport()}>
-                {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                Import
-              </Button>
-              <p className="text-xs text-muted-foreground">or drop .xlsx / .csv here</p>
-            </CardContent>
-          </Card>
+            {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            Import
+          </Button>
           <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
             Sample Excel
           </Button>
@@ -698,22 +818,43 @@ export function QuizDetailPage() {
             <FilterX className="size-4" />
           </Button>
         ) : null}
+        <TableSortSelect
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSort={onSort}
+          onClear={() => setSort('')}
+          options={QUESTION_SORT_OPTIONS}
+        />
       </div>
+
+      <TableSelectBar selection={selection}>
+        <Button size="sm" variant="secondary" onClick={() => setBulkActiveOpen(true)}>
+          <Power className="size-4" />
+          <span className="hidden sm:inline">Activate</span>
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setBulkInactiveOpen(true)}>
+          <PowerOff className="size-4" />
+          <span className="hidden sm:inline">Deactivate</span>
+        </Button>
+      </TableSelectBar>
 
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Question</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead className="w-10">
+                <TableSelectCheckbox selection={selection} entityLabel="questions" />
+              </TableHead>
+              <SortableHead label="Question" column="text" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {pageRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
                   {quiz.questions.length === 0
                     ? 'No questions yet.'
                     : 'No questions match this search.'}
@@ -722,6 +863,13 @@ export function QuizDetailPage() {
             ) : null}
             {pageRows.map((question) => (
               <TableRow key={question.id}>
+                <TableCell>
+                  <Checkbox
+                    checked={selection.selectedIds.has(question.id)}
+                    onCheckedChange={(checked) => selection.toggleOne(question.id, checked === true)}
+                    aria-label={`Select ${question.text}`}
+                  />
+                </TableCell>
                 <TableCell className="max-w-xl">
                   <p className="line-clamp-2 font-medium">{question.text}</p>
                 </TableCell>
@@ -810,7 +958,7 @@ export function QuizDetailPage() {
               <div className="flex flex-col gap-2">
                 <Label>Question image (optional)</Label>
                 <Input
-                  placeholder="https://… or /uploads/…"
+                  placeholder="https://… or filename.png (media/questions) or /media/questions/…"
                   value={questionForm.imagePath}
                   onChange={(e) => setQuestionForm({ ...questionForm, imagePath: e.target.value })}
                 />
@@ -919,50 +1067,6 @@ export function QuizDetailPage() {
                           </Button>
                         ) : null}
                       </div>
-                      {questionForm.type === 'image_mcq' ? (
-                        <div className="flex flex-wrap items-center gap-2 pl-6">
-                          <Input
-                            className="flex-1"
-                            placeholder="Image URL"
-                            value={opt.imagePath}
-                            onChange={(e) =>
-                              setQuestionForm((f) => ({
-                                ...f,
-                                options: f.options.map((o, i) =>
-                                  i === index ? { ...o, imagePath: e.target.value } : o,
-                                ),
-                              }))
-                            }
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={uploading}
-                            onClick={() => {
-                              void uploadImage().then((path) => {
-                                if (!path) return;
-                                setQuestionForm((f) => ({
-                                  ...f,
-                                  options: f.options.map((o, i) =>
-                                    i === index ? { ...o, imagePath: path } : o,
-                                  ),
-                                }));
-                              });
-                            }}
-                          >
-                            <ImagePlus className="size-4" />
-                            Upload
-                          </Button>
-                          {opt.imagePath ? (
-                            <img
-                              src={assetUrl(opt.imagePath) ?? ''}
-                              alt=""
-                              className="size-10 rounded object-cover"
-                            />
-                          ) : null}
-                        </div>
-                      ) : null}
                     </div>
                   ))}
                 </RadioGroup>
@@ -1161,6 +1265,11 @@ export function QuizDetailPage() {
                     <Badge variant={importResult.kind === 'error' ? 'outline' : 'success'}>
                       {importResult.created} created
                     </Badge>
+                    {(importResult.skippedWrongQuiz ?? 0) > 0 ? (
+                      <Badge variant="outline">
+                        {importResult.skippedWrongQuiz} wrong quiz
+                      </Badge>
+                    ) : null}
                     {importResult.issues.length > 0 ? (
                       <Badge variant="warning">
                         {importResult.issues.length} issue
@@ -1207,7 +1316,7 @@ export function QuizDetailPage() {
         open={sampleConfirmOpen}
         onOpenChange={setSampleConfirmOpen}
         title="Download sample Excel?"
-        description="A template with columns text, type, optionA–D, and correct. Type can be single_mcq, multiple_mcq, or image_mcq."
+        description="Template includes a quiz column stamped with this quiz’s name. Rows whose quiz cell names another quiz are skipped. Columns: quiz, text, type, image, optionA–D, correct. Types: single_mcq, multiple_mcq. Options are text only."
         confirmLabel="Download"
         onConfirm={() => void onSampleDownload()}
       />
@@ -1227,6 +1336,25 @@ export function QuizDetailPage() {
         variant={statusConfirm === 'close' ? 'warning' : 'default'}
         loading={statusSaving}
         onConfirm={() => void onStatusConfirm()}
+      />
+
+      <ConfirmDialog
+        open={bulkActiveOpen}
+        onOpenChange={setBulkActiveOpen}
+        title="Activate selected questions?"
+        description={`${selection.selectedCount} question${selection.selectedCount === 1 ? '' : 's'} will be included in the quiz.`}
+        confirmLabel="Activate"
+        onConfirm={() => void bulkSetQuestionActive(true)}
+      />
+
+      <ConfirmDialog
+        open={bulkInactiveOpen}
+        onOpenChange={setBulkInactiveOpen}
+        title="Deactivate selected questions?"
+        description={`${selection.selectedCount} question${selection.selectedCount === 1 ? '' : 's'} will be hidden from the quiz.`}
+        confirmLabel="Deactivate"
+        variant="warning"
+        onConfirm={() => void bulkSetQuestionActive(false)}
       />
     </div>
   );

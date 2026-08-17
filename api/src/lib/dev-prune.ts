@@ -1,8 +1,17 @@
-import { Prisma } from '@prisma/client';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 
-export const PRUNE_TARGETS = ['reports', 'attendance', 'leaderboards', 'reattempts', 'all'] as const;
+export const PRUNE_TARGETS = [
+  'students',
+  'reports',
+  'attendance',
+  'leaderboards',
+  'reattempts',
+  'reflections',
+  'all',
+] as const;
 export type PruneTarget = (typeof PRUNE_TARGETS)[number];
 
 export type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
@@ -13,7 +22,20 @@ export function isPruneTarget(value: string): value is PruneTarget {
 
 export function assertDevMode() {
   if (process.env.NODE_ENV === 'production') {
-    throw new AppError(403, 'Dev prune is disabled in production');
+    throw new AppError(403, 'This action is only available in development');
+  }
+}
+
+export function assertPrunePassword(provided: string | undefined) {
+  const expected = process.env.DEV_PRUNE_PASSWORD?.trim() ?? '';
+  if (!expected) {
+    throw new AppError(503, 'DEV_PRUNE_PASSWORD is not set');
+  }
+  const given = provided?.trim() ?? '';
+  const left = createHash('sha256').update(given).digest();
+  const right = createHash('sha256').update(expected).digest();
+  if (!timingSafeEqual(left, right)) {
+    throw new AppError(403, 'Invalid prune password', 'INVALID_PRUNE_PASSWORD');
   }
 }
 
@@ -27,17 +49,30 @@ export function formatPruneCliError(err: unknown): string {
   return String(err);
 }
 
+export async function pruneStudents(): Promise<PruneResult> {
+  assertDevMode();
+  return prisma.$transaction(async (tx) => {
+    const activity = await wipeQuizActivity(tx);
+    const records = await tx.attendanceRecord.deleteMany();
+    const students = await tx.student.deleteMany();
+    return {
+      target: 'students',
+      deleted: {
+        ...activity,
+        attendanceRecords: records.count,
+        students: students.count,
+      },
+    };
+  });
+}
+
 export async function pruneAttendance(): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const records = await tx.attendanceRecord.deleteMany();
-    const sessions = await tx.attendanceSession.deleteMany();
+    const attendance = await wipeAttendance(tx);
     return {
       target: 'attendance',
-      deleted: {
-        attendanceRecords: records.count,
-        attendanceSessions: sessions.count,
-      },
+      deleted: attendance,
     };
   });
 }
@@ -101,15 +136,38 @@ export async function pruneReports(): Promise<PruneResult> {
   });
 }
 
+export async function pruneReflections(): Promise<PruneResult> {
+  assertDevMode();
+  return prisma.$transaction(async (tx) => {
+    const reflections = await wipeReflections(tx);
+    return {
+      target: 'reflections',
+      deleted: reflections,
+    };
+  });
+}
+
+/**
+ * Union of students + attendance + leaderboards + reattempts + reports.
+ * Keeps quizzes, groups, chairman mappings, AdminUser, Specialization, SystemSetting.
+ * Development only — blocked when NODE_ENV=production.
+ */
 export async function pruneAll(): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
     const activity = await wipeQuizActivity(tx);
     const attendance = await wipeAttendance(tx);
+    const students = await tx.student.deleteMany();
     const quizzes = await resetLeaderboardMetadata(tx);
+
     return {
       target: 'all',
-      deleted: { ...activity, ...attendance, quizzesReset: quizzes.count },
+      deleted: {
+        ...activity,
+        ...attendance,
+        students: students.count,
+        quizzesReset: quizzes.count,
+      },
     };
   });
 }
@@ -117,6 +175,8 @@ export async function pruneAll(): Promise<PruneResult> {
 export async function runPrune(target: PruneTarget): Promise<PruneResult> {
   assertDevMode();
   switch (target) {
+    case 'students':
+      return pruneStudents();
     case 'reports':
       return pruneReports();
     case 'attendance':
@@ -125,6 +185,8 @@ export async function runPrune(target: PruneTarget): Promise<PruneResult> {
       return pruneLeaderboards();
     case 'reattempts':
       return pruneReattempts();
+    case 'reflections':
+      return pruneReflections();
     case 'all':
       return pruneAll();
   }
@@ -149,6 +211,19 @@ async function wipeAttendance(tx: Tx) {
   return {
     attendanceRecords: records.count,
     attendanceSessions: sessions.count,
+  };
+}
+
+async function wipeReflections(tx: Tx) {
+  const answers = await tx.reflectionAnswer.deleteMany();
+  const submissions = await tx.reflectionSubmission.deleteMany();
+  const questions = await tx.reflectionQuestion.deleteMany();
+  const reflections = await tx.reflection.deleteMany();
+  return {
+    reflectionAnswers: answers.count,
+    reflectionSubmissions: submissions.count,
+    reflectionQuestions: questions.count,
+    reflections: reflections.count,
   };
 }
 

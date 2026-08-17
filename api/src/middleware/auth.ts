@@ -1,60 +1,89 @@
 import { NextFunction, Request, Response } from 'express';
-import { verifyToken, JwtPayload, JwtRole } from '../lib/jwt.js';
+import { verifyToken, JwtPayload, JwtRole, tryVerifyMediaToken, type MediaJwtPayload } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../lib/errors.js';
 import { sessionStatus, touchSessionActivity } from '../lib/auth-sessions.js';
 
 export type AuthedRequest = Request & {
   auth?: JwtPayload;
+  mediaAuth?: MediaJwtPayload;
 };
+
+function readAccessToken(req: Request, allowQueryToken: boolean) {
+  const header = req.headers.authorization;
+  if (header?.startsWith('Bearer ')) return header.slice(7);
+  if (!allowQueryToken) return null;
+  const query = req.query.access_token;
+  return typeof query === 'string' && query.trim() ? query.trim() : null;
+}
+
+async function authenticate(req: AuthedRequest, allowQueryToken = false) {
+  const token = readAccessToken(req, allowQueryToken);
+  if (!token) throw new AppError(401, 'Unauthorized');
+  const payload = verifyToken(token);
+
+  if (!payload.sid) {
+    throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+  }
+
+  const session = await prisma.authSession.findUnique({ where: { id: payload.sid } });
+  if (!session) {
+    throw new AppError(401, 'Session expired. Please sign in again.', 'SESSION_EXPIRED');
+  }
+  const status = sessionStatus(session);
+  if (status === 'REVOKED') {
+    throw new AppError(401, 'Session ended. Please sign in again.', 'SESSION_REVOKED');
+  }
+  if (status === 'EXPIRED') {
+    throw new AppError(401, 'Session expired. Please sign in again.', 'SESSION_EXPIRED');
+  }
+
+  if (payload.typ === 'student') {
+    const student = await prisma.student.findUnique({ where: { id: payload.sub } });
+    if (!student || !student.isActive) throw new AppError(401, 'Unauthorized');
+    if (payload.sessionVersion != null && student.sessionVersion !== payload.sessionVersion) {
+      throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
+    }
+    if (session.studentId !== student.id) {
+      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+    }
+  } else {
+    const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
+    if (!admin || !admin.isActive) throw new AppError(401, 'Unauthorized');
+    if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
+      throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
+    }
+    if (session.adminUserId !== admin.id) {
+      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+    }
+  }
+
+  await touchSessionActivity(session);
+  req.auth = payload;
+}
 
 export async function requireAuth(req: AuthedRequest, _res: Response, next: NextFunction) {
   try {
-    const header = req.headers.authorization;
-    if (!header?.startsWith('Bearer ')) {
-      throw new AppError(401, 'Unauthorized');
-    }
-    const token = header.slice(7);
-    const payload = verifyToken(token);
+    await authenticate(req);
+    next();
+  } catch (err) {
+    if (err instanceof AppError) return next(err);
+    next(new AppError(401, 'Unauthorized'));
+  }
+}
 
-    if (!payload.sid) {
-      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
-    }
-
-    const session = await prisma.authSession.findUnique({ where: { id: payload.sid } });
-    if (!session) {
-      throw new AppError(401, 'Session expired. Please sign in again.', 'SESSION_EXPIRED');
-    }
-    const status = sessionStatus(session);
-    if (status === 'REVOKED') {
-      throw new AppError(401, 'Session ended. Please sign in again.', 'SESSION_REVOKED');
-    }
-    if (status === 'EXPIRED') {
-      throw new AppError(401, 'Session expired. Please sign in again.', 'SESSION_EXPIRED');
-    }
-
-    if (payload.typ === 'student') {
-      const student = await prisma.student.findUnique({ where: { id: payload.sub } });
-      if (!student || !student.isActive) throw new AppError(401, 'Unauthorized');
-      if (payload.sessionVersion != null && student.sessionVersion !== payload.sessionVersion) {
-        throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
-      }
-      if (session.studentId !== student.id) {
-        throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
-      }
-    } else {
-      const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-      if (!admin || !admin.isActive) throw new AppError(401, 'Unauthorized');
-      if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
-        throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
-      }
-      if (session.adminUserId !== admin.id) {
-        throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+export async function requireMediaAuth(req: AuthedRequest, _res: Response, next: NextFunction) {
+  try {
+    const token = readAccessToken(req, true);
+    if (token) {
+      const media = tryVerifyMediaToken(token);
+      if (media) {
+        req.mediaAuth = media;
+        next();
+        return;
       }
     }
-
-    await touchSessionActivity(session);
-    req.auth = payload;
+    await authenticate(req, true);
     next();
   } catch (err) {
     if (err instanceof AppError) return next(err);

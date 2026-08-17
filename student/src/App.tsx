@@ -26,6 +26,12 @@ const HomePage = lazy(() => import('@/pages/home').then((m) => ({ default: m.Hom
 const AttendancePage = lazy(() =>
   import('@/pages/attendance').then((m) => ({ default: m.AttendancePage })),
 );
+const AttendanceHistoryPage = lazy(() =>
+  import('@/pages/attendance-history').then((m) => ({ default: m.AttendanceHistoryPage })),
+);
+const ScoreHistoryPage = lazy(() =>
+  import('@/pages/score-history').then((m) => ({ default: m.ScoreHistoryPage })),
+);
 const QuizListPage = lazy(() =>
   import('@/pages/quiz-list').then((m) => ({ default: m.QuizListPage })),
 );
@@ -34,6 +40,12 @@ const QuizTakePage = lazy(() =>
 );
 const LeaderboardPage = lazy(() =>
   import('@/pages/leaderboard').then((m) => ({ default: m.LeaderboardPage })),
+);
+const ReflectionListPage = lazy(() =>
+  import('@/pages/reflection').then((m) => ({ default: m.ReflectionListPage })),
+);
+const ReflectionTakePage = lazy(() =>
+  import('@/pages/reflection-take').then((m) => ({ default: m.ReflectionTakePage })),
 );
 const ProfilePage = lazy(() => import('@/pages/profile').then((m) => ({ default: m.ProfilePage })));
 
@@ -100,8 +112,12 @@ export default function App() {
               >
                 <Route path="/" element={<HomePage />} />
                 <Route path="/attendance" element={<AttendancePage />} />
+                <Route path="/attendance/history" element={<AttendanceHistoryPage />} />
+                <Route path="/scores/history" element={<ScoreHistoryPage />} />
                 <Route path="/quiz" element={<QuizListPage />} />
                 <Route path="/quiz/:attemptId" element={<QuizTakePage />} />
+                <Route path="/reflection" element={<ReflectionListPage />} />
+                <Route path="/reflection/:id" element={<ReflectionTakePage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
               </Route>

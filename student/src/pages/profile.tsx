@@ -1,15 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { LogOut, Trophy, Users } from 'lucide-react';
+import { CalendarCheck, LogOut, Trophy, Users } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { PageEmpty } from '@/components/page-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+
+type AttendanceRow = {
+  id: string;
+  name: string;
+  present: boolean;
+};
 
 export function ProfilePage() {
   const { user, logout } = useAuth();
@@ -24,11 +31,33 @@ export function ProfilePage() {
     queryKey: ['history'],
     queryFn: () =>
       api<{
-        attempts: { id: string; quizName: string; status: string; score: number | null; maxScore: number }[];
+        attempts: {
+          id: string;
+          quizName: string;
+          status: string;
+          score: number | null;
+          maxScore: number;
+          scoreHidden?: boolean;
+          submittedAt?: string | null;
+          startedAt?: string;
+        }[];
+        activities: {
+          id: string;
+          name: string;
+          marks: number;
+          maxMarks: number;
+          recordedAt: string;
+        }[];
       }>('/api/students/me/history'),
+  });
+  const attendance = useQuery({
+    queryKey: ['attendance-history'],
+    queryFn: () => api<{ sessions: AttendanceRow[] }>('/api/attendance/history'),
   });
   const ranks = dash.data?.ranks;
   const attempts = hist.data?.attempts ?? [];
+  const activities = hist.data?.activities ?? [];
+  const attendanceRows = attendance.data?.sessions ?? [];
 
   return (
     <div className="enter-up flex flex-col gap-4">
@@ -52,20 +81,64 @@ export function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Quiz history</CardTitle>
+          <CardTitle>Attendance</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {attendance.isPending ? (
+            <Skeleton className="h-16" />
+          ) : attendanceRows.length === 0 ? (
+            <PageEmpty
+              icon={CalendarCheck}
+              title="No attendance yet"
+              description="Opened sessions will appear here."
+            />
+          ) : (
+            <>
+              {attendanceRows.slice(0, 5).map((row) => (
+                <div key={row.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{row.name}</span>
+                  <Badge variant={row.present ? 'success' : 'outline'}>{row.present ? 'Present' : 'Absent'}</Badge>
+                </div>
+              ))}
+              <Button variant="outline" asChild>
+                <Link to="/attendance/history">View all attendance</Link>
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Score history</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {hist.isPending ? (
             <Skeleton className="h-16" />
-          ) : attempts.length === 0 ? (
-            <PageEmpty title="No quiz history yet" description="Completed quizzes will appear here." />
+          ) : attempts.length === 0 && activities.length === 0 ? (
+            <PageEmpty title="No scores yet" description="Quiz and activity marks will appear here." />
           ) : (
-            attempts.map((a) => (
-              <div key={a.id} className="flex justify-between text-sm">
-                <span>{a.quizName}</span>
-                <span className="font-semibold">{a.score != null ? `${a.score}/${a.maxScore}` : a.status}</span>
-              </div>
-            ))
+            <>
+              {attempts.slice(0, 3).map((a) => (
+                <div key={a.id} className="flex justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{a.quizName}</span>
+                  <span className="shrink-0 font-semibold">
+                    {a.score != null ? `${a.score}/${a.maxScore}` : a.scoreHidden ? 'Hidden' : a.status}
+                  </span>
+                </div>
+              ))}
+              {activities.slice(0, 3).map((a) => (
+                <div key={a.id} className="flex justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{a.name}</span>
+                  <span className="shrink-0 font-semibold">
+                    {a.marks}/{a.maxMarks}
+                  </span>
+                </div>
+              ))}
+              <Button variant="outline" asChild>
+                <Link to="/scores/history">View full score history</Link>
+              </Button>
+            </>
           )}
         </CardContent>
       </Card>

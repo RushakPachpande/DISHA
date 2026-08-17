@@ -1,0 +1,11 @@
+{
+  "watch": ["src", ".env", ".env.dev", ".env.prod"],
+  "ext": "ts,json",
+  "ignore": ["node_modules", "dist", "media"],
+  "exec": "tsx src/index.ts",
+  "delay": 500,
+  "signal": "SIGTERM",
+  "env": {
+    "NODE_ENV": "development"
+  }
+}

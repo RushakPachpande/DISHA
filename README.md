@@ -6,32 +6,33 @@ Standalone induction apps: API, student portal, and admin portal. No shared pack
 
 | App | Path | Dev URL |
 |-----|------|---------|
-| API | `api/` | http://localhost:3000 |
+| API | `api/` | http://localhost:3001 |
 | Student | `student/` | http://localhost:5173 |
 | Admin | `admin/` | http://localhost:5174 |
 
-## Demo credentials
+Runs beside LevelUP on the same machine/VPS: Induction uses API **3001** and Postgres host **5433**; LevelUP keeps **3000** / **5432**.
 
-- Admin: `admin@asm.local` / `Admin@123`
-- Student: `rahul@asm.local` / `Student@123`
+## Seed
 
-Default seed (`npm run prisma:seed`) is one admin and one unassigned student. For production-like demo data (~70 unique students, 10 groups with distinct scores, released Day 1 + Day 2 quizzes), run `npm run prisma:seed:dummy` from `api/`. Dummy logins: `priya@asm.local`, `amit@asm.local` / `Student@123`.
+`npm run prisma:seed` (or `npx prisma db seed`) from `api/` runs in an interactive terminal (PowerShell, cmd, bash, zsh, macOS Terminal, etc.). It asks for admin name, email, and password (min 8 characters, confirmed), then wipes the DB and seeds that admin, 10 groups, five specializations, default settings, and a draft Practice Quiz. No students.
+
+Prisma 7 no longer auto-seeds after `migrate` / `migrate reset`, and `migrate` no longer runs `generate` automatically. Use `npm run prisma:seed` (or `npm run db:reset`), and `npm run prisma:generate` / `postinstall` for the client.
 
 Campus geofence defaults to Pimpri, Pune (`18.6298, 73.7997`, 150 m). Disable enforcement in Admin → Settings for remote demos.
 
-Chairman videos: put `.mp4` files in `api/media/chairman/` (e.g. `Rahul.mp4`, `generic.mp4`). Mapping is first-name based.
+Chairman videos: put `.mp4` files in `api/media/chairman/` (e.g. `Rahul.mp4`, `generic.mp4`) **or** paste a public https link (Google Drive / OneDrive / YouTube / direct file) in Admin → Chairman. Mapping is first-name based and is applied automatically when a student saves their full name during profile setup. Google Drive links must be set to **Anyone with the link can view**.
 
 ## Run locally
 
 Requires Node 24+ and Docker.
 
 ```bash
-# 1. Database
+# Postgres only (default)
 docker compose up -d db
 
 # 2. API
 cd api
-copy .env.example .env   # Windows
+copy .env.example .env.dev   # Windows
 npm install
 npx prisma migrate dev --name init
 npx prisma db seed
@@ -48,7 +49,24 @@ npm install
 npm run dev
 ```
 
-Do not run LevelUP Postgres on port 5432 at the same time.
+Postgres is published on host **5433** (LevelUP may use **5432** on the same machine).
+
+### CloudBeaver (`/cloudbeaver`)
+
+Postgres stays in [`docker-compose.yml`](docker-compose.yml). CloudBeaver overlay:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d
+
+# If you previously used DbGate / Adminer / pgAdmin:
+# docker rm -f induction-dbgate induction-adminer induction-pgadmin
+```
+
+Set CloudBeaver’s admin in the **root** `.env` — see [`.env.example`](.env.example). The API proxies `/cloudbeaver/` to `http://127.0.0.1:8978` (override with `CLOUDBEAVER_UPSTREAM` if needed).
+
+Open `http://localhost:3001/cloudbeaver/` (trailing slash). Sign in on CloudBeaver’s own login with `CLOUDBEAVER_ADMIN_USER` / `CLOUDBEAVER_ADMIN_PASSWORD`. Use the preconfigured **Induction Postgres** connection (host `db`, port `5432`). Apply/stop commands are in [`docker-compose-cloudbeaver.yml`](docker-compose-cloudbeaver.yml).
+
+Production URL: `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/` (Nginx → API → CloudBeaver on `127.0.0.1:8978`).
 
 ## Mobile dev testing (attendance)
 
@@ -62,19 +80,35 @@ Camera and location prompts **require HTTPS**. The student Vite server uses HTTP
 6. For a hall or classroom, use **Present mode** on the projector so the QR fills the screen. The student camera viewfinder is large and requests HD from the rear camera; 15–20 m still depends on projector size, lighting, and the phone’s rear camera — it is not guaranteed on every device.
 7. If geofence blocks you remotely, disable location enforcement in Admin → Settings or adjust campus coordinates.
 
-Keep `VITE_API_URL` empty in student and admin `.env` files so the Vite proxy handles `/api`. If it is set to `http://localhost:3000`, a phone will try to reach itself and assets/API calls will time out.
+Keep `VITE_API_URL` empty in student and admin `.env.dev` (or `.env`) files so the Vite proxy handles `/api`. If it is set to `http://localhost:3001`, a phone will try to reach itself and assets/API calls will time out.
 
-Windows firewall: allow inbound TCP on ports **3000**, **5173**, and **5174**.
+Windows firewall: allow inbound TCP on ports **3001**, **5173**, **5174**, and **5433** (local Postgres) as needed.
 
 Production already uses HTTPS; `@vitejs/plugin-basic-ssl` is for local/LAN testing only and is not used in `vite build`.
 
+### Env files
+
+| Mode | API (`NODE_ENV`) | Student / Admin (Vite) |
+|------|------------------|------------------------|
+| Development | `.env.dev`, else `.env` | `.env` then `.env.dev` |
+| Production | `.env.prod`, else `.env` | `.env` then `.env.prod` |
+
+Copy `api/.env.example` to `api/.env.dev` for local work. For production, use `api/.env.prod` or `api/.env`. Host / Docker environment variables always win over file values.
+
+Student and admin follow the same names: copy `.env.example` to `.env.dev` locally, and set `VITE_API_URL` in `.env.prod` when the API is on another host.
+
 ### Production CORS / host
 
+API on the VPS (`https://api.pgdminduction.nextgeninnov8.com`, port 3001). Student and admin on Azure Static Web Apps. VPS API steps: [`VPS_API_DEPLOYMENT.md`](VPS_API_DEPLOYMENT.md). Overview: [`deploy/README.md`](deploy/README.md).
+
 ```env
-CORS_ORIGIN=https://student.example.com,https://admin.example.com
+HOST=127.0.0.1
+PORT=3001
+DATABASE_URL=postgresql://induction:REPLACE_WITH_STRONG_PASSWORD@127.0.0.1:5433/induction?schema=public
+CORS_ORIGIN=https://pgdminduction.nextgeninnov8.com,https://admin.pgdminduction.nextgeninnov8.com
 CORS_ALLOW_PRIVATE_NETWORK=false
-STUDENT_APP_URL=https://student.example.com
-ADMIN_APP_URL=https://admin.example.com
+STUDENT_APP_URL=https://pgdminduction.nextgeninnov8.com
+ADMIN_APP_URL=https://admin.pgdminduction.nextgeninnov8.com
 ```
 
 ## Architecture

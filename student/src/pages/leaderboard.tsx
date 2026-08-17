@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { Flame, Swords, Trophy, Zap } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
 type Kind = 'individual' | 'group';
@@ -20,6 +24,8 @@ type IndividualRow = {
   groupName: string | null;
   specializationName: string | null;
   score: number;
+  quizPoints?: number;
+  activityPoints?: number;
   attempted: boolean;
   status?: string;
   rank: number;
@@ -31,6 +37,9 @@ type GroupRow = {
   memberCount: number;
   attempted?: boolean;
   score: number;
+  quizPoints?: number;
+  memberPoints?: number;
+  activityPoints?: number;
   rank: number;
 };
 
@@ -80,10 +89,90 @@ function formatUpdated(iso?: string | null) {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const today = new Date();
-  if (d.toDateString() === today.toDateString()) return `Today, ${time}`;
-  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+  const time = formatDisplayTime(d);
+  const today = formatDisplayDate(new Date());
+  if (formatDisplayDate(d) === today) return `Today, ${time}`;
+  return `${formatDisplayDate(d)} - ${time}`;
+}
+
+function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind }) {
+  const daily = period === 'daily';
+  const group = kind === 'group';
+
+  return (
+    <div className="relative overflow-hidden rounded-xl border border-brand-green/35 bg-[linear-gradient(145deg,color-mix(in_srgb,var(--brand-green)_14%,transparent),transparent_48%,color-mix(in_srgb,var(--medal-gold)_16%,transparent))] px-5 py-8 text-center sm:px-8">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-10 -right-8 size-36 rounded-full bg-medal-gold/15 blur-2xl"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-12 -left-10 size-40 rounded-full bg-brand-green/20 blur-2xl"
+      />
+
+      <div className="relative mx-auto flex max-w-sm flex-col items-center gap-4">
+        <div className="flex items-center gap-2">
+          <span className="flex size-10 items-center justify-center rounded-full bg-medal-gold text-medal-gold-foreground shadow-sm">
+            <Trophy className="size-5" />
+          </span>
+          <span className="flex size-10 items-center justify-center rounded-full bg-brand-green text-brand-green-foreground shadow-sm">
+            <Swords className="size-5" />
+          </span>
+          <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+            <Flame className="size-5" />
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <p className="text-[0.7rem] font-semibold tracking-[0.2em] text-brand-green uppercase">
+            {daily ? 'Arena open' : 'Season standings'}
+          </p>
+          <h2 className="font-display text-2xl font-extrabold tracking-tight text-foreground">
+            {group
+              ? daily
+                ? 'Your squad can own the board'
+                : 'Group glory still up for grabs'
+              : daily
+                ? 'Be first on the board'
+                : 'The overall race hasn’t started'}
+          </h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {group
+              ? daily
+                ? 'No squad has scored yet. Finish today’s quiz together and put your group on the podium.'
+                : 'Overall group ranks combine member scores with group activity marks. Rally your teammates and climb.'
+              : daily
+                ? 'Nobody has locked in a score yet. Take the quiz, climb the ranks, and make the rest chase you.'
+                : 'Overall rankings combine quiz points and individual activity marks. Jump in, stack points, and claim your spot.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
+            <Zap className="size-3.5 text-medal-gold" />
+            Score high
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
+            <Trophy className="size-3.5 text-medal-gold" />
+            Climb fast
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border bg-card/80 px-2.5 py-1">
+            <Flame className="size-3.5 text-brand-green" />
+            Stay on top
+          </span>
+        </div>
+
+        {daily ? (
+          <Button asChild className="mt-1">
+            <Link to="/quiz">
+              <Zap className="size-4" />
+              Enter today’s quiz
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 function pendingCopy(reason?: string) {
@@ -142,8 +231,19 @@ function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
   );
 }
 
-function YouBar({ row }: { row: IndividualRow | GroupRow }) {
+function scoreBreakdown(row: IndividualRow | GroupRow, period: Period) {
+  if (period !== 'overall') return null;
+  if ('studentId' in row) {
+    if (row.quizPoints == null && row.activityPoints == null) return null;
+    return `Quiz ${row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
+  }
+  if (row.memberPoints == null && row.activityPoints == null && row.quizPoints == null) return null;
+  return `Students ${row.memberPoints ?? row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
+}
+
+function YouBar({ row, period }: { row: IndividualRow | GroupRow; period: Period }) {
   const name = rowName(row);
+  const breakdown = scoreBreakdown(row, period);
   return (
     <div className="sticky top-0 z-10 rounded-xl border border-brand-green/40 bg-brand-green/15 px-3 py-2.5 shadow-sm backdrop-blur-sm">
       <div className="flex items-center gap-3">
@@ -155,7 +255,7 @@ function YouBar({ row }: { row: IndividualRow | GroupRow }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
-          <p className="text-xs text-muted-foreground">You</p>
+          <p className="text-xs text-muted-foreground">{breakdown ?? 'You'}</p>
         </div>
         <p className="shrink-0 text-sm font-semibold text-brand-green">{row.score} pts</p>
       </div>
@@ -167,16 +267,19 @@ function RankList({
   rows,
   userId,
   groupId,
+  period,
 }: {
   rows: (IndividualRow | GroupRow)[];
   userId?: string;
   groupId?: string | null;
+  period: Period;
 }) {
   return (
     <ul className="flex flex-col">
       {rows.map((r) => {
         const mine = isSelf(r, userId, groupId);
         const name = rowName(r);
+        const breakdown = scoreBreakdown(r, period);
         return (
           <li
             key={rowKey(r)}
@@ -205,7 +308,9 @@ function RankList({
             </div>
             <div className="min-w-0 flex-1">
               <p className={cn('truncate text-sm font-medium', mine && 'font-semibold text-foreground')}>{name}</p>
-              {'groupName' in r && 'studentId' in r && r.groupName ? (
+              {breakdown ? (
+                <p className="truncate text-xs text-muted-foreground">{breakdown}</p>
+              ) : 'groupName' in r && 'studentId' in r && r.groupName ? (
                 <p className="truncate text-xs text-muted-foreground">{r.groupName}</p>
               ) : 'studentId' in r && r.status === 'in_progress' ? (
                 <p className="text-xs text-muted-foreground">In progress</p>
@@ -227,7 +332,7 @@ function RankList({
 
 export function LeaderboardPage() {
   const { user } = useAuth();
-  const [kind, setKind] = useState<Kind>('individual');
+  const [kind, setKind] = useState<Kind>('group');
   const [period, setPeriod] = useState<Period>('daily');
 
   const dailyPath =
@@ -266,7 +371,7 @@ export function LeaderboardPage() {
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
+        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
           <TabsList>
             <TabsTrigger value="individual">Individual</TabsTrigger>
             <TabsTrigger value="group">Group</TabsTrigger>
@@ -279,16 +384,27 @@ export function LeaderboardPage() {
             if (v) setPeriod(v as Period);
           }}
           variant="outline"
+          className="flex w-full min-w-0 gap-1 rounded-xl border border-border bg-muted p-1.5 shadow-sm sm:flex-1 data-[variant=outline]:shadow-sm"
         >
-          <ToggleGroupItem value="daily">Today</ToggleGroupItem>
-          {overallVisible ? <ToggleGroupItem value="overall">Overall</ToggleGroupItem> : null}
+          <ToggleGroupItem value="daily" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
+            Today
+          </ToggleGroupItem>
+          {overallVisible ? (
+            <ToggleGroupItem value="overall" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
+              Overall
+            </ToggleGroupItem>
+          ) : null}
         </ToggleGroup>
       </div>
 
       {board && !board.pending ? (
         <p className="text-xs text-muted-foreground">
           {period === 'daily' && board.quizName ? board.quizName : null}
-          {period === 'overall' && board.quizCount != null ? `Across ${board.quizCount} quizzes` : null}
+          {period === 'overall' && board.quizCount != null
+            ? kind === 'individual'
+              ? `Across ${board.quizCount} quizzes + individual activities`
+              : `Member scores + group activities · ${board.quizCount} quizzes`
+            : null}
           {updated ? ` · Last updated ${updated}` : null}
         </p>
       ) : null}
@@ -322,20 +438,18 @@ export function LeaderboardPage() {
               </CardContent>
             </Card>
           ) : null}
-          {selfRow ? <YouBar row={selfRow} /> : null}
+          {selfRow ? <YouBar row={selfRow} period={period} /> : null}
           <Card>
             <CardContent className="pt-4">
-              <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Full leaderboard
-              </p>
               {rows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {period === 'daily'
-                    ? 'No attempts yet — rankings appear as students start the quiz.'
-                    : 'No rankings yet.'}
-                </p>
+                <EmptyLeaderboardArena period={period} kind={kind} />
               ) : (
-                <RankList rows={rows} userId={user?.id} groupId={user?.groupId} />
+                <>
+                  <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    Full leaderboard
+                  </p>
+                  <RankList rows={rows} userId={user?.id} groupId={user?.groupId} period={period} />
+                </>
               )}
             </CardContent>
           </Card>

@@ -1,6 +1,6 @@
-uploads
 media
 dist
 node_modules
+src/generated
 .env
 *.log

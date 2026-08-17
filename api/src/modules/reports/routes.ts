@@ -1,16 +1,45 @@
 import { Router } from 'express';
-import ExcelJS from 'exceljs';
-import { stringify } from 'csv-stringify/sync';
 import { prisma } from '../../lib/prisma.js';
+import { sendTabularExport } from '../../lib/tabular-export.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { dailyGroup, dailyIndividual, overallGroup, overallIndividual } from '../../lib/leaderboard.js';
-import { istDayBounds } from '../../lib/ist-date.js';
+import { istDayBounds, istYmd, istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
+import { pickLiveOrLatestSession } from '../../lib/attendance.js';
+import { attemptCorrectWrong } from '../../lib/quiz-export.js';
+import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 
 export const reportsRouter = Router();
 
+function grantNoteText(note: string | null | undefined) {
+  const trimmed = note?.trim();
+  return trimmed ? trimmed : '(no note)';
+}
+
+/** Join grant notes for CSV-safe multi-value cells (use | not commas). */
+function joinGrantNotes(
+  grants: { note: string | null; grantedAt: Date; quiz?: { name: string } }[],
+  includeQuiz: boolean,
+) {
+  if (grants.length === 0) return '';
+  return grants
+    .map((g) => {
+      const when = istDisplayDateTime(g.grantedAt);
+      const note = grantNoteText(g.note);
+      if (includeQuiz && g.quiz) return `${g.quiz.name} (${when}): ${note}`;
+      return `${when}: ${note}`;
+    })
+    .join(' | ');
+}
+
 async function studentRows() {
   const students = await prisma.student.findMany({
-    include: { specialization: true, group: true, attempts: true, attendanceRecords: true },
+    include: {
+      specialization: true,
+      group: true,
+      attempts: true,
+      attendanceRecords: true,
+      reattemptGrants: { include: { quiz: true }, orderBy: { grantedAt: 'asc' } },
+    },
     orderBy: { fullName: 'asc' },
   });
   const overall = await overallIndividual();
@@ -19,19 +48,24 @@ async function studentRows() {
     name: s.fullName ?? '',
     email: s.email,
     phone: s.phone,
+    medicalCondition: s.medicalCondition ?? '',
     specialization: s.specialization?.name ?? '',
     group: s.group?.name ?? '',
-    groupSelectedAt: s.groupSelectedAt?.toISOString() ?? '',
+    groupSelectedAt: s.groupSelectedAt ? istDisplayDateTime(s.groupSelectedAt) : '',
     attendanceCount: s.attendanceRecords.length,
     quizCount: s.attempts.filter((a) => a.isAuthoritative).length,
     totalScore: rankById.get(s.id)?.score ?? 0,
     individualRank: rankById.get(s.id)?.rank ?? '',
+    reattemptGrantCount: s.reattemptGrants.length,
+    reattemptNotes: joinGrantNotes(s.reattemptGrants, true),
     active: s.isActive ? 'yes' : 'no',
   }));
 }
 
 async function attendanceRows() {
-  const sessions = await prisma.attendanceSession.findMany({ orderBy: { date: 'asc' } });
+  const sessions = await prisma.attendanceSession.findMany({
+    orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
+  });
   const students = await prisma.student.findMany({
     include: { attendanceRecords: true, group: true },
     orderBy: { fullName: 'asc' },
@@ -44,29 +78,76 @@ async function attendanceRows() {
     };
     for (const session of sessions) {
       const present = s.attendanceRecords.some((r) => r.sessionId === session.id);
-      row[session.name] = present ? 'Present' : 'Absent';
+      const day = istDisplayDate(session.date);
+      row[`${day} - ${session.name}`] = present ? 'Present' : 'Absent';
     }
     return row;
   });
 }
 
 async function quizRows() {
-  const attempts = await prisma.quizAttempt.findMany({
-    where: { isAuthoritative: true },
-    include: { student: { include: { group: true } }, quiz: true },
-    orderBy: { startedAt: 'asc' },
+  const [attempts, grants] = await Promise.all([
+    prisma.quizAttempt.findMany({
+      where: { isAuthoritative: true },
+      include: {
+        student: { include: { group: true } },
+        quiz: true,
+        responses: { select: { isCorrect: true } },
+      },
+      orderBy: { startedAt: 'asc' },
+    }),
+    prisma.reattemptGrant.findMany({
+      orderBy: { grantedAt: 'asc' },
+    }),
+  ]);
+  const grantsByKey = new Map<string, typeof grants>();
+  for (const g of grants) {
+    const key = `${g.studentId}:${g.quizId}`;
+    const list = grantsByKey.get(key) ?? [];
+    list.push(g);
+    grantsByKey.set(key, list);
+  }
+  return attempts.map((a) => {
+    const { correct, wrong } = attemptCorrectWrong(a.maxScore, a.responses);
+    const studentGrants = grantsByKey.get(`${a.studentId}:${a.quizId}`) ?? [];
+    return {
+      name: a.student.fullName ?? '',
+      email: a.student.email,
+      group: a.student.group?.name ?? '',
+      quiz: a.quiz.name,
+      date: istDisplayDate(a.quiz.scheduledDate),
+      status: a.status,
+      correct,
+      wrong,
+      score: a.score,
+      maxScore: a.maxScore,
+      startedAt: istDisplayDateTime(a.startedAt),
+      submittedAt: a.submittedAt ? istDisplayDateTime(a.submittedAt) : '',
+      reattemptGrantCount: studentGrants.length,
+      reattemptNotes: joinGrantNotes(studentGrants, false),
+    };
   });
-  return attempts.map((a) => ({
-    name: a.student.fullName ?? '',
-    email: a.student.email,
-    group: a.student.group?.name ?? '',
-    quiz: a.quiz.name,
-    date: a.quiz.scheduledDate.toISOString().slice(0, 10),
-    score: a.score,
-    maxScore: a.maxScore,
-    status: a.status,
-    startedAt: a.startedAt.toISOString(),
-    submittedAt: a.submittedAt?.toISOString() ?? '',
+}
+
+/** One row per re-attempt grant (full audit — survives wiped attempts). */
+async function reattemptRows() {
+  const grants = await prisma.reattemptGrant.findMany({
+    include: {
+      student: { include: { group: true } },
+      quiz: true,
+    },
+    orderBy: [{ grantedAt: 'asc' }],
+  });
+  return grants.map((g) => ({
+    name: g.student.fullName ?? '',
+    email: g.student.email,
+    group: g.student.group?.name ?? '',
+    quiz: g.quiz.name,
+    quizDate: istDisplayDate(g.quiz.scheduledDate),
+    note: grantNoteText(g.note),
+    grantedAt: istDisplayDateTime(g.grantedAt),
+    status: g.consumedAt ? 'consumed' : 'pending',
+    consumedAt: g.consumedAt ? istDisplayDateTime(g.consumedAt) : '',
   }));
 }
 
@@ -87,11 +168,218 @@ async function groupRows() {
   }));
 }
 
+function pct(marks: number, maxMarks: number) {
+  return maxMarks > 0 ? Math.round((marks / maxMarks) * 1000) / 10 : 0;
+}
+
+async function activityMarksRows() {
+  const [individual, group] = await Promise.all([
+    prisma.individualActivityScore.findMany({
+      include: {
+        activity: true,
+        student: { include: { group: { select: { code: true, name: true } } } },
+      },
+      orderBy: [{ activity: { activityDate: 'asc' } }, { marks: 'desc' }],
+    }),
+    prisma.groupActivityScore.findMany({
+      include: { activity: true, group: true },
+      orderBy: [{ activity: { activityDate: 'asc' } }, { marks: 'desc' }],
+    }),
+  ]);
+
+  return [
+    ...individual.map((s) => ({
+      Activity: s.activity.name,
+      Type: s.activity.type,
+      Date: istDisplayDate(s.activity.activityDate),
+      'Maximum Marks': s.activity.maxMarks,
+      Entity: s.student.fullName?.trim() || s.student.email,
+      Identifier: s.student.email,
+      Group: s.student.group?.name ?? '',
+      Marks: s.marks,
+      Percentage: pct(s.marks, s.activity.maxMarks),
+    })),
+    ...group.map((s) => ({
+      Activity: s.activity.name,
+      Type: s.activity.type,
+      Date: istDisplayDate(s.activity.activityDate),
+      'Maximum Marks': s.activity.maxMarks,
+      Entity: s.group.name,
+      Identifier: s.group.code,
+      Group: s.group.name,
+      Marks: s.marks,
+      Percentage: pct(s.marks, s.activity.maxMarks),
+    })),
+  ];
+}
+
+async function studentPerformanceRows() {
+  const overall = await overallIndividual();
+  return overall.map((r) => ({
+    Student: r.fullName,
+    Email: r.email,
+    Group: r.groupName ?? '',
+    'Quiz Points': r.quizPoints,
+    'Individual Activity Points': r.activityPoints,
+    Total: r.score,
+    Rank: r.rank,
+  }));
+}
+
+async function groupPerformanceRows() {
+  const overall = await overallGroup();
+  return overall.map((r) => ({
+    Group: r.groupName,
+    'Students Points': r.memberPoints,
+    'Quiz Points': r.quizPoints,
+    'Group Activity Points': r.activityPoints,
+    Total: r.score,
+    Rank: r.rank,
+    Members: r.memberCount,
+  }));
+}
+
+async function activityPerformanceRows(activityId?: string) {
+  const activities = await prisma.activity.findMany({
+    where: activityId ? { id: activityId } : undefined,
+    orderBy: { activityDate: 'asc' },
+  });
+  const rows: Record<string, unknown>[] = [];
+
+  for (const activity of activities) {
+    if (activity.type === 'individual') {
+      const scores = await prisma.individualActivityScore.findMany({
+        where: { activityId: activity.id },
+        include: {
+          student: { include: { group: { select: { name: true } } } },
+        },
+        orderBy: { marks: 'desc' },
+      });
+      const ranked = scores
+        .map((s) => ({
+          score: s.marks,
+          student: s.student.fullName?.trim() || s.student.email,
+          group: s.student.group?.name ?? '',
+          marks: s.marks,
+        }))
+        .sort((a, b) => b.score - a.score);
+      let last: number | null = null;
+      let rank = 0;
+      for (const r of ranked) {
+        if (last === null || r.score !== last) {
+          rank += 1;
+          last = r.score;
+        }
+        rows.push({
+          Activity: activity.name,
+          Type: activity.type,
+          Rank: rank,
+          Student: r.student,
+          Group: r.group,
+          Marks: r.marks,
+          Percentage: pct(r.marks, activity.maxMarks),
+        });
+      }
+    } else {
+      const scores = await prisma.groupActivityScore.findMany({
+        where: { activityId: activity.id },
+        include: {
+          group: { include: { _count: { select: { students: { where: { isActive: true } } } } } },
+        },
+        orderBy: { marks: 'desc' },
+      });
+      const ranked = scores
+        .map((s) => ({
+          score: s.marks,
+          group: s.group.name,
+          memberCount: s.group._count.students,
+          marks: s.marks,
+        }))
+        .sort((a, b) => b.score - a.score);
+      let last: number | null = null;
+      let rank = 0;
+      for (const r of ranked) {
+        if (last === null || r.score !== last) {
+          rank += 1;
+          last = r.score;
+        }
+        rows.push({
+          Activity: activity.name,
+          Type: activity.type,
+          Rank: rank,
+          Group: r.group,
+          'Member Count': r.memberCount,
+          Marks: r.marks,
+          Percentage: pct(r.marks, activity.maxMarks),
+        });
+      }
+    }
+  }
+
+  return rows;
+}
+
+async function reflectionGradingRows(reflectionId?: string) {
+  const reflections = await prisma.reflection.findMany({
+    where: reflectionId ? { id: reflectionId } : undefined,
+    include: {
+      questions: { orderBy: { orderIndex: 'asc' } },
+      submissions: {
+        include: {
+          student: { select: { fullName: true, email: true, group: { select: { name: true } } } },
+          answers: true,
+        },
+        orderBy: { submittedAt: 'asc' },
+      },
+    },
+    orderBy: { scheduledDate: 'desc' },
+  });
+  const rows: Record<string, unknown>[] = [];
+  for (const reflection of reflections) {
+    for (const sub of reflection.submissions) {
+      const answersByQuestion = Object.fromEntries(sub.answers.map((a) => [a.questionId, a]));
+      for (const question of reflection.questions) {
+        const answer = answersByQuestion[question.id];
+        rows.push({
+          Reflection: reflection.title,
+          Student: sub.student.fullName ?? '',
+          Email: sub.student.email,
+          Group: sub.student.group?.name ?? '',
+          Question: question.text,
+          'Expected Answer': question.expectedAnswer,
+          'Student Answer': answer?.text ?? '',
+          'Match%': answer?.matchScore != null ? Math.round(answer.matchScore) : '',
+          Status: answer ? reviewStatusLabel(answer.reviewStatus) : 'Not answered',
+          'Review Notes': answer?.reviewNotes ?? '',
+          SubmittedAt: istDisplayDateTime(sub.completedAt ?? sub.submittedAt),
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+function serializeTodayAttendance<
+  T extends { name: string; active: boolean; startsAt: Date; endsAt: Date; _count: { records: number } },
+>(sessions: T[], registered: number) {
+  const picked = pickLiveOrLatestSession(sessions);
+  const present = picked?._count.records ?? 0;
+  const todaySessions = sessions.map((s) => ({ name: s.name, present: s._count.records }));
+  const sessionName = picked?.name ?? null;
+  return {
+    sessionName,
+    present,
+    absent: Math.max(0, registered - present),
+    registered,
+    todaySessions,
+  };
+}
+
 reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const { start, end } = istDayBounds();
 
-    const [registered, profileComplete, groups, occupancy, attendanceSession, quizzes] = await Promise.all([
+    const [registered, profileComplete, groups, occupancy, todaySessions, quizzes] = await Promise.all([
       prisma.student.count(),
       prisma.student.count({ where: { fullName: { not: null }, specializationId: { not: null } } }),
       prisma.group.count({ where: { active: true } }),
@@ -99,9 +387,10 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
         where: { active: true },
         include: { _count: { select: { students: true } } },
       }),
-      prisma.attendanceSession.findFirst({
+      prisma.attendanceSession.findMany({
         where: { date: { gte: start, lt: end } },
         include: { _count: { select: { records: true } } },
+        orderBy: { startsAt: 'asc' },
       }),
       prisma.quiz.findMany({
         where: { scheduledDate: { gte: start, lt: end }, status: { in: ['published', 'closed'] } },
@@ -121,6 +410,7 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
     const topIndividual = overallInd.find((r) => r.attempted) ?? null;
     const topGroup = overallGrp.find((r) => r.attempted) ?? null;
 
+    const todayAttendance = serializeTodayAttendance(todaySessions, registered);
     res.json({
       registeredStudents: registered,
       profileCompletion: profileComplete,
@@ -131,8 +421,8 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
         members: g._count.students,
         capacity: g.capacity,
       })),
-      todayAttendance: attendanceSession
-        ? { present: attendanceSession._count.records, sessionName: attendanceSession.name }
+      todayAttendance: todaySessions.length > 0
+        ? { present: todayAttendance.present, sessionName: todayAttendance.sessionName ?? todayAttendance.todaySessions.map((s) => s.name).join(', ') }
         : null,
       quizParticipation: todayQuiz
         ? {
@@ -156,13 +446,14 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
   try {
     const { start, end } = istDayBounds();
 
-    const [registered, sessionCount, todaySession, students, quizzes, overallInd, overallGrp, groups] =
+    const [registered, sessionCount, todaySessions, students, quizzes, overallInd, overallGrp, groups] =
       await Promise.all([
         prisma.student.count(),
         prisma.attendanceSession.count(),
-        prisma.attendanceSession.findFirst({
+        prisma.attendanceSession.findMany({
           where: { date: { gte: start, lt: end } },
           include: { _count: { select: { records: true } } },
+          orderBy: { startsAt: 'asc' },
         }),
         studentRows(),
         prisma.quiz.findMany({
@@ -181,9 +472,11 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
 
     const topIndividual = overallInd.find((r) => r.attempted) ?? null;
     const topGroup = overallGrp.find((r) => r.attempted) ?? null;
-    const present = todaySession?._count.records ?? 0;
-    const absent = Math.max(0, registered - present);
-    const attendancePct = registered > 0 && todaySession ? Math.round((present / registered) * 1000) / 10 : null;
+    const attendance = serializeTodayAttendance(todaySessions, registered);
+    const attendancePct =
+      registered > 0 && todaySessions.length > 0
+        ? Math.round((attendance.present / registered) * 1000) / 10
+        : null;
     const quizAttempts = quizzes.reduce((n, q) => n + q.attempts.length, 0);
 
     res.json({
@@ -196,12 +489,7 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
         topGroupName: topGroup?.groupName ?? null,
         topIndividualName: topIndividual?.fullName ?? null,
       },
-      attendance: {
-        sessionName: todaySession?.name ?? null,
-        present,
-        absent,
-        registered,
-      },
+      attendance,
       quizSeries: quizzes.map((q) => {
         const avgPct =
           q.attempts.length > 0
@@ -214,7 +502,7 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
         return {
           id: q.id,
           name: q.name,
-          date: q.scheduledDate.toISOString().slice(0, 10),
+          date: istYmd(q.scheduledDate),
           attempts: q.attempts.length,
           avgScorePct: avgPct,
         };
@@ -255,6 +543,9 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
     } else if (type === 'quizzes') {
       rows = await quizRows();
       name = 'quizzes';
+    } else if (type === 'reattempts') {
+      rows = await reattemptRows();
+      name = 'reattempts';
     } else if (type === 'groups') {
       rows = await groupRows();
       name = 'groups';
@@ -272,30 +563,26 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
     } else if (type === 'overall-group') {
       rows = await overallGroup();
       name = 'overall-group';
+    } else if (type === 'activity-marks') {
+      rows = await activityMarksRows();
+      name = 'activity-marks';
+    } else if (type === 'student-performance') {
+      rows = await studentPerformanceRows();
+      name = 'student-performance';
+    } else if (type === 'group-performance') {
+      rows = await groupPerformanceRows();
+      name = 'group-performance';
+    } else if (type === 'activity-performance') {
+      const activityId = String(req.query.activityId ?? '');
+      rows = await activityPerformanceRows(activityId || undefined);
+      name = 'activity-performance';
+    } else if (type === 'reflection-grading') {
+      const reflectionId = String(req.query.reflectionId ?? '');
+      rows = await reflectionGradingRows(reflectionId || undefined);
+      name = 'reflection-grading';
     }
 
-    if (format === 'csv') {
-      const csv = stringify(rows, { header: true });
-      res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename="${name}.csv"`);
-      return res.send(csv);
-    }
-
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet(name);
-    if (rows.length > 0) {
-      const keys = Object.keys(rows[0]!);
-      sheet.columns = keys.map((k) => ({ header: k, key: k, width: 22 }));
-      sheet.addRows(rows);
-      sheet.getRow(1).font = { bold: true };
-    }
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader('Content-Disposition', `attachment; filename="${name}.xlsx"`);
-    await workbook.xlsx.write(res);
-    res.end();
+    await sendTabularExport(res, rows, name, format);
   } catch (err) {
     next(err);
   }

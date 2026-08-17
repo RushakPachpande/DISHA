@@ -1,6 +1,4 @@
 import { Router } from 'express';
-import fs from 'fs';
-import path from 'path';
 import { Readable } from 'stream';
 import ExcelJS from 'exceljs';
 import multer from 'multer';
@@ -9,15 +7,22 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
-import { env } from '../../config/env.js';
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
+import { quizResultsExport } from '../../lib/quiz-export.js';
+import { sendTabularExport } from '../../lib/tabular-export.js';
+import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
+import {
+  ensureQuestionsMediaDir,
+  questionMediaPublicPath,
+  questionsMediaDir,
+  resolveQuestionImage,
+} from '../../lib/question-media.js';
 
-const uploadDir = path.resolve(env.UPLOAD_DIR, 'questions');
-fs.mkdirSync(uploadDir, { recursive: true });
+ensureQuestionsMediaDir();
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadDir),
+    destination: (_req, _file, cb) => cb(null, questionsMediaDir()),
     filename: (_req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/[^\w.\-]/g, '_')}`),
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -54,6 +59,8 @@ const quizSchema = z.object({
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
   endsAt: z.string().min(8),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   durationSeconds: z.number().int().min(30).max(4 * 60 * 60),
   questionShuffle: z.boolean().optional(),
   optionShuffle: z.boolean().optional(),
@@ -67,7 +74,7 @@ const quizSchema = z.object({
 });
 
 const questionSchema = z.object({
-  type: z.enum(['single_mcq', 'multiple_mcq', 'image_mcq']),
+  type: z.enum(['single_mcq', 'multiple_mcq']),
   text: z.string().trim().min(1),
   imagePath: z.string().nullable().optional(),
   marks: z.number().int().min(1).optional(),
@@ -77,7 +84,6 @@ const questionSchema = z.object({
     .array(
       z.object({
         text: z.string().trim().min(1),
-        imagePath: z.string().nullable().optional(),
         isCorrect: z.boolean(),
       }),
     )
@@ -86,7 +92,9 @@ const questionSchema = z.object({
 
 const importRowSchema = z.object({
   text: z.string().trim().min(1),
-  type: z.enum(['single_mcq', 'multiple_mcq', 'image_mcq']).optional(),
+  type: z.enum(['single_mcq', 'multiple_mcq']).optional(),
+  quiz: z.string().optional().nullable(),
+  image: z.string().optional().nullable(),
   optionA: z.string().optional().nullable(),
   optionB: z.string().optional().nullable(),
   optionC: z.string().optional().nullable(),
@@ -95,6 +103,8 @@ const importRowSchema = z.object({
 });
 
 type ImportRow = z.infer<typeof importRowSchema>;
+
+type ImportTargetQuiz = { id: string; name: string };
 
 function cellText(value: unknown): string {
   if (value == null) return '';
@@ -109,6 +119,35 @@ function cellText(value: unknown): string {
 
 function headerKey(raw: string): string {
   return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+}
+
+function normalizeImportType(raw?: string): ImportRow['type'] {
+  if (raw === 'single_mcq' || raw === 'multiple_mcq') return raw;
+  return undefined;
+}
+
+/** Empty quiz cell → destination quiz. Otherwise must match destination id or name. */
+function rowMatchesDestinationQuiz(
+  rowQuiz: string | null | undefined,
+  quiz: ImportTargetQuiz,
+): { ok: true } | { ok: false; label: string } {
+  const value = (rowQuiz ?? '').trim();
+  if (!value) return { ok: true };
+  if (value === quiz.id) return { ok: true };
+  if (value.toLowerCase() === quiz.name.trim().toLowerCase()) return { ok: true };
+  return { ok: false, label: value };
+}
+
+function normalizeQuestionImagePath(raw: string | null | undefined): string | null {
+  const value = (raw ?? '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+  const resolved = resolveQuestionImage(value);
+  if (resolved.imagePath) return resolved.imagePath;
+  if (value.startsWith('/media/questions/') || /^[a-zA-Z0-9._-]+\.(png|jpe?g|gif|webp|svg)$/i.test(value)) {
+    return questionMediaPublicPath(value);
+  }
+  return null;
 }
 
 async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> {
@@ -132,6 +171,13 @@ async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> 
     text: 'text',
     question: 'text',
     type: 'type',
+    quiz: 'quiz',
+    quizname: 'quiz',
+    quizid: 'quiz',
+    image: 'image',
+    imagepath: 'image',
+    imageurl: 'image',
+    imagelink: 'image',
     optiona: 'optionA',
     optionb: 'optionB',
     optionc: 'optionC',
@@ -150,13 +196,11 @@ async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> 
       raw[key] = cellText(cell.value);
     });
     if (!raw.text) return;
-    const typeValues = ['single_mcq', 'multiple_mcq', 'image_mcq'] as const;
-    const type = typeValues.includes(raw.type as (typeof typeValues)[number])
-      ? (raw.type as ImportRow['type'])
-      : undefined;
     rows.push({
       text: raw.text,
-      type,
+      type: normalizeImportType(raw.type),
+      quiz: raw.quiz || null,
+      image: raw.image || null,
       optionA: raw.optionA || null,
       optionB: raw.optionB || null,
       optionC: raw.optionC || null,
@@ -167,10 +211,11 @@ async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> 
   return rows;
 }
 
-async function importQuestionRows(quizId: string, rows: ImportRow[]) {
+async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
   const issues: string[] = [];
   let created = 0;
-  let order = await prisma.question.count({ where: { quizId } });
+  let skippedWrongQuiz = 0;
+  let order = await prisma.question.count({ where: { quizId: quiz.id } });
   const letters = ['A', 'B', 'C', 'D'] as const;
 
   for (const [i, raw] of rows.entries()) {
@@ -180,6 +225,14 @@ async function importQuestionRows(quizId: string, rows: ImportRow[]) {
       continue;
     }
     const row = parsed.data;
+    const quizMatch = rowMatchesDestinationQuiz(row.quiz, quiz);
+    if (!quizMatch.ok) {
+      skippedWrongQuiz += 1;
+      issues.push(
+        `Row ${i + 1}: quiz "${quizMatch.label}" does not match this quiz ("${quiz.name}"); skipped — import only on the matching quiz`,
+      );
+      continue;
+    }
     const opts = [row.optionA, row.optionB, row.optionC, row.optionD]
       .map((s) => (s ?? '').trim())
       .filter(Boolean);
@@ -203,12 +256,17 @@ async function importQuestionRows(quizId: string, rows: ImportRow[]) {
     }
     const type =
       row.type ?? (correctLetters.length > 1 ? 'multiple_mcq' : 'single_mcq');
+    const resolved = resolveQuestionImage(row.image);
+    if (resolved.issue) {
+      issues.push(`Row ${i + 1}: ${resolved.issue} (question text kept; image skipped)`);
+    }
     try {
       await prisma.question.create({
         data: {
-          quizId,
+          quizId: quiz.id,
           type,
           text: row.text,
+          imagePath: resolved.imagePath,
           orderIndex: order++,
           options: { create: options },
         },
@@ -219,32 +277,13 @@ async function importQuestionRows(quizId: string, rows: ImportRow[]) {
     }
   }
 
-  return { created, issues };
+  return { created, skippedWrongQuiz, issues, quizId: quiz.id, quizName: quiz.name };
 }
 
 export const quizzesRouter = Router();
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
-
-function ymdIst(d: Date) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
-}
-
-function scheduledYmd(value: string | Date) {
-  if (typeof value === 'string') {
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
-    if (m) return m[1];
-  }
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return ymdIst(d);
-}
 
 function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
@@ -257,8 +296,8 @@ function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: 
   if (diff > MAX_WINDOW_MS) {
     throw new AppError(400, 'Ends at must be within 8 hours of starts at');
   }
-  const day = scheduledYmd(scheduledDate);
-  if (!day || ymdIst(startsAt) !== day || ymdIst(endsAt) !== day) {
+  const day = calendarYmd(scheduledDate);
+  if (!day || istYmd(startsAt) !== day || istYmd(endsAt) !== day) {
     throw new AppError(400, 'Starts at and ends at must fall on the scheduled date');
   }
 }
@@ -272,13 +311,26 @@ function quizWindow(quiz: { startsAt: Date; endsAt: Date }) {
 
 quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
-    const attendanceMarkedToday = await hasTodayAttendanceMarked(req.auth!.sub);
+    const studentId = req.auth!.sub;
+    const attendanceMarkedToday = await hasTodayAttendanceMarked(studentId);
     const quizzes = await prisma.quiz.findMany({
-      where: { status: 'published' },
+      where: {
+        OR: [
+          { status: 'published' },
+          {
+            status: 'closed',
+            reattemptGrants: { some: { studentId, consumedAt: null } },
+          },
+        ],
+      },
       include: {
         attempts: {
-          where: { studentId: req.auth!.sub },
+          where: { studentId },
           orderBy: { createdAt: 'desc' },
+        },
+        reattemptGrants: {
+          where: { studentId, consumedAt: null },
+          take: 1,
         },
         _count: { select: { questions: true } },
       },
@@ -289,15 +341,13 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
       quizzes: quizzes.map((q) => ({
         id: q.id,
         name: q.name,
-        scheduledDate: q.scheduledDate,
-        startsAt: q.startsAt,
-        endsAt: q.endsAt,
+        ...serializeIstWindow(q),
         durationSeconds: q.durationSeconds,
         window: quizWindow(q),
         questionCount: q._count.questions,
         scoreVisible: q.scoreVisible,
         attempt: q.attempts.find((a) => a.isAuthoritative) ?? q.attempts[0] ?? null,
-        reattemptAvailable: q.attempts.some((a) => !a.isAuthoritative) || false,
+        reattemptAvailable: q.reattemptGrants.length > 0,
       })),
     });
   } catch (err) {
@@ -311,7 +361,7 @@ quizzesRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
       include: { _count: { select: { questions: true, attempts: true } } },
       orderBy: { scheduledDate: 'desc' },
     });
-    res.json({ quizzes });
+    res.json({ quizzes: quizzes.map(withIstWindow) });
   } catch (err) {
     next(err);
   }
@@ -320,13 +370,12 @@ quizzesRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
 quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof quizSchema>;
-    const startsAt = new Date(body.startsAt);
-    const endsAt = new Date(body.endsAt);
-    assertQuizWindow(body.scheduledDate, startsAt, endsAt);
+    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+    assertQuizWindow(ymd, startsAt, endsAt);
     const quiz = await prisma.quiz.create({
       data: {
         name: body.name,
-        scheduledDate: new Date(body.scheduledDate),
+        scheduledDate: date,
         startsAt,
         endsAt,
         durationSeconds: body.durationSeconds,
@@ -341,7 +390,20 @@ quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), asy
         status: body.status ?? 'draft',
       },
     });
-    res.status(201).json({ quiz });
+    res.status(201).json({ quiz: withIstWindow(quiz) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+quizzesRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const format = String(req.query.format ?? 'xlsx');
+    if (format !== 'xlsx' && format !== 'csv') {
+      throw new AppError(400, 'Format must be xlsx or csv');
+    }
+    const { rows, filename } = await quizResultsExport(req.params.id);
+    await sendTabularExport(res, rows, filename, format);
   } catch (err) {
     next(err);
   }
@@ -351,10 +413,17 @@ quizzesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const quiz = await prisma.quiz.findUnique({
       where: { id: req.params.id },
-      include: { questions: { include: { options: true }, orderBy: { orderIndex: 'asc' } } },
+      include: {
+        questions: {
+          where: { quizId: req.params.id },
+          include: { options: true },
+          orderBy: { orderIndex: 'asc' },
+        },
+        _count: { select: { attempts: true } },
+      },
     });
     if (!quiz) throw new AppError(404, 'Quiz not found');
-    res.json({ quiz });
+    res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }
@@ -365,23 +434,37 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.p
     const existing = await prisma.quiz.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError(404, 'Quiz not found');
     const body = req.body as z.infer<typeof quizSchema>;
+    const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
     const windowTouched =
-      body.scheduledDate != null || body.startsAt != null || body.endsAt != null;
-    const startsAt = body.startsAt ? new Date(body.startsAt) : existing.startsAt;
-    const endsAt = body.endsAt ? new Date(body.endsAt) : existing.endsAt;
+      scheduledDate != null ||
+      startsAtRaw != null ||
+      endsAtRaw != null ||
+      startTime != null ||
+      endTime != null;
+    let startsAt = existing.startsAt;
+    let endsAt = existing.endsAt;
+    let date = existing.scheduledDate;
     if (windowTouched) {
-      assertQuizWindow(body.scheduledDate ?? existing.scheduledDate, startsAt, endsAt);
+      const resolved = istWindowFromInput({
+        scheduledDate: scheduledDate ?? existing.scheduledDate,
+        startTime,
+        endTime,
+        startsAt: startsAtRaw ?? existing.startsAt,
+        endsAt: endsAtRaw ?? existing.endsAt,
+      });
+      assertQuizWindow(resolved.ymd, resolved.startsAt, resolved.endsAt);
+      startsAt = resolved.startsAt;
+      endsAt = resolved.endsAt;
+      date = resolved.date;
     }
     const quiz = await prisma.quiz.update({
       where: { id: existing.id },
       data: {
-        ...body,
-        ...(body.scheduledDate ? { scheduledDate: new Date(body.scheduledDate) } : {}),
-        ...(body.startsAt ? { startsAt } : {}),
-        ...(body.endsAt ? { endsAt } : {}),
+        ...rest,
+        ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
       },
     });
-    res.json({ quiz });
+    res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }
@@ -401,14 +484,13 @@ quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, validateBody(que
         quizId: quiz.id,
         type: body.type,
         text: body.text,
-        imagePath: body.imagePath ?? null,
+        imagePath: normalizeQuestionImagePath(body.imagePath),
         marks: body.marks ?? 1,
         active: body.active ?? true,
         orderIndex: body.orderIndex ?? count,
         options: {
           create: body.options.map((o, i) => ({
             text: o.text,
-            imagePath: o.imagePath ?? null,
             isCorrect: o.isCorrect,
             orderIndex: i,
           })),
@@ -441,7 +523,9 @@ quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, val
         data: {
           ...(body.type ? { type: body.type } : {}),
           ...(body.text ? { text: body.text } : {}),
-          ...(body.imagePath !== undefined ? { imagePath: body.imagePath } : {}),
+          ...(body.imagePath !== undefined
+            ? { imagePath: normalizeQuestionImagePath(body.imagePath) }
+            : {}),
           ...(body.marks ? { marks: body.marks } : {}),
           ...(body.active !== undefined ? { active: body.active } : {}),
           ...(body.options
@@ -449,7 +533,6 @@ quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, val
                 options: {
                   create: body.options.map((o, i) => ({
                     text: o.text,
-                    imagePath: o.imagePath ?? null,
                     isCorrect: o.isCorrect,
                     orderIndex: i,
                   })),
@@ -482,7 +565,7 @@ quizzesRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, as
 quizzesRouter.post('/upload-image', requireAuth, requireAdmin, upload.single('file'), async (req, res, next) => {
   try {
     if (!req.file) throw new AppError(400, 'Image is required');
-    res.json({ path: `/uploads/questions/${req.file.filename}` });
+    res.json({ path: questionMediaPublicPath(req.file.filename) });
   } catch (err) {
     next(err);
   }
@@ -495,29 +578,71 @@ quizzesRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, async
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Questions');
     sheet.columns = [
+      { header: 'quiz', key: 'quiz', width: 28 },
       { header: 'text', key: 'text', width: 48 },
       { header: 'type', key: 'type', width: 16 },
+      { header: 'image', key: 'image', width: 28 },
       { header: 'optionA', key: 'optionA', width: 28 },
       { header: 'optionB', key: 'optionB', width: 28 },
       { header: 'optionC', key: 'optionC', width: 28 },
       { header: 'optionD', key: 'optionD', width: 28 },
       { header: 'correct', key: 'correct', width: 12 },
     ];
+    const quizLabel = quiz.name;
     sheet.addRow({
+      quiz: quizLabel,
       text: 'What is marketing?',
       type: 'single_mcq',
+      image: '',
       optionA: 'Selling only',
       optionB: 'Creating customer value',
       optionC: 'Accounting',
       optionD: 'Hiring',
       correct: 'B',
     });
+    sheet.addRow({
+      quiz: quizLabel,
+      text: 'Which are 4Ps of marketing?',
+      type: 'multiple_mcq',
+      image: '',
+      optionA: 'Product',
+      optionB: 'Price',
+      optionC: 'Promotion',
+      optionD: 'Payroll',
+      correct: 'A,B,C',
+    });
+    sheet.addRow({
+      quiz: quizLabel,
+      text: 'Identify the chart type shown in the image',
+      type: 'single_mcq',
+      image: 'sample-chart.png',
+      optionA: 'Pie chart',
+      optionB: 'Bar chart',
+      optionC: 'Scatter plot',
+      optionD: 'Radar chart',
+      correct: 'B',
+    });
+    sheet.addRow({
+      quiz: quizLabel,
+      text: 'Which labels appear in the diagram? (see image)',
+      type: 'multiple_mcq',
+      image: 'https://example.com/diagram.jpg',
+      optionA: 'Inputs',
+      optionB: 'Process',
+      optionC: 'Outputs',
+      optionD: 'Payroll tax',
+      correct: 'A,B,C',
+    });
     sheet.getRow(1).font = { bold: true };
+    const safeName = quiz.name.replace(/[^\w.\-]+/g, '_').slice(0, 40) || 'quiz';
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader('Content-Disposition', 'attachment; filename="quiz-questions-sample.xlsx"');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeName}-questions-sample.xlsx"`,
+    );
     await workbook.xlsx.write(res);
     res.end();
   } catch (err) {
@@ -548,7 +673,7 @@ quizzesRouter.post(
       if (rows.length === 0) {
         throw new AppError(400, 'No questions found in the import');
       }
-      const result = await importQuestionRows(quiz.id, rows);
+      const result = await importQuestionRows({ id: quiz.id, name: quiz.name }, rows);
       res.json(result);
     } catch (err) {
       next(err);

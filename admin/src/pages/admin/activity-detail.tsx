@@ -1,0 +1,722 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import {
+  ArrowLeft,
+  Download,
+  Loader2,
+  Pencil,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-time-picker';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { useDebounce } from '@/hooks/use-debounce';
+import { api, ApiError } from '@/lib/api';
+import { calendarYmd, formatDisplayDate } from '@/lib/format-datetime';
+
+type Activity = {
+  id: string;
+  name: string;
+  description: string | null;
+  type: 'individual' | 'group';
+  maxMarks: number;
+  activityDate: string;
+  status: 'draft' | 'active' | 'completed';
+  countsForLeaderboard: boolean;
+  visibleToStudents: boolean;
+  scoreCount?: number;
+};
+
+type ScoreRow = {
+  entityId: string;
+  identifier: string;
+  displayName: string;
+  groupCode?: string | null;
+  groupName?: string | null;
+  memberCount?: number;
+  marks: number | null;
+  remarks: string | null;
+  scored: boolean;
+};
+
+type ImportValid = {
+  entityId: string;
+  identifier: string;
+  displayName: string;
+  marks: number;
+  remarks: string | null;
+};
+
+type ImportPreview = {
+  activity: { id: string; name: string; type: string; maxMarks: number };
+  validCount: number;
+  errorCount: number;
+  valid: ImportValid[];
+  errors: { row: number; identifier: string; message: string }[];
+};
+
+function parseLocalDate(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function pickFile(accept: string) {
+  return new Promise<File | null>((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.click();
+  });
+}
+
+async function downloadBlob(path: string, filename: string) {
+  const blob = await api<Blob>(path);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function ActivityDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const qc = useQueryClient();
+  const [q, setQ] = useState('');
+  const debouncedQ = useDebounce(q, 250);
+  const [editOpen, setEditOpen] = useState(false);
+  const [scoreTarget, setScoreTarget] = useState<ScoreRow | null>(null);
+  const [marks, setMarks] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [savingScore, setSavingScore] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ScoreRow | null>(null);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    description: '',
+    maxMarks: 50,
+    activityDate: '',
+    status: 'draft' as Activity['status'],
+    countsForLeaderboard: true,
+    visibleToStudents: true,
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const detail = useQuery({
+    queryKey: ['activity', id],
+    enabled: Boolean(id),
+    queryFn: () =>
+      api<{ activity: Activity; eligibleCount: number; scoredCount: number }>(
+        `/api/activities/${id}`,
+      ),
+  });
+
+  const scores = useQuery({
+    queryKey: ['activity-scores', id, debouncedQ],
+    enabled: Boolean(id),
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (debouncedQ) params.set('q', debouncedQ);
+      const qs = params.toString();
+      return api<{ type: string; maxMarks: number; rows: ScoreRow[] }>(
+        `/api/activities/${id}/scores${qs ? `?${qs}` : ''}`,
+      );
+    },
+  });
+
+  const activity = detail.data?.activity;
+  const rows = scores.data?.rows ?? [];
+  const scoredCount = detail.data?.scoredCount ?? 0;
+  const eligibleCount = detail.data?.eligibleCount ?? 0;
+
+  const coverage = useMemo(
+    () => `${scoredCount} / ${eligibleCount} ${activity?.type === 'group' ? 'Groups' : 'Students'} Scored`,
+    [scoredCount, eligibleCount, activity?.type],
+  );
+
+  function openEdit() {
+    if (!activity) return;
+    setEditForm({
+      name: activity.name,
+      description: activity.description ?? '',
+      maxMarks: activity.maxMarks,
+      activityDate: calendarYmd(activity.activityDate),
+      status: activity.status,
+      countsForLeaderboard: activity.countsForLeaderboard,
+      visibleToStudents: activity.visibleToStudents,
+    });
+    setEditOpen(true);
+  }
+
+  async function saveEdit() {
+    if (!id) return;
+    setSavingEdit(true);
+    try {
+      await api(`/api/activities/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          description: editForm.description.trim() || null,
+          maxMarks: editForm.maxMarks,
+          activityDate: editForm.activityDate,
+          status: editForm.status,
+          countsForLeaderboard: editForm.countsForLeaderboard,
+          visibleToStudents: editForm.visibleToStudents,
+        }),
+      });
+      toast.success('Activity updated');
+      setEditOpen(false);
+      await qc.invalidateQueries({ queryKey: ['activity', id] });
+      await qc.invalidateQueries({ queryKey: ['activities'] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  function openScore(row: ScoreRow) {
+    setScoreTarget(row);
+    setMarks(row.marks != null ? String(row.marks) : '');
+    setRemarks(row.remarks ?? '');
+  }
+
+  async function saveScore() {
+    if (!id || !scoreTarget || !activity) return;
+    const value = Number(marks);
+    if (!Number.isInteger(value) || value < 0 || value > activity.maxMarks) {
+      toast.error(`Marks must be an integer between 0 and ${activity.maxMarks}`);
+      return;
+    }
+    setSavingScore(true);
+    try {
+      await api(`/api/activities/${id}/scores/${scoreTarget.entityId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ marks: value, remarks: remarks.trim() || null }),
+      });
+      toast.success('Score saved');
+      setScoreTarget(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['activity-scores', id] }),
+        qc.invalidateQueries({ queryKey: ['activity', id] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save score');
+    } finally {
+      setSavingScore(false);
+    }
+  }
+
+  async function confirmDeleteScore() {
+    if (!id || !deleteTarget) return;
+    try {
+      await api(`/api/activities/${id}/scores/${deleteTarget.entityId}`, { method: 'DELETE' });
+      toast.success('Score removed');
+      setDeleteTarget(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['activity-scores', id] }),
+        qc.invalidateQueries({ queryKey: ['activity', id] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not remove score');
+    }
+  }
+
+  async function onImportFile() {
+    if (!id) return;
+    const file = await pickFile(
+      '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+    );
+    if (!file) return;
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const preview = await api<ImportPreview>(`/api/activities/${id}/import/validate`, {
+        method: 'POST',
+        body: fd,
+      });
+      setImportPreview(preview);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Import validation failed');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function commitImport() {
+    if (!id || !importPreview?.valid.length) return;
+    setCommitting(true);
+    try {
+      const res = await api<{ created: number; updated: number }>(
+        `/api/activities/${id}/import/commit`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            rows: importPreview.valid.map((r) => ({
+              entityId: r.entityId,
+              marks: r.marks,
+              remarks: r.remarks,
+            })),
+          }),
+        },
+      );
+      toast.success(`Imported: ${res.created} new, ${res.updated} updated`);
+      setImportPreview(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['activity-scores', id] }),
+        qc.invalidateQueries({ queryKey: ['activity', id] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Import commit failed');
+    } finally {
+      setCommitting(false);
+    }
+  }
+
+  if (detail.isPending) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!activity) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-16">
+        <p className="text-muted-foreground">Activity not found.</p>
+        <Button asChild variant="outline">
+          <Link to="/admin/activities">Back</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" asChild>
+          <Link to="/admin/activities">
+            <ArrowLeft className="size-4" />
+            Activities
+          </Link>
+        </Button>
+      </div>
+
+      <PageHeader
+        title={activity.name}
+        description={`${activity.type === 'individual' ? 'Individual' : 'Group'} activity · Maximum ${activity.maxMarks} marks · ${formatDisplayDate(activity.activityDate)}`}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={openEdit}>
+              <Pencil className="size-4" />
+              Edit
+            </Button>
+            <Button
+              variant="outline"
+              disabled={importing}
+              onClick={() => void onImportFile()}
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+              Import Marks
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                void downloadBlob(
+                  `/api/activities/${id}/export?format=xlsx`,
+                  `${activity.name}-scores.xlsx`,
+                ).catch((err) =>
+                  toast.error(err instanceof ApiError ? err.message : 'Export failed'),
+                )
+              }
+            >
+              <Download className="size-4" />
+              Export
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="flex flex-wrap gap-2">
+        <Badge variant="outline" className="capitalize">
+          {activity.type}
+        </Badge>
+        <Badge variant={activity.status === 'active' ? 'default' : 'secondary'} className="capitalize">
+          {activity.status}
+        </Badge>
+        {activity.countsForLeaderboard ? <Badge variant="outline">Leaderboard</Badge> : null}
+        {activity.visibleToStudents ? <Badge variant="outline">Student visible</Badge> : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">{coverage}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void downloadBlob(
+                `/api/activities/${id}/template.xlsx`,
+                `${activity.name}-template.xlsx`,
+              ).catch((err) =>
+                toast.error(err instanceof ApiError ? err.message : 'Template download failed'),
+              )
+            }
+          >
+            Excel template
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void downloadBlob(
+                `/api/activities/${id}/template.csv`,
+                `${activity.name}-template.csv`,
+              ).catch((err) =>
+                toast.error(err instanceof ApiError ? err.message : 'Template download failed'),
+              )
+            }
+          >
+            CSV template
+          </Button>
+        </div>
+      </div>
+
+      <div className="relative max-w-sm">
+        <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+        <Input
+          className="pl-8"
+          placeholder={activity.type === 'group' ? 'Search groups…' : 'Search students…'}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
+
+      {scores.isPending ? (
+        <p className="text-sm text-muted-foreground">Loading scores…</p>
+      ) : !rows.length ? (
+        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          No matching students or groups.
+        </p>
+      ) : (
+        <ResponsiveRecordList
+          table={
+            <div className="overflow-x-auto rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{activity.type === 'group' ? 'Group' : 'Student'}</TableHead>
+                    <TableHead>Identifier</TableHead>
+                    <TableHead>Marks</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-35">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow key={r.entityId}>
+                      <TableCell className="font-medium">{r.displayName}</TableCell>
+                      <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
+                      <TableCell>
+                        {r.scored ? `${r.marks} / ${activity.maxMarks}` : '—'}
+                      </TableCell>
+                      <TableCell>
+                        {r.scored ? (
+                          <Badge>Scored</Badge>
+                        ) : (
+                          <Badge variant="outline">Not scored</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => openScore(r)}>
+                            {r.scored ? 'Edit' : 'Enter'}
+                          </Button>
+                          {r.scored ? (
+                            <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                              <Trash2 className="size-4" />
+                            </Button>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          }
+          cards={rows.map((r) => (
+            <RecordCard key={r.entityId}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium">{r.displayName}</p>
+                  <p className="text-sm text-muted-foreground">{r.identifier}</p>
+                </div>
+                {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
+              </div>
+              <p className="mt-2 text-sm">
+                {r.scored ? `${r.marks} / ${activity.maxMarks}` : '—'}
+              </p>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => openScore(r)}>
+                  {r.scored ? 'Edit marks' : 'Enter marks'}
+                </Button>
+                {r.scored ? (
+                  <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+            </RecordCard>
+          ))}
+        />
+      )}
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit activity</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Label>Name</Label>
+              <Input
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Description</Label>
+              <Textarea
+                value={editForm.description}
+                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-2">
+                <Label>Max marks</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={editForm.maxMarks}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, maxMarks: Number(e.target.value) || 0 })
+                  }
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Date</Label>
+                <DatePicker
+                  value={parseLocalDate(editForm.activityDate)}
+                  onChange={(d) =>
+                    setEditForm({
+                      ...editForm,
+                      activityDate: d ? format(d, 'yyyy-MM-dd') : '',
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Status</Label>
+              <Select
+                value={editForm.status}
+                onValueChange={(v) =>
+                  setEditForm({ ...editForm, status: v as Activity['status'] })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+              <span className="text-sm">Include in leaderboard</span>
+              <Switch
+                checked={editForm.countsForLeaderboard}
+                onCheckedChange={(v) => setEditForm({ ...editForm, countsForLeaderboard: v })}
+              />
+            </div>
+            <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+              <span className="text-sm">Visible to students</span>
+              <Switch
+                checked={editForm.visibleToStudents}
+                onCheckedChange={(v) => setEditForm({ ...editForm, visibleToStudents: v })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={savingEdit} onClick={() => void saveEdit()}>
+              {savingEdit ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(scoreTarget)} onOpenChange={(o) => !o && setScoreTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {scoreTarget?.scored ? 'Edit marks' : 'Enter marks'} — {scoreTarget?.displayName}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              Current:{' '}
+              {scoreTarget?.scored
+                ? `${scoreTarget.marks} / ${activity.maxMarks}`
+                : `Not scored (max ${activity.maxMarks})`}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Label>New marks</Label>
+              <Input
+                type="number"
+                min={0}
+                max={activity.maxMarks}
+                value={marks}
+                onChange={(e) => setMarks(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Remarks</Label>
+              <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={2} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setScoreTarget(null)}>
+              Cancel
+            </Button>
+            <Button disabled={savingScore} onClick={() => void saveScore()}>
+              {savingScore ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(importPreview)}
+        onOpenChange={(o) => !o && setImportPreview(null)}
+      >
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Import preview</DialogTitle>
+          </DialogHeader>
+          {importPreview ? (
+            <div className="flex flex-col gap-3 text-sm">
+              <p>
+                {importPreview.activity.name} — {importPreview.activity.type} —{' '}
+                {importPreview.activity.maxMarks} marks
+              </p>
+              <p>
+                <span className="font-medium text-brand-green">{importPreview.validCount} valid</span>
+                {' · '}
+                <span className="font-medium text-destructive">{importPreview.errorCount} errors</span>
+              </p>
+              {importPreview.errors.length > 0 ? (
+                <div className="max-h-40 overflow-auto rounded-md border p-2">
+                  {importPreview.errors.map((e) => (
+                    <p key={`${e.row}-${e.message}`} className="text-destructive">
+                      Row {e.row}
+                      {e.identifier ? ` (${e.identifier})` : ''}: {e.message}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {importPreview.valid.length > 0 ? (
+                <div className="max-h-48 overflow-auto rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Marks</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {importPreview.valid.slice(0, 50).map((r) => (
+                        <TableRow key={r.entityId}>
+                          <TableCell>{r.displayName}</TableCell>
+                          <TableCell>{r.marks}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {importPreview.valid.length > 50 ? (
+                    <p className="p-2 text-xs text-muted-foreground">
+                      Showing first 50 of {importPreview.valid.length} valid rows
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setImportPreview(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!importPreview?.valid.length || committing}
+              onClick={() => void commitImport()}
+            >
+              {committing ? 'Importing…' : 'Import valid records'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="Remove score?"
+        description={
+          deleteTarget
+            ? `Remove the score for ${deleteTarget.displayName}? They will appear as not scored.`
+            : ''
+        }
+        confirmLabel="Remove"
+        variant="destructive"
+        onConfirm={() => void confirmDeleteScore()}
+      />
+    </div>
+  );
+}

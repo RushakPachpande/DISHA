@@ -24,6 +24,7 @@ type Detail = {
     phone: string;
     isActive: boolean;
     chairmanVideoViewed: boolean;
+    medicalCondition: string | null;
     group: { name: string } | null;
     specialization: { name: string } | null;
     attendanceRecords: { id: string; status: string; createdAt: string; session: { name: string } }[];
@@ -70,6 +71,10 @@ export function StudentDetailPage() {
               <p>{s.email}</p>
               <p>{s.phone}</p>
               <p>Chairman video: {s.chairmanVideoViewed ? 'Viewed' : 'Not viewed'}</p>
+              <p>Medical condition: {s.medicalCondition?.trim() ? 'Yes' : 'No'}</p>
+              {s.medicalCondition?.trim() ? (
+                <p className="whitespace-pre-wrap text-muted-foreground">{s.medicalCondition}</p>
+              ) : null}
             </CardContent>
           </Card>
         </TabsContent>

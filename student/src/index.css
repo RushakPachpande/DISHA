@@ -112,6 +112,11 @@
   --ring: #047BC1;
   --brand-green: #64B753;
   --brand-green-foreground: #FFFFFF;
+  --scrollbar-size: 10px;
+  --scrollbar-track: color-mix(in srgb, var(--brand-green) 14%, #EAF1F6);
+  --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 82%, #2F8A3C);
+  --scrollbar-thumb-hover: #52C43F;
+  --scrollbar-thumb-active: #3F7F36;
   --warning: #D97706;
   --warning-foreground: #FFFFFF;
   --warning-muted: #FEF3C7;
@@ -163,6 +168,11 @@
   --ring: #1A9DE0;
   --brand-green: #64B753;
   --brand-green-foreground: #07111F;
+  --scrollbar-size: 10px;
+  --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #121A28);
+  --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 70%, #A8F08C);
+  --scrollbar-thumb-hover: #7CFF6B;
+  --scrollbar-thumb-active: #64B753;
   --warning: #F59E0B;
   --warning-foreground: #07111F;
   --warning-muted: #3B2A0E;
@@ -186,6 +196,60 @@
 }
 
 * { border-color: var(--border); }
+
+/* Brand neon/green scrollbars — theme-aware */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--scrollbar-thumb) 88%, white),
+    var(--scrollbar-thumb)
+  );
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-green) 35%, transparent);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--scrollbar-thumb-hover) 90%, white),
+    var(--scrollbar-thumb-hover)
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--scrollbar-thumb-hover) 55%, transparent),
+    0 0 10px color-mix(in srgb, var(--scrollbar-thumb-hover) 45%, transparent);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-active);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
 
 body {
   margin: 0;

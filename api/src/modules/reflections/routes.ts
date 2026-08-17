@@ -1,0 +1,530 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../lib/prisma.js';
+import { AppError } from '../../lib/errors.js';
+import { validateBody } from '../../middleware/validate.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
+import { sendTabularExport } from '../../lib/tabular-export.js';
+import { gradeReflectionAnswer, reviewStatusLabel } from '../../lib/reflection-grading.js';
+import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
+
+const MIN_WINDOW_MS = 5 * 60 * 1000;
+const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
+const ANSWER_MAX = 4000;
+const EXPECTED_MAX = 4000;
+
+const reflectionSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  scheduledDate: z.string().min(8),
+  startsAt: z.string().min(8),
+  endsAt: z.string().min(8),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  status: z.enum(['draft', 'published', 'closed']).optional(),
+});
+
+const questionSchema = z.object({
+  text: z.string().trim().min(1).max(1000),
+  expectedAnswer: z.string().trim().min(1).max(EXPECTED_MAX),
+  orderIndex: z.number().int().optional(),
+  required: z.boolean().optional(),
+});
+
+const answerSchema = z.object({
+  text: z.string().max(ANSWER_MAX),
+});
+
+const reviewSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  reviewNotes: z.string().trim().max(1000).optional(),
+});
+
+function assertWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    throw new AppError(400, 'Enter valid starts at and ends at times');
+  }
+  const diff = endsAt.getTime() - startsAt.getTime();
+  if (diff < MIN_WINDOW_MS) {
+    throw new AppError(400, 'Ends at must be at least 5 minutes after starts at');
+  }
+  if (diff > MAX_WINDOW_MS) {
+    throw new AppError(400, 'Ends at must be within 8 hours of starts at');
+  }
+  const day = calendarYmd(scheduledDate);
+  if (!day || istYmd(startsAt) !== day || istYmd(endsAt) !== day) {
+    throw new AppError(400, 'Starts at and ends at must fall on the scheduled date');
+  }
+}
+
+function reflectionWindow(row: { startsAt: Date; endsAt: Date }) {
+  const now = new Date();
+  if (now < row.startsAt) return 'upcoming' as const;
+  if (now <= row.endsAt) return 'live' as const;
+  return 'ended' as const;
+}
+
+async function markCompleteIfReady(submissionId: string, reflectionId: string) {
+  const questions = await prisma.reflectionQuestion.findMany({
+    where: { reflectionId },
+    select: { id: true },
+  });
+  const answers = await prisma.reflectionAnswer.findMany({
+    where: { submissionId },
+    select: { questionId: true },
+  });
+  const answered = new Set(answers.map((a) => a.questionId));
+  if (questions.length === 0 || !questions.every((q) => answered.has(q.id))) return false;
+  await prisma.reflectionSubmission.update({
+    where: { id: submissionId },
+    data: { completedAt: new Date() },
+  });
+  return true;
+}
+
+export const reflectionsRouter = Router();
+
+reflectionsRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const studentId = req.auth!.sub;
+    const rows = await prisma.reflection.findMany({
+      where: { status: { in: ['published', 'closed'] } },
+      include: {
+        questions: { select: { id: true } },
+        submissions: { where: { studentId }, take: 1, select: { id: true, submittedAt: true, completedAt: true } },
+      },
+      orderBy: { scheduledDate: 'desc' },
+    });
+    res.json({
+      reflections: rows.map((row) => {
+        const submission = row.submissions[0];
+        const completed = Boolean(submission?.completedAt);
+        return {
+          id: row.id,
+          title: row.title,
+          ...serializeIstWindow(row),
+          status: row.status,
+          window: reflectionWindow(row),
+          questionCount: row.questions.length,
+          submitted: completed,
+          completed,
+          submittedAt: submission?.submittedAt ?? null,
+          completedAt: submission?.completedAt ?? null,
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const reflections = await prisma.reflection.findMany({
+      include: { _count: { select: { questions: true, submissions: true } } },
+      orderBy: { scheduledDate: 'desc' },
+    });
+    res.json({ reflections: reflections.map(withIstWindow) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.post('/', requireAuth, requireAdmin, validateBody(reflectionSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof reflectionSchema>;
+    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+    assertWindow(ymd, startsAt, endsAt);
+    const reflection = await prisma.reflection.create({
+      data: {
+        title: body.title,
+        scheduledDate: date,
+        startsAt,
+        endsAt,
+        status: body.status ?? 'draft',
+      },
+    });
+    res.status(201).json({ reflection: withIstWindow(reflection) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.get(
+  '/admin/:id/responses',
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        include: {
+          questions: { orderBy: { orderIndex: 'asc' } },
+          submissions: {
+            include: {
+              student: { select: { id: true, fullName: true, email: true } },
+              answers: true,
+            },
+            orderBy: { submittedAt: 'desc' },
+          },
+        },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      res.json({
+        reflection: {
+          id: reflection.id,
+          title: reflection.title,
+          questions: reflection.questions,
+          submissions: reflection.submissions.map((sub) => ({
+            id: sub.id,
+            submittedAt: sub.submittedAt,
+            completedAt: sub.completedAt,
+            student: sub.student,
+            answers: sub.answers,
+          })),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.patch(
+  '/admin/:id/answers/:answerId/review',
+  requireAuth,
+  requireAdmin,
+  validateBody(reviewSchema),
+  async (req, res, next) => {
+    try {
+      const answer = await prisma.reflectionAnswer.findFirst({
+        where: { id: req.params.answerId, submission: { reflectionId: req.params.id } },
+      });
+      if (!answer) throw new AppError(404, 'Answer not found');
+      if (answer.reviewStatus !== 'pending_review') {
+        throw new AppError(400, 'Only pending answers can be reviewed');
+      }
+      const body = req.body as z.infer<typeof reviewSchema>;
+      const updated = await prisma.reflectionAnswer.update({
+        where: { id: answer.id },
+        data: {
+          reviewStatus: body.decision,
+          reviewNotes: body.reviewNotes || null,
+          reviewedAt: new Date(),
+        },
+      });
+      res.json({ answer: updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const reflection = await prisma.reflection.findUnique({
+      where: { id: req.params.id },
+      include: {
+        questions: { orderBy: { orderIndex: 'asc' } },
+        submissions: {
+          include: {
+            student: { select: { fullName: true, email: true, phone: true } },
+            answers: true,
+          },
+          orderBy: { submittedAt: 'asc' },
+        },
+      },
+    });
+    if (!reflection) throw new AppError(404, 'Reflection not found');
+    const rows = reflection.submissions.map((sub) => {
+      const answersByQuestion = Object.fromEntries(sub.answers.map((a) => [a.questionId, a]));
+      const row: Record<string, unknown> = {
+        Student: sub.student.fullName ?? '',
+        Email: sub.student.email,
+        Phone: sub.student.phone,
+        SubmittedAt: istDisplayDateTime(sub.submittedAt),
+        CompletedAt: sub.completedAt ? istDisplayDateTime(sub.completedAt) : '',
+      };
+      reflection.questions.forEach((q, i) => {
+        const answer = answersByQuestion[q.id];
+        row[`Q${i + 1} Answer`] = answer?.text ?? '';
+        row[`Q${i + 1} Match%`] = answer?.matchScore != null ? Math.round(answer.matchScore) : '';
+        row[`Q${i + 1} Status`] = answer ? reviewStatusLabel(answer.reviewStatus) : '';
+      });
+      return row;
+    });
+    await sendTabularExport(
+      res,
+      rows,
+      `reflection-${reflection.title}`,
+      String(req.query.format ?? 'xlsx'),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const reflection = await prisma.reflection.findUnique({
+      where: { id: req.params.id },
+      include: { questions: { orderBy: { orderIndex: 'asc' } } },
+    });
+    if (!reflection) throw new AppError(404, 'Reflection not found');
+
+    if (req.auth?.role === 'admin') {
+      const count = await prisma.reflectionSubmission.count({ where: { reflectionId: reflection.id } });
+      res.json({
+        reflection: withIstWindow({
+          ...reflection,
+          _count: { questions: reflection.questions.length, submissions: count },
+        }),
+      });
+      return;
+    }
+
+    if (req.auth?.role !== 'student') throw new AppError(403, 'Forbidden');
+    if (reflection.status === 'draft') throw new AppError(404, 'Reflection not found');
+
+    const studentId = req.auth.sub;
+    const submission = await prisma.reflectionSubmission.findUnique({
+      where: { reflectionId_studentId: { reflectionId: reflection.id, studentId } },
+      include: { answers: true },
+    });
+    const window = reflectionWindow(reflection);
+    const canViewQuestions = Boolean(submission) || window === 'live';
+    const answersByQuestion = new Map((submission?.answers ?? []).map((a) => [a.questionId, a.text]));
+    const answeredQuestionIds = [...answersByQuestion.keys()];
+    const completed = Boolean(submission?.completedAt);
+    res.json({
+      reflection: {
+        id: reflection.id,
+        title: reflection.title,
+        ...serializeIstWindow(reflection),
+        status: reflection.status,
+        window,
+        submitted: completed,
+        completed,
+        submittedAt: submission?.submittedAt ?? null,
+        completedAt: submission?.completedAt ?? null,
+        answeredQuestionIds,
+        questions: canViewQuestions
+          ? reflection.questions.map((q) => ({
+              id: q.id,
+              text: q.text,
+              orderIndex: q.orderIndex,
+              required: q.required,
+              answer: answersByQuestion.get(q.id) ?? '',
+              submitted: answersByQuestion.has(q.id),
+            }))
+          : [],
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.patch(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(reflectionSchema.partial()),
+  async (req, res, next) => {
+    try {
+      const existing = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        include: { questions: true, _count: { select: { questions: true } } },
+      });
+      if (!existing) throw new AppError(404, 'Reflection not found');
+      const body = req.body as z.infer<typeof reflectionSchema>;
+      const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
+      const windowTouched =
+        scheduledDate != null ||
+        startsAtRaw != null ||
+        endsAtRaw != null ||
+        startTime != null ||
+        endTime != null;
+      let startsAt = existing.startsAt;
+      let endsAt = existing.endsAt;
+      let date = existing.scheduledDate;
+      if (windowTouched) {
+        const resolved = istWindowFromInput({
+          scheduledDate: scheduledDate ?? existing.scheduledDate,
+          startTime,
+          endTime,
+          startsAt: startsAtRaw ?? existing.startsAt,
+          endsAt: endsAtRaw ?? existing.endsAt,
+        });
+        assertWindow(resolved.ymd, resolved.startsAt, resolved.endsAt);
+        startsAt = resolved.startsAt;
+        endsAt = resolved.endsAt;
+        date = resolved.date;
+      }
+      if (body.status === 'published') {
+        if (existing._count.questions < 1) {
+          throw new AppError(400, 'Add at least one question before publishing');
+        }
+        const missingExpected = existing.questions.some((q) => !q.expectedAnswer.trim());
+        if (missingExpected) {
+          throw new AppError(400, 'Add an expected answer for every question before publishing');
+        }
+      }
+      const reflection = await prisma.reflection.update({
+        where: { id: existing.id },
+        data: {
+          ...rest,
+          ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
+        },
+        include: { questions: { orderBy: { orderIndex: 'asc' } }, _count: { select: { questions: true, submissions: true } } },
+      });
+      res.json({ reflection: withIstWindow(reflection) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.post(
+  '/:id/questions',
+  requireAuth,
+  requireAdmin,
+  validateBody(questionSchema),
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const body = req.body as z.infer<typeof questionSchema>;
+      const count = await prisma.reflectionQuestion.count({ where: { reflectionId: reflection.id } });
+      const question = await prisma.reflectionQuestion.create({
+        data: {
+          reflectionId: reflection.id,
+          text: body.text,
+          expectedAnswer: body.expectedAnswer,
+          required: body.required ?? true,
+          orderIndex: body.orderIndex ?? count,
+        },
+      });
+      res.status(201).json({ question });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.patch(
+  '/:id/questions/:questionId',
+  requireAuth,
+  requireAdmin,
+  validateBody(questionSchema.partial()),
+  async (req, res, next) => {
+    try {
+      const question = await prisma.reflectionQuestion.findFirst({
+        where: { id: req.params.questionId, reflectionId: req.params.id },
+      });
+      if (!question) throw new AppError(404, 'Question not found');
+      const body = req.body as z.infer<typeof questionSchema>;
+      const updated = await prisma.reflectionQuestion.update({
+        where: { id: question.id },
+        data: {
+          ...(body.text != null ? { text: body.text } : {}),
+          ...(body.expectedAnswer != null ? { expectedAnswer: body.expectedAnswer } : {}),
+          ...(body.required != null ? { required: body.required } : {}),
+          ...(body.orderIndex != null ? { orderIndex: body.orderIndex } : {}),
+        },
+      });
+      res.json({ question: updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.delete(
+  '/:id/questions/:questionId',
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    try {
+      const question = await prisma.reflectionQuestion.findFirst({
+        where: { id: req.params.questionId, reflectionId: req.params.id },
+      });
+      if (!question) throw new AppError(404, 'Question not found');
+      await prisma.reflectionQuestion.delete({ where: { id: question.id } });
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.post(
+  '/:id/questions/:questionId/answer',
+  requireAuth,
+  requireStudent,
+  validateBody(answerSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const studentId = req.auth!.sub;
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        include: { questions: { orderBy: { orderIndex: 'asc' } } },
+      });
+      if (!reflection || reflection.status === 'draft') throw new AppError(404, 'Reflection not found');
+      if (reflection.status === 'closed' || reflectionWindow(reflection) !== 'live') {
+        throw new AppError(400, 'This reflection is not open for responses');
+      }
+      const question = reflection.questions.find((q) => q.id === req.params.questionId);
+      if (!question) throw new AppError(404, 'Question not found');
+
+      const body = req.body as z.infer<typeof answerSchema>;
+      const text = body.text.trim();
+      if (question.required && !text) {
+        throw new AppError(400, 'Answer this required question');
+      }
+
+      let submission = await prisma.reflectionSubmission.findUnique({
+        where: { reflectionId_studentId: { reflectionId: reflection.id, studentId } },
+        include: { answers: true },
+      });
+      if (submission?.completedAt) {
+        throw new AppError(409, 'You have already completed this reflection');
+      }
+      if (submission?.answers.some((a) => a.questionId === question.id)) {
+        throw new AppError(409, 'You have already answered this question');
+      }
+      if (!submission) {
+        submission = await prisma.reflectionSubmission.create({
+          data: { reflectionId: reflection.id, studentId },
+          include: { answers: true },
+        });
+      }
+
+      const grade = await gradeReflectionAnswer({
+        question: question.text,
+        expectedAnswer: question.expectedAnswer,
+        studentAnswer: text,
+      });
+      const answer = await prisma.reflectionAnswer.create({
+        data: {
+          submissionId: submission.id,
+          questionId: question.id,
+          text,
+          matchScore: grade.matchScore,
+          reviewStatus: grade.reviewStatus,
+          gradedAt: grade.gradedAt,
+        },
+      });
+      const completed = await markCompleteIfReady(submission.id, reflection.id);
+      res.status(201).json({
+        answer: { id: answer.id, questionId: answer.questionId, submitted: true },
+        completed,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.post('/:id/submit', requireAuth, requireStudent, async (_req, res) => {
+  res.status(410).json({ error: 'Submit each question individually' });
+});

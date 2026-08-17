@@ -38,6 +38,18 @@ const QuizzesPage = lazy(() =>
 const QuizDetailPage = lazy(() =>
   import('@/pages/admin/quiz-detail').then((m) => ({ default: m.QuizDetailPage })),
 );
+const ReflectionsPage = lazy(() =>
+  import('@/pages/admin/reflections').then((m) => ({ default: m.ReflectionsPage })),
+);
+const ReflectionDetailPage = lazy(() =>
+  import('@/pages/admin/reflection-detail').then((m) => ({ default: m.ReflectionDetailPage })),
+);
+const ActivitiesPage = lazy(() =>
+  import('@/pages/admin/activities').then((m) => ({ default: m.ActivitiesPage })),
+);
+const ActivityDetailPage = lazy(() =>
+  import('@/pages/admin/activity-detail').then((m) => ({ default: m.ActivityDetailPage })),
+);
 const ChairmanPage = lazy(() =>
   import('@/pages/admin/chairman').then((m) => ({ default: m.ChairmanPage })),
 );
@@ -49,6 +61,12 @@ const ReportsPage = lazy(() =>
 );
 const SettingsPage = lazy(() =>
   import('@/pages/admin/settings').then((m) => ({ default: m.SettingsPage })),
+);
+const AdminsPage = lazy(() =>
+  import('@/pages/admin/admins').then((m) => ({ default: m.AdminsPage })),
+);
+const ProfilePage = lazy(() =>
+  import('@/pages/admin/profile').then((m) => ({ default: m.ProfilePage })),
 );
 const ReattemptPage = lazy(() =>
   import('@/pages/admin/reattempt').then((m) => ({ default: m.ReattemptPage })),
@@ -84,10 +102,16 @@ export default function App() {
                 <Route path="attendance/:id" element={<AttendanceQrPage />} />
                 <Route path="quizzes" element={<QuizzesPage />} />
                 <Route path="quizzes/:id" element={<QuizDetailPage />} />
+                <Route path="reflections" element={<ReflectionsPage />} />
+                <Route path="reflections/:id" element={<ReflectionDetailPage />} />
+                <Route path="activities" element={<ActivitiesPage />} />
+                <Route path="activities/:id" element={<ActivityDetailPage />} />
                 <Route path="chairman" element={<ChairmanPage />} />
                 <Route path="leaderboards" element={<LeaderboardsPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
+                <Route path="admins" element={<AdminsPage />} />
+                <Route path="profile" element={<ProfilePage />} />
                 <Route path="reattempt" element={<ReattemptPage />} />
                 {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}
               </Route>
@@ -96,7 +120,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <Toaster position="top-right" />
+        <Toaster position="top-right" style={{ zIndex: 100 }} />
       </AuthProvider>
       </TooltipProvider>
       </ThemeProvider>

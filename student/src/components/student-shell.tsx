@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
-import { Home, Trophy, UserRound, ClipboardList, LogOut } from 'lucide-react';
+import { Home, Trophy, UserRound, ClipboardList, LogOut, PenLine } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { BrandMark } from '@/components/brand';
@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button';
 
 const tabs = [
   { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/quiz', label: 'Quiz', icon: ClipboardList },
+  { to: '/quiz', label: 'BrainPulses', icon: ClipboardList },
+  { to: '/reflection', label: 'Reflection', icon: PenLine },
   { to: '/leaderboard', label: 'Ranks', icon: Trophy },
   { to: '/profile', label: 'Profile', icon: UserRound },
 ];
@@ -57,7 +58,7 @@ export function StudentShell() {
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-20 border-b-[3px] border-b-brand-green bg-card/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-3 md:px-6">
-          <BrandMark className="min-w-0 flex-1 items-start text-left md:flex-none" />
+          <BrandMark className="min-w-0 flex-1 text-left md:flex-none" />
           <TabLinks className="hidden flex-1 items-center justify-center gap-1 md:flex" />
           <div className="ml-auto flex shrink-0 items-center">
             <ThemeToggle />

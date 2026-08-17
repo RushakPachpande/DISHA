@@ -1,0 +1,80 @@
+# CloudBeaver UI for induction-postgres (multi-file Compose).
+#
+# Apply (Postgres + CloudBeaver):
+#   docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d
+#
+# Postgres only first (if not already running), then add CloudBeaver:
+#   docker compose up -d db
+#   docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d cloudbeaver
+#
+# Stop CloudBeaver only (keep db):
+#   docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml stop cloudbeaver
+#
+# Remove CloudBeaver container:
+#   docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml rm -sf cloudbeaver
+#
+# If switching from DbGate / Adminer / pgAdmin, remove old containers:
+#   docker rm -f induction-dbgate induction-adminer induction-pgadmin
+#
+# API proxy (api/.env.dev, api/.env.prod, or api/.env) — then open
+#   local:  http://localhost:3001/cloudbeaver/
+#   prod:   https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/
+#
+#   CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8978   (optional; this is the default)
+#
+# CloudBeaver admin login comes from root .env:
+#   CLOUDBEAVER_ADMIN_USER / CLOUDBEAVER_ADMIN_PASSWORD
+#   CLOUDBEAVER_SERVER_URL (public URL; required with CB_ADMIN_* to skip first-run wizard)
+#
+# Preconfigured connection "Induction Postgres" uses Docker hostname db:5432
+# and root .env POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB.
+#
+# Host 127.0.0.1:8978 is loopback-only; the API proxies /cloudbeaver to it.
+# Image: https://hub.docker.com/r/dbeaver/cloudbeaver
+# Config: https://dbeaver.com/docs/cloudbeaver/Server-configuration/
+# Compose multiple files: https://docs.docker.com/compose/how-tos/multiple-compose-files/
+
+services:
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:26.1.4
+    container_name: induction-cloudbeaver
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8978:8978"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-induction}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-induction}
+      POSTGRES_DB: ${POSTGRES_DB:-induction}
+      CLOUDBEAVER_ROOT_URI: /cloudbeaver/
+      CLOUDBEAVER_APP_ANONYMOUS_ACCESS_ENABLED: "false"
+      CLOUDBEAVER_APP_SUPPORTS_CUSTOM_CONNECTIONS: "false"
+      CLOUDBEAVER_APP_FORWARD_PROXY: "true"
+      CLOUDBEAVER_DB_DRIVER: h2_embedded
+      CLOUDBEAVER_DB_URL: jdbc:h2:/opt/cloudbeaver/workspace/.data/cb.h2.dat
+      CLOUDBEAVER_QM_DB_DRIVER: h2_embedded
+      CLOUDBEAVER_QM_DB_URL: jdbc:h2:/opt/cloudbeaver/workspace/.data/cb-qm.h2.dat
+      CB_SERVER_NAME: PGDM Induction
+      CB_SERVER_URL: ${CLOUDBEAVER_SERVER_URL:-http://localhost:3001/cloudbeaver/}
+      CB_ADMIN_NAME: ${CLOUDBEAVER_ADMIN_USER:-cbadmin}
+      CB_ADMIN_PASSWORD: ${CLOUDBEAVER_ADMIN_PASSWORD:-ReplaceWith1LongSecret}
+    volumes:
+      - ./cloudbeaver/entrypoint.sh:/cloudbeaver-entrypoint.sh:ro
+      - induction_cloudbeaver_data:/opt/cloudbeaver/workspace
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        sed 's/\r$$//' /cloudbeaver-entrypoint.sh > /tmp/cb-entrypoint.sh
+        exec /bin/sh /tmp/cb-entrypoint.sh
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  induction_cloudbeaver_data:
+    name: induction-cloudbeaver-data

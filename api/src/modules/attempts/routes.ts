@@ -11,6 +11,7 @@ import {
   saveResponse,
 } from '../../lib/attempt-lifecycle.js';
 import { assertTodayAttendanceMarked } from '../../lib/attendance.js';
+import { istDisplayDateTime } from '../../lib/ist-date.js';
 
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
@@ -27,10 +28,10 @@ export const attemptsRouter = Router();
 attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const quiz = await prisma.quiz.findUnique({ where: { id: req.params.quizId } });
-    if (!quiz || quiz.status !== 'published') throw new AppError(404, 'Quiz not found');
+    if (!quiz || quiz.status === 'draft') throw new AppError(404, 'Quiz not found');
     const now = new Date();
     if (now < quiz.startsAt) {
-      throw new AppError(400, `Today's quiz will start at ${quiz.startsAt.toISOString()}`, 'NOT_STARTED');
+      throw new AppError(400, `Today's quiz will start at ${istDisplayDateTime(quiz.startsAt)}`, 'NOT_STARTED');
     }
 
     const inProgress = await prisma.quizAttempt.findFirst({
@@ -47,6 +48,13 @@ attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: A
       where: { studentId: req.auth!.sub, quizId: quiz.id, consumedAt: null },
       orderBy: { grantedAt: 'desc' },
     });
+
+    if (quiz.status === 'closed' && !grant) {
+      throw new AppError(404, 'Quiz not found');
+    }
+    if (quiz.status !== 'published' && quiz.status !== 'closed') {
+      throw new AppError(404, 'Quiz not found');
+    }
 
     const prior = await prisma.quizAttempt.findFirst({
       where: { studentId: req.auth!.sub, quizId: quiz.id, isAuthoritative: true },
@@ -66,10 +74,10 @@ attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: A
     const orders = await buildAttemptOrders(quiz.id, quiz.questionShuffle, quiz.optionShuffle);
     const startedAt = new Date();
     const attempt = await prisma.$transaction(async (tx) => {
-      if (prior && grant) {
-        await tx.quizAttempt.update({
-          where: { id: prior.id },
-          data: { isAuthoritative: false },
+      if (grant) {
+        // Ensure a clean slate if anything remained from before the grant wipe.
+        await tx.quizAttempt.deleteMany({
+          where: { studentId: req.auth!.sub, quizId: quiz.id },
         });
         await tx.reattemptGrant.update({
           where: { id: grant.id },
@@ -84,7 +92,7 @@ attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: A
           deadlineAt: new Date(startedAt.getTime() + quiz.durationSeconds * 1000),
           status: 'in_progress',
           isAuthoritative: true,
-          reattemptOf: prior && grant ? prior.id : null,
+          reattemptOf: null,
           questionOrder: orders.questionOrder,
           optionOrders: orders.optionOrders,
           maxScore: orders.maxScore,
@@ -173,20 +181,29 @@ attemptsRouter.post('/:id/submit', requireAuth, requireStudent, async (req: Auth
 attemptsRouter.post('/reattempt', requireAuth, requireAdmin, validateBody(reattemptSchema), async (req, res, next) => {
   try {
     const { studentId, quizId, note } = req.body as z.infer<typeof reattemptSchema>;
-    const attempt = await prisma.quizAttempt.findFirst({
-      where: { studentId, quizId, isAuthoritative: true },
+    const attempts = await prisma.quizAttempt.findMany({
+      where: { studentId, quizId },
       orderBy: { createdAt: 'desc' },
     });
-    if (!attempt) throw new AppError(404, 'No attempt found for this student and quiz');
-    if (attempt.status === 'in_progress') {
+    if (attempts.length === 0) {
+      throw new AppError(404, 'No attempt found for this student and quiz');
+    }
+    if (attempts.some((a) => a.status === 'in_progress')) {
       throw new AppError(409, 'Student still has an active attempt');
     }
-    await prisma.quizAttempt.update({
-      where: { id: attempt.id },
-      data: { isAuthoritative: false },
+    const existing = await prisma.reattemptGrant.findFirst({
+      where: { studentId, quizId, consumedAt: null },
     });
-    const grant = await prisma.reattemptGrant.create({
-      data: { studentId, quizId, note: note ?? null },
+    if (existing) {
+      throw new AppError(409, 'An unused re-attempt grant already exists for this student and quiz');
+    }
+
+    // Wipe attempts (+ cascaded responses) so score/leaderboards treat them as never attempted.
+    const grant = await prisma.$transaction(async (tx) => {
+      await tx.quizAttempt.deleteMany({ where: { studentId, quizId } });
+      return tx.reattemptGrant.create({
+        data: { studentId, quizId, note: note ?? null },
+      });
     });
     res.json({ grant });
   } catch (err) {
@@ -204,7 +221,7 @@ async function presentAttempt(attemptId: string, includeAnswers: boolean, includ
   });
   if (!attempt) throw new AppError(404, 'Attempt not found');
   const questions = await prisma.question.findMany({
-    where: { id: { in: attempt.questionOrder } },
+    where: { id: { in: attempt.questionOrder }, quizId: attempt.quizId },
     include: { options: true },
   });
   const byId = new Map(questions.map((q) => [q.id, q]));
@@ -220,7 +237,6 @@ async function presentAttempt(attemptId: string, includeAnswers: boolean, includ
         .map((o) => ({
           id: o!.id,
           text: o!.text,
-          imagePath: o!.imagePath,
           ...(includeAnswers ? { isCorrect: o!.isCorrect } : {}),
         }));
       const response = attempt.responses.find((r) => r.questionId === q!.id);

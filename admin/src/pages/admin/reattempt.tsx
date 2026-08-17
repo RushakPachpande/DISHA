@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
@@ -28,7 +31,7 @@ export function ReattemptPage() {
         method: 'POST',
         body: JSON.stringify({ studentId, quizId, note }),
       });
-      toast.success('Re-attempt granted. Previous score is no longer authoritative.');
+      toast.success('Re-attempt granted. Previous attempt removed; score and leaderboards updated.');
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       setConfirmOpen(false);
     } catch (err) {
@@ -37,45 +40,73 @@ export function ReattemptPage() {
   }
 
   return (
-    <div className="flex max-w-xl flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Grant re-attempt</h1>
-      <Select value={studentId || undefined} onValueChange={setStudentId}>
-        <SelectTrigger>
-          <SelectValue placeholder="Student" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {(students.data?.students ?? []).map((s) => (
-              <SelectItem key={s.id} value={s.id}>
-                {s.fullName ?? s.email}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <Select value={quizId || undefined} onValueChange={setQuizId}>
-        <SelectTrigger>
-          <SelectValue placeholder="Quiz" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {(quizzes.data?.quizzes ?? []).map((q) => (
-              <SelectItem key={q.id} value={q.id}>
-                {q.name}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-      <Button disabled={!studentId || !quizId} onClick={() => setConfirmOpen(true)}>
-        Grant re-attempt
-      </Button>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Grant re-attempt"
+        description="Removes the student's previous attempt for that quiz (score and leaderboard as if they never took it), then lets them take it again."
+      />
+      <Card>
+        <CardHeader>
+          <CardTitle>Student and quiz</CardTitle>
+          <CardDescription>
+            Choose who can re-attempt which quiz. Their old attempt is deleted immediately; rankings update when they submit again.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup className="gap-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field>
+                <FieldLabel>Student</FieldLabel>
+                <Select value={studentId || undefined} onValueChange={setStudentId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select student" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {(students.data?.students ?? []).map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.fullName ?? s.email}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <FieldLabel>Quiz</FieldLabel>
+                <Select value={quizId || undefined} onValueChange={setQuizId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select quiz" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {(quizzes.data?.quizzes ?? []).map((q) => (
+                        <SelectItem key={q.id} value={q.id}>
+                          {q.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="md:col-span-2">
+                <FieldLabel>Note (optional)</FieldLabel>
+                <Input placeholder="Reason for granting a re-attempt" value={note} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+            </div>
+          </FieldGroup>
+        </CardContent>
+        <CardFooter>
+          <Button className="w-full sm:w-auto" disabled={!studentId || !quizId} onClick={() => setConfirmOpen(true)}>
+            Grant re-attempt
+          </Button>
+        </CardFooter>
+      </Card>
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Grant a re-attempt?"
-        description="The student's previous score for this quiz will no longer be authoritative. They will be able to take the quiz again."
+        description="This permanently deletes the student's attempt(s) for this quiz. Their score for it is removed and leaderboards recalculate as if they never attempted. They can then take the quiz again."
         confirmLabel="Grant re-attempt"
         variant="warning"
         onConfirm={() => void grant()}

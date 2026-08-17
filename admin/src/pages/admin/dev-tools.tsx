@@ -9,7 +9,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, ApiError } from '@/lib/api';
 
-type PruneTarget = 'reports' | 'attendance' | 'leaderboards' | 'reattempts' | 'all';
+type PruneTarget =
+  | 'students'
+  | 'reports'
+  | 'attendance'
+  | 'leaderboards'
+  | 'reattempts'
+  | 'reflections'
+  | 'all';
 
 type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
 
@@ -21,6 +28,16 @@ const actions: {
   confirmDescription: string;
   confirmLabel: string;
 }[] = [
+  {
+    target: 'students',
+    title: 'Prune students',
+    description:
+      'Deletes all students and their quiz activity, re-attempt grants, and attendance records. Groups, quizzes, sessions, and chairman mappings stay.',
+    confirmTitle: 'Prune students?',
+    confirmDescription:
+      'This deletes every student account and cascaded quiz/attendance data tied to them. Groups, quizzes, attendance sessions, specializations, and chairman mappings are kept.',
+    confirmLabel: 'Prune students',
+  },
   {
     target: 'reports',
     title: 'Prune reports',
@@ -61,13 +78,23 @@ const actions: {
     confirmLabel: 'Prune re-attempts',
   },
   {
+    target: 'reflections',
+    title: 'Prune reflections',
+    description:
+      'Deletes all reflections, questions, student answers, and grading/review data. Students and quizzes are kept.',
+    confirmTitle: 'Prune reflections?',
+    confirmDescription:
+      'This deletes every reflection, question, expected answer, student submission, and AI/manual review status. Students, quizzes, and attendance are kept.',
+    confirmLabel: 'Prune reflections',
+  },
+  {
     target: 'all',
     title: 'Prune all',
     description:
-      'Runs reports, attendance, leaderboards, and re-attempts together: full transactional reset plus leaderboard flag reset.',
-    confirmTitle: 'Prune all test data?',
+      'Runs students + attendance + leaderboards + re-attempts + reports. Keeps quizzes, groups, chairman mappings, admin users, specializations, and settings.',
+    confirmTitle: 'Prune all listed data?',
     confirmDescription:
-      'This deletes attendance, quiz attempts, answers, and re-attempt grants, and resets leaderboard flags. Students, groups, specializations, chairman mappings, and quiz definitions are kept.',
+      'This deletes students, attendance sessions/records, quiz attempts/answers, re-attempt grants, and resets leaderboard flags. Quizzes, groups, chairman mappings, admin accounts, specializations, and system settings are kept.',
     confirmLabel: 'Prune all',
   },
 ];
@@ -82,14 +109,24 @@ function formatDeleted(deleted: Record<string, number>) {
 export function DevToolsPage() {
   const qc = useQueryClient();
   const [pending, setPending] = useState<PruneTarget | null>(null);
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const action = actions.find((item) => item.target === pending) ?? null;
+
+  function closeDialog() {
+    if (loading) return;
+    setPending(null);
+    setPassword('');
+  }
 
   async function runPrune() {
     if (!pending) return;
     setLoading(true);
     try {
-      const data = await api<{ ok: true; result: PruneResult }>(`/api/dev/prune/${pending}`, { method: 'POST' });
+      const data = await api<{ ok: true; result: PruneResult }>(`/api/dev/prune/${pending}`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      });
       toast.success(`Pruned ${data.result.target} (${formatDeleted(data.result.deleted)})`);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['admin-dash'] }),
@@ -99,8 +136,15 @@ export function DevToolsPage() {
         qc.invalidateQueries({ queryKey: ['att-status'] }),
         qc.invalidateQueries({ queryKey: ['quizzes'] }),
         qc.invalidateQueries({ queryKey: ['admin-quizzes-list'] }),
+        qc.invalidateQueries({ queryKey: ['students'] }),
+        qc.invalidateQueries({ queryKey: ['groups'] }),
+        qc.invalidateQueries({ queryKey: ['chairman-videos'] }),
+        qc.invalidateQueries({ queryKey: ['reflections'] }),
+        qc.invalidateQueries({ queryKey: ['reflection'] }),
+        qc.invalidateQueries({ queryKey: ['reflection-responses'] }),
       ]);
       setPending(null);
+      setPassword('');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Prune failed');
     } finally {
@@ -109,21 +153,22 @@ export function DevToolsPage() {
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Dev Tools" description="Destructive prune actions for local testing. Hidden in production builds." />
-      <Alert variant="warning">
+      <Alert variant="destructive">
         <CircleAlert className="mt-0.5 size-4 shrink-0" />
         <div>
           <AlertTitle>Development only — destructive actions</AlertTitle>
           <AlertDescription>
-            These buttons permanently delete transactional data. Students, groups, specializations, and chairman video
-            mappings are never pruned.
+            These buttons permanently delete data. Partial actions never remove quizzes, groups,
+            specializations, or chairman mappings. <strong>Prune all</strong> is only students,
+            attendance, leaderboards, re-attempts, and reports.
           </AlertDescription>
         </div>
       </Alert>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {actions.map((item) => (
-          <Card key={item.target} className={item.target === 'all' ? 'sm:col-span-2' : undefined}>
+          <Card key={item.target} className={item.target === 'all' ? 'sm:col-span-2 xl:col-span-2' : undefined}>
             <CardHeader>
               <CardTitle>{item.title}</CardTitle>
               <CardDescription>{item.description}</CardDescription>
@@ -139,13 +184,16 @@ export function DevToolsPage() {
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {
-          if (!open && !loading) setPending(null);
+          if (!open) closeDialog();
         }}
         title={action?.confirmTitle ?? 'Prune data?'}
         description={action?.confirmDescription ?? ''}
         confirmLabel={action?.confirmLabel ?? 'Prune'}
         variant="destructive"
         loading={loading}
+        requirePassword
+        password={password}
+        onPasswordChange={setPassword}
         onConfirm={() => void runPrune()}
       />
     </div>

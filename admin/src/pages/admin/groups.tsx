@@ -1,18 +1,35 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Pencil, Plus } from 'lucide-react';
+import { Loader2, Pencil, Plus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
+
+const UNASSIGNED = '__unassigned__';
+
+type GroupMember = {
+  id: string;
+  fullName: string | null;
+  email: string;
+};
 
 type Group = {
   id: string;
@@ -22,6 +39,7 @@ type Group = {
   memberCount: number;
   full: boolean;
   active: boolean;
+  students: GroupMember[];
 };
 
 export function GroupsPage() {
@@ -35,11 +53,18 @@ export function GroupsPage() {
   const [editActive, setEditActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Group | null>(null);
+  const [membersGroupId, setMembersGroupId] = useState<string | null>(null);
+  const [movingStudentId, setMovingStudentId] = useState<string | null>(null);
+  const [moveReset, setMoveReset] = useState(0);
 
   const list = useQuery({
     queryKey: ['groups-all'],
     queryFn: () => api<{ groups: Group[] }>('/api/groups/all'),
   });
+
+  const groups = list.data?.groups ?? [];
+  const membersGroup = groups.find((g) => g.id === membersGroupId) ?? null;
+  const moveTargets = groups.filter((g) => g.active && g.id !== membersGroupId);
 
   async function create() {
     setCreating(true);
@@ -79,9 +104,37 @@ export function GroupsPage() {
     }
   }
 
+  function openEdit(g: Group) {
+    setEditTarget(g);
+    setEditName(g.name);
+    setEditCode(g.code);
+    setEditCapacity(g.capacity);
+    setEditActive(g.active);
+  }
+
+  async function moveStudent(studentId: string, targetGroupId: string) {
+    setMovingStudentId(studentId);
+    try {
+      await api(`/api/students/${studentId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ groupId: targetGroupId === UNASSIGNED ? null : targetGroupId }),
+      });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['groups-all'] }),
+        qc.invalidateQueries({ queryKey: ['students'] }),
+      ]);
+      toast.success(targetGroupId === UNASSIGNED ? 'Student unassigned' : 'Student moved');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Move failed');
+      setMoveReset((n) => n + 1);
+    } finally {
+      setMovingStudentId(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Groups" description="Create groups and edit name, code, capacity, and status." />
+      <PageHeader title="Groups" description="Create groups, view members, and move students between groups." />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)} />
         <Button disabled={creating || !name.trim()} onClick={() => void create()}>
@@ -90,10 +143,23 @@ export function GroupsPage() {
         </Button>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {(list.data?.groups ?? []).map((g) => {
+        {groups.map((g) => {
           const pct = g.capacity > 0 ? Math.round((g.memberCount / g.capacity) * 100) : 0;
           return (
-            <Card key={g.id} className="lift-card">
+            <Card
+              key={g.id}
+              className="lift-card cursor-pointer"
+              tabIndex={0}
+              aria-label={`View members of ${g.name}`}
+              onClick={() => setMembersGroupId(g.id)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setMembersGroupId(g.id);
+                }
+              }}
+            >
               <CardHeader className="flex flex-row items-start justify-between gap-2">
                 <div>
                   <CardTitle>{g.name}</CardTitle>
@@ -109,12 +175,9 @@ export function GroupsPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setEditTarget(g);
-                    setEditName(g.name);
-                    setEditCode(g.code);
-                    setEditCapacity(g.capacity);
-                    setEditActive(g.active);
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEdit(g);
                   }}
                 >
                   <Pencil /> Edit
@@ -124,6 +187,71 @@ export function GroupsPage() {
           );
         })}
       </div>
+
+      <Dialog
+        open={!!membersGroupId}
+        onOpenChange={(open) => {
+          if (!open) setMembersGroupId(null);
+        }}
+      >
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{membersGroup?.name ?? 'Group members'}</DialogTitle>
+            <DialogDescription>
+              {membersGroup
+                ? `${membersGroup.memberCount} / ${membersGroup.capacity} members`
+                : 'Students in this group'}
+            </DialogDescription>
+          </DialogHeader>
+          {membersGroup && membersGroup.students.length === 0 ? (
+            <Empty className="border py-8 md:p-8">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Users />
+                </EmptyMedia>
+                <EmptyTitle>No students yet</EmptyTitle>
+                <EmptyDescription>Students who join this group will appear here.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <ul className="flex max-h-[min(24rem,60vh)] flex-col gap-2 overflow-y-auto">
+              {(membersGroup?.students ?? []).map((student) => {
+                const displayName = student.fullName?.trim() || student.email;
+                const busy = movingStudentId === student.id;
+                return (
+                  <li key={student.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{displayName}</p>
+                      {student.fullName?.trim() ? (
+                        <p className="truncate text-xs text-muted-foreground">{student.email}</p>
+                      ) : null}
+                    </div>
+                    <Select
+                      key={`${student.id}-${moveReset}`}
+                      disabled={busy}
+                      onValueChange={(value) => void moveStudent(student.id, value)}
+                    >
+                      <SelectTrigger className="w-40 shrink-0" aria-label={`Move ${displayName} to another group`}>
+                        {busy ? <Loader2 className="size-4 animate-spin" /> : <SelectValue placeholder="Move to…" />}
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                          {moveTargets.map((g) => (
+                            <SelectItem key={g.id} value={g.id}>
+                              {g.name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={!!editTarget}

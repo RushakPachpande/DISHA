@@ -12,7 +12,7 @@ const schema = z.object({
 
 export const specializationsRouter = Router();
 
-specializationsRouter.get('/', requireAuth, async (_req, res, next) => {
+specializationsRouter.get('/', async (_req, res, next) => {
   try {
     const rows = await prisma.specialization.findMany({
       where: { active: true },

@@ -1,19 +1,26 @@
-import 'dotenv/config';
+import path from 'node:path';
 import { z } from 'zod';
+import { apiRoot } from './load-env.js';
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(16),
   JWT_EXPIRES_IN: z.string().default('15m'),
-  PORT: z.coerce.number().default(3000),
+  PORT: z.coerce.number().default(3001),
   HOST: z.string().default('0.0.0.0'),
-  UPLOAD_DIR: z.string().default('./uploads'),
-  MEDIA_DIR: z.string().default('./media'),
+  MEDIA_DIR: z
+    .string()
+    .default('./media')
+    .transform((value) => (path.isAbsolute(value) ? value : path.resolve(apiRoot, value))),
   CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174'),
   STUDENT_APP_URL: z.string().url().default('http://localhost:5173'),
   ADMIN_APP_URL: z.string().url().default('http://localhost:5174'),
   CORS_ALLOW_PRIVATE_NETWORK: z.coerce.boolean().default(true),
-  ATTENDANCE_MAX_GPS_ACCURACY_M: z.coerce.number().default(100),
+  DEV_PRUNE_PASSWORD: z.string().optional(),
+  CLOUDBEAVER_UPSTREAM: z.string().url().default('http://127.0.0.1:8978'),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL: z.string().min(1).default('gpt-4o-mini'),
+  REFLECTION_MATCH_THRESHOLD: z.coerce.number().min(0).max(100).default(70),
 });
 
 export type Env = z.infer<typeof envSchema>;

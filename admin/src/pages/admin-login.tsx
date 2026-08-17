@@ -38,7 +38,7 @@ export function AdminLoginPage() {
         <BrandMark
           variant="hero"
           size="lg"
-          subtitle="PGDM Induction Admin"
+          subtitle="DISHA Admin"
           className="items-center text-center"
         />
         <div className="max-w-md text-center">

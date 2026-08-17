@@ -19,6 +19,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import { formatDisplayDateTime, formatDisplayQuizWindow } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
 type QuizRow = {
@@ -30,37 +31,15 @@ type QuizRow = {
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
   attempt: { id: string; status: string; score: number | null } | null;
+  reattemptAvailable?: boolean;
 };
 
 function formatQuizWindow(startsAt: string, endsAt: string) {
-  const start = new Date(startsAt);
-  const end = new Date(endsAt);
-  const date = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(start);
-  const time = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${date} | ${time.format(start)} – ${time.format(end)}`;
+  return formatDisplayQuizWindow(startsAt, endsAt);
 }
 
 function formatQuizStart(startsAt: string) {
-  const start = new Date(startsAt);
-  const date = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(start);
-  const time = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(start);
-  return `${date} | ${time}`;
+  return formatDisplayDateTime(startsAt).replace(' - ', ' | ');
 }
 
 export function QuizListPage() {
@@ -144,21 +123,37 @@ export function QuizListPage() {
       <div className="grid gap-4 md:grid-cols-2">
         {quizzes.map((quiz) => {
           const inProgress = quiz.attempt?.status === 'in_progress';
-          const completed = quiz.attempt && !inProgress;
+          const canRetake = Boolean(quiz.reattemptAvailable) && !inProgress;
+          const completed = quiz.attempt && !inProgress && !canRetake;
           const live = quiz.window === 'live';
+          const showStart = canRetake || (live && !completed && !inProgress);
 
           return (
             <ActionCard
               key={quiz.id}
-              icon={completed ? <CheckCircle2 /> : live || inProgress ? <Play /> : <Clock />}
+              icon={completed ? <CheckCircle2 /> : live || inProgress || canRetake ? <Play /> : <Clock />}
               title={quiz.name}
               description={`${quiz.questionCount} questions · ${Math.round(quiz.durationSeconds / 60)} minutes`}
               badge={
                 <Badge
-                  variant={live ? 'success' : quiz.window === 'upcoming' ? 'default' : 'secondary'}
-                  className={cn('shrink-0', live && 'live-pulse')}
+                  variant={
+                    canRetake
+                      ? 'warning'
+                      : live
+                        ? 'success'
+                        : quiz.window === 'upcoming'
+                          ? 'default'
+                          : 'secondary'
+                  }
+                  className={cn('shrink-0', live && !canRetake && 'live-pulse')}
                 >
-                  {live ? 'Live now' : quiz.window === 'upcoming' ? 'Upcoming' : 'Ended'}
+                  {canRetake
+                    ? 'Re-attempt available'
+                    : live
+                      ? 'Live now'
+                      : quiz.window === 'upcoming'
+                        ? 'Upcoming'
+                        : 'Ended'}
                 </Badge>
               }
               footer={
@@ -170,9 +165,9 @@ export function QuizListPage() {
                   <Button variant="success" size="lg" onClick={() => void start(quiz)}>
                     Resume
                   </Button>
-                ) : live ? (
+                ) : showStart ? (
                   <Button variant="success" size="lg" onClick={() => requestStart(quiz)}>
-                    Start quiz
+                    {canRetake ? 'Retake quiz' : 'Start quiz'}
                   </Button>
                 ) : quiz.window === 'upcoming' ? (
                   <p className="w-full text-sm text-muted-foreground">Starts at {formatQuizStart(quiz.startsAt)}</p>

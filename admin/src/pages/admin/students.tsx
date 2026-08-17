@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Search, UserCog, UserX, X, Eye } from 'lucide-react';
+import { FilterX, Loader2, Pencil, Search, UserCog, UserX, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,7 +20,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useTableSelection } from '@/hooks/use-table-selection';
+import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 
 type Student = {
@@ -29,9 +35,19 @@ type Student = {
   specializationId: string | null;
   groupId: string | null;
   chairmanVideoFilename: string | null;
+  chairmanVideoUrl: string | null;
   chairmanVideoViewed: boolean;
+  medicalCondition: string | null;
   group: { id: string; name: string } | null;
   specialization: { id: string; name: string } | null;
+};
+
+type Mapping = {
+  id: string;
+  firstNameKey: string;
+  sourceType: 'FILE' | 'URL';
+  filename: string | null;
+  sourceUrl: string | null;
 };
 
 type Group = { id: string; name: string; code: string; active: boolean };
@@ -41,6 +57,44 @@ const UNASSIGNED = '__unassigned__';
 const VIDEO_NONE = '__none__';
 const NO_CHANGE = '__no_change__';
 const CLEAR = '__clear__';
+const FILE_PREFIX = 'file:';
+const LINK_PREFIX = 'link:';
+
+function studentVideoValue(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl'>, mappings: Mapping[]) {
+  if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;
+  if (s.chairmanVideoUrl) {
+    const mapped = mappings.find((v) => v.sourceType === 'URL' && v.sourceUrl === s.chairmanVideoUrl);
+    return mapped ? `${LINK_PREFIX}${mapped.id}` : `url:${s.chairmanVideoUrl}`;
+  }
+  return VIDEO_NONE;
+}
+
+function assignmentPayload(value: string, mappings: Mapping[]) {
+  if (value === VIDEO_NONE || value === CLEAR) {
+    return { chairmanVideoFilename: null, chairmanVideoUrl: null };
+  }
+  if (value.startsWith(FILE_PREFIX)) {
+    return { chairmanVideoFilename: value.slice(FILE_PREFIX.length), chairmanVideoUrl: null };
+  }
+  if (value.startsWith(LINK_PREFIX)) {
+    const mapped = mappings.find((v) => v.id === value.slice(LINK_PREFIX.length));
+    return { chairmanVideoFilename: null, chairmanVideoUrl: mapped?.sourceUrl ?? null };
+  }
+  if (value.startsWith('url:')) {
+    return { chairmanVideoFilename: null, chairmanVideoUrl: value.slice(4) };
+  }
+  return { chairmanVideoFilename: value, chairmanVideoUrl: null };
+}
+
+function videoLabel(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl'>) {
+  if (s.chairmanVideoFilename) return s.chairmanVideoFilename;
+  if (s.chairmanVideoUrl) return 'External link';
+  return '—';
+}
+
+function hasDeclaredMedicalCondition(condition: string | null | undefined) {
+  return Boolean(condition?.trim());
+}
 
 type EditForm = {
   fullName: string;
@@ -48,25 +102,39 @@ type EditForm = {
   phone: string;
   specializationId: string;
   groupId: string;
-  chairmanVideoFilename: string;
+  chairmanVideo: string;
   chairmanVideoViewed: boolean;
+  medicalCondition: string;
   isActive: boolean;
   password: string;
 };
 
-function toEditForm(s: Student): EditForm {
+function toEditForm(s: Student, mappings: Mapping[]): EditForm {
   return {
     fullName: s.fullName ?? '',
     email: s.email,
     phone: s.phone,
     specializationId: s.specializationId ?? UNASSIGNED,
     groupId: s.groupId ?? UNASSIGNED,
-    chairmanVideoFilename: s.chairmanVideoFilename ?? VIDEO_NONE,
+    chairmanVideo: studentVideoValue(s, mappings),
     chairmanVideoViewed: s.chairmanVideoViewed,
+    medicalCondition: s.medicalCondition ?? '',
     isActive: s.isActive,
     password: '',
   };
 }
+
+type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'group' | 'video' | 'status';
+
+const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'email', label: 'Email' },
+  { value: 'phone', label: 'Phone' },
+  { value: 'specialization', label: 'Specialization' },
+  { value: 'group', label: 'Group' },
+  { value: 'video', label: 'Video' },
+  { value: 'status', label: 'Status' },
+];
 
 export function StudentsPage() {
   const qc = useQueryClient();
@@ -75,7 +143,7 @@ export function StudentsPage() {
   const [groupFilter, setGroupFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>();
   const [editTarget, setEditTarget] = useState<Student | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
@@ -92,11 +160,7 @@ export function StudentsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQ, groupFilter]);
-
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [searchQ, groupFilter, page, pageSize]);
+  }, [searchQ, groupFilter, sortBy, sortDir]);
 
   const groups = useQuery({
     queryKey: ['groups-all'],
@@ -110,12 +174,20 @@ export function StudentsPage() {
     queryKey: ['chairman-files'],
     queryFn: () => api<{ files: string[] }>('/api/chairman/files'),
   });
+  const mappings = useQuery({
+    queryKey: ['chairman-videos'],
+    queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
+  });
   const list = useQuery({
-    queryKey: ['students', searchQ, groupFilter, page, pageSize],
+    queryKey: ['students', searchQ, groupFilter, page, pageSize, sortBy, sortDir],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (searchQ) params.set('q', searchQ);
       if (groupFilter !== 'all') params.set('groupId', groupFilter);
+      if (sortBy) {
+        params.set('sortBy', sortBy);
+        params.set('sortDir', sortDir);
+      }
       return api<{ students: Student[]; total: number }>(`/api/students?${params}`);
     },
     placeholderData: keepPreviousData,
@@ -124,39 +196,32 @@ export function StudentsPage() {
   const students = list.data?.students ?? [];
   const total = list.data?.total ?? 0;
   const pageIds = useMemo(() => students.map((s) => s.id), [students]);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
-  const somePageSelected = pageIds.some((id) => selectedIds.has(id));
-  const selectedCount = selectedIds.size;
+  const selection = useTableSelection({
+    pageIds,
+    fetchAllIds: async () => {
+      const params = new URLSearchParams();
+      if (searchQ) params.set('q', searchQ);
+      if (groupFilter !== 'all') params.set('groupId', groupFilter);
+      const result = await api<{ ids: string[]; total: number }>(`/api/students/ids?${params}`);
+      return result.ids;
+    },
+    filterKey: `${searchQ}|${groupFilter}`,
+    pageKey: `${page}|${pageSize}`,
+    onFetchError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not select all students'),
+  });
+  const selectedIds = selection.selectedIds;
+  const selectedCount = selection.selectedCount;
   const activeGroups = (groups.data?.groups ?? []).filter((g) => g.active);
   const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
   const videoFiles = files.data?.files ?? [];
+  const videos = mappings.data?.videos ?? [];
+  const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
   const editVideoFiles =
-    form?.chairmanVideoFilename &&
-    form.chairmanVideoFilename !== VIDEO_NONE &&
-    !videoFiles.includes(form.chairmanVideoFilename)
-      ? [form.chairmanVideoFilename, ...videoFiles]
+    form?.chairmanVideo.startsWith(FILE_PREFIX) &&
+    !videoFiles.includes(form.chairmanVideo.slice(FILE_PREFIX.length))
+      ? [form.chairmanVideo.slice(FILE_PREFIX.length), ...videoFiles]
       : videoFiles;
-
-  function togglePage() {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allPageSelected) {
-        for (const id of pageIds) next.delete(id);
-      } else {
-        for (const id of pageIds) next.add(id);
-      }
-      return next;
-    });
-  }
-
-  function toggleOne(id: string, checked: boolean) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
 
   async function patchStudent(id: string, body: Record<string, unknown>) {
     await api(`/api/students/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
@@ -172,8 +237,9 @@ export function StudentsPage() {
         phone: form.phone.trim(),
         specializationId: form.specializationId === UNASSIGNED ? null : form.specializationId,
         groupId: form.groupId === UNASSIGNED ? null : form.groupId,
-        chairmanVideoFilename: form.chairmanVideoFilename === VIDEO_NONE ? null : form.chairmanVideoFilename,
+        ...assignmentPayload(form.chairmanVideo, videos),
         chairmanVideoViewed: form.chairmanVideoViewed,
+        medicalCondition: form.medicalCondition.trim() || null,
         isActive: form.isActive,
       };
       if (form.fullName.trim().length >= 2) body.fullName = form.fullName.trim();
@@ -216,7 +282,7 @@ export function StudentsPage() {
       setForm({
         ...form,
         fullName: updated.student.fullName ?? form.fullName,
-        chairmanVideoFilename: updated.student.chairmanVideoFilename ?? VIDEO_NONE,
+        chairmanVideo: studentVideoValue(updated.student, videos),
       });
       setEditTarget(updated.student);
       toast.success('Video resolved from first name');
@@ -255,8 +321,12 @@ export function StudentsPage() {
       if (bulkSpecId === CLEAR) body.specializationId = null;
       else if (bulkSpecId !== NO_CHANGE) body.specializationId = bulkSpecId;
       if (bulkStatus !== NO_CHANGE) body.isActive = bulkStatus === 'active';
-      if (bulkVideo === CLEAR) body.chairmanVideoFilename = null;
-      else if (bulkVideo !== NO_CHANGE) body.chairmanVideoFilename = bulkVideo;
+      if (bulkVideo === CLEAR) {
+        body.chairmanVideoFilename = null;
+        body.chairmanVideoUrl = null;
+      } else if (bulkVideo !== NO_CHANGE) {
+        Object.assign(body, assignmentPayload(bulkVideo, videos));
+      }
       if (bulkViewed !== NO_CHANGE) body.chairmanVideoViewed = bulkViewed === 'viewed';
       const result = await api<{ updated: number }>('/api/students/bulk-update', {
         method: 'POST',
@@ -265,7 +335,7 @@ export function StudentsPage() {
       await qc.invalidateQueries({ queryKey: ['students'] });
       toast.success(`Updated ${result.updated} student${result.updated === 1 ? '' : 's'}`);
       setBulkEditOpen(false);
-      setSelectedIds(new Set());
+      selection.clear();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Bulk update failed');
     } finally {
@@ -282,7 +352,7 @@ export function StudentsPage() {
       await qc.invalidateQueries({ queryKey: ['students'] });
       toast.success(`Deactivated ${result.updated} student${result.updated === 1 ? '' : 's'}`);
       setBulkDeactivateOpen(false);
-      setSelectedIds(new Set());
+      selection.clear();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Bulk update failed');
     }
@@ -325,6 +395,14 @@ export function StudentsPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
+        <TableSortSelect
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSort={onSort}
+          onClear={() => setSort('')}
+          options={STUDENT_SORT_OPTIONS}
+          defaultLabel="Newest first"
+        />
         <Button
           type="button"
           variant="outline"
@@ -342,19 +420,7 @@ export function StudentsPage() {
         </Button>
       </div>
 
-      {selectedCount > 0 ? (
-        <div className="flex flex-col gap-3 rounded-xl border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-medium">
-            {selectedCount.toLocaleString()} selected
-            {somePageSelected && !allPageSelected ? (
-              <span className="font-normal text-muted-foreground"> · partial page</span>
-            ) : null}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => setSelectedIds(new Set())}>
-              <X className="size-4" />
-              <span className="hidden sm:inline">Clear</span>
-            </Button>
+      <TableSelectBar selection={selection}>
             <Button
               size="sm"
               variant="secondary"
@@ -374,9 +440,7 @@ export function StudentsPage() {
               <UserX className="size-4" />
               <span className="hidden sm:inline">Deactivate</span>
             </Button>
-          </div>
-        </div>
-      ) : null}
+      </TableSelectBar>
 
       <ResponsiveRecordList
         table={
@@ -385,19 +449,37 @@ export function StudentsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10">
-                    <Checkbox
-                      checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
-                      onCheckedChange={() => togglePage()}
-                      aria-label="Select page"
-                    />
+                    <TableSelectCheckbox selection={selection} entityLabel="students" />
                   </TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead className="hidden md:table-cell">Phone</TableHead>
-                  <TableHead className="hidden lg:table-cell">Specialization</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead className="hidden xl:table-cell">Video</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead
+                    label="Phone"
+                    column="phone"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden md:table-cell"
+                  />
+                  <SortableHead
+                    label="Specialization"
+                    column="specialization"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden lg:table-cell"
+                  />
+                  <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead
+                    label="Video"
+                    column="video"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden xl:table-cell"
+                  />
+                  <TableHead className="hidden lg:table-cell">Medical</TableHead>
+                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead className="w-28" />
                 </TableRow>
               </TableHeader>
@@ -405,7 +487,7 @@ export function StudentsPage() {
                 {list.isPending
                   ? Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={9}>
+                        <TableCell colSpan={10}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -415,7 +497,7 @@ export function StudentsPage() {
                         <TableCell>
                           <Checkbox
                             checked={selectedIds.has(s.id)}
-                            onCheckedChange={(checked) => toggleOne(s.id, checked === true)}
+                            onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
                             aria-label={`Select ${s.fullName ?? s.email}`}
                           />
                         </TableCell>
@@ -424,7 +506,10 @@ export function StudentsPage() {
                         <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
                         <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
                         <TableCell>{s.group?.name ?? '—'}</TableCell>
-                        <TableCell className="hidden xl:table-cell">{s.chairmanVideoFilename ?? '—'}</TableCell>
+                        <TableCell className="hidden xl:table-cell">{videoLabel(s)}</TableCell>
+                        <TableCell className="hidden lg:table-cell">
+                          {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
+                        </TableCell>
                         <TableCell>
                           <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                         </TableCell>
@@ -441,7 +526,7 @@ export function StudentsPage() {
                               aria-label="Edit student"
                               onClick={() => {
                                 setEditTarget(s);
-                                setForm(toEditForm(s));
+                                setForm(toEditForm(s, videos));
                               }}
                             >
                               <Pencil />
@@ -480,7 +565,11 @@ export function StudentsPage() {
           </div>
         }
         cards={
-          list.isPending
+          <>
+            {pageIds.length > 0 ? (
+              <TableSelectPageLabel selection={selection} entityLabel="students" />
+            ) : null}
+            {list.isPending
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
             : students.map((s) => (
                 <RecordCard key={s.id}>
@@ -488,7 +577,7 @@ export function StudentsPage() {
                     <div className="flex items-center gap-2">
                       <Checkbox
                         checked={selectedIds.has(s.id)}
-                        onCheckedChange={(checked) => toggleOne(s.id, checked === true)}
+                        onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
                         aria-label={`Select ${s.fullName ?? s.email}`}
                       />
                       <div>
@@ -499,6 +588,9 @@ export function StudentsPage() {
                     <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
+                  </p>
                   <div className="flex justify-end gap-1">
                     <Button size="icon" variant="outline" aria-label="View student" asChild>
                       <Link to={`/admin/students/${s.id}`}>
@@ -511,7 +603,7 @@ export function StudentsPage() {
                       aria-label="Edit student"
                       onClick={() => {
                         setEditTarget(s);
-                        setForm(toEditForm(s));
+                        setForm(toEditForm(s, videos));
                       }}
                     >
                       <Pencil />
@@ -519,6 +611,8 @@ export function StudentsPage() {
                   </div>
                 </RecordCard>
               ))
+            }
+          </>
         }
       />
 
@@ -624,8 +718,8 @@ export function StudentsPage() {
                 <Label>Chairman video</Label>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Select
-                    value={form.chairmanVideoFilename}
-                    onValueChange={(value) => setForm({ ...form, chairmanVideoFilename: value })}
+                    value={form.chairmanVideo}
+                    onValueChange={(value) => setForm({ ...form, chairmanVideo: value })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="No video" />
@@ -634,10 +728,18 @@ export function StudentsPage() {
                       <SelectGroup>
                         <SelectItem value={VIDEO_NONE}>No video</SelectItem>
                         {editVideoFiles.map((file) => (
-                          <SelectItem key={file} value={file}>
+                          <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
                             {file}
                           </SelectItem>
                         ))}
+                        {urlMappings.map((v) => (
+                          <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                            {v.firstNameKey} (link)
+                          </SelectItem>
+                        ))}
+                        {form.chairmanVideo.startsWith('url:') ? (
+                          <SelectItem value={form.chairmanVideo}>{form.chairmanVideo.slice(4)}</SelectItem>
+                        ) : null}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -653,6 +755,16 @@ export function StudentsPage() {
                 />
                 Video marked as viewed
               </label>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-medical">Medical condition</Label>
+                <Textarea
+                  id="edit-medical"
+                  value={form.medicalCondition}
+                  onChange={(e) => setForm({ ...form, medicalCondition: e.target.value })}
+                  maxLength={2000}
+                  placeholder="Leave blank if none declared"
+                />
+              </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Status</Label>
                 <Select
@@ -767,8 +879,13 @@ export function StudentsPage() {
                     <SelectItem value={NO_CHANGE}>No change</SelectItem>
                     <SelectItem value={CLEAR}>Clear video</SelectItem>
                     {videoFiles.map((file) => (
-                      <SelectItem key={file} value={file}>
+                      <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
                         {file}
+                      </SelectItem>
+                    ))}
+                    {urlMappings.map((v) => (
+                      <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                        {v.firstNameKey} (link)
                       </SelectItem>
                     ))}
                   </SelectGroup>

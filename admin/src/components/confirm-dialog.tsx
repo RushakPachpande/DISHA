@@ -10,6 +10,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
 type Variant = 'default' | 'warning' | 'destructive';
@@ -23,6 +25,9 @@ type Props = {
   cancelLabel?: string;
   variant?: Variant;
   loading?: boolean;
+  requirePassword?: boolean;
+  password?: string;
+  onPasswordChange?: (value: string) => void;
   onConfirm: () => void | Promise<void>;
 };
 
@@ -41,6 +46,9 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   variant = 'default',
   loading = false,
+  requirePassword = false,
+  password = '',
+  onPasswordChange,
   onConfirm,
 }: Props) {
   const t = tone[variant];
@@ -58,19 +66,42 @@ export function ConfirmDialog({
             <AlertDialogDescription className="text-current/80">{description}</AlertDialogDescription>
           </AlertDialogHeader>
         </div>
-        <AlertDialogFooter className="px-6 pb-6">
-          <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction
-            variant={t.button}
-            disabled={loading}
-            onClick={(e) => {
-              e.preventDefault();
-              void Promise.resolve(onConfirm());
-            }}
-          >
-            {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-            {confirmLabel}
-          </AlertDialogAction>
+        <AlertDialogFooter className={cn('px-6 pb-6', requirePassword && 'flex-col items-stretch sm:flex-col')}>
+          {requirePassword ? (
+            <div className="flex w-full flex-col gap-2">
+              <Label htmlFor="induction-prune-confirm">Prune password</Label>
+              <Input
+                id="induction-prune-confirm"
+                name="induction-prune-confirm"
+                type="password"
+                value={password}
+                onChange={(e) => onPasswordChange?.(e.target.value)}
+                autoComplete="new-password"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                data-1p-ignore=""
+                data-lpignore="true"
+                data-form-type="other"
+                placeholder="Enter prune password"
+                disabled={loading}
+              />
+            </div>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant={t.button}
+              disabled={loading || (requirePassword && !password.trim())}
+              onClick={(e) => {
+                e.preventDefault();
+                void Promise.resolve(onConfirm());
+              }}
+            >
+              {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+              {confirmLabel}
+            </AlertDialogAction>
+          </div>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

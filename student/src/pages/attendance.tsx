@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import { formatDisplayTime } from '@/lib/format-datetime';
 
 type GeoPosition = { latitude: number; longitude: number; accuracy: number };
 
@@ -52,6 +53,28 @@ function scanQrbox(viewfinderWidth: number, viewfinderHeight: number) {
 
 const SCAN_CONFIG = { fps: 15, qrbox: scanQrbox };
 
+interface AttendanceQrPayload {
+  token: string;
+  name: string;
+  scheduledDate: string;
+  startTime: string;
+  endTime: string;
+}
+
+function parseAttendanceQr(raw: string): AttendanceQrPayload | null {
+  const parts = raw.trim().split('|');
+  if (parts[0] !== 'PGDM1' || parts.length < 6) return null;
+  const scheduledDate = parts[1] ?? '';
+  const startTime = parts[2] ?? '';
+  const endTime = parts[3] ?? '';
+  const token = parts[4] ?? '';
+  const name = parts.slice(5).join('|').trim();
+  if (token.length < 8 || name.length < 2) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) return null;
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) return null;
+  return { token, name, scheduledDate, startTime, endTime };
+}
+
 function cameraErrorMessage(err: unknown): string {
   const name = err instanceof DOMException ? err.name : '';
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
@@ -85,12 +108,11 @@ function failureFromError(err: unknown): FailureState {
           canRetry: true,
         };
       }
-      case 'POOR_GPS_ACCURACY':
-        return { title: 'Location too imprecise', message: err.message, canRetry: true };
       case 'INVALID_QR':
         return { title: 'Invalid QR code', message: err.message, canRetry: true };
       case 'INACTIVE':
       case 'WINDOW_CLOSED':
+      case 'NOT_TODAY':
         return { title: 'Session closed', message: err.message, canRetry: false };
       case 'DUPLICATE_ATTENDANCE':
         return { title: 'Already marked', message: err.message, canRetry: false };
@@ -197,7 +219,16 @@ export function AttendancePage() {
 
     const onDecoded = (decoded: string) => {
       void stopScan();
-      void submitMark(decoded.trim());
+      const payload = parseAttendanceQr(decoded.trim());
+      if (!payload) {
+        setFailure({
+          title: 'Invalid QR code',
+          message: 'This is not a valid attendance QR. Scan the code displayed for the current session.',
+          canRetry: true,
+        });
+        return;
+      }
+      void submitMark(payload);
     };
 
     void (async () => {
@@ -225,7 +256,7 @@ export function AttendancePage() {
     })();
   }
 
-  async function submitMark(token: string) {
+  async function submitMark(payload: AttendanceQrPayload) {
     const pos = locationRef.current;
     if (!pos) {
       setLocationError('Allow location before scanning.');
@@ -236,7 +267,11 @@ export function AttendancePage() {
       await api('/api/attendance/mark', {
         method: 'POST',
         body: JSON.stringify({
-          token,
+          token: payload.token,
+          name: payload.name,
+          scheduledDate: payload.scheduledDate,
+          startTime: payload.startTime,
+          endTime: payload.endTime,
           latitude: pos.latitude,
           longitude: pos.longitude,
           accuracy: pos.accuracy,
@@ -271,7 +306,7 @@ export function AttendancePage() {
   }
 
   if (ctx.status === 'present') {
-    const at = ctx.record?.scannedAt ? new Date(ctx.record.scannedAt).toLocaleTimeString() : '';
+    const at = ctx.record?.scannedAt ? formatDisplayTime(ctx.record.scannedAt) : '';
     return (
       <Card className="mx-auto max-w-lg">
         <CardContent className="flex flex-col items-center gap-3 pt-8 text-center">

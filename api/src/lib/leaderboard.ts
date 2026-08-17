@@ -124,7 +124,7 @@ export async function dailyGroup(quizId: string) {
 }
 
 export async function overallIndividual() {
-  const [students, attempts] = await Promise.all([
+  const [students, attempts, activityScores] = await Promise.all([
     prisma.student.findMany({
       where: { isActive: true },
       include: { group: true, specialization: true },
@@ -136,19 +136,38 @@ export async function overallIndividual() {
         quiz: { status: { in: ['published', 'closed'] } },
       },
     }),
+    prisma.individualActivityScore.findMany({
+      where: {
+        activity: {
+          type: 'individual',
+          countsForLeaderboard: true,
+        },
+        student: { isActive: true },
+      },
+      select: { studentId: true, marks: true },
+    }),
   ]);
 
-  const byStudent = new Map<string, { score: number; quizzesAttempted: number }>();
+  const quizByStudent = new Map<string, { score: number; quizzesAttempted: number }>();
   for (const a of attempts) {
-    const existing = byStudent.get(a.studentId);
-    byStudent.set(a.studentId, {
+    const existing = quizByStudent.get(a.studentId);
+    quizByStudent.set(a.studentId, {
       score: (existing?.score ?? 0) + a.score,
       quizzesAttempted: (existing?.quizzesAttempted ?? 0) + 1,
     });
   }
 
+  const activityByStudent = new Map<string, number>();
+  for (const s of activityScores) {
+    activityByStudent.set(s.studentId, (activityByStudent.get(s.studentId) ?? 0) + s.marks);
+  }
+
   const rows = students.map((s) => {
-    const agg = byStudent.get(s.id);
+    const quizAgg = quizByStudent.get(s.id);
+    const quizPoints = quizAgg?.score ?? 0;
+    const activityPoints = activityByStudent.get(s.id) ?? 0;
+    const score = quizPoints + activityPoints;
+    const attempted = Boolean(quizAgg) || activityByStudent.has(s.id);
     return {
       studentId: s.id,
       fullName: displayName(s.fullName, s.email),
@@ -157,9 +176,11 @@ export async function overallIndividual() {
       groupName: s.group?.name ?? null,
       specializationId: s.specializationId,
       specializationName: s.specialization?.name ?? null,
-      score: agg?.score ?? 0,
-      attempted: Boolean(agg),
-      quizzesAttempted: agg?.quizzesAttempted ?? 0,
+      quizPoints,
+      activityPoints,
+      score,
+      attempted,
+      quizzesAttempted: quizAgg?.quizzesAttempted ?? 0,
     };
   });
   rows.sort(compareIndividuals);
@@ -167,18 +188,46 @@ export async function overallIndividual() {
 }
 
 export async function overallGroup() {
-  const individuals = await overallIndividual();
-  const groups = await prisma.group.findMany({ where: { active: true } });
+  const [individuals, groups, groupActivityScores] = await Promise.all([
+    overallIndividual(),
+    prisma.group.findMany({ where: { active: true } }),
+    prisma.groupActivityScore.findMany({
+      where: {
+        activity: {
+          type: 'group',
+          countsForLeaderboard: true,
+        },
+        group: { active: true },
+      },
+      select: { groupId: true, marks: true },
+    }),
+  ]);
+
+  const activityByGroup = new Map<string, number>();
+  for (const s of groupActivityScores) {
+    activityByGroup.set(s.groupId, (activityByGroup.get(s.groupId) ?? 0) + s.marks);
+  }
+
   const totals = groups.map((g) => {
     const members = individuals.filter((r) => r.groupId === g.id);
+    // Member quiz total only (for reports / quiz slice) — never includes group activity marks.
+    const quizPoints = members.reduce((sum, m) => sum + m.quizPoints, 0);
+    // Sum of members' overall individual scores (quiz + individual activities).
+    const memberPoints = members.reduce((sum, m) => sum + m.score, 0);
+    // Group activity marks stay on the group only — not added to any student.
+    const activityPoints = activityByGroup.get(g.id) ?? 0;
     const attemptedCount = members.filter((m) => m.attempted).length;
+    const score = memberPoints + activityPoints;
     return {
       groupId: g.id,
       groupName: g.name,
       memberCount: members.length,
       attemptedCount,
-      attempted: attemptedCount > 0,
-      score: members.reduce((sum, m) => sum + m.score, 0),
+      attempted: attemptedCount > 0 || activityByGroup.has(g.id),
+      quizPoints,
+      memberPoints,
+      activityPoints,
+      score,
     };
   });
   totals.sort(compareGroups);
