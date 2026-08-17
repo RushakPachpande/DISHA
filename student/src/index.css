@@ -85,35 +85,35 @@
   50% { opacity: 0.55; }
 }
 @keyframes mesh-drift {
-  from { background-position: 0% 0%, 100% 100%, 50% 0%, 0 0; }
-  to { background-position: 12% 8%, 88% 92%, 46% 10%, 0 0; }
+  from { background-position: 0% 0%, 100% 100%, 50% 0%; }
+  to { background-position: 12% 8%, 88% 92%, 46% 10%; }
 }
 
 :root {
   color-scheme: light;
-  --background: #F5F8FA;
+  --background: #F3F8FC;
   --foreground: #0B1220;
   --card: #FFFFFF;
   --card-foreground: #0B1220;
   --popover: #FFFFFF;
   --popover-foreground: #0B1220;
-  --primary: #047BC1;
+  --primary: #0E75B9;
   --primary-foreground: #F7FBFF;
-  --secondary: #E7F6EA;
+  --secondary: #E8F5E4;
   --secondary-foreground: #2A7A38;
-  --muted: #EAF1F6;
+  --muted: #E8F1F8;
   --muted-foreground: #5A6D7C;
-  --accent: #DFF3E2;
+  --accent: #E8F4E6;
   --accent-foreground: #1F6B32;
   --destructive: #DC2626;
   --destructive-foreground: #FFFFFF;
-  --border: #DCE5EA;
-  --input: #DCE5EA;
-  --ring: #047BC1;
-  --brand-green: #64B753;
+  --border: #D5E4EC;
+  --input: #D5E4EC;
+  --ring: #0E75B9;
+  --brand-green: #66AB45;
   --brand-green-foreground: #FFFFFF;
   --scrollbar-size: 10px;
-  --scrollbar-track: color-mix(in srgb, var(--brand-green) 14%, #EAF1F6);
+  --scrollbar-track: color-mix(in srgb, var(--brand-green) 14%, #E8F1F8);
   --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 82%, #2F8A3C);
   --scrollbar-thumb-hover: #52C43F;
   --scrollbar-thumb-active: #3F7F36;
@@ -132,11 +132,11 @@
   --medal-silver-foreground: #1E2933;
   --medal-bronze: #C47A3A;
   --medal-bronze-foreground: #2A1508;
-  --shadow-card: 0 4px 20px rgba(7, 17, 31, 0.06);
-  --shadow-elevated: 0 10px 30px rgba(7, 17, 31, 0.10);
-  --shadow-modal: 0 20px 60px rgba(7, 17, 31, 0.18);
-  --gradient-brand: linear-gradient(135deg, #047BC1, #075985);
-  --gradient-success: linear-gradient(135deg, color-mix(in srgb, #64B753 88%, white), #3F7F36);
+  --shadow-card: 0 4px 20px rgba(14, 117, 185, 0.08);
+  --shadow-elevated: 0 10px 30px rgba(14, 117, 185, 0.12);
+  --shadow-modal: 0 20px 60px rgba(14, 117, 185, 0.16);
+  --gradient-brand: linear-gradient(135deg, #0E75B9, #66AB45);
+  --gradient-success: linear-gradient(135deg, color-mix(in srgb, #66AB45 88%, white), #3F7F36);
   --duration-press: 60ms;
   --duration-fast: 150ms;
   --duration-normal: 200ms;
@@ -147,34 +147,34 @@
 
 .dark {
   color-scheme: dark;
-  --background: #07111F;
+  --background: #152433;
   --foreground: #E8F1F8;
-  --card: #0B1220;
+  --card: #1B2C3A;
   --card-foreground: #E8F1F8;
-  --popover: #0B1220;
+  --popover: #1B2C3A;
   --popover-foreground: #E8F1F8;
-  --primary: #1A9DE0;
-  --primary-foreground: #07111F;
-  --secondary: #16351C;
+  --primary: #3A9AD4;
+  --primary-foreground: #152433;
+  --secondary: #1E3A2A;
   --secondary-foreground: #9FDB8A;
-  --muted: #121A28;
+  --muted: #1A2E3C;
   --muted-foreground: #8AA0B5;
-  --accent: #16351C;
+  --accent: #1E3A2A;
   --accent-foreground: #9FDB8A;
   --destructive: #F87171;
-  --destructive-foreground: #07111F;
-  --border: #1E2C3D;
-  --input: #1E2C3D;
-  --ring: #1A9DE0;
-  --brand-green: #64B753;
-  --brand-green-foreground: #07111F;
+  --destructive-foreground: #152433;
+  --border: #2A3F4E;
+  --input: #2A3F4E;
+  --ring: #3A9AD4;
+  --brand-green: #66AB45;
+  --brand-green-foreground: #152433;
   --scrollbar-size: 10px;
-  --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #121A28);
+  --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #1A2E3C);
   --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 70%, #A8F08C);
-  --scrollbar-thumb-hover: #7CFF6B;
-  --scrollbar-thumb-active: #64B753;
+  --scrollbar-thumb-hover: #7BC06A;
+  --scrollbar-thumb-active: #66AB45;
   --warning: #F59E0B;
-  --warning-foreground: #07111F;
+  --warning-foreground: #152433;
   --warning-muted: #3B2A0E;
   --warning-muted-foreground: #FDE68A;
   --tech-navy: #050B14;
@@ -188,11 +188,11 @@
   --medal-silver-foreground: #0B1220;
   --medal-bronze: #D97706;
   --medal-bronze-foreground: #1A0E04;
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.28);
-  --shadow-elevated: 0 10px 30px rgba(0, 0, 0, 0.38);
-  --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.5);
-  --gradient-brand: linear-gradient(135deg, #1A9DE0, #075985);
-  --gradient-success: linear-gradient(135deg, #64B753, #3F7F36);
+  --shadow-card: 0 4px 20px rgba(14, 117, 185, 0.18);
+  --shadow-elevated: 0 10px 30px rgba(14, 117, 185, 0.24);
+  --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.4);
+  --gradient-brand: linear-gradient(135deg, #3A9AD4, #7BC06A);
+  --gradient-success: linear-gradient(135deg, #66AB45, #3F7F36);
 }
 
 * { border-color: var(--border); }
@@ -251,17 +251,29 @@
   display: none;
 }
 
+html {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
+  min-height: 100dvh;
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 16px;
   background-color: var(--background);
   background-image:
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--primary) 14%, transparent) 1px, transparent 0),
-    linear-gradient(180deg, color-mix(in srgb, var(--brand-green) 8%, transparent), transparent 42%);
-  background-size: 22px 22px, 100% 100%;
+    radial-gradient(ellipse 90% 70% at 8% 0%, color-mix(in srgb, #0E75B9 12%, transparent), transparent 55%),
+    radial-gradient(ellipse 80% 60% at 100% 100%, color-mix(in srgb, #66AB45 10%, transparent), transparent 50%),
+    linear-gradient(160deg, #F3F8FC, #F6FBF6);
   background-attachment: fixed;
+}
+
+.dark body {
+  background-image:
+    radial-gradient(ellipse 90% 70% at 8% 0%, color-mix(in srgb, #0E75B9 16%, transparent), transparent 55%),
+    radial-gradient(ellipse 80% 60% at 100% 100%, color-mix(in srgb, #66AB45 12%, transparent), transparent 50%),
+    linear-gradient(160deg, #152433, #163024);
 }
 
 .font-display {
@@ -276,27 +288,25 @@ body {
   background-image: var(--gradient-success);
 }
 
-/* Theme-aware mesh: light wash in light mode, navy in dark mode */
+/* Theme-aware mesh: light wash in light mode, lifted slate in dark mode */
 .hero-mesh {
   color: var(--foreground);
-  background-color: color-mix(in srgb, var(--primary) 7%, var(--background));
+  background-color: color-mix(in srgb, var(--primary) 6%, var(--background));
   background-image:
-    radial-gradient(ellipse 80% 60% at 12% 18%, color-mix(in srgb, #047BC1 18%, transparent), transparent 58%),
-    radial-gradient(ellipse 70% 55% at 88% 86%, color-mix(in srgb, #64B753 14%, transparent), transparent 55%),
-    radial-gradient(ellipse 50% 40% at 50% 0%, color-mix(in srgb, #075985 10%, transparent), transparent 70%),
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, #047BC1 12%, transparent) 1px, transparent 0);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+    radial-gradient(ellipse 80% 60% at 12% 18%, color-mix(in srgb, #0E75B9 14%, transparent), transparent 58%),
+    radial-gradient(ellipse 70% 55% at 88% 86%, color-mix(in srgb, #66AB45 12%, transparent), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 0%, color-mix(in srgb, #0E75B9 8%, transparent), transparent 70%);
+  background-size: 100% 100%, 100% 100%, 100% 100%;
   animation: mesh-drift 16s ease-in-out infinite alternate;
 }
 
 .dark .hero-mesh {
   color: #f7fbff;
-  background-color: #07111f;
+  background-color: #152433;
   background-image:
-    radial-gradient(ellipse 80% 60% at 12% 18%, color-mix(in srgb, #047bc1 28%, transparent), transparent 58%),
-    radial-gradient(ellipse 70% 55% at 88% 86%, color-mix(in srgb, #64b753 22%, transparent), transparent 55%),
-    radial-gradient(ellipse 50% 40% at 50% 0%, color-mix(in srgb, #075985 18%, transparent), transparent 70%),
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, white 10%, transparent) 1px, transparent 0);
+    radial-gradient(ellipse 80% 60% at 12% 18%, color-mix(in srgb, #0E75B9 18%, transparent), transparent 58%),
+    radial-gradient(ellipse 70% 55% at 88% 86%, color-mix(in srgb, #66AB45 14%, transparent), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 0%, color-mix(in srgb, #3A9AD4 10%, transparent), transparent 70%);
 }
 
 /* Always-navy stage (QR present, brand panels) — not flipped by theme */
@@ -304,11 +314,10 @@ body {
   color: #f7fbff;
   background-color: #07111f;
   background-image:
-    radial-gradient(ellipse 80% 60% at 12% 18%, color-mix(in srgb, #047bc1 28%, transparent), transparent 58%),
-    radial-gradient(ellipse 70% 55% at 88% 86%, color-mix(in srgb, #64b753 22%, transparent), transparent 55%),
-    radial-gradient(ellipse 50% 40% at 50% 0%, color-mix(in srgb, #075985 18%, transparent), transparent 70%),
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, white 10%, transparent) 1px, transparent 0);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+    radial-gradient(ellipse 80% 60% at 12% 18%, color-mix(in srgb, #0E75B9 20%, transparent), transparent 58%),
+    radial-gradient(ellipse 70% 55% at 88% 86%, color-mix(in srgb, #66AB45 16%, transparent), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 0%, color-mix(in srgb, #0E75B9 12%, transparent), transparent 70%);
+  background-size: 100% 100%, 100% 100%, 100% 100%;
   animation: mesh-drift 16s ease-in-out infinite alternate;
 }
 
