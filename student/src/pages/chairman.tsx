@@ -120,7 +120,7 @@ export function ChairmanPage() {
     (playback?.provider === 'youtube' && !youtubeId);
   const isHtml5 = playback?.mode === 'file' || playback?.mode === 'direct';
   const watched = Boolean(q.data?.playbackEnded) || localEnded;
-  const canContinue = q.isPending ? false : isHtml5 ? watched : true;
+  const canContinue = q.isPending ? false : Boolean(playback) && (isHtml5 ? watched : true);
 
   function retryPlayback() {
     setPlayError(false);
@@ -211,7 +211,7 @@ export function ChairmanPage() {
       <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
         <Play />
         <p className="text-sm">
-          {playback ? 'Unable to play this video.' : 'A personalized video is not available. You can continue.'}
+                {playback ? 'Unable to play this video.' : 'A welcome video is not available yet. Please wait and try again.'}
         </p>
       </div>
     );

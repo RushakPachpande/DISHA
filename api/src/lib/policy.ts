@@ -39,6 +39,7 @@ export async function publicRegistrationPolicy() {
   return {
     enabled: settings.registrationPolicyEnabled,
     label: settings.registrationPolicyLabel,
+    message: settings.registrationPolicyMessage,
     url: fileReady ? `/api/public/policies/${encodeURIComponent(filename!)}` : null,
   };
 }

@@ -43,6 +43,10 @@ const settingsSchema = z.object({
   geofenceRadiusMeters: z.number().int().min(20).max(2000).optional(),
   registrationPolicyEnabled: z.boolean().optional(),
   registrationPolicyLabel: z.string().trim().min(1).max(80).optional(),
+  registrationPolicyMessage: z
+    .union([z.string().trim().max(500), z.null()])
+    .optional()
+    .transform((value) => (value === '' ? null : value)),
 });
 
 const changePasswordSchema = z.object({

@@ -51,29 +51,22 @@ npm run dev
 
 Postgres is published on host **5433** (LevelUP may use **5432** on the same machine).
 
-### Optional DB UI (`/pg-dbmanage`)
+### CloudBeaver (`/cloudbeaver`)
 
-Postgres stays in [`docker-compose.yml`](docker-compose.yml). Optional DbGate overlay:
+Postgres stays in [`docker-compose.yml`](docker-compose.yml). CloudBeaver overlay:
 
 ```bash
-# DbGate (host 127.0.0.1:8081; use via API path below)
-docker compose -f docker-compose.yml -f docker-compose-dbgate.yml up -d
+docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d
 
-# If you previously used Adminer/pgAdmin:
-# docker rm -f induction-adminer induction-pgadmin
+# If you previously used DbGate / Adminer / pgAdmin:
+# docker rm -f induction-dbgate induction-adminer induction-pgadmin
 ```
 
-In `api/.env.dev` (or `.env`), enable the API proxy and Basic Auth (password ≥ 12 characters):
+Set CloudBeaver’s admin in the **root** `.env` — see [`.env.example`](.env.example). The API proxies `/cloudbeaver/` to `http://127.0.0.1:8978` (override with `CLOUDBEAVER_UPSTREAM` if needed).
 
-```env
-DB_MANAGE_ENABLED=true
-DB_MANAGE_BASIC_USER=dbadmin
-DB_MANAGE_BASIC_PASSWORD=replace-with-long-secret
-DB_MANAGE_UPSTREAM=http://127.0.0.1:8081
-DB_MANAGE_STRIP_PREFIX=true
-```
+Open `http://localhost:3001/cloudbeaver/` (trailing slash). Sign in on CloudBeaver’s own login with `CLOUDBEAVER_ADMIN_USER` / `CLOUDBEAVER_ADMIN_PASSWORD`. Use the preconfigured **Induction Postgres** connection (host `db`, port `5432`). Apply/stop commands are in [`docker-compose-cloudbeaver.yml`](docker-compose-cloudbeaver.yml).
 
-Open `http://localhost:3001/pg-dbmanage/` (trailing slash), sign in with Basic Auth, then use the preconfigured **Induction Postgres** connection (or connect to host `db`, port `5432`). Apply/stop commands are in [`docker-compose-dbgate.yml`](docker-compose-dbgate.yml).
+Production URL: `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/` (Nginx → API → CloudBeaver on `127.0.0.1:8978`).
 
 ## Mobile dev testing (attendance)
 

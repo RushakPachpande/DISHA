@@ -16,6 +16,7 @@ import {
   chairmanDir,
   chairmanFileExists,
   chairmanFilePath,
+  findChairmanFileIgnoreCase,
   importChairmanMappings,
   listChairmanVideoFiles,
   mappingKeyFromStudent,
@@ -402,17 +403,22 @@ chairmanRouter.post('/upload', requireAuth, requireAdmin, upload.single('file'),
 export async function streamChairmanMediaFile(req: AuthedRequest, res: Response, next: NextFunction) {
   try {
     const filename = path.basename(req.params.filename);
-    const filePath = chairmanFilePath(filename);
-    if (!fs.existsSync(filePath)) {
+    const diskName = findChairmanFileIgnoreCase(filename);
+    if (!diskName) {
       throw new AppError(404, 'Video not found');
     }
+    const filePath = chairmanFilePath(diskName);
     if (req.mediaAuth) {
-      if (req.mediaAuth.filename !== filename) throw new AppError(403, 'Forbidden');
+      if (req.mediaAuth.filename.toLowerCase() !== diskName.toLowerCase()) throw new AppError(403, 'Forbidden');
     } else if (req.auth?.typ === 'student') {
       const student = await prisma.student.findUnique({ where: { id: req.auth.sub } });
       const settings = await getSettings();
+      const assigned = student?.chairmanVideoFilename?.toLowerCase();
+      const generic = settings.genericVideoFilename.toLowerCase();
       const allowed =
-        student?.chairmanVideoFilename === filename || filename === settings.genericVideoFilename;
+        assigned === diskName.toLowerCase() ||
+        generic === diskName.toLowerCase() ||
+        generic === filename.toLowerCase();
       if (!allowed) throw new AppError(403, 'Forbidden');
     }
     res.setHeader('Content-Type', 'video/mp4');

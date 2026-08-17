@@ -9,7 +9,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, ApiError } from '@/lib/api';
 
-type PruneTarget = 'students' | 'reports' | 'attendance' | 'leaderboards' | 'reattempts' | 'all';
+type PruneTarget =
+  | 'students'
+  | 'reports'
+  | 'attendance'
+  | 'leaderboards'
+  | 'reattempts'
+  | 'reflections'
+  | 'all';
 
 type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
 
@@ -71,6 +78,16 @@ const actions: {
     confirmLabel: 'Prune re-attempts',
   },
   {
+    target: 'reflections',
+    title: 'Prune reflections',
+    description:
+      'Deletes all reflections, questions, student answers, and grading/review data. Students and quizzes are kept.',
+    confirmTitle: 'Prune reflections?',
+    confirmDescription:
+      'This deletes every reflection, question, expected answer, student submission, and AI/manual review status. Students, quizzes, and attendance are kept.',
+    confirmLabel: 'Prune reflections',
+  },
+  {
     target: 'all',
     title: 'Prune all',
     description:
@@ -122,6 +139,9 @@ export function DevToolsPage() {
         qc.invalidateQueries({ queryKey: ['students'] }),
         qc.invalidateQueries({ queryKey: ['groups'] }),
         qc.invalidateQueries({ queryKey: ['chairman-videos'] }),
+        qc.invalidateQueries({ queryKey: ['reflections'] }),
+        qc.invalidateQueries({ queryKey: ['reflection'] }),
+        qc.invalidateQueries({ queryKey: ['reflection-responses'] }),
       ]);
       setPending(null);
       setPassword('');

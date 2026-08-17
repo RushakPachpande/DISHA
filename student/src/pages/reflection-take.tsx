@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageError } from '@/components/page-state';
@@ -18,6 +18,7 @@ type Question = {
   orderIndex: number;
   required: boolean;
   answer: string;
+  submitted: boolean;
 };
 
 type ReflectionDetail = {
@@ -27,51 +28,53 @@ type ReflectionDetail = {
   endsAt: string;
   window: 'upcoming' | 'live' | 'ended';
   submitted: boolean;
+  completed: boolean;
   submittedAt: string | null;
+  answeredQuestionIds: string[];
   questions: Question[];
 };
 
 export function ReflectionTakePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['reflection', id],
     enabled: Boolean(id),
     queryFn: () => api<{ reflection: ReflectionDetail }>(`/api/reflections/${id}`),
   });
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
   const reflection = q.data?.reflection;
-
-  useEffect(() => {
-    if (!reflection) return;
-    setAnswers(Object.fromEntries(reflection.questions.map((question) => [question.id, question.answer ?? ''])));
-  }, [reflection]);
+  const unanswered = reflection?.questions.filter((question) => !question.submitted) ?? [];
+  const current = unanswered[0];
+  const readOnly = Boolean(reflection && (reflection.completed || reflection.window !== 'live'));
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!id || !reflection) return;
-    const missing = reflection.questions.filter((question) => question.required && !answers[question.id]?.trim());
-    if (missing.length) {
-      toast.error('Answer all required questions');
+    if (!id || !reflection || !current) return;
+    if (current.required && !draft.trim()) {
+      toast.error('Answer this required question');
       return;
     }
     setBusy(true);
     try {
-      await api(`/api/reflections/${id}/submit`, {
+      const result = await api<{ completed: boolean }>(`/api/reflections/${id}/questions/${current.id}/answer`, {
         method: 'POST',
-        body: JSON.stringify({
-          answers: reflection.questions.map((question) => ({
-            questionId: question.id,
-            text: answers[question.id] ?? '',
-          })),
-        }),
+        body: JSON.stringify({ text: draft }),
       });
-      toast.success('Reflection submitted');
-      navigate('/reflection');
+      setDraft('');
+      await qc.invalidateQueries({ queryKey: ['reflection', id] });
+      await qc.invalidateQueries({ queryKey: ['reflections-active'] });
+      if (result.completed) {
+        toast.success('Reflection submitted');
+        navigate('/reflection');
+        return;
+      }
+      toast.success('Answer submitted');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not submit reflection');
+      toast.error(err instanceof ApiError ? err.message : 'Could not submit answer');
     } finally {
       setBusy(false);
     }
@@ -82,7 +85,7 @@ export function ReflectionTakePage() {
     return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load this reflection.'} />;
   }
 
-  const readOnly = reflection.submitted || reflection.window !== 'live';
+  const currentIndex = current ? reflection.questions.findIndex((question) => question.id === current.id) : -1;
 
   return (
     <div className="enter-up mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -103,37 +106,46 @@ export function ReflectionTakePage() {
         <p className="text-sm text-muted-foreground">
           {reflection.window === 'ended' ? 'This reflection has ended.' : 'No questions are available.'}
         </p>
-      ) : (
-        <form className="flex flex-col gap-5" onSubmit={onSubmit}>
+      ) : readOnly ? (
+        <div className="flex flex-col gap-5">
           {reflection.questions.map((question, index) => (
             <Field key={question.id}>
-              <FieldLabel htmlFor={question.id}>
+              <FieldLabel>
                 {index + 1}. {question.text}
-                {question.required ? <span className="text-destructive"> *</span> : null}
               </FieldLabel>
-              <Textarea
-                id={question.id}
-                value={answers[question.id] ?? ''}
-                onChange={(e) => setAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))}
-                rows={4}
-                maxLength={4000}
-                required={question.required && !readOnly}
-                readOnly={readOnly}
-                disabled={readOnly}
-              />
+              <Textarea value={question.answer} rows={4} readOnly disabled />
             </Field>
           ))}
-          {readOnly ? (
-            <p className="text-sm text-muted-foreground">
-              {reflection.submitted ? 'You have already submitted this reflection.' : 'This reflection is no longer open.'}
-            </p>
-          ) : (
-            <Button type="submit" size="lg" disabled={busy}>
-              {busy ? <Spinner data-icon="inline-start" /> : null}
-              Submit reflection
-            </Button>
-          )}
+          <p className="text-sm text-muted-foreground">
+            {reflection.completed ? 'You have already submitted this reflection.' : 'This reflection is no longer open.'}
+          </p>
+        </div>
+      ) : current ? (
+        <form className="flex flex-col gap-5" onSubmit={onSubmit}>
+          <p className="text-sm text-muted-foreground">
+            Question {currentIndex + 1} of {reflection.questions.length}
+          </p>
+          <Field>
+            <FieldLabel htmlFor={current.id}>
+              {current.text}
+              {current.required ? <span className="text-destructive"> *</span> : null}
+            </FieldLabel>
+            <Textarea
+              id={current.id}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={6}
+              maxLength={4000}
+              required={current.required}
+            />
+          </Field>
+          <Button type="submit" size="lg" disabled={busy}>
+            {busy ? <Spinner data-icon="inline-start" /> : null}
+            Submit answer
+          </Button>
         </form>
+      ) : (
+        <p className="text-sm text-muted-foreground">You have already submitted this reflection.</p>
       )}
     </div>
   );

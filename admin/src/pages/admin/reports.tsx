@@ -69,6 +69,7 @@ const exportTypes = [
   ['student-performance', 'Student performance'],
   ['group-performance', 'Group performance'],
   ['activity-performance', 'Activity performance'],
+  ['reflection-grading', 'Reflection grading'],
 ] as const;
 
 type SummarySort = 'name' | 'group' | 'attendance' | 'quizzes' | 'score' | 'rank';

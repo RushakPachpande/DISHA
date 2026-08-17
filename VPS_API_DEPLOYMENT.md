@@ -106,7 +106,7 @@ nginx -V 2>&1 | grep http_v2
 node -v                 # prefer v24.x (repo .nvmrc)
 pm2 -v
 pm2 status              # levelup-api should stay online
-sudo ss -tlnp | grep -E ':3000|:3001|:5432|:5433|:8081'
+sudo ss -tlnp | grep -E ':3000|:3001|:5432|:5433|:8081|:8978'
 ```
 
 | Port | Owner |
@@ -115,7 +115,8 @@ sudo ss -tlnp | grep -E ':3000|:3001|:5432|:5433|:8081'
 | **5432** | LevelUP Postgres — leave alone |
 | **3001** | Induction API — will be replaced |
 | **5433** | Induction Postgres (Compose) — optional wipe |
-| **8081** | Optional DbGate — stop if present |
+| **8081** | Leftover DbGate — stop if present |
+| **8978** | CloudBeaver (loopback only, via API `/cloudbeaver`) |
 
 Nginx on this box uses:
 
@@ -271,12 +272,12 @@ sudo ss -tlnp | grep 3001 || echo "3001 free (good)"
 
 If something other than PM2 still holds **3001**, identify and stop **only** that Induction process (do not kill LevelUP’s **3000**).
 
-### C2 — Stop optional DbGate
+### C2 — Stop leftover DbGate / Adminer / pgAdmin
 
 ```bash
 cd /var/www/html/PGDM2026 2>/dev/null || true
 docker compose -f docker-compose-dbgate.yml down 2>/dev/null || true
-docker rm -f induction-dbgate 2>/dev/null || true
+docker rm -f induction-dbgate induction-adminer induction-pgadmin 2>/dev/null || true
 sudo ss -tlnp | grep 8081 || echo "8081 free"
 ```
 
@@ -449,8 +450,10 @@ From repo root, set strong credentials in a **root** `.env` (see [`.env.example`
 cd /var/www/html/PGDM2026
 cp .env.example .env
 nano .env   # strong POSTGRES_PASSWORD; remember it for DATABASE_URL
+# Also set CLOUDBEAVER_ADMIN_USER / CLOUDBEAVER_ADMIN_PASSWORD / CLOUDBEAVER_SERVER_URL
 docker compose up -d db
-docker compose ps
+docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d cloudbeaver
+docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml ps
 docker exec induction-postgres pg_isready -U induction
 ```
 
@@ -460,7 +463,11 @@ docker exec induction-postgres pg_isready -U induction
 postgresql://induction:REPLACE_WITH_STRONG_PASSWORD@127.0.0.1:5433/induction?schema=public
 ```
 
-Optional later: DbGate via `docker-compose-dbgate.yml` + `DB_MANAGE_*` — prefer **off** in production (`DB_MANAGE_ENABLED` unset/false). Do not leave a DB UI running 24/7.
+CloudBeaver is at `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/`. It is bound to `127.0.0.1:8978` only. Sign in with CloudBeaver’s own admin from the root `.env` (`CLOUDBEAVER_ADMIN_*`). Set:
+
+```env
+CLOUDBEAVER_SERVER_URL=https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/
+```
 
 ## E4 — Production environment file
 
@@ -490,8 +497,7 @@ CORS_ALLOW_PRIVATE_NETWORK=false
 STUDENT_APP_URL=https://pgdminduction.nextgeninnov8.com
 ADMIN_APP_URL=https://admin.pgdminduction.nextgeninnov8.com
 
-# Prefer off in production:
-DB_MANAGE_ENABLED=false
+CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8978
 ```
 
 Rules:
@@ -599,6 +605,20 @@ server {
         proxy_send_timeout 600s;
     }
 
+    location /cloudbeaver/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
@@ -643,6 +663,7 @@ After certificates exist, open `/etc/nginx/conf.d/api.pgdm.http2.conf` and align
 - `proxy_pass http://127.0.0.1:3001` (not `:3000`)
 - `X-Forwarded-Proto` / `X-Forwarded-For` / `Host` ([Express behind proxies](https://expressjs.com/en/guide/behind-proxies.html) — required for secure cookies)
 - Long timeout on `/api/reports/export` (600s)
+- Dedicated `/cloudbeaver/` location with WebSocket `Upgrade` / `Connection` headers (600s timeouts)
 - Prefer `http2 on;` on the SSL listen directives
 
 ```bash
@@ -696,17 +717,7 @@ pm2 logs induction-api --lines 30
 curl -sS https://api.pgdminduction.nextgeninnov8.com/health
 ```
 
-### Optional: reset student/activity data before a live induction
-
-Clears **students, attendance, leaderboards (quiz attempts), re-attempts, and reports** while keeping quizzes, groups, chairman mappings, admin users, specializations, and system settings:
-
-```bash
-cd /var/www/html/PGDM2026/api
-# DEV_PRUNE_PASSWORD must be set in api/.env.prod (or process env)
-npm run prune:all
-```
-
-Media under `api/media/chairman/` is not deleted by that script.
+Prune scripts (`npm run prune:*` in `api/`) are **development only**. They refuse to run when `NODE_ENV=production` and are not part of a live induction reset.
 
 ---
 
@@ -767,6 +778,7 @@ Use only when Phase B backup is done and you accept Induction downtime.
 # Stop old Induction
 pm2 delete induction-api; pm2 save
 docker compose -f /var/www/html/PGDM2026/docker-compose-dbgate.yml down 2>/dev/null || true
+docker rm -f induction-dbgate 2>/dev/null || true
 sudo mv /etc/nginx/conf.d/api.pgdm.http2.conf \
   /etc/nginx/conf.d/api.pgdm.http2.conf.disabled.$(date +%F) 2>/dev/null || true
 sudo nginx -t && sudo systemctl reload nginx

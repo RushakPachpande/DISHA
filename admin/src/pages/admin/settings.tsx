@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError, assetUrl } from '@/lib/api';
 
 type Settings = {
@@ -24,6 +25,7 @@ type Settings = {
   registrationPolicyEnabled: boolean;
   registrationPolicyFilename: string | null;
   registrationPolicyLabel: string;
+  registrationPolicyMessage: string | null;
 };
 
 type SettingsForm = Omit<Settings, 'campusLatitude' | 'campusLongitude'> & {
@@ -182,12 +184,16 @@ export function SettingsPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel>Link label</FieldLabel>
-                <Input
-                  value={form.registrationPolicyLabel}
-                  onChange={(e) => set('registrationPolicyLabel', e.target.value)}
-                  placeholder="Terms & Conditions"
+                <FieldLabel>Agreement message (optional)</FieldLabel>
+                <Textarea
+                  value={form.registrationPolicyMessage ?? ''}
+                  onChange={(e) => set('registrationPolicyMessage', e.target.value || null)}
+                  placeholder="I agree that I have read and understood the <a>Terms & Conditions</a>"
+                  rows={3}
                 />
+                <p className="text-sm text-muted-foreground">
+                  Leave blank for the default text. Wrap the PDF link text in {'<a>…</a>'}.
+                </p>
               </Field>
               <Field>
                 <FieldLabel>Policy PDF</FieldLabel>

@@ -50,6 +50,13 @@ enum ReflectionStatus {
   closed
 }
 
+enum ReflectionReviewStatus {
+  auto_passed
+  pending_review
+  approved
+  rejected
+}
+
 model AdminUser {
   id             String    @id @default(uuid())
   email          String    @unique
@@ -410,13 +417,14 @@ model Reflection {
 }
 
 model ReflectionQuestion {
-  id           String   @id @default(uuid())
-  reflectionId String   @map("reflection_id")
-  text         String
-  orderIndex   Int      @map("order_index")
-  required     Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid())
+  reflectionId   String   @map("reflection_id")
+  text           String
+  expectedAnswer String   @map("expected_answer")
+  orderIndex     Int      @map("order_index")
+  required       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
   answers    ReflectionAnswer[]
@@ -426,10 +434,11 @@ model ReflectionQuestion {
 }
 
 model ReflectionSubmission {
-  id           String   @id @default(uuid())
-  reflectionId String   @map("reflection_id")
-  studentId    String   @map("student_id")
-  submittedAt  DateTime @default(now()) @map("submitted_at")
+  id           String    @id @default(uuid())
+  reflectionId String    @map("reflection_id")
+  studentId    String    @map("student_id")
+  submittedAt  DateTime  @default(now()) @map("submitted_at")
+  completedAt  DateTime? @map("completed_at")
 
   reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
   student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -441,15 +450,21 @@ model ReflectionSubmission {
 }
 
 model ReflectionAnswer {
-  id           String @id @default(uuid())
-  submissionId String @map("submission_id")
-  questionId   String @map("question_id")
+  id           String                  @id @default(uuid())
+  submissionId String                  @map("submission_id")
+  questionId   String                  @map("question_id")
   text         String
+  matchScore   Float?                  @map("match_score")
+  reviewStatus ReflectionReviewStatus  @map("review_status")
+  reviewNotes  String?                 @map("review_notes")
+  gradedAt     DateTime?               @map("graded_at")
+  reviewedAt   DateTime?               @map("reviewed_at")
 
   submission ReflectionSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   question   ReflectionQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
   @@unique([submissionId, questionId])
   @@index([questionId])
+  @@index([reviewStatus])
   @@map("reflection_answers")
 }

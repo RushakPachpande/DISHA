@@ -3,7 +3,7 @@ import { env } from './config/env.js';
 import { resolveAdminAppUrl, resolveStudentAppUrl } from './lib/app-url.js';
 import { staticCorsOrigins } from './lib/cors-origin.js';
 import { startAttemptSweeper } from './lib/attempt-sweeper.js';
-import { getDbManageUpgradeHandler } from './modules/db-manage/proxy.js';
+import { getCloudBeaverUpgradeHandler } from './modules/cloudbeaver/proxy.js';
 
 const app = createApp();
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -21,9 +21,9 @@ const server = app.listen(env.PORT, env.HOST, () => {
   startAttemptSweeper();
 });
 
-const dbManageUpgrade = getDbManageUpgradeHandler();
-if (dbManageUpgrade) {
-  server.on('upgrade', dbManageUpgrade);
+const cloudBeaverUpgrade = getCloudBeaverUpgradeHandler();
+if (cloudBeaverUpgrade) {
+  server.on('upgrade', cloudBeaverUpgrade);
 }
 
 server.requestTimeout = EXPORT_TIMEOUT_MS;

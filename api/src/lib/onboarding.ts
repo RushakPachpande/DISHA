@@ -6,11 +6,7 @@ export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';
 export async function onboardingState(student: Student) {
   const settings = await getSettings();
   const profileComplete = Boolean(student.fullName && student.specializationId && student.phone);
-  const chairmanNeeded =
-    settings.chairmanVideoEnabled &&
-    profileComplete &&
-    !student.chairmanVideoViewed &&
-    Boolean(student.chairmanVideoFilename || student.chairmanVideoUrl);
+  const chairmanNeeded = settings.chairmanVideoEnabled && profileComplete && !student.chairmanVideoViewed;
   const groupNeeded = !student.groupId || !student.groupSelectionLocked;
 
   let nextStep: OnboardingStep = 'dashboard';

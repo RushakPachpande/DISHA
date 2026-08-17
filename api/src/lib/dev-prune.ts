@@ -9,6 +9,7 @@ export const PRUNE_TARGETS = [
   'attendance',
   'leaderboards',
   'reattempts',
+  'reflections',
   'all',
 ] as const;
 export type PruneTarget = (typeof PRUNE_TARGETS)[number];
@@ -135,12 +136,24 @@ export async function pruneReports(): Promise<PruneResult> {
   });
 }
 
+export async function pruneReflections(): Promise<PruneResult> {
+  assertDevMode();
+  return prisma.$transaction(async (tx) => {
+    const reflections = await wipeReflections(tx);
+    return {
+      target: 'reflections',
+      deleted: reflections,
+    };
+  });
+}
+
 /**
  * Union of students + attendance + leaderboards + reattempts + reports.
  * Keeps quizzes, groups, chairman mappings, AdminUser, Specialization, SystemSetting.
- * Allowed in production via CLI.
+ * Development only — blocked when NODE_ENV=production.
  */
 export async function pruneAll(): Promise<PruneResult> {
+  assertDevMode();
   return prisma.$transaction(async (tx) => {
     const activity = await wipeQuizActivity(tx);
     const attendance = await wipeAttendance(tx);
@@ -160,7 +173,7 @@ export async function pruneAll(): Promise<PruneResult> {
 }
 
 export async function runPrune(target: PruneTarget): Promise<PruneResult> {
-  if (target !== 'all') assertDevMode();
+  assertDevMode();
   switch (target) {
     case 'students':
       return pruneStudents();
@@ -172,6 +185,8 @@ export async function runPrune(target: PruneTarget): Promise<PruneResult> {
       return pruneLeaderboards();
     case 'reattempts':
       return pruneReattempts();
+    case 'reflections':
+      return pruneReflections();
     case 'all':
       return pruneAll();
   }
@@ -196,6 +211,19 @@ async function wipeAttendance(tx: Tx) {
   return {
     attendanceRecords: records.count,
     attendanceSessions: sessions.count,
+  };
+}
+
+async function wipeReflections(tx: Tx) {
+  const answers = await tx.reflectionAnswer.deleteMany();
+  const submissions = await tx.reflectionSubmission.deleteMany();
+  const questions = await tx.reflectionQuestion.deleteMany();
+  const reflections = await tx.reflection.deleteMany();
+  return {
+    reflectionAnswers: answers.count,
+    reflectionSubmissions: submissions.count,
+    reflectionQuestions: questions.count,
+    reflections: reflections.count,
   };
 }
 

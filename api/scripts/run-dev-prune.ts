@@ -1,7 +1,7 @@
 import '../src/config/load-env.js';
 import { stdin, stdout } from 'node:process';
 import { prisma } from '../src/lib/prisma.js';
-import { assertPrunePassword, formatPruneCliError, runPrune, type PruneTarget } from '../src/lib/dev-prune.js';
+import { assertDevMode, assertPrunePassword, formatPruneCliError, runPrune, type PruneTarget } from '../src/lib/dev-prune.js';
 
 function promptHidden(question: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -44,6 +44,7 @@ function promptHidden(question: string): Promise<string> {
 
 export async function runPruneCli(target: PruneTarget) {
   try {
+    assertDevMode();
     const password = await promptHidden('Prune password: ');
     assertPrunePassword(password);
     const result = await runPrune(target);

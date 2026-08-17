@@ -21,7 +21,7 @@ import { reportsRouter } from './modules/reports/routes.js';
 import { activitiesRouter } from './modules/activities/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { reflectionsRouter } from './modules/reflections/routes.js';
-import { mountDbManageProxy } from './modules/db-manage/proxy.js';
+import { mountCloudBeaverProxy } from './modules/cloudbeaver/proxy.js';
 import { publicRouter } from './modules/public/routes.js';
 import { devRouter } from './modules/dev/routes.js';
 
@@ -30,8 +30,8 @@ export function createApp() {
 
   app.set('trust proxy', 1);
 
-  // Before Helmet CSP / express.json so DbGate assets and POSTs work.
-  mountDbManageProxy(app);
+  // Before Helmet CSP / express.json so CloudBeaver assets and POSTs work.
+  mountCloudBeaverProxy(app);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(

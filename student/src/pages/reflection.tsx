@@ -18,6 +18,7 @@ type ReflectionRow = {
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
   submitted: boolean;
+  completed: boolean;
   submittedAt: string | null;
 };
 
@@ -54,7 +55,7 @@ export function ReflectionListPage() {
     <div className="enter-up flex flex-col gap-4">
       <div>
         <h1 className="font-display text-2xl font-bold">Reflection</h1>
-        <p className="text-sm text-muted-foreground">Share what you learned. These answers are not scored.</p>
+        <p className="text-sm text-muted-foreground">Share what you learned, one question at a time.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {rows.map((row) => {
@@ -62,25 +63,25 @@ export function ReflectionListPage() {
           return (
             <ActionCard
               key={row.id}
-              icon={row.submitted ? <CheckCircle2 /> : live ? <PenLine /> : <Clock />}
+              icon={row.completed ? <CheckCircle2 /> : live ? <PenLine /> : <Clock />}
               title={row.title}
               description={`${row.questionCount} questions`}
               badge={
                 <Badge
-                  variant={row.submitted ? 'success' : live ? 'success' : row.window === 'upcoming' ? 'default' : 'secondary'}
-                  className={cn('shrink-0', live && !row.submitted && 'live-pulse')}
+                  variant={row.completed ? 'success' : live ? 'success' : row.window === 'upcoming' ? 'default' : 'secondary'}
+                  className={cn('shrink-0', live && !row.completed && 'live-pulse')}
                 >
-                  {row.submitted ? 'Submitted' : live ? 'Open now' : row.window === 'upcoming' ? 'Upcoming' : 'Ended'}
+                  {row.completed ? 'Submitted' : live ? 'Open now' : row.window === 'upcoming' ? 'Upcoming' : 'Ended'}
                 </Badge>
               }
               footer={
-                row.submitted ? (
+                row.completed ? (
                   <Button variant="outline" size="lg" asChild>
                     <Link to={`/reflection/${row.id}`}>View answers</Link>
                   </Button>
                 ) : live ? (
                   <Button variant="success" size="lg" asChild>
-                    <Link to={`/reflection/${row.id}`}>Open reflection</Link>
+                    <Link to={`/reflection/${row.id}`}>{row.submittedAt ? 'Continue' : 'Open reflection'}</Link>
                   </Button>
                 ) : row.window === 'upcoming' ? (
                   <p className="w-full text-sm text-muted-foreground">

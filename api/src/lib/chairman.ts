@@ -43,10 +43,22 @@ function findConventionFilename(givenName: string) {
   if (!trimmed) return null;
   const candidates = [`${trimmed}.mp4`, `${trimmed.replace(/\s+/g, '_')}.mp4`];
   for (const name of candidates) {
-    if (chairmanFileExists(name)) return name;
+    const onDisk = findChairmanFileIgnoreCase(name);
+    if (onDisk) return onDisk;
   }
-  const wanted = new Set(candidates.map((name) => name.toLowerCase()));
-  return listChairmanVideoFiles().find((file) => wanted.has(file.toLowerCase())) ?? null;
+  const key = normalizeGivenNameKey(trimmed);
+  if (!key) return null;
+  return (
+    listChairmanVideoFiles().find((file) => fileStemToFirstNameKey(file) === key && !isGenericStem(file)) ?? null
+  );
+}
+
+function isGenericStem(filename: string) {
+  return fileStemToFirstNameKey(filename) === 'generic';
+}
+
+function resolveGenericFallbackFilename(configured: string): string | null {
+  return findChairmanFileIgnoreCase(configured) ?? listChairmanVideoFiles().find((file) => isGenericStem(file)) ?? null;
 }
 
 export function chairmanDir() {
@@ -63,11 +75,14 @@ export function chairmanFilePath(filename: string) {
 }
 
 export function chairmanFileExists(filename: string) {
-  try {
-    return fs.existsSync(chairmanFilePath(filename));
-  } catch {
-    return false;
-  }
+  return Boolean(findChairmanFileIgnoreCase(filename));
+}
+
+/** Actual on-disk name in media/chairman, matching `filename` case-insensitively. */
+export function findChairmanFileIgnoreCase(filename: string): string | null {
+  const wanted = path.basename(filename).trim().toLowerCase();
+  if (!wanted) return null;
+  return listChairmanVideoFiles().find((name) => name.toLowerCase() === wanted) ?? null;
 }
 
 export function assertChairmanFilename(filename: string) {
@@ -75,10 +90,11 @@ export function assertChairmanFilename(filename: string) {
   if (!safe || safe === '.' || safe === '..') {
     throw new AppError(400, 'Invalid video filename');
   }
-  if (!chairmanFileExists(safe)) {
+  const onDisk = findChairmanFileIgnoreCase(safe);
+  if (!onDisk) {
     throw new AppError(400, 'Video file not found');
   }
-  return safe;
+  return onDisk;
 }
 
 export function listChairmanVideoFiles() {
@@ -123,8 +139,9 @@ function assignmentFromMapping(mapping: {
     if (!mapping.sourceUrl || !tryParseChairmanVideoUrl(mapping.sourceUrl)) return null;
     return { filename: null, url: mapping.sourceUrl, source: 'personalized' };
   }
-  if (mapping.filename && chairmanFileExists(mapping.filename)) {
-    return { filename: mapping.filename, url: null, source: 'personalized' };
+  if (mapping.filename) {
+    const onDisk = findChairmanFileIgnoreCase(mapping.filename);
+    if (onDisk) return { filename: onDisk, url: null, source: 'personalized' };
   }
   return null;
 }
@@ -151,106 +168,6 @@ function fileStemToFirstNameKey(filename: string) {
   return path.parse(filename).name.toLowerCase().replace(/[^a-z]/g, '');
 }
 
-function isFreeOpenRouterModel(model: string) {
-  const id = model.trim();
-  return id === 'openrouter/free' || id.endsWith(':free');
-}
-
-async function openRouterChatJson(opts: {
-  system: string;
-  user: string;
-  maxTokens: number;
-  timeoutMs: number;
-}): Promise<unknown | null> {
-  const apiKey = env.OPENROUTER_API_KEY?.trim();
-  const model = env.OPENROUTER_MODEL.trim();
-  if (!apiKey || !isFreeOpenRouterModel(model)) return null;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
-  try {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        max_tokens: opts.maxTokens,
-        messages: [
-          { role: 'system', content: opts.system },
-          { role: 'user', content: opts.user },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const text = data.choices?.[0]?.message?.content?.trim() ?? '';
-    const jsonText = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
-    return JSON.parse(jsonText) as unknown;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function lettersOnly(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z]/g, '');
-}
-
-async function matchFirstNameKeyWithLlm(firstName: string, keys: string[]): Promise<string | null> {
-  if (keys.length === 0) return null;
-  const allowed = new Set(keys);
-  const parsed = await openRouterChatJson({
-    system:
-      'Match a student first name to one catalog key. Return JSON only: {"key":"<exact catalog key>"} or {"key":null}. Use a key only for nicknames, spelling variants, or the same given name. Never invent a key.',
-    user: JSON.stringify({ firstName, catalogKeys: keys }),
-    maxTokens: 64,
-    timeoutMs: 4000,
-  });
-  if (!parsed || typeof parsed !== 'object' || !('key' in parsed)) return null;
-  const raw = (parsed as { key?: unknown }).key;
-  const key = typeof raw === 'string' ? lettersOnly(raw) : null;
-  if (key && allowed.has(key)) return key;
-  return null;
-}
-
-async function matchFilesToFirstNameKeysWithLlm(files: string[], keys: string[]) {
-  if (files.length === 0 || keys.length === 0) return [] as { file: string; key: string }[];
-  const allowedFiles = new Map(files.map((file) => [file.toLowerCase(), file]));
-  const allowedKeys = new Set(keys);
-  const parsed = await openRouterChatJson({
-    system:
-      'Map video filenames to student first-name keys. Return JSON only: {"matches":[{"file":"<exact filename>","key":"<exact first-name key>"}]}. Map a file only when it is clearly that given name (nickname or spelling variant). Skip non-names. Never invent a key or filename. Each file and each key at most once.',
-    user: JSON.stringify({ files, firstNameKeys: keys }),
-    maxTokens: 1024,
-    timeoutMs: 12000,
-  });
-  if (!parsed || typeof parsed !== 'object' || !('matches' in parsed)) return [];
-  const rows = (parsed as { matches?: unknown }).matches;
-  if (!Array.isArray(rows)) return [];
-
-  const usedFiles = new Set<string>();
-  const usedKeys = new Set<string>();
-  const matches: { file: string; key: string }[] = [];
-  for (const row of rows) {
-    if (!row || typeof row !== 'object') continue;
-    const fileRaw = 'file' in row && typeof row.file === 'string' ? row.file.trim() : '';
-    const keyRaw = 'key' in row && typeof row.key === 'string' ? lettersOnly(row.key) : '';
-    const file = allowedFiles.get(fileRaw.toLowerCase());
-    if (!file || !keyRaw || !allowedKeys.has(keyRaw)) continue;
-    if (usedFiles.has(file) || usedKeys.has(keyRaw)) continue;
-    usedFiles.add(file);
-    usedKeys.add(keyRaw);
-    matches.push({ file, key: keyRaw });
-  }
-  return matches;
-}
-
 export async function resolveChairmanVideo(nameForMapping: string): Promise<ResolvedChairmanVideo> {
   const settings = await getSettings();
   if (!settings.chairmanVideoEnabled) {
@@ -267,26 +184,13 @@ export async function resolveChairmanVideo(nameForMapping: string): Promise<Reso
   }
 
   const convention = findConventionFilename(nameForMapping);
-  if (convention) {
+  if (convention && !isGenericStem(convention)) {
     return { filename: convention, url: null, source: 'personalized' };
   }
 
-  if (env.OPENROUTER_API_KEY?.trim()) {
-    const catalog = await prisma.chairmanVideo.findMany({
-      where: { active: true },
-      select: { firstNameKey: true, sourceType: true, filename: true, sourceUrl: true },
-    });
-    const matchedKey = await matchFirstNameKeyWithLlm(
-      nameForMapping.trim() || key,
-      catalog.map((row) => row.firstNameKey),
-    );
-    const fuzzy = catalog.find((row) => row.firstNameKey === matchedKey);
-    const fromLlm = fuzzy ? assignmentFromMapping(fuzzy) : null;
-    if (fromLlm) return fromLlm;
-  }
-
-  if (settings.genericFallbackEnabled && chairmanFileExists(settings.genericVideoFilename)) {
-    return { filename: settings.genericVideoFilename, url: null, source: 'generic' };
+  const generic = resolveGenericFallbackFilename(settings.genericVideoFilename);
+  if (generic) {
+    return { filename: generic, url: null, source: 'generic' };
   }
 
   return { filename: null, url: null, source: 'none' };
@@ -299,6 +203,41 @@ export function chairmanAssignment(resolved: ResolvedChairmanVideo) {
   };
 }
 
+export async function ensureStudentChairmanAssignment<
+  T extends {
+    id: string;
+    firstName: string | null;
+    fullName: string | null;
+    chairmanVideoFilename: string | null;
+    chairmanVideoUrl: string | null;
+    chairmanVideoViewed?: boolean;
+    chairmanVideoPlaybackEnded?: boolean;
+  },
+>(student: T): Promise<T> {
+  if (student.chairmanVideoViewed) return student;
+  const mappingName = mappingNameFromStudent(student);
+  if (!mappingName) return student;
+  const resolved = await resolveChairmanVideo(mappingName);
+  if (!resolved.filename && !resolved.url) return student;
+  const assignment = chairmanAssignment(resolved);
+  const same =
+    student.chairmanVideoFilename === assignment.chairmanVideoFilename &&
+    student.chairmanVideoUrl === assignment.chairmanVideoUrl;
+  if (same) return student;
+  await prisma.student.update({
+    where: { id: student.id },
+    data: {
+      ...assignment,
+      chairmanVideoPlaybackEnded: false,
+    },
+  });
+  return {
+    ...student,
+    ...assignment,
+    chairmanVideoPlaybackEnded: false,
+  };
+}
+
 export function chairmanPlaybackForStudent(student: {
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
@@ -307,7 +246,8 @@ export function chairmanPlaybackForStudent(student: {
     return tryParseChairmanVideoUrl(student.chairmanVideoUrl);
   }
   if (student.chairmanVideoFilename) {
-    if (!chairmanFileExists(student.chairmanVideoFilename)) {
+    const onDisk = findChairmanFileIgnoreCase(student.chairmanVideoFilename);
+    if (!onDisk) {
       console.warn(
         `Chairman video file missing on disk: ${student.chairmanVideoFilename}`,
       );
@@ -315,7 +255,7 @@ export function chairmanPlaybackForStudent(student: {
     }
     return {
       mode: 'file',
-      url: chairmanMediaPublicPath(student.chairmanVideoFilename),
+      url: chairmanMediaPublicPath(onDisk),
       provider: 'file',
     };
   }
@@ -371,26 +311,6 @@ function exactFileMatches(files: string[], studentKeys: Set<string>) {
     keyToFile.set(key, file);
   }
   return { keyToFile, leftoverFiles, unmatchedFiles };
-}
-
-async function applyLlmFileMatches(
-  leftoverFiles: string[],
-  leftoverKeys: string[],
-  keyToFile: Map<string, string>,
-  unmatchedFiles: string[],
-) {
-  if (leftoverFiles.length === 0) return;
-  const llmMatches = await matchFilesToFirstNameKeysWithLlm(leftoverFiles, leftoverKeys);
-  const matchedFiles = new Set<string>();
-  for (const file of leftoverFiles) {
-    const match = llmMatches.find((row) => row.file === file);
-    if (!match || keyToFile.has(match.key)) continue;
-    keyToFile.set(match.key, file);
-    matchedFiles.add(file);
-  }
-  for (const file of leftoverFiles) {
-    if (!matchedFiles.has(file)) unmatchedFiles.push(file);
-  }
 }
 
 async function persistAutoMap(
@@ -463,8 +383,7 @@ export async function autoMapChairmanVideos(opts: {
   const studentsByKey = groupStudentsByFirstName(students);
   const studentKeys = new Set(studentsByKey.keys());
   const { keyToFile, leftoverFiles, unmatchedFiles } = exactFileMatches(files, studentKeys);
-  const leftoverKeys = [...studentKeys].filter((key) => !keyToFile.has(key));
-  await applyLlmFileMatches(leftoverFiles, leftoverKeys, keyToFile, unmatchedFiles);
+  unmatchedFiles.push(...leftoverFiles);
 
   const persisted = await persistAutoMap(opts.mode, keyToFile, studentsByKey);
   const unmatchedStudents = [

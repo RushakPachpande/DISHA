@@ -11,6 +11,7 @@ import {
   assertChairmanVideoUrl,
   chairmanAssignment,
   chairmanPlaybackForStudent,
+  ensureStudentChairmanAssignment,
   mappingNameFromStudent,
   resolveChairmanVideo,
 } from '../../lib/chairman.js';
@@ -85,7 +86,8 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
       include: { specialization: true, group: true },
     });
     if (!student) throw new AppError(404, 'Student not found');
-    res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
+    const assigned = await ensureStudentChairmanAssignment(student);
+    res.json({ user: publicStudent(assigned), onboarding: await onboardingState(assigned) });
   } catch (err) {
     next(err);
   }
@@ -130,8 +132,9 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
       include: { specialization: true, group: { include: { students: { select: { id: true } } } } },
     });
     if (!student) throw new AppError(404, 'Student not found');
+    const assigned = await ensureStudentChairmanAssignment(student);
 
-    const attendanceCtx = await studentAttendanceContext(student.id);
+    const attendanceCtx = await studentAttendanceContext(assigned.id);
 
     const studentTodayQuizId = await resolveStudentTodayQuizId();
     const todayQuiz = studentTodayQuizId
@@ -194,15 +197,15 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
     };
 
     res.json({
-      student: publicStudent(student),
-      onboarding: await onboardingState(student),
-      group: student.group
+      student: publicStudent(assigned),
+      onboarding: await onboardingState(assigned),
+      group: assigned.group
         ? {
-            id: student.group.id,
-            name: student.group.name,
-            code: student.group.code,
-            capacity: student.group.capacity,
-            memberCount: student.group.students.length,
+            id: assigned.group.id,
+            name: assigned.group.name,
+            code: assigned.group.code,
+            capacity: assigned.group.capacity,
+            memberCount: assigned.group.students.length,
           }
         : null,
       attendance: attendanceCtx.session
@@ -443,7 +446,12 @@ studentsRouter.post(
       if (!student.fullName || !student.specializationId) {
         throw new AppError(400, 'Complete your profile first', 'PROFILE_INCOMPLETE');
       }
-      if (student.groupSelectionLocked && student.groupId) {
+      const assigned = await ensureStudentChairmanAssignment(student);
+      const settings = await getSettings();
+      if (settings.chairmanVideoEnabled && !assigned.chairmanVideoViewed) {
+        throw new AppError(400, 'Watch the chairman welcome video first', 'CHAIRMAN_REQUIRED');
+      }
+      if (assigned.groupSelectionLocked && assigned.groupId) {
         throw new AppError(409, 'Your group selection is confirmed and cannot be changed', 'GROUP_LOCKED');
       }
 
@@ -484,17 +492,18 @@ studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req
   try {
     const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
     if (!student) throw new AppError(404, 'Student not found');
+    const assigned = await ensureStudentChairmanAssignment(student);
     const settings = await getSettings();
-    const playback = chairmanPlaybackForStudent(student);
+    const playback = chairmanPlaybackForStudent(assigned);
     const mediaToken =
-      playback?.mode === 'file' && student.chairmanVideoFilename
-        ? signMediaToken({ sub: student.id, filename: student.chairmanVideoFilename })
+      playback?.mode === 'file' && assigned.chairmanVideoFilename
+        ? signMediaToken({ sub: assigned.id, filename: assigned.chairmanVideoFilename })
         : null;
     res.json({
       enabled: settings.chairmanVideoEnabled,
-      viewed: student.chairmanVideoViewed,
-      playbackEnded: student.chairmanVideoPlaybackEnded,
-      filename: student.chairmanVideoFilename,
+      viewed: assigned.chairmanVideoViewed,
+      playbackEnded: assigned.chairmanVideoPlaybackEnded,
+      filename: assigned.chairmanVideoFilename,
       playback,
       mediaToken,
       url: playback?.mode === 'file' ? playback.url : null,
@@ -531,12 +540,16 @@ studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, 
   try {
     const existing = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
     if (!existing) throw new AppError(404, 'Student not found');
-    const playback = chairmanPlaybackForStudent(existing);
-    if ((playback?.mode === 'file' || playback?.mode === 'direct') && !existing.chairmanVideoPlaybackEnded) {
+    const assigned = await ensureStudentChairmanAssignment(existing);
+    const playback = chairmanPlaybackForStudent(assigned);
+    if (!playback) {
+      throw new AppError(400, 'A welcome video is not available yet. Please try again.');
+    }
+    if ((playback.mode === 'file' || playback.mode === 'direct') && !assigned.chairmanVideoPlaybackEnded) {
       throw new AppError(400, 'Watch the full video to continue');
     }
     const student = await prisma.student.update({
-      where: { id: existing.id },
+      where: { id: assigned.id },
       data: { chairmanVideoViewed: true },
       include: { specialization: true, group: true },
     });

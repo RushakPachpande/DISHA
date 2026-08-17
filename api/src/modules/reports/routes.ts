@@ -7,6 +7,7 @@ import { istDayBounds } from '../../lib/ist-date.js';
 import { pickLiveOrLatestSession } from '../../lib/attendance.js';
 import { attemptCorrectWrong } from '../../lib/quiz-export.js';
 import { istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
+import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 
 export const reportsRouter = Router();
 
@@ -318,6 +319,46 @@ async function activityPerformanceRows(activityId?: string) {
   return rows;
 }
 
+async function reflectionGradingRows(reflectionId?: string) {
+  const reflections = await prisma.reflection.findMany({
+    where: reflectionId ? { id: reflectionId } : undefined,
+    include: {
+      questions: { orderBy: { orderIndex: 'asc' } },
+      submissions: {
+        include: {
+          student: { select: { fullName: true, email: true, group: { select: { name: true } } } },
+          answers: true,
+        },
+        orderBy: { submittedAt: 'asc' },
+      },
+    },
+    orderBy: { scheduledDate: 'desc' },
+  });
+  const rows: Record<string, unknown>[] = [];
+  for (const reflection of reflections) {
+    for (const sub of reflection.submissions) {
+      const answersByQuestion = Object.fromEntries(sub.answers.map((a) => [a.questionId, a]));
+      for (const question of reflection.questions) {
+        const answer = answersByQuestion[question.id];
+        rows.push({
+          Reflection: reflection.title,
+          Student: sub.student.fullName ?? '',
+          Email: sub.student.email,
+          Group: sub.student.group?.name ?? '',
+          Question: question.text,
+          'Expected Answer': question.expectedAnswer,
+          'Student Answer': answer?.text ?? '',
+          'Match%': answer?.matchScore != null ? Math.round(answer.matchScore) : '',
+          Status: answer ? reviewStatusLabel(answer.reviewStatus) : 'Not answered',
+          'Review Notes': answer?.reviewNotes ?? '',
+          SubmittedAt: (sub.completedAt ?? sub.submittedAt).toISOString(),
+        });
+      }
+    }
+  }
+  return rows;
+}
+
 function serializeTodayAttendance<
   T extends { name: string; active: boolean; startsAt: Date; endsAt: Date; _count: { records: number } },
 >(sessions: T[], registered: number) {
@@ -535,6 +576,10 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
       const activityId = String(req.query.activityId ?? '');
       rows = await activityPerformanceRows(activityId || undefined);
       name = 'activity-performance';
+    } else if (type === 'reflection-grading') {
+      const reflectionId = String(req.query.reflectionId ?? '');
+      rows = await reflectionGradingRows(reflectionId || undefined);
+      name = 'reflection-grading';
     }
 
     await sendTabularExport(res, rows, name, format);

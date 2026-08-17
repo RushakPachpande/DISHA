@@ -21,6 +21,7 @@
     "prune:attendance": "tsx scripts/prune-attendance.ts",
     "prune:leaderboards": "tsx scripts/prune-leaderboards.ts",
     "prune:reattempts": "tsx scripts/prune-reattempts.ts",
+    "prune:reflections": "tsx scripts/prune-reflections.ts",
     "prune:all": "tsx scripts/prune-all.ts"
   },
   "engines": {

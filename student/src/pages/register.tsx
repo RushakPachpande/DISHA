@@ -27,8 +27,46 @@ function onboardingPath(step: 'profile' | 'chairman' | 'group' | 'dashboard') {
 type PolicyInfo = {
   enabled: boolean;
   label: string;
+  message: string | null;
   url: string | null;
 };
+
+const DEFAULT_LINK_TEXT = 'Terms & Conditions';
+const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline';
+
+function PolicyLink({ href, children }: { href: string | null; children: string }) {
+  if (!href) return <>{children}</>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+      {children}
+    </a>
+  );
+}
+
+function PolicyAgreementLabel({ message, url }: { message: string | null | undefined; url: string | null }) {
+  const trimmed = message?.trim() ?? '';
+  if (!trimmed) {
+    return (
+      <span>
+        I have read and agree to the <PolicyLink href={url}>{DEFAULT_LINK_TEXT}</PolicyLink>
+      </span>
+    );
+  }
+  const parts = trimmed.split(/<a>(.*?)<\/a>/gi);
+  return (
+    <span>
+      {parts.map((part, index) =>
+        index % 2 === 1 ? (
+          <PolicyLink key={index} href={url}>
+            {part}
+          </PolicyLink>
+        ) : (
+          part
+        ),
+      )}
+    </span>
+  );
+}
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -191,19 +229,7 @@ export function RegisterPage() {
                       className="mt-0.5"
                     />
                     <span>
-                      I have read and agree to the{' '}
-                      {policyUrl ? (
-                        <a
-                          href={policyUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-medium text-primary underline-offset-4 hover:underline"
-                        >
-                          Terms &amp; Conditions
-                        </a>
-                      ) : (
-                        'Terms & Conditions'
-                      )}
+                      <PolicyAgreementLabel message={policy.data?.message} url={policyUrl} />
                     </span>
                   </label>
                 </Field>

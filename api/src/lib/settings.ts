@@ -12,6 +12,7 @@ export type AppSettings = {
   registrationPolicyEnabled: boolean;
   registrationPolicyFilename: string | null;
   registrationPolicyLabel: string;
+  registrationPolicyMessage: string | null;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -26,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   registrationPolicyEnabled: false,
   registrationPolicyFilename: null,
   registrationPolicyLabel: 'Terms & Conditions',
+  registrationPolicyMessage: null,
 };
 
 export async function getSettings(): Promise<AppSettings> {
@@ -52,6 +54,10 @@ export async function getSettings(): Promise<AppSettings> {
     registrationPolicyLabel: String(
       map.registrationPolicyLabel ?? DEFAULT_SETTINGS.registrationPolicyLabel,
     ),
+    registrationPolicyMessage:
+      map.registrationPolicyMessage == null || map.registrationPolicyMessage === ''
+        ? null
+        : String(map.registrationPolicyMessage),
   };
 }
 

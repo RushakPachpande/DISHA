@@ -17,7 +17,7 @@ import {
 } from '../../lib/auth-sessions.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
-import { chairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
+import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 
 const registerSchema = z.object({
@@ -161,10 +161,11 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     });
     const token = issueStudentToken(updated, session.id);
     setRefreshCookie(res, rawRefresh, 'student');
+    const assigned = await ensureStudentChairmanAssignment(updated);
     res.json({
       token,
-      user: publicStudent(updated),
-      onboarding: await onboardingState(updated),
+      user: publicStudent(assigned),
+      onboarding: await onboardingState(assigned),
     });
   } catch (err) {
     next(err);
@@ -239,10 +240,11 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         return res.status(204).end();
       }
       const token = issueStudentToken(student, rotated.session.id);
+      const assigned = await ensureStudentChairmanAssignment(student);
       return res.json({
         token,
-        user: publicStudent(student),
-        onboarding: await onboardingState(student),
+        user: publicStudent(assigned),
+        onboarding: await onboardingState(assigned),
       });
     }
 
@@ -305,9 +307,10 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
       include: { specialization: true, group: true },
     });
     if (!student) throw new AppError(401, 'Unauthorized');
+    const assigned = await ensureStudentChairmanAssignment(student);
     res.json({
-      user: publicStudent(student),
-      onboarding: await onboardingState(student),
+      user: publicStudent(assigned),
+      onboarding: await onboardingState(assigned),
     });
   } catch (err) {
     next(err);
