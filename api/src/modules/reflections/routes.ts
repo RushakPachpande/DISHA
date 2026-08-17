@@ -6,6 +6,7 @@ import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { gradeReflectionAnswer, reviewStatusLabel } from '../../lib/reflection-grading.js';
+import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -17,6 +18,8 @@ const reflectionSchema = z.object({
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
   endsAt: z.string().min(8),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   status: z.enum(['draft', 'published', 'closed']).optional(),
 });
 
@@ -36,25 +39,6 @@ const reviewSchema = z.object({
   reviewNotes: z.string().trim().max(1000).optional(),
 });
 
-function ymdIst(d: Date) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
-}
-
-function scheduledYmd(value: string | Date) {
-  if (typeof value === 'string') {
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
-    if (m) return m[1];
-  }
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return ymdIst(d);
-}
-
 function assertWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
     throw new AppError(400, 'Enter valid starts at and ends at times');
@@ -66,8 +50,8 @@ function assertWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date
   if (diff > MAX_WINDOW_MS) {
     throw new AppError(400, 'Ends at must be within 8 hours of starts at');
   }
-  const day = scheduledYmd(scheduledDate);
-  if (!day || ymdIst(startsAt) !== day || ymdIst(endsAt) !== day) {
+  const day = calendarYmd(scheduledDate);
+  if (!day || istYmd(startsAt) !== day || istYmd(endsAt) !== day) {
     throw new AppError(400, 'Starts at and ends at must fall on the scheduled date');
   }
 }
@@ -117,9 +101,7 @@ reflectionsRouter.get('/active', requireAuth, requireStudent, async (req: Authed
         return {
           id: row.id,
           title: row.title,
-          scheduledDate: row.scheduledDate,
-          startsAt: row.startsAt,
-          endsAt: row.endsAt,
+          ...serializeIstWindow(row),
           status: row.status,
           window: reflectionWindow(row),
           questionCount: row.questions.length,
@@ -141,7 +123,7 @@ reflectionsRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) =>
       include: { _count: { select: { questions: true, submissions: true } } },
       orderBy: { scheduledDate: 'desc' },
     });
-    res.json({ reflections });
+    res.json({ reflections: reflections.map(withIstWindow) });
   } catch (err) {
     next(err);
   }
@@ -150,19 +132,18 @@ reflectionsRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) =>
 reflectionsRouter.post('/', requireAuth, requireAdmin, validateBody(reflectionSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof reflectionSchema>;
-    const startsAt = new Date(body.startsAt);
-    const endsAt = new Date(body.endsAt);
-    assertWindow(body.scheduledDate, startsAt, endsAt);
+    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+    assertWindow(ymd, startsAt, endsAt);
     const reflection = await prisma.reflection.create({
       data: {
         title: body.title,
-        scheduledDate: new Date(body.scheduledDate),
+        scheduledDate: date,
         startsAt,
         endsAt,
         status: body.status ?? 'draft',
       },
     });
-    res.status(201).json({ reflection });
+    res.status(201).json({ reflection: withIstWindow(reflection) });
   } catch (err) {
     next(err);
   }
@@ -260,8 +241,8 @@ reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req
         Student: sub.student.fullName ?? '',
         Email: sub.student.email,
         Phone: sub.student.phone,
-        SubmittedAt: sub.submittedAt.toISOString(),
-        CompletedAt: sub.completedAt?.toISOString() ?? '',
+        SubmittedAt: istDisplayDateTime(sub.submittedAt),
+        CompletedAt: sub.completedAt ? istDisplayDateTime(sub.completedAt) : '',
       };
       reflection.questions.forEach((q, i) => {
         const answer = answersByQuestion[q.id];
@@ -293,7 +274,10 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     if (req.auth?.role === 'admin') {
       const count = await prisma.reflectionSubmission.count({ where: { reflectionId: reflection.id } });
       res.json({
-        reflection: { ...reflection, _count: { questions: reflection.questions.length, submissions: count } },
+        reflection: withIstWindow({
+          ...reflection,
+          _count: { questions: reflection.questions.length, submissions: count },
+        }),
       });
       return;
     }
@@ -315,9 +299,7 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
       reflection: {
         id: reflection.id,
         title: reflection.title,
-        scheduledDate: reflection.scheduledDate,
-        startsAt: reflection.startsAt,
-        endsAt: reflection.endsAt,
+        ...serializeIstWindow(reflection),
         status: reflection.status,
         window,
         submitted: completed,
@@ -355,11 +337,28 @@ reflectionsRouter.patch(
       });
       if (!existing) throw new AppError(404, 'Reflection not found');
       const body = req.body as z.infer<typeof reflectionSchema>;
-      const windowTouched = body.scheduledDate != null || body.startsAt != null || body.endsAt != null;
-      const startsAt = body.startsAt ? new Date(body.startsAt) : existing.startsAt;
-      const endsAt = body.endsAt ? new Date(body.endsAt) : existing.endsAt;
+      const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
+      const windowTouched =
+        scheduledDate != null ||
+        startsAtRaw != null ||
+        endsAtRaw != null ||
+        startTime != null ||
+        endTime != null;
+      let startsAt = existing.startsAt;
+      let endsAt = existing.endsAt;
+      let date = existing.scheduledDate;
       if (windowTouched) {
-        assertWindow(body.scheduledDate ?? existing.scheduledDate, startsAt, endsAt);
+        const resolved = istWindowFromInput({
+          scheduledDate: scheduledDate ?? existing.scheduledDate,
+          startTime,
+          endTime,
+          startsAt: startsAtRaw ?? existing.startsAt,
+          endsAt: endsAtRaw ?? existing.endsAt,
+        });
+        assertWindow(resolved.ymd, resolved.startsAt, resolved.endsAt);
+        startsAt = resolved.startsAt;
+        endsAt = resolved.endsAt;
+        date = resolved.date;
       }
       if (body.status === 'published') {
         if (existing._count.questions < 1) {
@@ -373,14 +372,12 @@ reflectionsRouter.patch(
       const reflection = await prisma.reflection.update({
         where: { id: existing.id },
         data: {
-          ...body,
-          ...(body.scheduledDate ? { scheduledDate: new Date(body.scheduledDate) } : {}),
-          ...(body.startsAt ? { startsAt } : {}),
-          ...(body.endsAt ? { endsAt } : {}),
+          ...rest,
+          ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
         },
         include: { questions: { orderBy: { orderIndex: 'asc' } }, _count: { select: { questions: true, submissions: true } } },
       });
-      res.json({ reflection });
+      res.json({ reflection: withIstWindow(reflection) });
     } catch (err) {
       next(err);
     }

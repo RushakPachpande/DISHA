@@ -21,6 +21,7 @@ import { dailyGroup, dailyIndividual, overallIndividual } from '../../lib/leader
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
+import { istYmd } from '../../lib/ist-date.js';
 
 const profileSchema = z
   .object({
@@ -314,7 +315,7 @@ studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: Authe
         status: a.status,
         occurredAt,
         recordedAt: a.submittedAt ?? a.updatedAt,
-        activityDate: a.quiz.scheduledDate,
+        activityDate: istYmd(a.quiz.scheduledDate),
         groupName: null as string | null,
       };
     });
@@ -330,7 +331,7 @@ studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: Authe
       status: null as string | null,
       occurredAt: s.updatedAt,
       recordedAt: s.updatedAt,
-      activityDate: s.activity.activityDate,
+      activityDate: istYmd(s.activity.activityDate),
       groupName: null as string | null,
       remarks: s.remarks,
     }));
@@ -346,7 +347,7 @@ studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: Authe
       status: null as string | null,
       occurredAt: s.updatedAt,
       recordedAt: s.updatedAt,
-      activityDate: s.activity.activityDate,
+      activityDate: istYmd(s.activity.activityDate),
       groupName: s.group.name,
       remarks: s.remarks,
     }));
@@ -373,7 +374,7 @@ studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: Authe
         id: a.id,
         quizId: a.quizId,
         quizName: a.quiz.name,
-        scheduledDate: a.quiz.scheduledDate,
+        scheduledDate: istYmd(a.quiz.scheduledDate),
         status: a.status,
         score: a.quiz.scoreVisible ? a.score : null,
         maxScore: a.maxScore,
@@ -630,6 +631,7 @@ const adminPatchSchema = z
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
     chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     chairmanVideoViewed: z.boolean().optional(),
+    medicalCondition: z.string().trim().max(2000).nullable().optional(),
     reResolveVideo: z.boolean().optional(),
   })
   .refine(
@@ -644,6 +646,7 @@ const adminPatchSchema = z
       v.chairmanVideoFilename !== undefined ||
       v.chairmanVideoUrl !== undefined ||
       v.chairmanVideoViewed !== undefined ||
+      v.medicalCondition !== undefined ||
       v.reResolveVideo === true,
     { message: 'No fields to update' },
   );
@@ -700,6 +703,7 @@ type AdminStudentPatch = {
   chairmanVideoUrl?: string | null;
   chairmanVideoViewed?: boolean;
   chairmanVideoPlaybackEnded?: boolean;
+  medicalCondition?: string | null;
   passwordHash?: string;
   sessionVersion?: { increment: number };
   groupId?: string | null;
@@ -760,6 +764,10 @@ async function buildAdminStudentPatch(
   if (body.chairmanVideoViewed !== undefined) {
     data.chairmanVideoViewed = body.chairmanVideoViewed;
     if (body.chairmanVideoViewed === false) data.chairmanVideoPlaybackEnded = false;
+  }
+  if (body.medicalCondition !== undefined) {
+    const trimmed = body.medicalCondition?.trim() ?? '';
+    data.medicalCondition = trimmed.length > 0 ? trimmed : null;
   }
   if (body.password) {
     data.passwordHash = await bcrypt.hash(body.password, 10);

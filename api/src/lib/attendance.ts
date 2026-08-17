@@ -4,7 +4,7 @@ import { AppError } from './errors.js';
 import { getSettings } from './settings.js';
 import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
-import { istDayBounds, istDateTime, istDisplayDate, istYmd } from './ist-date.js';
+import { combineIstDateTime, istDateOnly, istDayBounds, istDateTime, istDisplayDate, istHm, istYmd } from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
@@ -15,9 +15,7 @@ export function newAttendanceToken() {
 }
 
 export function combineDateTime(dateYmd: string, hm: string): Date {
-  const [y, mo, d] = dateYmd.split('-').map(Number);
-  const [h, mi] = hm.split(':').map(Number);
-  return new Date(y, mo - 1, d, h, mi, 0, 0);
+  return combineIstDateTime(dateYmd, hm);
 }
 
 export function assertSessionWindow(scheduledDate: string, startsAt: Date, endsAt: Date) {
@@ -40,23 +38,11 @@ export function sessionTimesFromInput(input: {
   const startsAt = combineDateTime(input.scheduledDate, input.startTime);
   const endsAt = combineDateTime(input.scheduledDate, input.endTime);
   assertSessionWindow(input.scheduledDate, startsAt, endsAt);
-  return { date: new Date(input.scheduledDate), startsAt, endsAt };
-}
-
-function pad2(n: number) {
-  return String(n).padStart(2, '0');
+  return { date: istDateOnly(input.scheduledDate), startsAt, endsAt };
 }
 
 export function formatSessionHm(value: Date) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(value);
-  const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
-  const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
-  return `${pad2(Number(hour))}:${pad2(Number(minute))}`;
+  return istHm(value);
 }
 
 export function encodeAttendanceQrPayload(
@@ -134,9 +120,11 @@ export function serializeAdminSession<
   return {
     id: session.id,
     name: session.name,
-    date: session.date,
+    date: istYmd(session.date),
     startsAt: session.startsAt,
     endsAt: session.endsAt,
+    startTime: formatSessionHm(session.startsAt),
+    endTime: formatSessionHm(session.endsAt),
     active: session.active,
     presentCount: presentCount ?? session._count?.records ?? 0,
     status: sessionStatus(session),
@@ -241,7 +229,7 @@ export async function studentAttendanceHistory(studentId: string) {
       return {
         id: session.id,
         name: session.name,
-        date: session.date,
+        date: istYmd(session.date),
         startsAt: session.startsAt,
         endsAt: session.endsAt,
         present: Boolean(record),

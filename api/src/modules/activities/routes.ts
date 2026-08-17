@@ -10,7 +10,7 @@ import { validateBody } from '../../middleware/validate.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { normalizeEmail } from '../../lib/normalize.js';
-import { istDisplayDate } from '../../lib/ist-date.js';
+import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import {
   assertMarksInRange,
   assertScoreTypeMatch,
@@ -134,7 +134,7 @@ function serializeActivity(activity: {
     description: activity.description,
     type: activity.type,
     maxMarks: activity.maxMarks,
-    activityDate: activity.activityDate,
+    activityDate: calendarYmd(activity.activityDate),
     status: activity.status,
     countsForLeaderboard: activity.countsForLeaderboard,
     visibleToStudents: activity.visibleToStudents,
@@ -179,7 +179,7 @@ activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema)
         description: body.description || null,
         type: body.type,
         maxMarks: body.maxMarks,
-        activityDate: new Date(body.activityDate),
+        activityDate: istDateOnly(calendarYmd(body.activityDate)),
         status: body.status ?? 'draft',
         countsForLeaderboard: body.countsForLeaderboard ?? true,
         visibleToStudents: body.visibleToStudents ?? true,
@@ -254,7 +254,7 @@ activitiesRouter.put('/:id', requireAuth, requireAdmin, validateBody(updateSchem
         ...(body.description !== undefined ? { description: body.description || null } : {}),
         ...(body.type != null ? { type: body.type } : {}),
         ...(body.maxMarks != null ? { maxMarks: body.maxMarks } : {}),
-        ...(body.activityDate != null ? { activityDate: new Date(body.activityDate) } : {}),
+        ...(body.activityDate != null ? { activityDate: istDateOnly(calendarYmd(body.activityDate)) } : {}),
         ...(body.status != null ? { status: body.status } : {}),
         ...(body.countsForLeaderboard != null
           ? { countsForLeaderboard: body.countsForLeaderboard }

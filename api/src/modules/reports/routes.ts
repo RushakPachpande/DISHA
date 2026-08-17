@@ -3,10 +3,9 @@ import { prisma } from '../../lib/prisma.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { dailyGroup, dailyIndividual, overallGroup, overallIndividual } from '../../lib/leaderboard.js';
-import { istDayBounds } from '../../lib/ist-date.js';
+import { istDayBounds, istYmd, istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
 import { pickLiveOrLatestSession } from '../../lib/attendance.js';
 import { attemptCorrectWrong } from '../../lib/quiz-export.js';
-import { istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
 import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 
 export const reportsRouter = Router();
@@ -49,6 +48,7 @@ async function studentRows() {
     name: s.fullName ?? '',
     email: s.email,
     phone: s.phone,
+    medicalCondition: s.medicalCondition ?? '',
     specialization: s.specialization?.name ?? '',
     group: s.group?.name ?? '',
     groupSelectedAt: s.groupSelectedAt ? istDisplayDateTime(s.groupSelectedAt) : '',
@@ -351,7 +351,7 @@ async function reflectionGradingRows(reflectionId?: string) {
           'Match%': answer?.matchScore != null ? Math.round(answer.matchScore) : '',
           Status: answer ? reviewStatusLabel(answer.reviewStatus) : 'Not answered',
           'Review Notes': answer?.reviewNotes ?? '',
-          SubmittedAt: (sub.completedAt ?? sub.submittedAt).toISOString(),
+          SubmittedAt: istDisplayDateTime(sub.completedAt ?? sub.submittedAt),
         });
       }
     }
@@ -502,7 +502,7 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
         return {
           id: q.id,
           name: q.name,
-          date: q.scheduledDate.toISOString().slice(0, 10),
+          date: istYmd(q.scheduledDate),
           attempts: q.attempts.length,
           avgScorePct: avgPct,
         };

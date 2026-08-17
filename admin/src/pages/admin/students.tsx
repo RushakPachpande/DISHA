@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
@@ -36,6 +37,7 @@ type Student = {
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
   chairmanVideoViewed: boolean;
+  medicalCondition: string | null;
   group: { id: string; name: string } | null;
   specialization: { id: string; name: string } | null;
 };
@@ -90,6 +92,10 @@ function videoLabel(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl
   return '—';
 }
 
+function hasDeclaredMedicalCondition(condition: string | null | undefined) {
+  return Boolean(condition?.trim());
+}
+
 type EditForm = {
   fullName: string;
   email: string;
@@ -98,6 +104,7 @@ type EditForm = {
   groupId: string;
   chairmanVideo: string;
   chairmanVideoViewed: boolean;
+  medicalCondition: string;
   isActive: boolean;
   password: string;
 };
@@ -111,6 +118,7 @@ function toEditForm(s: Student, mappings: Mapping[]): EditForm {
     groupId: s.groupId ?? UNASSIGNED,
     chairmanVideo: studentVideoValue(s, mappings),
     chairmanVideoViewed: s.chairmanVideoViewed,
+    medicalCondition: s.medicalCondition ?? '',
     isActive: s.isActive,
     password: '',
   };
@@ -231,6 +239,7 @@ export function StudentsPage() {
         groupId: form.groupId === UNASSIGNED ? null : form.groupId,
         ...assignmentPayload(form.chairmanVideo, videos),
         chairmanVideoViewed: form.chairmanVideoViewed,
+        medicalCondition: form.medicalCondition.trim() || null,
         isActive: form.isActive,
       };
       if (form.fullName.trim().length >= 2) body.fullName = form.fullName.trim();
@@ -469,6 +478,7 @@ export function StudentsPage() {
                     onSort={onSort}
                     className="hidden xl:table-cell"
                   />
+                  <TableHead className="hidden lg:table-cell">Medical</TableHead>
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead className="w-28" />
                 </TableRow>
@@ -477,7 +487,7 @@ export function StudentsPage() {
                 {list.isPending
                   ? Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={9}>
+                        <TableCell colSpan={10}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -497,6 +507,9 @@ export function StudentsPage() {
                         <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
                         <TableCell>{s.group?.name ?? '—'}</TableCell>
                         <TableCell className="hidden xl:table-cell">{videoLabel(s)}</TableCell>
+                        <TableCell className="hidden lg:table-cell">
+                          {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
+                        </TableCell>
                         <TableCell>
                           <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                         </TableCell>
@@ -575,6 +588,9 @@ export function StudentsPage() {
                     <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
+                  </p>
                   <div className="flex justify-end gap-1">
                     <Button size="icon" variant="outline" aria-label="View student" asChild>
                       <Link to={`/admin/students/${s.id}`}>
@@ -739,6 +755,16 @@ export function StudentsPage() {
                 />
                 Video marked as viewed
               </label>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-medical">Medical condition</Label>
+                <Textarea
+                  id="edit-medical"
+                  value={form.medicalCondition}
+                  onChange={(e) => setForm({ ...form, medicalCondition: e.target.value })}
+                  maxLength={2000}
+                  placeholder="Leave blank if none declared"
+                />
+              </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Status</Label>
                 <Select

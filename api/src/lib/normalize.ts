@@ -1,3 +1,5 @@
+import { istDateOnly, istYmd } from './ist-date.js';
+
 export function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
@@ -14,5 +16,5 @@ export function isValidPhone(phone: string) {
 }
 
 export function todayDateOnly(d = new Date()) {
-  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  return istDateOnly(istYmd(d));
 }

@@ -39,6 +39,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, ApiError } from '@/lib/api';
+import { calendarYmd, formatDisplayDate } from '@/lib/format-datetime';
 
 type Activity = {
   id: string;
@@ -80,14 +81,6 @@ type ImportPreview = {
   valid: ImportValid[];
   errors: { row: number; identifier: string; message: string }[];
 };
-
-function toDateInput(value: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return format(d, 'yyyy-MM-dd');
-}
 
 function parseLocalDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -178,7 +171,7 @@ export function ActivityDetailPage() {
       name: activity.name,
       description: activity.description ?? '',
       maxMarks: activity.maxMarks,
-      activityDate: toDateInput(activity.activityDate),
+      activityDate: calendarYmd(activity.activityDate),
       status: activity.status,
       countsForLeaderboard: activity.countsForLeaderboard,
       visibleToStudents: activity.visibleToStudents,
@@ -344,7 +337,7 @@ export function ActivityDetailPage() {
 
       <PageHeader
         title={activity.name}
-        description={`${activity.type === 'individual' ? 'Individual' : 'Group'} activity · Maximum ${activity.maxMarks} marks · ${toDateInput(activity.activityDate)}`}
+        description={`${activity.type === 'individual' ? 'Individual' : 'Group'} activity · Maximum ${activity.maxMarks} marks · ${formatDisplayDate(activity.activityDate)}`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={openEdit}>

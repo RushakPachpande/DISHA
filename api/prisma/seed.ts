@@ -6,6 +6,7 @@ import type { QuestionType } from '../src/generated/prisma/client.js';
 import { z } from 'zod';
 import { prisma } from '../src/lib/prisma.js';
 import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
+import { combineIstDateTime, istDateOnly, istYmd } from '../src/lib/ist-date.js';
 
 const GROUP_NAMES = [
   ['G01', 'Phoenix'],
@@ -115,16 +116,15 @@ const emailSchema = z
 const passwordSchema = z.string().min(8, 'Password must be at least 8 characters');
 
 function dateAt(daysOffset: number, hours: number, minutes = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + daysOffset);
-  d.setHours(hours, minutes, 0, 0);
-  return d;
+  const base = new Date();
+  base.setUTCDate(base.getUTCDate() + daysOffset);
+  const ymd = istYmd(base);
+  const hm = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  return combineIstDateTime(ymd, hm);
 }
 
 function dateOnly(d: Date) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
+  return istDateOnly(istYmd(d));
 }
 
 function assertInteractiveTty() {

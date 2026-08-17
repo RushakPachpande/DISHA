@@ -21,5 +21,6 @@ export type StudentUser = {
   chairmanVideoViewed: boolean;
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
+  medicalCondition: string | null;
   role: 'student';
 };

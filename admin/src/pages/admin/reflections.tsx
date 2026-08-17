@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
-import { formatDisplayDateTimeRange } from '@/lib/format-datetime';
+import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
 
 type Reflection = {
   id: string;
@@ -32,6 +32,8 @@ type Reflection = {
   scheduledDate: string;
   startsAt: string;
   endsAt: string;
+  startTime?: string;
+  endTime?: string;
   _count: { questions: number; submissions: number };
 };
 
@@ -57,33 +59,28 @@ function parseTime(value: string): Date | null {
   return d;
 }
 
-function combine(dateYmd: string, hm: string) {
-  const [y, mo, d] = dateYmd.split('-').map(Number);
-  const [h, mi] = hm.split(':').map(Number);
-  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
-  return new Date(y, mo - 1, d, h, mi, 0, 0);
-}
-
 function emptyForm(): FormState {
   return {
     title: '',
-    scheduledDate: format(new Date(), 'yyyy-MM-dd'),
+    scheduledDate: todayYmd(),
     startTime: '16:00',
     endTime: '18:00',
   };
 }
 
 function formPayload(form: FormState) {
-  const startsAt = combine(form.scheduledDate, form.startTime);
-  const endsAt = combine(form.scheduledDate, form.endTime);
-  if (!startsAt || !endsAt || Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+  const startsAt = combineIstIso(form.scheduledDate, form.startTime);
+  const endsAt = combineIstIso(form.scheduledDate, form.endTime);
+  if (!startsAt || !endsAt) {
     throw new Error('Enter a scheduled date plus starts at and ends at times');
   }
   return {
     title: form.title.trim(),
     scheduledDate: form.scheduledDate,
-    startsAt: startsAt.toISOString(),
-    endsAt: endsAt.toISOString(),
+    startTime: form.startTime,
+    endTime: form.endTime,
+    startsAt,
+    endsAt,
   };
 }
 

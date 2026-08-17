@@ -10,6 +10,7 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { quizResultsExport } from '../../lib/quiz-export.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
+import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import {
   ensureQuestionsMediaDir,
   questionMediaPublicPath,
@@ -58,6 +59,8 @@ const quizSchema = z.object({
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
   endsAt: z.string().min(8),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   durationSeconds: z.number().int().min(30).max(4 * 60 * 60),
   questionShuffle: z.boolean().optional(),
   optionShuffle: z.boolean().optional(),
@@ -282,25 +285,6 @@ export const quizzesRouter = Router();
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
 
-function ymdIst(d: Date) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
-}
-
-function scheduledYmd(value: string | Date) {
-  if (typeof value === 'string') {
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
-    if (m) return m[1];
-  }
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return ymdIst(d);
-}
-
 function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
     throw new AppError(400, 'Enter valid starts at and ends at times');
@@ -312,8 +296,8 @@ function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: 
   if (diff > MAX_WINDOW_MS) {
     throw new AppError(400, 'Ends at must be within 8 hours of starts at');
   }
-  const day = scheduledYmd(scheduledDate);
-  if (!day || ymdIst(startsAt) !== day || ymdIst(endsAt) !== day) {
+  const day = calendarYmd(scheduledDate);
+  if (!day || istYmd(startsAt) !== day || istYmd(endsAt) !== day) {
     throw new AppError(400, 'Starts at and ends at must fall on the scheduled date');
   }
 }
@@ -357,9 +341,7 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
       quizzes: quizzes.map((q) => ({
         id: q.id,
         name: q.name,
-        scheduledDate: q.scheduledDate,
-        startsAt: q.startsAt,
-        endsAt: q.endsAt,
+        ...serializeIstWindow(q),
         durationSeconds: q.durationSeconds,
         window: quizWindow(q),
         questionCount: q._count.questions,
@@ -379,7 +361,7 @@ quizzesRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
       include: { _count: { select: { questions: true, attempts: true } } },
       orderBy: { scheduledDate: 'desc' },
     });
-    res.json({ quizzes });
+    res.json({ quizzes: quizzes.map(withIstWindow) });
   } catch (err) {
     next(err);
   }
@@ -388,13 +370,12 @@ quizzesRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
 quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof quizSchema>;
-    const startsAt = new Date(body.startsAt);
-    const endsAt = new Date(body.endsAt);
-    assertQuizWindow(body.scheduledDate, startsAt, endsAt);
+    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+    assertQuizWindow(ymd, startsAt, endsAt);
     const quiz = await prisma.quiz.create({
       data: {
         name: body.name,
-        scheduledDate: new Date(body.scheduledDate),
+        scheduledDate: date,
         startsAt,
         endsAt,
         durationSeconds: body.durationSeconds,
@@ -409,7 +390,7 @@ quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), asy
         status: body.status ?? 'draft',
       },
     });
-    res.status(201).json({ quiz });
+    res.status(201).json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }
@@ -442,7 +423,7 @@ quizzesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
       },
     });
     if (!quiz) throw new AppError(404, 'Quiz not found');
-    res.json({ quiz });
+    res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }
@@ -453,23 +434,37 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.p
     const existing = await prisma.quiz.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError(404, 'Quiz not found');
     const body = req.body as z.infer<typeof quizSchema>;
+    const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
     const windowTouched =
-      body.scheduledDate != null || body.startsAt != null || body.endsAt != null;
-    const startsAt = body.startsAt ? new Date(body.startsAt) : existing.startsAt;
-    const endsAt = body.endsAt ? new Date(body.endsAt) : existing.endsAt;
+      scheduledDate != null ||
+      startsAtRaw != null ||
+      endsAtRaw != null ||
+      startTime != null ||
+      endTime != null;
+    let startsAt = existing.startsAt;
+    let endsAt = existing.endsAt;
+    let date = existing.scheduledDate;
     if (windowTouched) {
-      assertQuizWindow(body.scheduledDate ?? existing.scheduledDate, startsAt, endsAt);
+      const resolved = istWindowFromInput({
+        scheduledDate: scheduledDate ?? existing.scheduledDate,
+        startTime,
+        endTime,
+        startsAt: startsAtRaw ?? existing.startsAt,
+        endsAt: endsAtRaw ?? existing.endsAt,
+      });
+      assertQuizWindow(resolved.ymd, resolved.startsAt, resolved.endsAt);
+      startsAt = resolved.startsAt;
+      endsAt = resolved.endsAt;
+      date = resolved.date;
     }
     const quiz = await prisma.quiz.update({
       where: { id: existing.id },
       data: {
-        ...body,
-        ...(body.scheduledDate ? { scheduledDate: new Date(body.scheduledDate) } : {}),
-        ...(body.startsAt ? { startsAt } : {}),
-        ...(body.endsAt ? { endsAt } : {}),
+        ...rest,
+        ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
       },
     });
-    res.json({ quiz });
+    res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }

@@ -20,16 +20,29 @@ import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 
-const registerSchema = z.object({
-  firstName: z.string().trim().min(1).max(80),
-  lastName: z.string().trim().min(1).max(80),
-  email: z.string().email(),
-  password: z.string().min(8),
-  confirmPassword: z.string().min(8),
-  phone: z.string().min(10),
-  specializationId: z.string().uuid(),
-  agreedToPolicy: z.boolean().optional(),
-});
+const registerSchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().min(1).max(80),
+    email: z.string().email(),
+    password: z.string().min(8),
+    confirmPassword: z.string().min(8),
+    phone: z.string().min(10),
+    specializationId: z.string().uuid(),
+    agreedToPolicy: z.boolean().optional(),
+    hasMedicalCondition: z.boolean(),
+    medicalCondition: z.string().max(2000).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.hasMedicalCondition) return;
+    if ((data.medicalCondition?.trim() ?? '').length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Declare your medical condition',
+        path: ['medicalCondition'],
+      });
+    }
+  });
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -99,6 +112,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     const firstName = body.firstName.trim();
     const lastName = body.lastName.trim();
     const fullName = `${firstName} ${lastName}`.trim();
+    const medicalCondition = body.hasMedicalCondition ? (body.medicalCondition ?? '').trim() : null;
     const resolved = await resolveChairmanVideo(firstName);
 
     const student = await prisma.student.create({
@@ -110,6 +124,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
         fullName,
         specializationId: spec.id,
         passwordHash: await bcrypt.hash(body.password, 10),
+        medicalCondition,
         ...chairmanAssignment(resolved),
       },
       include: { specialization: true, group: true },

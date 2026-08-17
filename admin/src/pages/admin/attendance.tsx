@@ -43,7 +43,7 @@ import {
   EXPORT_DISABLED_HINT,
   sessionExportFilename,
 } from '@/lib/session-export';
-import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
+import { calendarYmd, formatDisplayDate, formatDisplayTimeRange, formatTimeHm, todayYmd } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Session = {
@@ -52,6 +52,8 @@ type Session = {
   date: string;
   startsAt: string;
   endsAt: string;
+  startTime?: string;
+  endTime?: string;
   active: boolean;
   presentCount: number;
   status: 'inactive' | 'active' | 'closed';
@@ -171,19 +173,18 @@ function emptyForm(): FormState {
   }
   return {
     name: '',
-    scheduledDate: format(now, 'yyyy-MM-dd'),
-    startTime: format(start, 'HH:mm'),
-    endTime: format(end, 'HH:mm'),
+    scheduledDate: todayYmd(),
+    startTime: formatTimeHm(start),
+    endTime: formatTimeHm(end),
   };
 }
 
 function toForm(session: Session): FormState {
-  const date = parseLocalDate(session.date) ?? new Date(session.date);
   return {
     name: session.name,
-    scheduledDate: format(date, 'yyyy-MM-dd'),
-    startTime: format(new Date(session.startsAt), 'HH:mm'),
-    endTime: format(new Date(session.endsAt), 'HH:mm'),
+    scheduledDate: calendarYmd(session.date) || session.date.slice(0, 10),
+    startTime: session.startTime || formatTimeHm(session.startsAt),
+    endTime: session.endTime || formatTimeHm(session.endsAt),
   };
 }
 

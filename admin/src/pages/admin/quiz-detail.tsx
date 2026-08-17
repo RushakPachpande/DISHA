@@ -80,7 +80,7 @@ import {
   EXPORT_DISABLED_HINT,
   quizExportFilename,
 } from '@/lib/quiz-export';
-import { formatDisplayDateTimeRange } from '@/lib/format-datetime';
+import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 import { randomId } from '@/lib/utils';
 
@@ -123,6 +123,8 @@ type Quiz = {
   scheduledDate: string;
   startsAt: string;
   endsAt: string;
+  startTime?: string;
+  endTime?: string;
   durationSeconds: number;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -171,14 +173,6 @@ type ImportResult = {
   skippedWrongQuiz?: number;
 };
 
-function toDateInput(value: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return format(d, 'yyyy-MM-dd');
-}
-
 function parseLocalDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
@@ -192,13 +186,6 @@ function parseTime(value: string): Date | null {
   const d = new Date();
   d.setHours(Number(m[1]), Number(m[2]), 0, 0);
   return d;
-}
-
-function combine(dateYmd: string, hm: string) {
-  const [y, mo, d] = dateYmd.split('-').map(Number);
-  const [h, mi] = hm.split(':').map(Number);
-  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
-  return new Date(y, mo - 1, d, h, mi, 0, 0);
 }
 
 function statusVariant(status: string): 'success' | 'warning' | 'outline' {
@@ -243,9 +230,9 @@ function mapOptionsOnTypeChange(prev: QuestionForm, nextType: QuestionType): Que
 function toQuizForm(quiz: Quiz): QuizForm {
   return {
     name: quiz.name,
-    scheduledDate: toDateInput(quiz.scheduledDate),
-    startTime: format(new Date(quiz.startsAt), 'HH:mm'),
-    endTime: format(new Date(quiz.endsAt), 'HH:mm'),
+    scheduledDate: calendarYmd(quiz.scheduledDate),
+    startTime: quiz.startTime || formatTimeHm(quiz.startsAt),
+    endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -259,17 +246,12 @@ function toQuizForm(quiz: Quiz): QuizForm {
 }
 
 function quizPayload(form: QuizForm) {
-  const startsAt = combine(form.scheduledDate, form.startTime);
-  const endsAt = combine(form.scheduledDate, form.endTime);
-  if (
-    !startsAt ||
-    !endsAt ||
-    Number.isNaN(startsAt.getTime()) ||
-    Number.isNaN(endsAt.getTime())
-  ) {
+  const startsAt = combineIstIso(form.scheduledDate, form.startTime);
+  const endsAt = combineIstIso(form.scheduledDate, form.endTime);
+  if (!startsAt || !endsAt) {
     throw new Error('Enter a scheduled date plus starts at and ends at times');
   }
-  const diffMs = endsAt.getTime() - startsAt.getTime();
+  const diffMs = new Date(endsAt).getTime() - new Date(startsAt).getTime();
   if (diffMs < 5 * 60 * 1000) {
     throw new Error('Ends at must be at least 5 minutes after starts at');
   }
@@ -283,8 +265,10 @@ function quizPayload(form: QuizForm) {
   return {
     name: form.name.trim(),
     scheduledDate: form.scheduledDate,
-    startsAt: startsAt.toISOString(),
-    endsAt: endsAt.toISOString(),
+    startTime: form.startTime,
+    endTime: form.endTime,
+    startsAt,
+    endsAt,
     durationSeconds,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,

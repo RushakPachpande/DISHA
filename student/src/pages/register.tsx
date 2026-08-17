@@ -11,11 +11,13 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useAuth } from '@/lib/auth';
 import { api, ApiError, assetUrl } from '@/lib/api';
 
@@ -78,6 +80,8 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [specializationId, setSpecializationId] = useState('');
+  const [hasMedicalCondition, setHasMedicalCondition] = useState<'yes' | 'no' | ''>('');
+  const [medicalCondition, setMedicalCondition] = useState('');
   const [agreedToPolicy, setAgreedToPolicy] = useState(false);
   const [busy, setBusy] = useState(false);
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
@@ -96,6 +100,8 @@ export function RegisterPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (password.length < 8 || password !== confirmPassword || !specializationId) return;
+    if (hasMedicalCondition === '') return;
+    if (hasMedicalCondition === 'yes' && !medicalCondition.trim()) return;
     if (policyRequired && !agreedToPolicy) return;
     setBusy(true);
     try {
@@ -107,6 +113,8 @@ export function RegisterPage() {
         password,
         confirmPassword,
         specializationId,
+        hasMedicalCondition: hasMedicalCondition === 'yes',
+        medicalCondition: hasMedicalCondition === 'yes' ? medicalCondition.trim() : undefined,
         agreedToPolicy: policyRequired ? true : undefined,
       });
       toast.success('Your account has been created successfully.');
@@ -219,6 +227,38 @@ export function RegisterPage() {
                   </SelectContent>
                 </Select>
               </Field>
+              <FieldSet className="gap-3">
+                <FieldLegend variant="label">Do you have any medical condition?</FieldLegend>
+                <ToggleGroup
+                  type="single"
+                  value={hasMedicalCondition}
+                  onValueChange={(value) => {
+                    if (value === 'yes' || value === 'no') setHasMedicalCondition(value);
+                  }}
+                  variant="outline"
+                  className="flex w-full"
+                >
+                  <ToggleGroupItem value="yes" className="flex-1">
+                    Yes
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="no" className="flex-1">
+                    No
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </FieldSet>
+              {hasMedicalCondition === 'yes' ? (
+                <Field>
+                  <FieldLabel htmlFor="medicalCondition">Declare your medical condition</FieldLabel>
+                  <Textarea
+                    id="medicalCondition"
+                    value={medicalCondition}
+                    onChange={(e) => setMedicalCondition(e.target.value)}
+                    required
+                    maxLength={2000}
+                    rows={4}
+                  />
+                </Field>
+              ) : null}
               {policyRequired ? (
                 <Field>
                   <label className="flex items-start gap-3 text-sm leading-snug">
@@ -245,6 +285,8 @@ export function RegisterPage() {
                 password.length < 8 ||
                 password !== confirmPassword ||
                 !specializationId ||
+                hasMedicalCondition === '' ||
+                (hasMedicalCondition === 'yes' && !medicalCondition.trim()) ||
                 (policyRequired && !agreedToPolicy)
               }
             >

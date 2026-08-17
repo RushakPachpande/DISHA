@@ -18,7 +18,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError } from '@/lib/api';
-import { formatDisplayDateTimeRange } from '@/lib/format-datetime';
+import { calendarYmd, combineIstIso, formatDisplayDateTime, formatDisplayDateTimeRange, formatTimeHm } from '@/lib/format-datetime';
 
 type ReviewStatus = 'auto_passed' | 'pending_review' | 'approved' | 'rejected';
 
@@ -37,6 +37,8 @@ type Reflection = {
   scheduledDate: string;
   startsAt: string;
   endsAt: string;
+  startTime?: string;
+  endTime?: string;
   questions: Question[];
   _count: { questions: number; submissions: number };
 };
@@ -65,14 +67,6 @@ function reviewBadge(status: ReviewStatus) {
   return { label: 'Rejected', variant: 'outline' as const };
 }
 
-function toDateInput(value: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return format(d, 'yyyy-MM-dd');
-}
-
 function parseLocalDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
@@ -85,13 +79,6 @@ function parseTime(value: string): Date | null {
   const d = new Date();
   d.setHours(Number(m[1]), Number(m[2]), 0, 0);
   return d;
-}
-
-function combine(dateYmd: string, hm: string) {
-  const [y, mo, d] = dateYmd.split('-').map(Number);
-  const [h, mi] = hm.split(':').map(Number);
-  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
-  return new Date(y, mo - 1, d, h, mi, 0, 0);
 }
 
 async function downloadExport(id: string, title: string, formatType: 'xlsx' | 'csv') {
@@ -138,16 +125,16 @@ export function ReflectionDetailPage() {
   useEffect(() => {
     if (!reflection) return;
     setTitle(reflection.title);
-    setScheduledDate(toDateInput(reflection.scheduledDate));
-    setStartTime(format(new Date(reflection.startsAt), 'HH:mm'));
-    setEndTime(format(new Date(reflection.endsAt), 'HH:mm'));
+    setScheduledDate(calendarYmd(reflection.scheduledDate));
+    setStartTime(reflection.startTime || formatTimeHm(reflection.startsAt));
+    setEndTime(reflection.endTime || formatTimeHm(reflection.endsAt));
   }, [reflection]);
 
   async function saveDetails(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
-    const startsAt = combine(scheduledDate, startTime);
-    const endsAt = combine(scheduledDate, endTime);
+    const startsAt = combineIstIso(scheduledDate, startTime);
+    const endsAt = combineIstIso(scheduledDate, endTime);
     if (!startsAt || !endsAt) {
       toast.error('Enter a scheduled date plus starts at and ends at times');
       return;
@@ -159,8 +146,10 @@ export function ReflectionDetailPage() {
         body: JSON.stringify({
           title: title.trim(),
           scheduledDate,
-          startsAt: startsAt.toISOString(),
-          endsAt: endsAt.toISOString(),
+          startTime,
+          endTime,
+          startsAt,
+          endsAt,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
@@ -492,7 +481,7 @@ export function ReflectionDetailPage() {
                         <div className="text-xs text-muted-foreground">{row.student.email}</div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                        {format(new Date(row.submittedAt), 'dd MMM yyyy HH:mm')}
+                        {formatDisplayDateTime(row.submittedAt)}
                       </TableCell>
                       {questions.map((question) => {
                         const answer = byQuestion[question.id];

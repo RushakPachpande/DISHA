@@ -34,6 +34,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { calendarYmd, formatDisplayDate, todayYmd } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Activity = {
@@ -77,19 +78,11 @@ function emptyForm(): FormState {
     description: '',
     type: 'individual',
     maxMarks: 50,
-    activityDate: format(new Date(), 'yyyy-MM-dd'),
+    activityDate: todayYmd(),
     status: 'draft',
     countsForLeaderboard: true,
     visibleToStudents: true,
   };
-}
-
-function toDateInput(value: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return format(d, 'yyyy-MM-dd');
 }
 
 function parseLocalDate(value: string): Date | null {
@@ -104,7 +97,7 @@ function toForm(a: Activity): FormState {
     description: a.description ?? '',
     type: a.type,
     maxMarks: a.maxMarks,
-    activityDate: toDateInput(a.activityDate),
+    activityDate: calendarYmd(a.activityDate),
     status: a.status,
     countsForLeaderboard: a.countsForLeaderboard,
     visibleToStudents: a.visibleToStudents,
@@ -310,7 +303,7 @@ export function ActivitiesPage() {
                       <TableCell className="font-medium">{a.name}</TableCell>
                       <TableCell className="capitalize">{a.type}</TableCell>
                       <TableCell>{a.maxMarks}</TableCell>
-                      <TableCell>{toDateInput(a.activityDate)}</TableCell>
+                      <TableCell>{formatDisplayDate(a.activityDate)}</TableCell>
                       <TableCell>{a.scoreCount ?? 0}</TableCell>
                       <TableCell>{statusBadge(a.status)}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
@@ -335,7 +328,7 @@ export function ActivitiesPage() {
                   <div>
                     <p className="font-medium">{a.name}</p>
                     <p className="text-sm text-muted-foreground capitalize">
-                      {a.type} · {a.maxMarks} marks · {toDateInput(a.activityDate)}
+                      {a.type} · {a.maxMarks} marks · {formatDisplayDate(a.activityDate)}
                     </p>
                   </div>
                   {statusBadge(a.status)}

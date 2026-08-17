@@ -89,6 +89,7 @@ model Student {
   chairmanVideoPlaybackEnded  Boolean   @default(false) @map("chairman_video_playback_ended")
   chairmanVideoFilename       String?   @map("chairman_video_filename")
   chairmanVideoUrl            String?   @map("chairman_video_url")
+  medicalCondition       String?   @map("medical_condition")
   isActive               Boolean   @default(true) @map("is_active")
   sessionVersion         Int       @default(0) @map("session_version")
   lastLoginAt            DateTime? @map("last_login_at")
