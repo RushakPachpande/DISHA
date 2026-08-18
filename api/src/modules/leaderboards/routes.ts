@@ -24,7 +24,7 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
     const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
-    const isAdmin = req.auth?.typ === 'admin';
+    const isAdmin = req.auth?.role === 'admin';
     if (!canSee(isAdmin, quiz.dailyLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
@@ -49,7 +49,7 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
     const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
-    const isAdmin = req.auth?.typ === 'admin';
+    const isAdmin = req.auth?.role === 'admin';
     if (!canSee(isAdmin, quiz.dailyGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
@@ -72,7 +72,7 @@ leaderboardsRouter.get('/overall/individual', requireAuth, async (req: AuthedReq
   try {
     const quizId = await resolveDailyQuizId(typeof req.query.quizId === 'string' ? req.query.quizId : undefined);
     const quiz = quizId ? await prisma.quiz.findUnique({ where: { id: quizId } }) : null;
-    const isAdmin = req.auth?.typ === 'admin';
+    const isAdmin = req.auth?.role === 'admin';
     if (quiz && !canSee(isAdmin, quiz.overallLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
@@ -87,7 +87,7 @@ leaderboardsRouter.get('/overall/group', requireAuth, async (req: AuthedRequest,
   try {
     const quizId = await resolveDailyQuizId(typeof req.query.quizId === 'string' ? req.query.quizId : undefined);
     const quiz = quizId ? await prisma.quiz.findUnique({ where: { id: quizId } }) : null;
-    const isAdmin = req.auth?.typ === 'admin';
+    const isAdmin = req.auth?.role === 'admin';
     if (quiz && !canSee(isAdmin, quiz.overallGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }

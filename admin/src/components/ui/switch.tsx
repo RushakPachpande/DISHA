@@ -22,7 +22,7 @@ function Switch({
         "transition-colors duration-150",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[size=default]:h-6.25ata-[size=default]:w-[42px]",
+        "data-[size=default]:h-6.25 data-[size=default]:w-10.5",
         "data-[size=sm]:h-5 data-[size=sm]:w-9",
         "data-[state=checked]:bg-primary data-[state=unchecked]:bg-input",
         className
@@ -33,7 +33,7 @@ function Switch({
         data-slot="switch-thumb"
         className={cn(
           "pointer-events-none block rounded-full bg-background shadow-[0_1px_2px_rgb(0_0_0/0.28),0_0_0_1px_rgb(0_0_0/0.06)]",
-          "transition-transform duration-100 will-change-transform",
+          "transition-transform duration-150",
           "group-data-[size=default]/switch:size-5.25 group-data-[size=default]/switch:translate-x-0.5",
           "group-data-[size=default]/switch:data-[state=checked]:translate-x-4.75",
           "group-data-[size=sm]/switch:size-4 group-data-[size=sm]/switch:translate-x-0.5",

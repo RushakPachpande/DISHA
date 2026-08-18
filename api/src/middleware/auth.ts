@@ -101,4 +101,5 @@ export function requireRoles(...roles: JwtRole[]) {
 }
 
 export const requireAdmin = requireRoles('admin');
+export const requireStaff = requireRoles('admin', 'mentor');
 export const requireStudent = requireRoles('student');

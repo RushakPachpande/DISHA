@@ -31,4 +31,3 @@ docker-api-build.log
 # Leftover copies (not part of this product)
 reference-apps
 reference-images
-deploy

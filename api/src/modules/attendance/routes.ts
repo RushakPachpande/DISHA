@@ -11,8 +11,8 @@ import { assertDevMode } from '../../lib/dev-prune.js';
 import {
   encodeAttendanceQrPayload,
   newAttendanceToken,
+  attendanceAdminStatus,
   serializeAdminSession,
-  serializeAttendanceMark,
   sessionIsToday,
   sessionTimesFromInput,
   sessionAttendanceExport,
@@ -211,25 +211,7 @@ attendanceRouter.delete('/admin/:id', requireAuth, requireAdmin, async (req, res
 
 attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const session = await prisma.attendanceSession.findUnique({
-      where: { id: req.params.id },
-      include: {
-        _count: { select: { records: true } },
-        records: {
-          orderBy: { scannedAt: 'desc' },
-          select: {
-            id: true,
-            scannedAt: true,
-            student: { select: { fullName: true, firstName: true, lastName: true, email: true } },
-          },
-        },
-      },
-    });
-    if (!session) throw new AppError(404, 'Session not found');
-    res.json({
-      session: serializeAdminSession(session),
-      recentMarks: session.records.map(serializeAttendanceMark),
-    });
+    res.json(await attendanceAdminStatus(req.params.id));
   } catch (err) {
     next(err);
   }

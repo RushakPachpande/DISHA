@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
-import { getSettings } from './settings.js';
+import { getSettings, type AppSettings } from './settings.js';
 
 export function policiesDir() {
   return path.resolve(env.MEDIA_DIR, 'policies');
@@ -32,14 +32,33 @@ export function sanitizePolicyFilename(original: string) {
   return safe;
 }
 
+export function tryParsePolicyUrl(raw: string) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function resolvePolicyPublicUrl(settings: AppSettings) {
+  if (settings.registrationPolicySourceType === 'URL') {
+    return tryParsePolicyUrl(settings.registrationPolicySourceUrl ?? '');
+  }
+  const filename = settings.registrationPolicyFilename;
+  if (!filename || !policyFileExists(filename)) return null;
+  return `/api/public/policies/${encodeURIComponent(filename)}`;
+}
+
 export async function publicRegistrationPolicy() {
   const settings = await getSettings();
-  const filename = settings.registrationPolicyFilename;
-  const fileReady = Boolean(filename && policyFileExists(filename));
   return {
     enabled: settings.registrationPolicyEnabled,
     label: settings.registrationPolicyLabel,
     message: settings.registrationPolicyMessage,
-    url: fileReady ? `/api/public/policies/${encodeURIComponent(filename!)}` : null,
+    url: resolvePolicyPublicUrl(settings),
   };
 }

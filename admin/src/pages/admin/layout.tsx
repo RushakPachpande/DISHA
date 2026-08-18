@@ -45,6 +45,7 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/lib/auth';
+import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
 
 type NavItem = {
   to: string;
@@ -54,7 +55,7 @@ type NavItem = {
   danger?: boolean;
 };
 
-const groups: { label: string; items: NavItem[] }[] = [
+const adminGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Main',
     items: [
@@ -75,6 +76,8 @@ const groups: { label: string; items: NavItem[] }[] = [
       { to: '/admin/chairman', label: 'Chairman', icon: Video },
       { to: '/admin/reports', label: 'Reports', icon: ClipboardList },
       { to: '/admin/reattempt', label: 'Re-attempt', icon: RotateCcw },
+      { to: '/admin/daily-dashboard/fields', label: 'Mentor dashboard fields', icon: PenLine },
+      { to: '/admin/daily-dashboard/submissions', label: 'Mentor daily logs', icon: ClipboardList },
     ],
   },
   {
@@ -90,7 +93,24 @@ const groups: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-function Nav() {
+const mentorGroups: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Main',
+    items: [
+      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/admin/students', label: 'Students', icon: Users },
+      { to: '/admin/activities', label: 'Activity evaluation', icon: Target },
+      { to: '/admin/daily-dashboard', label: 'Daily dashboard', icon: PenLine },
+      { to: '/admin/leaderboards', label: 'Leaderboard', icon: Trophy },
+    ],
+  },
+  {
+    label: 'Account',
+    items: [{ to: '/admin/profile', label: 'Profile', icon: UserCircle }],
+  },
+];
+
+function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
   const loc = useLocation();
   return (
     <>
@@ -147,9 +167,10 @@ export function AdminLayout() {
   if (!ready) return <BrandLoading />;
   if (!user) return <Navigate to="/admin/login" replace />;
 
+  const navGroups = user.role === 'mentor' ? mentorGroups : adminGroups;
   const crumb =
-    groups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
-    'Admin';
+    navGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
+    (user.role === 'mentor' ? 'Mentor' : 'Admin');
 
   async function onLogout() {
     await logout();
@@ -163,7 +184,7 @@ export function AdminLayout() {
           <BrandMark subtitle={user.name} />
         </SidebarHeader>
         <SidebarContent>
-          <Nav />
+          <Nav groups={navGroups} />
         </SidebarContent>
         <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -176,7 +197,7 @@ export function AdminLayout() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
-        <header className="flex h-14 items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4">
+        <header className="flex min-h-14 items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4">
           <SidebarTrigger />
           <Separator orientation="vertical" className="h-4" />
           <Breadcrumb>
@@ -186,8 +207,11 @@ export function AdminLayout() {
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
-          <div className="ml-auto md:hidden">
-            <ThemeToggle />
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            {user.role === 'admin' ? <LiveAttendanceQrChip /> : null}
+            <div className="md:hidden">
+              <ThemeToggle />
+            </div>
           </div>
         </header>
         <main className="flex-1 overflow-auto p-4 md:p-6">

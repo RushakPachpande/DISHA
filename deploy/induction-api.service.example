@@ -1,0 +1,31 @@
+# systemd unit for PGDM Induction API (production).
+# Prefer PM2 (deploy/ecosystem.config.cjs) on this VPS; this unit is a fallback.
+# 1. Edit paths/user below
+# 2. sudo cp deploy/induction-api.service.example /etc/systemd/system/induction-api.service
+# 3. sudo systemctl daemon-reload
+# 4. sudo systemctl enable --now induction-api
+# 5. sudo systemctl status induction-api
+
+[Unit]
+Description=PGDM Induction API
+After=network.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/html/PGDM/api
+Environment=NODE_ENV=production
+EnvironmentFile=/var/www/html/PGDM/api/.env
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=5
+# Single process — in-process attempt sweeper is not multi-instance safe.
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

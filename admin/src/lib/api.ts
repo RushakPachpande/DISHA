@@ -22,13 +22,36 @@ export function setAuthFailureHandler(handler: AuthFailureHandler | null) {
 
 type AccessTokenGetter = () => string | null;
 type AccessTokenSetter = (token: string | null) => void;
+type RotatedSession = { token: string; user: unknown };
+
+const ACCESS_EXPIRY_SKEW_MS = 10_000;
+
 let getAccessToken: AccessTokenGetter = () => null;
 let setAccessToken: AccessTokenSetter = () => undefined;
-let refreshPromise: Promise<string | null> | null = null;
+let rotatePromise: Promise<RotatedSession | null> | null = null;
 
 export function bindAccessToken(getter: AccessTokenGetter, setter: AccessTokenSetter) {
   getAccessToken = getter;
   setAccessToken = setter;
+}
+
+function decodeJwtPayload(token: string): { exp?: number; typ?: string } | null {
+  try {
+    const segment = token.split('.')[1];
+    if (!segment) return null;
+    const padded = segment.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(padded)) as { exp?: number; typ?: string };
+  } catch {
+    return null;
+  }
+}
+
+export function accessTokenIsFresh(token: string | null | undefined): boolean {
+  if (!token) return false;
+  const payload = decodeJwtPayload(token);
+  if (typeof payload?.exp !== 'number') return false;
+  if (payload.typ && payload.typ !== AUTH_AUDIENCE) return false;
+  return payload.exp * 1000 > Date.now() + ACCESS_EXPIRY_SKEW_MS;
 }
 
 async function postRefresh(): Promise<Response> {
@@ -40,39 +63,52 @@ async function postRefresh(): Promise<Response> {
   });
 }
 
-async function refreshAccessToken(): Promise<string | null> {
-  if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => {
+async function rotateSession(): Promise<RotatedSession | null> {
+  if (rotatePromise) return rotatePromise;
+  rotatePromise = (async () => {
     try {
       const res = await postRefresh();
       if (res.status === 204 || !res.ok) return null;
-      const data = (await res.json()) as { token?: string };
-      if (data.token) {
-        setAccessToken(data.token);
-        return data.token;
-      }
-      return null;
+      const data = (await res.json()) as { token?: string; user?: { role?: string } };
+      if (!data.token || (data.user?.role !== 'admin' && data.user?.role !== 'mentor')) return null;
+      setAccessToken(data.token);
+      return { token: data.token, user: data.user };
     } catch {
       return null;
     } finally {
-      refreshPromise = null;
+      rotatePromise = null;
     }
   })();
-  return refreshPromise;
+  return rotatePromise;
 }
 
-export async function tryBootstrapSession(): Promise<{ token: string; user: unknown } | null> {
-  try {
-    const res = await postRefresh();
-    if (res.status === 204 || !res.ok) return null;
-    const data = (await res.json()) as { token?: string; user?: { role?: string } };
-    if (data.token && data.user && data.user.role === AUTH_AUDIENCE) {
-      return { token: data.token, user: data.user };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+async function refreshAccessToken(): Promise<string | null> {
+  const rotated = await rotateSession();
+  return rotated?.token ?? null;
+}
+
+export async function tryBootstrapSession(): Promise<RotatedSession | null> {
+  return rotateSession();
+}
+
+function rejectExpiredSession(hadToken: boolean): never {
+  const err = new ApiError(401, 'Unauthorized');
+  if (hadToken && authFailureHandler) authFailureHandler(err);
+  throw err;
+}
+
+async function resolveAccessToken(
+  token: string | null | undefined,
+  skipAuthRetry: boolean | undefined,
+  path: string,
+): Promise<string | null> {
+  const bearer = token ?? getAccessToken();
+  if (skipAuthRetry || path === '/api/auth/refresh') return bearer;
+  if (accessTokenIsFresh(bearer)) return bearer;
+  if (!bearer) return null;
+  const next = await refreshAccessToken();
+  if (next) return next;
+  rejectExpiredSession(true);
 }
 
 export async function api<T>(
@@ -80,19 +116,19 @@ export async function api<T>(
   options: RequestInit & { token?: string | null; skipAuthRetry?: boolean } = {},
 ): Promise<T> {
   const { token, headers, skipAuthRetry, ...rest } = options;
-  const bearer = token ?? getAccessToken();
-  const doFetch = (access: string | null | undefined) =>
+  const access = await resolveAccessToken(token, skipAuthRetry, path);
+  const doFetch = (bearer: string | null) =>
     fetch(`${API_URL}${path}`, {
       ...rest,
       credentials: 'include',
       headers: {
         ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        ...(access ? { Authorization: `Bearer ${access}` } : {}),
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
         ...headers,
       },
     });
 
-  let res = await doFetch(bearer);
+  let res = await doFetch(access);
   if (res.status === 401 && !skipAuthRetry && path !== '/api/auth/refresh') {
     const next = await refreshAccessToken();
     if (next) res = await doFetch(next);
@@ -103,14 +139,14 @@ export async function api<T>(
     const data = await res.json();
     if (!res.ok) {
       const err = new ApiError(res.status, data.error || 'Request failed', data.code, data);
-      if (res.status === 401 && authFailureHandler && bearer) authFailureHandler(err);
+      if (res.status === 401 && authFailureHandler && access) authFailureHandler(err);
       throw err;
     }
     return data as T;
   }
   if (!res.ok) {
     const err = new ApiError(res.status, 'Request failed');
-    if (res.status === 401 && authFailureHandler && bearer) authFailureHandler(err);
+    if (res.status === 401 && authFailureHandler && access) authFailureHandler(err);
     throw err;
   }
   return (await res.blob()) as T;

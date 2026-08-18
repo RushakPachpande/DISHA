@@ -150,6 +150,7 @@ export function serializeAttendanceMark(record: {
   id: string;
   scannedAt: Date;
   student: {
+    id: string;
     fullName: string | null;
     firstName: string | null;
     lastName: string | null;
@@ -158,8 +159,52 @@ export function serializeAttendanceMark(record: {
 }) {
   return {
     id: record.id,
+    studentId: record.student.id,
     scannedAt: record.scannedAt,
     studentName: studentDisplayName(record.student),
+  };
+}
+
+function compareStudentName(a: string, b: string) {
+  return a.localeCompare(b, undefined, { sensitivity: 'base' });
+}
+
+export async function attendanceAdminStatus(sessionId: string) {
+  const session = await prisma.attendanceSession.findUnique({
+    where: { id: sessionId },
+    include: {
+      _count: { select: { records: true } },
+      records: {
+        orderBy: { scannedAt: 'desc' },
+        select: {
+          id: true,
+          scannedAt: true,
+          student: { select: { id: true, fullName: true, firstName: true, lastName: true, email: true } },
+        },
+      },
+    },
+  });
+  if (!session) throw new AppError(404, 'Session not found');
+
+  const students = await prisma.student.findMany({
+    select: { id: true, fullName: true, firstName: true, lastName: true, email: true },
+  });
+  const presentIds = new Set(session.records.map((record) => record.student.id));
+  const registeredCount = students.length;
+  const presentCount = session._count.records;
+  const absentStudents = students
+    .filter((student) => !presentIds.has(student.id))
+    .map((student) => ({ id: student.id, studentName: studentDisplayName(student) }))
+    .sort((a, b) => compareStudentName(a.studentName, b.studentName));
+
+  return {
+    session: {
+      ...serializeAdminSession(session),
+      registeredCount,
+      absentCount: Math.max(0, registeredCount - presentCount),
+    },
+    recentMarks: session.records.map(serializeAttendanceMark),
+    absentStudents,
   };
 }
 

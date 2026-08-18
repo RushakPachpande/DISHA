@@ -12,8 +12,16 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
 
+type GroupMember = { id: string; fullName: string };
+
 type Dashboard = {
-  group: { id: string; name: string; memberCount: number; capacity: number } | null;
+  group: {
+    id: string;
+    name: string;
+    memberCount: number;
+    capacity: number;
+    members: GroupMember[];
+  } | null;
   attendance: { sessionId: string; name: string; status: string; startsAt: string; endsAt: string } | null;
   attendanceMarkedToday: boolean;
   quiz: {
@@ -135,6 +143,28 @@ export function HomePage() {
                 {d.group.memberCount} / {d.group.capacity} members
                 {d.ranks.groupRank ? ` · Rank #${d.ranks.groupRank}` : ''}
               </p>
+              {d.group.members.length > 0 ? (
+                <ul className="flex flex-col gap-1.5 border-t pt-3">
+                  {d.group.members.map((member) => {
+                    const isSelf = member.id === user?.id;
+                    return (
+                      <li
+                        key={member.id}
+                        className="flex items-center justify-between gap-2 text-sm"
+                      >
+                        <span className={isSelf ? 'font-medium text-primary' : 'text-foreground'}>
+                          {member.fullName}
+                        </span>
+                        {isSelf ? (
+                          <Badge variant="secondary" className="shrink-0 text-xs">
+                            You
+                          </Badge>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Choose your group to unlock group competition.</p>

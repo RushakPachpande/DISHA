@@ -7,12 +7,14 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { revokeAdminSessions } from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
-import { requireAdmin, requireAuth, type AuthedRequest } from '../../middleware/auth.js';
+import { requireAdmin, requireAuth, requireStaff, type AuthedRequest } from '../../middleware/auth.js';
+import { writeAudit } from '../../lib/audit.js';
 import { getSettings, upsertSettings } from '../../lib/settings.js';
 import {
   ensurePoliciesDir,
   policiesDir,
   sanitizePolicyFilename,
+  tryParsePolicyUrl,
 } from '../../lib/policy.js';
 
 ensurePoliciesDir();
@@ -32,22 +34,42 @@ const policyUpload = multer({
   },
 });
 
-const settingsSchema = z.object({
-  chairmanVideoEnabled: z.boolean().optional(),
-  genericFallbackEnabled: z.boolean().optional(),
-  genericVideoFilename: z.string().optional(),
-  defaultGroupCapacity: z.number().int().min(1).max(200).optional(),
-  attendanceLocationEnabled: z.boolean().optional(),
-  campusLatitude: z.number().optional(),
-  campusLongitude: z.number().optional(),
-  geofenceRadiusMeters: z.number().int().min(20).max(2000).optional(),
-  registrationPolicyEnabled: z.boolean().optional(),
-  registrationPolicyLabel: z.string().trim().min(1).max(80).optional(),
-  registrationPolicyMessage: z
-    .union([z.string().trim().max(500), z.null()])
-    .optional()
-    .transform((value) => (value === '' ? null : value)),
-});
+const settingsSchema = z
+  .object({
+    chairmanVideoEnabled: z.boolean().optional(),
+    genericFallbackEnabled: z.boolean().optional(),
+    genericVideoFilename: z.string().optional(),
+    defaultGroupCapacity: z.number().int().min(1).max(200).optional(),
+    attendanceLocationEnabled: z.boolean().optional(),
+    campusLatitude: z.number().optional(),
+    campusLongitude: z.number().optional(),
+    geofenceRadiusMeters: z.number().int().min(20).max(2000).optional(),
+    registrationPolicyEnabled: z.boolean().optional(),
+    registrationPolicyLabel: z.string().trim().min(1).max(80).optional(),
+    registrationPolicyMessage: z
+      .union([z.string().trim().max(500), z.null()])
+      .optional()
+      .transform((value) => (value === '' ? null : value)),
+    registrationPolicySourceType: z.enum(['FILE', 'URL']).optional(),
+    registrationPolicySourceUrl: z
+      .union([z.string().trim().max(2000), z.null()])
+      .optional()
+      .transform((value) => (value === '' || value == null ? null : value)),
+  })
+  .superRefine((value, ctx) => {
+    if (value.registrationPolicySourceType !== 'URL' || !value.registrationPolicySourceUrl) return;
+    if (tryParsePolicyUrl(value.registrationPolicySourceUrl)) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Enter a valid http or https URL',
+      path: ['registrationPolicySourceUrl'],
+    });
+  })
+  .transform((value) => {
+    if (!value.registrationPolicySourceUrl) return value;
+    const parsed = tryParsePolicyUrl(value.registrationPolicySourceUrl);
+    return parsed ? { ...value, registrationPolicySourceUrl: parsed } : value;
+  });
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
@@ -55,24 +77,47 @@ const changePasswordSchema = z.object({
   confirmPassword: z.string().min(8),
 });
 
-const createAdminSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  email: z.string().trim().email().max(200),
-  password: z.string().min(8),
-  confirmPassword: z.string().min(8),
-});
+const createAdminSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    email: z.string().trim().email().max(200),
+    password: z.string().min(8),
+    confirmPassword: z.string().min(8),
+    role: z.enum(['admin', 'mentor']).optional().default('admin'),
+    groupId: z.string().uuid().optional().nullable(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.role === 'mentor' && !value.groupId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Assign a group to the mentor',
+        path: ['groupId'],
+      });
+    }
+    if (value.role === 'admin' && value.groupId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Administrators are not assigned to a group',
+        path: ['groupId'],
+      });
+    }
+  });
 
 const patchAdminSchema = z.object({
-  isActive: z.boolean(),
+  isActive: z.boolean().optional(),
+  groupId: z.string().uuid().nullable().optional(),
 });
 
 const adminSelect = {
   id: true,
   email: true,
   name: true,
+  role: true,
+  groupId: true,
   isActive: true,
   lastLoginAt: true,
   createdAt: true,
+  group: { select: { id: true, name: true, code: true } },
 } as const;
 
 function normalizeEmail(email: string) {
@@ -83,11 +128,38 @@ function publicAdmin(admin: {
   id: string;
   email: string;
   name: string;
+  role: 'admin' | 'mentor';
+  groupId: string | null;
   isActive: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
+  group: { id: string; name: string; code: string } | null;
 }) {
-  return admin;
+  return {
+    id: admin.id,
+    email: admin.email,
+    name: admin.name,
+    role: admin.role,
+    groupId: admin.groupId,
+    groupName: admin.group?.name ?? null,
+    groupCode: admin.group?.code ?? null,
+    isActive: admin.isActive,
+    lastLoginAt: admin.lastLoginAt,
+    createdAt: admin.createdAt,
+  };
+}
+
+async function assertGroupAvailable(groupId: string, exceptUserId?: string) {
+  const group = await prisma.group.findUnique({ where: { id: groupId } });
+  if (!group) throw new AppError(404, 'Group not found');
+  const taken = await prisma.adminUser.findFirst({
+    where: {
+      groupId,
+      role: 'mentor',
+      ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
+    },
+  });
+  if (taken) throw new AppError(409, 'This group already has a mentor', 'GROUP_ASSIGNED');
 }
 
 export const adminRouter = Router();
@@ -125,7 +197,10 @@ adminRouter.post(
         const oldPath = `${policiesDir()}/${previous.registrationPolicyFilename}`;
         fs.unlink(oldPath, () => undefined);
       }
-      const settings = await upsertSettings({ registrationPolicyFilename: req.file.filename });
+      const settings = await upsertSettings({
+        registrationPolicyFilename: req.file.filename,
+        registrationPolicySourceType: 'FILE',
+      });
       res.json({ settings, filename: req.file.filename });
     } catch (err) {
       next(err);
@@ -150,7 +225,7 @@ adminRouter.get('/stats', requireAuth, requireAdmin, async (_req, res, next) => 
 adminRouter.post(
   '/account/password',
   requireAuth,
-  requireAdmin,
+  requireStaff,
   validateBody(changePasswordSchema),
   async (req: AuthedRequest, res, next) => {
     try {
@@ -209,17 +284,36 @@ adminRouter.post(
       }
       const email = normalizeEmail(body.email);
       const existing = await prisma.adminUser.findUnique({ where: { email } });
-      if (existing) throw new AppError(409, 'An admin with this email already exists', 'DUPLICATE_EMAIL');
+      if (existing) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+
+      const role = body.role ?? 'admin';
+      const groupId = role === 'mentor' ? body.groupId ?? null : null;
+      if (role === 'mentor') {
+        if (!groupId) throw new AppError(400, 'Assign a group to the mentor');
+        await assertGroupAvailable(groupId);
+      }
 
       const admin = await prisma.adminUser.create({
         data: {
           email,
           name: body.name.trim(),
           passwordHash: await bcrypt.hash(body.password, 10),
+          role,
+          groupId,
           isActive: true,
         },
         select: adminSelect,
       });
+      if (role === 'mentor' && groupId) {
+        await writeAudit({
+          actorId: (req as AuthedRequest).auth!.sub,
+          actorRole: 'admin',
+          action: 'mentor.group.assign',
+          entityType: 'AdminUser',
+          entityId: admin.id,
+          metadata: { groupId },
+        });
+      }
       res.status(201).json({ admin: publicAdmin(admin) });
     } catch (err) {
       next(err);
@@ -236,33 +330,56 @@ adminRouter.patch(
     try {
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Admin id is required');
-      const { isActive } = req.body as z.infer<typeof patchAdminSchema>;
+      const body = req.body as z.infer<typeof patchAdminSchema>;
       const selfId = req.auth!.sub;
 
       const target = await prisma.adminUser.findUnique({ where: { id } });
       if (!target) throw new AppError(404, 'Admin not found');
 
-      if (!isActive) {
+      if (body.groupId !== undefined) {
+        if (target.role !== 'mentor') {
+          throw new AppError(400, 'Only mentors can be assigned to a group');
+        }
+        if (body.groupId) await assertGroupAvailable(body.groupId, id);
+      }
+
+      if (body.isActive === false) {
         if (target.id === selfId) {
           throw new AppError(400, 'You cannot deactivate your own account');
         }
-        const activeCount = await prisma.adminUser.count({ where: { isActive: true } });
-        if (target.isActive && activeCount <= 1) {
-          throw new AppError(400, 'Cannot deactivate the last active admin');
+        if (target.role === 'admin') {
+          const activeCount = await prisma.adminUser.count({
+            where: { isActive: true, role: 'admin' },
+          });
+          if (target.isActive && activeCount <= 1) {
+            throw new AppError(400, 'Cannot deactivate the last active admin');
+          }
         }
       }
 
+      const previousGroupId = target.groupId;
       const admin = await prisma.adminUser.update({
         where: { id },
         data: {
-          isActive,
-          ...(!isActive ? { sessionVersion: { increment: 1 } } : {}),
+          ...(body.isActive != null ? { isActive: body.isActive } : {}),
+          ...(body.groupId !== undefined ? { groupId: body.groupId } : {}),
+          ...(body.isActive === false ? { sessionVersion: { increment: 1 } } : {}),
         },
         select: adminSelect,
       });
 
-      if (!isActive) {
+      if (body.isActive === false) {
         await revokeAdminSessions(id);
+      }
+      if (body.groupId !== undefined && body.groupId !== previousGroupId) {
+        await writeAudit({
+          actorId: selfId,
+          actorRole: 'admin',
+          action: 'mentor.group.reassign',
+          entityType: 'AdminUser',
+          entityId: id,
+          metadata: { fromGroupId: previousGroupId, toGroupId: body.groupId },
+        });
       }
 
       res.json({ admin: publicAdmin(admin) });

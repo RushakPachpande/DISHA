@@ -9,10 +9,18 @@ import {
   type ReactNode,
 } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import { api, ApiError, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
 import { clearQueryCache } from './query-client';
+import { clearAttendanceQrSession } from './attendance-qr-session';
 
-export type AdminUser = { id: string; email: string; name: string; role: 'admin' };
+export type AdminUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'mentor';
+  groupId?: string | null;
+  groupName?: string | null;
+};
 
 type AuthState = {
   token: string | null;
@@ -30,7 +38,7 @@ function load(): { token: string; user: AdminUser } | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { token: string; user: AdminUser };
-    if (!parsed?.token || parsed.user?.role !== 'admin') {
+    if (!parsed?.token || (parsed.user?.role !== 'admin' && parsed.user?.role !== 'mentor')) {
       sessionStorage.removeItem(STORAGE_KEY);
       return null;
     }
@@ -60,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     tokenRef.current = null;
     sessionStorage.removeItem(STORAGE_KEY);
+    clearAttendanceQrSession();
     clearQueryCache();
   }, []);
 
@@ -69,6 +78,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (next) => {
         tokenRef.current = next;
         setToken(next);
+        const raw = sessionStorage.getItem(STORAGE_KEY);
+        if (next && raw) {
+          try {
+            const parsed = JSON.parse(raw) as { user: AdminUser };
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: next, user: parsed.user }));
+          } catch {
+            /* ignore */
+          }
+        }
       },
     );
   }, []);
@@ -84,9 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      if (!tokenRef.current) {
+      if (!accessTokenIsFresh(tokenRef.current)) {
         const boot = await tryBootstrapSession();
-        if (boot && !cancelled) persist(boot.token, boot.user as AdminUser);
+        if (cancelled) return;
+        if (boot) persist(boot.token, boot.user as AdminUser);
+        else if (tokenRef.current) clear();
       }
       if (tokenRef.current && !cancelled) {
         try {
