@@ -33,8 +33,43 @@ type PolicyInfo = {
   url: string | null;
 };
 
-const DEFAULT_LINK_TEXT = 'Terms & Conditions';
+const DEFAULT_POLICY_LABEL = 'Terms & Conditions';
 const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline';
+
+type AgreementPart = { type: 'text' | 'link'; value: string };
+
+function defaultAgreementMessage(label: string) {
+  return `I have read and agree to the ${label}`;
+}
+
+function partsFromLegacyAnchors(message: string): AgreementPart[] {
+  return message.split(/<a>(.*?)<\/a>/gi).map((value, index) => ({
+    type: index % 2 === 1 ? 'link' : 'text',
+    value,
+  }));
+}
+
+function partsFromHighlight(text: string, highlight: string): AgreementPart[] {
+  const idx = text.toLowerCase().indexOf(highlight.toLowerCase());
+  if (idx < 0) {
+    return [
+      { type: 'text', value: `${text} ` },
+      { type: 'link', value: highlight },
+    ];
+  }
+  return [
+    { type: 'text', value: text.slice(0, idx) },
+    { type: 'link', value: text.slice(idx, idx + highlight.length) },
+    { type: 'text', value: text.slice(idx + highlight.length) },
+  ];
+}
+
+function agreementParts(message: string | null | undefined, label: string): AgreementPart[] {
+  const highlight = label.trim() || DEFAULT_POLICY_LABEL;
+  const trimmed = message?.trim() ?? '';
+  if (trimmed && /<a>.*?<\/a>/i.test(trimmed)) return partsFromLegacyAnchors(trimmed);
+  return partsFromHighlight(trimmed || defaultAgreementMessage(highlight), highlight);
+}
 type FieldKey =
   | 'firstName'
   | 'lastName'
@@ -62,25 +97,24 @@ function PolicyLink({ href, children }: { href: string | null; children: string 
   );
 }
 
-function PolicyAgreementLabel({ message, url }: { message: string | null | undefined; url: string | null }) {
-  const trimmed = message?.trim() ?? '';
-  if (!trimmed) {
-    return (
-      <span>
-        I have read and agree to the <PolicyLink href={url}>{DEFAULT_LINK_TEXT}</PolicyLink>
-      </span>
-    );
-  }
-  const parts = trimmed.split(/<a>(.*?)<\/a>/gi);
+function PolicyAgreementLabel({
+  message,
+  label,
+  url,
+}: {
+  message: string | null | undefined;
+  label: string | undefined;
+  url: string | null;
+}) {
   return (
     <span>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
+      {agreementParts(message, label ?? '').map((part, index) =>
+        part.type === 'link' ? (
           <PolicyLink key={index} href={url}>
-            {part}
+            {part.value}
           </PolicyLink>
         ) : (
-          part
+          part.value
         ),
       )}
     </span>
@@ -420,7 +454,11 @@ export function RegisterPage() {
                       disabled={busy}
                     />
                     <span>
-                      <PolicyAgreementLabel message={policy.data?.message} url={policyUrl} />
+                      <PolicyAgreementLabel
+                        message={policy.data?.message}
+                        label={policy.data?.label}
+                        url={policyUrl}
+                      />
                     </span>
                   </label>
                   {errors.policy ? <p className="text-sm text-destructive">{errors.policy}</p> : null}

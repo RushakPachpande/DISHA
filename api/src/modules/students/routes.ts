@@ -130,7 +130,17 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
   try {
     const student = await prisma.student.findUnique({
       where: { id: req.auth!.sub },
-      include: { specialization: true, group: { include: { students: { select: { id: true } } } } },
+      include: {
+        specialization: true,
+        group: {
+          include: {
+            students: {
+              select: { id: true, fullName: true },
+              orderBy: { fullName: 'asc' },
+            },
+          },
+        },
+      },
     });
     if (!student) throw new AppError(404, 'Student not found');
     const assigned = await ensureStudentChairmanAssignment(student);
@@ -207,6 +217,10 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             code: assigned.group.code,
             capacity: assigned.group.capacity,
             memberCount: assigned.group.students.length,
+            members: assigned.group.students.map((member) => ({
+              id: member.id,
+              fullName: member.fullName,
+            })),
           }
         : null,
       attendance: attendanceCtx.session

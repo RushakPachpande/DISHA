@@ -4,14 +4,18 @@ import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError, assetUrl } from '@/lib/api';
+
+type PolicySourceType = 'FILE' | 'URL';
 
 type Settings = {
   chairmanVideoEnabled: boolean;
@@ -26,7 +30,103 @@ type Settings = {
   registrationPolicyFilename: string | null;
   registrationPolicyLabel: string;
   registrationPolicyMessage: string | null;
+  registrationPolicySourceType: PolicySourceType;
+  registrationPolicySourceUrl: string | null;
 };
+
+const DEFAULT_POLICY_LABEL = 'Terms & Conditions';
+const DEFAULT_POLICY_MESSAGE = 'I have read and agree to the Terms & Conditions';
+const POLICY_LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline';
+
+type AgreementPart = { type: 'text' | 'link'; value: string };
+
+function defaultAgreementMessage(label: string) {
+  return `I have read and agree to the ${label}`;
+}
+
+function partsFromLegacyAnchors(message: string): AgreementPart[] {
+  return message.split(/<a>(.*?)<\/a>/gi).map((value, index) => ({
+    type: index % 2 === 1 ? 'link' : 'text',
+    value,
+  }));
+}
+
+function partsFromHighlight(text: string, highlight: string): AgreementPart[] {
+  const idx = text.toLowerCase().indexOf(highlight.toLowerCase());
+  if (idx < 0) {
+    return [
+      { type: 'text', value: `${text} ` },
+      { type: 'link', value: highlight },
+    ];
+  }
+  return [
+    { type: 'text', value: text.slice(0, idx) },
+    { type: 'link', value: text.slice(idx, idx + highlight.length) },
+    { type: 'text', value: text.slice(idx + highlight.length) },
+  ];
+}
+
+function agreementParts(message: string | null | undefined, label: string): AgreementPart[] {
+  const highlight = label.trim() || DEFAULT_POLICY_LABEL;
+  const trimmed = message?.trim() ?? '';
+  if (trimmed && /<a>.*?<\/a>/i.test(trimmed)) return partsFromLegacyAnchors(trimmed);
+  return partsFromHighlight(trimmed || defaultAgreementMessage(highlight), highlight);
+}
+
+function PolicyPreviewLabel({
+  message,
+  label,
+  href,
+}: {
+  message: string | null;
+  label: string;
+  href: string | null;
+}) {
+  return (
+    <span>
+      {agreementParts(message, label).map((part, index) =>
+        part.type === 'link' ? (
+          href ? (
+            <a key={index} href={href} target="_blank" rel="noopener noreferrer" className={POLICY_LINK_CLASS}>
+              {part.value}
+            </a>
+          ) : (
+            <span key={index} className={POLICY_LINK_CLASS}>
+              {part.value}
+            </span>
+          )
+        ) : (
+          <span key={index}>{part.value}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
+function policyDocumentHref(form: SettingsForm) {
+  if (form.registrationPolicySourceType === 'URL') {
+    const raw = form.registrationPolicySourceUrl?.trim() ?? '';
+    return raw.startsWith('http://') || raw.startsWith('https://') ? raw : null;
+  }
+  if (!form.registrationPolicyFilename) return null;
+  return assetUrl(`/api/public/policies/${encodeURIComponent(form.registrationPolicyFilename)}`);
+}
+
+function policySourceReady(form: SettingsForm) {
+  if (form.registrationPolicySourceType === 'URL') {
+    return Boolean(form.registrationPolicySourceUrl?.trim());
+  }
+  return Boolean(form.registrationPolicyFilename);
+}
+
+function isHttpUrl(raw: string) {
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 type SettingsForm = Omit<Settings, 'campusLatitude' | 'campusLongitude'> & {
   campusLatitude: string;
@@ -38,6 +138,9 @@ function toForm(settings: Settings): SettingsForm {
     ...settings,
     campusLatitude: String(settings.campusLatitude),
     campusLongitude: String(settings.campusLongitude),
+    registrationPolicyLabel: settings.registrationPolicyLabel || DEFAULT_POLICY_LABEL,
+    registrationPolicySourceType: settings.registrationPolicySourceType ?? 'FILE',
+    registrationPolicySourceUrl: settings.registrationPolicySourceUrl ?? null,
   };
 }
 
@@ -80,7 +183,7 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description="Campus geofence, group defaults, registration policy, and chairman video fallback." />
+      <PageHeader title="Settings" description="Campus geofence, group defaults, terms and conditions, and chairman video fallback." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
@@ -171,8 +274,8 @@ export function SettingsPage() {
         </Card>
         <Card className="md:col-span-2">
           <CardHeader>
-            <CardTitle>Registration policy</CardTitle>
-            <CardDescription>Students must agree to this PDF before creating an account.</CardDescription>
+            <CardTitle>Terms & Conditions</CardTitle>
+            <CardDescription>Students must agree before creating an account.</CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup className="gap-4">
@@ -184,66 +287,143 @@ export function SettingsPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel>Agreement message (optional)</FieldLabel>
+                <FieldLabel>Agreement text</FieldLabel>
                 <Textarea
                   value={form.registrationPolicyMessage ?? ''}
                   onChange={(e) => set('registrationPolicyMessage', e.target.value || null)}
-                  placeholder="I agree that I have read and understood the <a>Terms & Conditions</a>"
+                  placeholder={DEFAULT_POLICY_MESSAGE}
                   rows={3}
                 />
-                <p className="text-sm text-muted-foreground">
-                  Leave blank for the default text. Wrap the PDF link text in {'<a>…</a>'}.
-                </p>
+                <p className="text-sm text-muted-foreground">Leave blank for the default sentence.</p>
               </Field>
               <Field>
-                <FieldLabel>Policy PDF</FieldLabel>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Input
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    disabled={uploadingPolicy}
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (!file) return;
-                      setUploadingPolicy(true);
-                      try {
-                        const body = new FormData();
-                        body.append('file', file);
-                        const res = await api<{ settings: Settings; filename: string }>(
-                          '/api/admin/settings/policy',
-                          { method: 'POST', body },
-                        );
-                        setForm((prev) =>
-                          prev ? { ...prev, registrationPolicyFilename: res.settings.registrationPolicyFilename } : prev,
-                        );
-                        await qc.invalidateQueries({ queryKey: ['settings'] });
-                        toast.success('Policy PDF uploaded');
-                      } catch (err) {
-                        toast.error(err instanceof ApiError ? err.message : 'Upload failed');
-                      } finally {
-                        setUploadingPolicy(false);
-                      }
-                    }}
-                  />
-                  {uploadingPolicy ? <Spinner /> : null}
-                </div>
-                {form.registrationPolicyFilename ? (
-                  <p className="text-sm text-muted-foreground">
-                    Current file:{' '}
-                    <a
-                      href={assetUrl(`/api/public/policies/${encodeURIComponent(form.registrationPolicyFilename)}`) ?? '#'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium text-primary underline-offset-4 hover:underline"
-                    >
-                      {form.registrationPolicyFilename}
-                    </a>
-                  </p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No PDF uploaded yet.</p>
-                )}
+                <FieldLabel>Highlight text</FieldLabel>
+                <Input
+                  value={form.registrationPolicyLabel}
+                  onChange={(e) => set('registrationPolicyLabel', e.target.value)}
+                  placeholder={DEFAULT_POLICY_LABEL}
+                />
+                <p className="text-sm text-muted-foreground">
+                  These words become the clickable link. They should appear in the agreement text.
+                </p>
               </Field>
+              <div className="rounded-lg border bg-muted/30 p-3">
+                <p className="mb-2 text-xs font-medium text-muted-foreground">Student preview</p>
+                <label className="flex items-start gap-3 text-sm leading-snug">
+                  <Checkbox checked className="pointer-events-none mt-0.5" tabIndex={-1} />
+                  <PolicyPreviewLabel
+                    message={form.registrationPolicyMessage}
+                    label={form.registrationPolicyLabel}
+                    href={policyDocumentHref(form)}
+                  />
+                </label>
+              </div>
+              <Field>
+                <FieldLabel>Document source</FieldLabel>
+                <RadioGroup
+                  className="flex flex-row gap-4"
+                  value={form.registrationPolicySourceType}
+                  onValueChange={(value) => set('registrationPolicySourceType', value as PolicySourceType)}
+                >
+                  <label className="flex items-center gap-2 text-sm">
+                    <RadioGroupItem value="FILE" id="policy-src-file" />
+                    Upload PDF
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <RadioGroupItem value="URL" id="policy-src-url" />
+                    External link
+                  </label>
+                </RadioGroup>
+              </Field>
+              {form.registrationPolicySourceType === 'FILE' ? (
+                <Field>
+                  <FieldLabel>Policy PDF</FieldLabel>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <Input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      disabled={uploadingPolicy}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingPolicy(true);
+                        try {
+                          const body = new FormData();
+                          body.append('file', file);
+                          const res = await api<{ settings: Settings; filename: string }>(
+                            '/api/admin/settings/policy',
+                            { method: 'POST', body },
+                          );
+                          setForm((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  registrationPolicyFilename: res.settings.registrationPolicyFilename,
+                                  registrationPolicySourceType: res.settings.registrationPolicySourceType,
+                                }
+                              : prev,
+                          );
+                          await qc.invalidateQueries({ queryKey: ['settings'] });
+                          toast.success('Policy PDF uploaded');
+                        } catch (err) {
+                          toast.error(err instanceof ApiError ? err.message : 'Upload failed');
+                        } finally {
+                          setUploadingPolicy(false);
+                        }
+                      }}
+                    />
+                    {uploadingPolicy ? <Spinner /> : null}
+                  </div>
+                  {form.registrationPolicyFilename ? (
+                    <p className="text-sm text-muted-foreground">
+                      Current file:{' '}
+                      <a
+                        href={assetUrl(`/api/public/policies/${encodeURIComponent(form.registrationPolicyFilename)}`) ?? '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={POLICY_LINK_CLASS}
+                      >
+                        {form.registrationPolicyFilename}
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No PDF uploaded yet.</p>
+                  )}
+                </Field>
+              ) : (
+                <Field>
+                  <FieldLabel>Document URL</FieldLabel>
+                  <Input
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    placeholder="https://example.com/terms.pdf"
+                    value={form.registrationPolicySourceUrl ?? ''}
+                    onChange={(e) => set('registrationPolicySourceUrl', e.target.value || null)}
+                  />
+                  {policyDocumentHref(form) ? (
+                    <p className="text-sm text-muted-foreground">
+                      <a
+                        href={policyDocumentHref(form) ?? '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={POLICY_LINK_CLASS}
+                      >
+                        Open link
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Paste an http or https link to the terms document.</p>
+                  )}
+                </Field>
+              )}
+              {form.registrationPolicyEnabled && !policySourceReady(form) ? (
+                <p className="text-sm text-destructive">
+                  Agreement is required, but no document is attached yet. Students will see the checkbox without a
+                  clickable link.
+                </p>
+              ) : null}
             </FieldGroup>
           </CardContent>
         </Card>
@@ -261,9 +441,24 @@ export function SettingsPage() {
               toast.error('Enter valid campus latitude and longitude');
               return;
             }
+            const policyUrl = form.registrationPolicySourceUrl?.trim() ?? '';
+            if (form.registrationPolicySourceType === 'URL' && policyUrl && !isHttpUrl(policyUrl)) {
+              toast.error('Enter a valid http or https URL');
+              return;
+            }
+            if (!form.registrationPolicyLabel.trim()) {
+              toast.error('Enter highlight text for Terms & Conditions');
+              return;
+            }
             await api('/api/admin/settings', {
               method: 'PUT',
-              body: JSON.stringify({ ...form, campusLatitude, campusLongitude }),
+              body: JSON.stringify({
+                ...form,
+                campusLatitude,
+                campusLongitude,
+                registrationPolicyLabel: form.registrationPolicyLabel.trim(),
+                registrationPolicySourceUrl: policyUrl || null,
+              }),
             });
             await qc.invalidateQueries({ queryKey: ['settings'] });
             toast.success('Settings saved');

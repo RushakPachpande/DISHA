@@ -1,5 +1,7 @@
 import { prisma } from './prisma.js';
 
+export type PolicySourceType = 'FILE' | 'URL';
+
 export type AppSettings = {
   chairmanVideoEnabled: boolean;
   genericFallbackEnabled: boolean;
@@ -13,6 +15,8 @@ export type AppSettings = {
   registrationPolicyFilename: string | null;
   registrationPolicyLabel: string;
   registrationPolicyMessage: string | null;
+  registrationPolicySourceType: PolicySourceType;
+  registrationPolicySourceUrl: string | null;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -27,8 +31,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   registrationPolicyEnabled: false,
   registrationPolicyFilename: null,
   registrationPolicyLabel: 'Terms & Conditions',
-  registrationPolicyMessage: null,
+  registrationPolicyMessage: 'I have read and agree to the Terms & Conditions',
+  registrationPolicySourceType: 'FILE',
+  registrationPolicySourceUrl: null,
 };
+
+function nullableSetting(value: unknown): string | null {
+  if (value == null || value === '') return null;
+  return String(value);
+}
+
+function policySourceType(value: unknown): PolicySourceType {
+  return value === 'URL' ? 'URL' : 'FILE';
+}
 
 export async function getSettings(): Promise<AppSettings> {
   const rows = await prisma.systemSetting.findMany();
@@ -47,17 +62,12 @@ export async function getSettings(): Promise<AppSettings> {
     registrationPolicyEnabled: Boolean(
       map.registrationPolicyEnabled ?? DEFAULT_SETTINGS.registrationPolicyEnabled,
     ),
-    registrationPolicyFilename:
-      map.registrationPolicyFilename == null || map.registrationPolicyFilename === ''
-        ? null
-        : String(map.registrationPolicyFilename),
-    registrationPolicyLabel: String(
-      map.registrationPolicyLabel ?? DEFAULT_SETTINGS.registrationPolicyLabel,
-    ),
-    registrationPolicyMessage:
-      map.registrationPolicyMessage == null || map.registrationPolicyMessage === ''
-        ? null
-        : String(map.registrationPolicyMessage),
+    registrationPolicyFilename: nullableSetting(map.registrationPolicyFilename),
+    registrationPolicyLabel:
+      String(map.registrationPolicyLabel || DEFAULT_SETTINGS.registrationPolicyLabel),
+    registrationPolicyMessage: nullableSetting(map.registrationPolicyMessage),
+    registrationPolicySourceType: policySourceType(map.registrationPolicySourceType),
+    registrationPolicySourceUrl: nullableSetting(map.registrationPolicySourceUrl),
   };
 }
 

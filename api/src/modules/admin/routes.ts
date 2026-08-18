@@ -13,6 +13,7 @@ import {
   ensurePoliciesDir,
   policiesDir,
   sanitizePolicyFilename,
+  tryParsePolicyUrl,
 } from '../../lib/policy.js';
 
 ensurePoliciesDir();
@@ -32,22 +33,42 @@ const policyUpload = multer({
   },
 });
 
-const settingsSchema = z.object({
-  chairmanVideoEnabled: z.boolean().optional(),
-  genericFallbackEnabled: z.boolean().optional(),
-  genericVideoFilename: z.string().optional(),
-  defaultGroupCapacity: z.number().int().min(1).max(200).optional(),
-  attendanceLocationEnabled: z.boolean().optional(),
-  campusLatitude: z.number().optional(),
-  campusLongitude: z.number().optional(),
-  geofenceRadiusMeters: z.number().int().min(20).max(2000).optional(),
-  registrationPolicyEnabled: z.boolean().optional(),
-  registrationPolicyLabel: z.string().trim().min(1).max(80).optional(),
-  registrationPolicyMessage: z
-    .union([z.string().trim().max(500), z.null()])
-    .optional()
-    .transform((value) => (value === '' ? null : value)),
-});
+const settingsSchema = z
+  .object({
+    chairmanVideoEnabled: z.boolean().optional(),
+    genericFallbackEnabled: z.boolean().optional(),
+    genericVideoFilename: z.string().optional(),
+    defaultGroupCapacity: z.number().int().min(1).max(200).optional(),
+    attendanceLocationEnabled: z.boolean().optional(),
+    campusLatitude: z.number().optional(),
+    campusLongitude: z.number().optional(),
+    geofenceRadiusMeters: z.number().int().min(20).max(2000).optional(),
+    registrationPolicyEnabled: z.boolean().optional(),
+    registrationPolicyLabel: z.string().trim().min(1).max(80).optional(),
+    registrationPolicyMessage: z
+      .union([z.string().trim().max(500), z.null()])
+      .optional()
+      .transform((value) => (value === '' ? null : value)),
+    registrationPolicySourceType: z.enum(['FILE', 'URL']).optional(),
+    registrationPolicySourceUrl: z
+      .union([z.string().trim().max(2000), z.null()])
+      .optional()
+      .transform((value) => (value === '' || value == null ? null : value)),
+  })
+  .superRefine((value, ctx) => {
+    if (value.registrationPolicySourceType !== 'URL' || !value.registrationPolicySourceUrl) return;
+    if (tryParsePolicyUrl(value.registrationPolicySourceUrl)) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Enter a valid http or https URL',
+      path: ['registrationPolicySourceUrl'],
+    });
+  })
+  .transform((value) => {
+    if (!value.registrationPolicySourceUrl) return value;
+    const parsed = tryParsePolicyUrl(value.registrationPolicySourceUrl);
+    return parsed ? { ...value, registrationPolicySourceUrl: parsed } : value;
+  });
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
@@ -125,7 +146,10 @@ adminRouter.post(
         const oldPath = `${policiesDir()}/${previous.registrationPolicyFilename}`;
         fs.unlink(oldPath, () => undefined);
       }
-      const settings = await upsertSettings({ registrationPolicyFilename: req.file.filename });
+      const settings = await upsertSettings({
+        registrationPolicyFilename: req.file.filename,
+        registrationPolicySourceType: 'FILE',
+      });
       res.json({ settings, filename: req.file.filename });
     } catch (err) {
       next(err);
