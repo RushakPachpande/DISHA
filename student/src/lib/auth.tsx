@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { toast } from 'sonner';
-import { api, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import { api, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
 import { clearQueryCache } from './query-client';
 import type { Onboarding, StudentUser } from './types';
 
@@ -109,9 +109,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      if (!tokenRef.current) {
+      if (!accessTokenIsFresh(tokenRef.current)) {
         const boot = await tryBootstrapSession();
-        if (boot && !cancelled) persist(boot.token, boot.user as StudentUser);
+        if (cancelled) return;
+        if (boot) persist(boot.token, boot.user as StudentUser);
+        else if (tokenRef.current) clear();
       }
       if (tokenRef.current && !cancelled) {
         try {
