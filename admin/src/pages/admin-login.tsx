@@ -56,7 +56,7 @@ export function AdminLoginPage() {
             <span className="text-primary">Learn</span>
           </p>
           <p className="mt-3 text-base text-muted-foreground">
-            Operational control for attendance, quizzes, and leaderboards.
+            Operational control for administrators and mentors.
           </p>
         </div>
       </div>
@@ -64,12 +64,12 @@ export function AdminLoginPage() {
         <ThemeToggle className="absolute top-3 right-3" />
         <div className="w-full max-w-sm enter-up">
           <div className="mb-6 lg:hidden">
-            <BrandMark variant="hero" subtitle="Administrator" />
+            <BrandMark variant="hero" subtitle="Staff portal" />
           </div>
           <Card>
             <CardHeader>
-              <CardTitle className="font-display text-2xl">Admin sign in</CardTitle>
-              <CardDescription>Use your administrator credentials.</CardDescription>
+              <CardTitle className="font-display text-2xl">Sign in</CardTitle>
+              <CardDescription>Use your administrator or mentor credentials.</CardDescription>
             </CardHeader>
             <CardContent>
               <form className="flex flex-col gap-4" onSubmit={onSubmit}>

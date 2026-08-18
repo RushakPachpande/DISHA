@@ -5,7 +5,10 @@ import { istYmd } from './ist-date.js';
 const activitySelect = {
   id: true,
   name: true,
+  type: true,
   maxMarks: true,
+  maxIndividualMarks: true,
+  maxGroupMarks: true,
   activityDate: true,
   countsForLeaderboard: true,
   visibleToStudents: true,
@@ -26,11 +29,11 @@ export async function buildStudentScoreHistory(
   if (!student) throw new AppError(404, 'Student not found');
 
   const activityWhere = options.includeHiddenActivities
-    ? { type: 'individual' as const }
-    : { type: 'individual' as const, visibleToStudents: true };
+    ? { type: { in: ['individual' as const, 'both' as const] } }
+    : { type: { in: ['individual' as const, 'both' as const] }, visibleToStudents: true };
   const groupActivityWhere = options.includeHiddenActivities
-    ? { type: 'group' as const }
-    : { type: 'group' as const, visibleToStudents: true };
+    ? { type: { in: ['group' as const, 'both' as const] } }
+    : { type: { in: ['group' as const, 'both' as const] }, visibleToStudents: true };
 
   const [attempts, individualScores, groupScores] = await Promise.all([
     prisma.quizAttempt.findMany({
@@ -83,7 +86,7 @@ export async function buildStudentScoreHistory(
     kind: 'individual_activity' as const,
     title: s.activity.name,
     marks: s.marks,
-    maxMarks: s.activity.maxMarks,
+    maxMarks: s.activity.maxIndividualMarks ?? s.activity.maxMarks,
     scoreHidden: false,
     countsForLeaderboard: s.activity.countsForLeaderboard,
     status: null as string | null,
@@ -99,7 +102,7 @@ export async function buildStudentScoreHistory(
     kind: 'group_activity' as const,
     title: s.activity.name,
     marks: s.marks,
-    maxMarks: s.activity.maxMarks,
+    maxMarks: s.activity.maxGroupMarks ?? s.activity.maxMarks,
     scoreHidden: false,
     countsForLeaderboard: s.activity.countsForLeaderboard,
     status: null as string | null,
@@ -192,7 +195,7 @@ export async function buildGroupScoreHistory(groupId: string) {
       ),
     ),
     prisma.groupActivityScore.findMany({
-      where: { groupId, activity: { type: 'group' } },
+      where: { groupId, activity: { type: { in: ['group', 'both'] } } },
       include: { activity: { select: activitySelect } },
       orderBy: { updatedAt: 'desc' },
     }),
@@ -202,7 +205,7 @@ export async function buildGroupScoreHistory(groupId: string) {
     id: s.id,
     name: s.activity.name,
     marks: s.marks,
-    maxMarks: s.activity.maxMarks,
+    maxMarks: s.activity.maxGroupMarks ?? s.activity.maxMarks,
     activityDate: istYmd(s.activity.activityDate),
     recordedAt: s.updatedAt,
     countsForLeaderboard: s.activity.countsForLeaderboard,

@@ -45,13 +45,25 @@ type Activity = {
   id: string;
   name: string;
   description: string | null;
-  type: 'individual' | 'group';
+  type: 'individual' | 'group' | 'both';
   maxMarks: number;
+  maxIndividualMarks?: number | null;
+  maxGroupMarks?: number | null;
   activityDate: string;
   status: 'draft' | 'active' | 'completed';
   countsForLeaderboard: boolean;
   visibleToStudents: boolean;
   scoreCount?: number;
+};
+
+type EvaluationRow = {
+  id: string;
+  groupId: string;
+  groupName: string;
+  groupCode: string;
+  mentorName: string;
+  status: string;
+  submittedAt: string | null;
 };
 
 type ScoreRow = {
@@ -121,6 +133,7 @@ export function ActivityDetailPage() {
   const [savingScore, setSavingScore] = useState(false);
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScoreRow | null>(null);
+  const [scoreKind, setScoreKind] = useState<'individual' | 'group'>('individual');
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importing, setImporting] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -144,7 +157,7 @@ export function ActivityDetailPage() {
     queryKey: ['activity', id],
     enabled: Boolean(id),
     queryFn: () =>
-      api<{ activity: Activity; eligibleCount: number; scoredCount: number }>(
+      api<{ activity: Activity; eligibleCount: number; scoredCount: number; evaluations?: EvaluationRow[] }>(
         `/api/activities/${id}`,
       ),
   });
@@ -157,7 +170,14 @@ export function ActivityDetailPage() {
       if (debouncedQ) params.set('q', debouncedQ);
       if (scoredFilter !== 'all') params.set('scored', scoredFilter);
       const qs = params.toString();
-      return api<{ type: string; maxMarks: number; rows: ScoreRow[] }>(
+      return api<{
+        type: string;
+        maxMarks: number;
+        maxIndividualMarks?: number;
+        maxGroupMarks?: number;
+        rows: ScoreRow[];
+        groupRows?: ScoreRow[];
+      }>(
         `/api/activities/${id}/scores${qs ? `?${qs}` : ''}`,
       );
     },
@@ -165,11 +185,17 @@ export function ActivityDetailPage() {
 
   const activity = detail.data?.activity;
   const rows = scores.data?.rows ?? [];
+  const groupRows = scores.data?.groupRows ?? [];
   const scoredCount = detail.data?.scoredCount ?? 0;
   const eligibleCount = detail.data?.eligibleCount ?? 0;
+  const individualMax = scores.data?.maxIndividualMarks ?? activity?.maxMarks ?? 0;
+  const groupMax = scores.data?.maxGroupMarks ?? activity?.maxMarks ?? 0;
 
   const coverage = useMemo(
-    () => `${scoredCount} / ${eligibleCount} ${activity?.type === 'group' ? 'Groups' : 'Students'} Scored`,
+    () =>
+      `${scoredCount} / ${eligibleCount} ${
+        activity?.type === 'both' ? 'records' : activity?.type === 'group' ? 'Groups' : 'Students'
+      } scored`,
     [scoredCount, eligibleCount, activity?.type],
   );
 
@@ -223,7 +249,8 @@ export function ActivityDetailPage() {
     }
   }
 
-  function openScore(row: ScoreRow) {
+  function openScore(row: ScoreRow, kind: 'individual' | 'group' = 'individual') {
+    setScoreKind(kind);
     setScoreTarget(row);
     setMarks(row.marks != null ? String(row.marks) : '');
     setRemarks(row.remarks ?? '');
@@ -232,14 +259,16 @@ export function ActivityDetailPage() {
 
   async function saveScore() {
     if (!id || !scoreTarget || !activity) return;
+    const max = scoreKind === 'group' ? groupMax : individualMax;
     const value = Number(marks);
-    if (!Number.isInteger(value) || value < 0 || value > activity.maxMarks) {
-      setScoreError(`Marks must be an integer between 0 and ${activity.maxMarks}.`);
+    if (!Number.isInteger(value) || value < 0 || value > max) {
+      setScoreError(`Marks must be an integer between 0 and ${max}.`);
       return;
     }
     setSavingScore(true);
     try {
-      await api(`/api/activities/${id}/scores/${scoreTarget.entityId}`, {
+      const qs = scoreKind === 'group' ? '?target=group' : '';
+      await api(`/api/activities/${id}/scores/${scoreTarget.entityId}${qs}`, {
         method: 'PUT',
         body: JSON.stringify({ marks: value, remarks: remarks.trim() || null }),
       });
@@ -355,7 +384,11 @@ export function ActivityDetailPage() {
 
       <PageHeader
         title={activity.name}
-        description={`${activity.type === 'individual' ? 'Individual' : 'Group'} activity · Maximum ${activity.maxMarks} marks · ${formatDisplayDate(activity.activityDate)}`}
+        description={
+          activity.type === 'both'
+            ? `Individual + Group · Max ${activity.maxIndividualMarks ?? activity.maxMarks} individual / ${activity.maxGroupMarks ?? activity.maxMarks} group · ${formatDisplayDate(activity.activityDate)}`
+            : `${activity.type === 'individual' ? 'Individual' : 'Group'} activity · Maximum ${activity.maxMarks} marks · ${formatDisplayDate(activity.activityDate)}`
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={openEdit}>
@@ -387,6 +420,52 @@ export function ActivityDetailPage() {
           </div>
         }
       />
+
+      {(detail.data?.evaluations ?? []).length > 0 ? (
+        <div className="overflow-x-auto rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Group</TableHead>
+                <TableHead>Mentor</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-28" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(detail.data?.evaluations ?? []).map((ev) => (
+                <TableRow key={ev.id}>
+                  <TableCell>
+                    {ev.groupName} ({ev.groupCode})
+                  </TableCell>
+                  <TableCell>{ev.mentorName}</TableCell>
+                  <TableCell className="capitalize">{ev.status}</TableCell>
+                  <TableCell>
+                    {ev.status === 'submitted' ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          void api(`/api/mentor/activities/${id}/unlock/${ev.groupId}`, { method: 'POST' })
+                            .then(() => {
+                              toast.success(`Unlocked evaluation for ${ev.groupName}`);
+                              void qc.invalidateQueries({ queryKey: ['activity', id] });
+                            })
+                            .catch((err) =>
+                              toast.error(err instanceof ApiError ? err.message : 'Unlock failed'),
+                            )
+                        }
+                      >
+                        Unlock
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline" className="capitalize">
@@ -460,11 +539,14 @@ export function ActivityDetailPage() {
 
       {scores.isPending ? (
         <p className="text-sm text-muted-foreground">Loading scores…</p>
-      ) : !rows.length ? (
+      ) : !rows.length && !groupRows.length ? (
         <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
           No matching students or groups.
         </p>
       ) : (
+        <>
+        {activity.type === 'both' ? <p className="text-sm font-medium">Individual marks</p> : null}
+        {rows.length ? (
         <ResponsiveRecordList
           table={
             <div className="overflow-x-auto rounded-lg border">
@@ -473,7 +555,7 @@ export function ActivityDetailPage() {
                   <TableRow>
                     <TableHead>{activity.type === 'group' ? 'Group' : 'Student'}</TableHead>
                     <TableHead>Identifier</TableHead>
-                    {activity.type === 'individual' ? <TableHead>Group</TableHead> : null}
+                    {activity.type !== 'group' ? <TableHead>Group</TableHead> : null}
                     <TableHead>Marks</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-35">Actions</TableHead>
@@ -484,11 +566,11 @@ export function ActivityDetailPage() {
                     <TableRow key={r.entityId}>
                       <TableCell className="font-medium">{r.displayName}</TableCell>
                       <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
-                      {activity.type === 'individual' ? (
+                      {activity.type !== 'group' ? (
                         <TableCell>{r.groupName ?? '—'}</TableCell>
                       ) : null}
                       <TableCell>
-                        {r.scored ? `${r.marks} / ${activity.maxMarks}` : '—'}
+                        {r.scored ? `${r.marks} / ${individualMax}` : '—'}
                       </TableCell>
                       <TableCell>
                         {r.scored ? (
@@ -521,14 +603,14 @@ export function ActivityDetailPage() {
                 <div>
                   <p className="font-medium">{r.displayName}</p>
                   <p className="text-sm text-muted-foreground">{r.identifier}</p>
-                  {activity.type === 'individual' ? (
+                  {activity.type !== 'group' ? (
                     <p className="text-xs text-muted-foreground">Group: {r.groupName ?? 'Not assigned'}</p>
                   ) : null}
                 </div>
                 {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
               </div>
               <p className="mt-2 text-sm">
-                {r.scored ? `${r.marks} / ${activity.maxMarks}` : '—'}
+                {r.scored ? `${r.marks} / ${individualMax}` : '—'}
               </p>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => openScore(r)}>
@@ -543,6 +625,78 @@ export function ActivityDetailPage() {
             </RecordCard>
           ))}
         />
+        ) : null}
+        {activity.type === 'both' && groupRows.length ? (
+          <>
+            <p className="text-sm font-medium">Group marks</p>
+            <ResponsiveRecordList
+              table={
+                <div className="overflow-x-auto rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Group</TableHead>
+                        <TableHead>Identifier</TableHead>
+                        <TableHead>Marks</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="w-35">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {groupRows.map((r) => (
+                        <TableRow key={r.entityId}>
+                          <TableCell className="font-medium">{r.displayName}</TableCell>
+                          <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
+                          <TableCell>
+                            {r.scored ? `${r.marks} / ${groupMax}` : '—'}
+                          </TableCell>
+                          <TableCell>
+                            {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-1">
+                              <Button size="sm" variant="ghost" onClick={() => openScore(r, 'group')}>
+                                {r.scored ? 'Edit' : 'Enter'}
+                              </Button>
+                              {r.scored ? (
+                                <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                                  <Trash2 className="size-4" />
+                                </Button>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              }
+              cards={groupRows.map((r) => (
+                <RecordCard key={r.entityId}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">{r.displayName}</p>
+                      <p className="text-sm text-muted-foreground">{r.identifier}</p>
+                    </div>
+                    {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
+                  </div>
+                  <p className="mt-2 text-sm">{r.scored ? `${r.marks} / ${groupMax}` : '—'}</p>
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => openScore(r, 'group')}>
+                      {r.scored ? 'Edit marks' : 'Enter marks'}
+                    </Button>
+                    {r.scored ? (
+                      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                </RecordCard>
+              ))}
+            />
+          </>
+        ) : null}
+        </>
       )}
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
@@ -662,8 +816,8 @@ export function ActivityDetailPage() {
             <p className="text-sm text-muted-foreground">
               Current:{' '}
               {scoreTarget?.scored
-                ? `${scoreTarget.marks} / ${activity.maxMarks}`
-                : `Not scored (max ${activity.maxMarks})`}
+                ? `${scoreTarget.marks} / ${scoreKind === 'group' ? groupMax : individualMax}`
+                : `Not scored (max ${scoreKind === 'group' ? groupMax : individualMax})`}
             </p>
             <div className="flex flex-col gap-2">
               <Label>New marks</Label>

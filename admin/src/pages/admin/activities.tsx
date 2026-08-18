@@ -49,8 +49,10 @@ type Activity = {
   id: string;
   name: string;
   description: string | null;
-  type: 'individual' | 'group';
+  type: 'individual' | 'group' | 'both';
   maxMarks: number;
+  maxIndividualMarks?: number | null;
+  maxGroupMarks?: number | null;
   activityDate: string;
   status: 'draft' | 'active' | 'completed';
   countsForLeaderboard: boolean;
@@ -61,8 +63,9 @@ type Activity = {
 type FormState = {
   name: string;
   description: string;
-  type: 'individual' | 'group';
+  type: 'individual' | 'group' | 'both';
   maxMarks: number;
+  maxGroupMarks: number;
   activityDate: string;
   status: 'draft' | 'active' | 'completed';
   countsForLeaderboard: boolean;
@@ -70,7 +73,7 @@ type FormState = {
 };
 
 type SortKey = 'name' | 'date' | 'type' | 'status' | 'scores' | 'maxMarks';
-type FormErrors = Partial<Record<'name' | 'maxMarks' | 'activityDate', string>>;
+type FormErrors = Partial<Record<'name' | 'maxMarks' | 'maxGroupMarks' | 'activityDate', string>>;
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'date', label: 'Date' },
@@ -87,6 +90,7 @@ function emptyForm(): FormState {
     description: '',
     type: 'individual',
     maxMarks: 50,
+    maxGroupMarks: 50,
     activityDate: todayYmd(),
     status: 'draft',
     countsForLeaderboard: true,
@@ -106,6 +110,7 @@ function toForm(a: Activity): FormState {
     description: a.description ?? '',
     type: a.type,
     maxMarks: a.maxMarks,
+    maxGroupMarks: a.maxGroupMarks ?? a.maxMarks,
     activityDate: calendarYmd(a.activityDate),
     status: a.status,
     countsForLeaderboard: a.countsForLeaderboard,
@@ -185,6 +190,9 @@ export function ActivitiesPage() {
     if (!Number.isInteger(form.maxMarks) || form.maxMarks < 1) {
       nextErrors.maxMarks = 'Maximum marks must be a positive whole number.';
     }
+    if (form.type === 'both' && (!Number.isInteger(form.maxGroupMarks) || form.maxGroupMarks < 1)) {
+      nextErrors.maxGroupMarks = 'Maximum group marks must be a positive whole number.';
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -194,6 +202,8 @@ export function ActivitiesPage() {
         description: form.description.trim() || null,
         type: form.type,
         maxMarks: form.maxMarks,
+        maxIndividualMarks: form.type === 'group' ? null : form.maxMarks,
+        maxGroupMarks: form.type === 'individual' ? null : form.type === 'both' ? form.maxGroupMarks : form.maxMarks,
         activityDate: form.activityDate,
         status: form.status,
         countsForLeaderboard: form.countsForLeaderboard,
@@ -432,6 +442,7 @@ export function ActivitiesPage() {
                   <SelectContent>
                     <SelectItem value="individual">Individual</SelectItem>
                     <SelectItem value="group">Group</SelectItem>
+                    <SelectItem value="both">Individual + Group</SelectItem>
                   </SelectContent>
                 </Select>
                 {editing && (editing.scoreCount ?? 0) > 0 ? (
@@ -440,7 +451,7 @@ export function ActivitiesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
-                  <Label>Maximum marks</Label>
+                  <Label>{form.type === 'both' ? 'Maximum individual marks' : 'Maximum marks'}</Label>
                   <Input
                     type="number"
                     min={1}
@@ -451,6 +462,20 @@ export function ActivitiesPage() {
                   />
                   {errors.maxMarks ? <p className="text-sm text-destructive">{errors.maxMarks}</p> : null}
                 </div>
+                {form.type === 'both' ? (
+                  <div className="flex flex-col gap-2">
+                    <Label>Maximum group marks</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={form.maxGroupMarks}
+                      onChange={(e) => setForm({ ...form, maxGroupMarks: Number(e.target.value) || 0 })}
+                      aria-invalid={Boolean(errors.maxGroupMarks)}
+                      disabled={saving}
+                    />
+                    {errors.maxGroupMarks ? <p className="text-sm text-destructive">{errors.maxGroupMarks}</p> : null}
+                  </div>
+                ) : null}
                 <div className="flex flex-col gap-2">
                   <Label>Activity date</Label>
                   <DatePicker

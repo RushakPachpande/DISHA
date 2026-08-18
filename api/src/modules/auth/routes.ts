@@ -19,6 +19,9 @@ import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normaliz
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
+import { writeAudit } from '../../lib/audit.js';
+import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
+import { AdminRole } from '../../generated/prisma/client.js';
 
 const registerSchema = z
   .object({
@@ -79,13 +82,13 @@ function issueStudentToken(
   });
 }
 
-function issueAdminToken(
-  admin: { id: string; sessionVersion: number },
+function issuePortalToken(
+  admin: { id: string; sessionVersion: number; role: AdminRole },
   sessionId: string,
 ) {
   return signToken({
     sub: admin.id,
-    role: 'admin',
+    role: admin.role,
     sid: sessionId,
     sessionVersion: admin.sessionVersion,
     typ: 'admin',
@@ -215,22 +218,33 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
       data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      include: { group: { select: { name: true } } },
     });
     const { session, rawRefresh } = await createAuthSession({
       adminUserId: updated.id,
       ipAddress: req.ip,
       userAgent: req.get('user-agent'),
     });
-    const token = issueAdminToken(updated, session.id);
+    const token = issuePortalToken(updated, session.id);
     setRefreshCookie(res, rawRefresh, 'admin');
+    await writeAudit({
+      actorId: updated.id,
+      actorRole: updated.role,
+      action: 'login',
+      entityType: 'AdminUser',
+      entityId: updated.id,
+    });
     res.json({
       token,
-      user: {
+      user: publicPortalUser({
         id: updated.id,
         email: updated.email,
         name: updated.name,
-        role: 'admin',
-      },
+        role: updated.role,
+        groupId: updated.groupId,
+        groupName: updated.group?.name ?? null,
+        isActive: updated.isActive,
+      }),
     });
   } catch (err) {
     next(err);
@@ -279,15 +293,26 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
     }
 
     if (audience === 'admin' && rotated.session.adminUserId) {
-      const admin = await prisma.adminUser.findUnique({ where: { id: rotated.session.adminUserId } });
+      const admin = await prisma.adminUser.findUnique({
+        where: { id: rotated.session.adminUserId },
+        include: { group: { select: { name: true } } },
+      });
       if (!admin || !admin.isActive) {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
-      const token = issueAdminToken(admin, rotated.session.id);
+      const token = issuePortalToken(admin, rotated.session.id);
       return res.json({
         token,
-        user: { id: admin.id, email: admin.email, name: admin.name, role: 'admin' },
+        user: publicPortalUser({
+          id: admin.id,
+          email: admin.email,
+          name: admin.name,
+          role: admin.role,
+          groupId: admin.groupId,
+          groupName: admin.group?.name ?? null,
+          isActive: admin.isActive,
+        }),
       });
     }
 
@@ -326,11 +351,8 @@ authRouter.post('/logout', requireAuth, async (req: AuthedRequest, res, next) =>
 authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
     if (req.auth?.typ === 'admin') {
-      const admin = await prisma.adminUser.findUnique({ where: { id: req.auth.sub } });
-      if (!admin) throw new AppError(401, 'Unauthorized');
-      return res.json({
-        user: { id: admin.id, email: admin.email, name: admin.name, role: 'admin' },
-      });
+      const actor = await loadPortalActor(req);
+      return res.json({ user: publicPortalUser(actor) });
     }
     const student = await prisma.student.findUnique({
       where: { id: req.auth!.sub },

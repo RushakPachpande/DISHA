@@ -10,13 +10,17 @@ export function assertMarksInRange(marks: number, maxMarks: number) {
   }
 }
 
-export function assertScoreTypeMatch(activityType: ActivityType, expected: ActivityType) {
-  if (activityType !== expected) {
+export function assertScoreTypeMatch(activityType: ActivityType, expected: 'individual' | 'group') {
+  const ok =
+    expected === 'individual'
+      ? activityType === 'individual' || activityType === 'both'
+      : activityType === 'group' || activityType === 'both';
+  if (!ok) {
     throw new AppError(
       400,
       expected === 'individual'
-        ? 'Individual scores can only be set on individual activities'
-        : 'Group scores can only be set on group activities',
+        ? 'Individual scores can only be set on individual or combined activities'
+        : 'Group scores can only be set on group or combined activities',
     );
   }
 }

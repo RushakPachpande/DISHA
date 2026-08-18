@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStudent } from '../../middleware/auth.js';
+import { loadPortalActor } from '../../lib/portal-actor.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import {
   assertChairmanFilename,
@@ -55,6 +56,27 @@ function studentListWhere(req: Request) {
       : {}),
     ...(groupId ? { groupId } : {}),
   };
+}
+
+async function scopedStudentListWhere(req: AuthedRequest) {
+  const actor = await loadPortalActor(req);
+  const base = studentListWhere(req);
+  if (actor.role !== 'mentor') return base;
+  if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
+  return { ...base, groupId: actor.groupId };
+}
+
+async function assertMentorCanViewStudent(req: AuthedRequest, studentId: string) {
+  const actor = await loadPortalActor(req);
+  if (actor.role !== 'mentor') return;
+  if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { groupId: true },
+  });
+  if (!student || student.groupId !== actor.groupId) {
+    throw new AppError(403, 'You can only view students in your assigned group');
+  }
 }
 
 function studentListOrderBy(sortBy: string, sortDir: 'asc' | 'desc') {
@@ -181,7 +203,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
         where: {
           studentId: student.id,
           activity: {
-            type: 'individual',
+            type: { in: ['individual', 'both'] },
             visibleToStudents: true,
           },
         },
@@ -414,7 +436,7 @@ studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, 
 });
 
 // --- admin student management ---
-studentsRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
+studentsRouter.get('/', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page ?? 1));
     const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
@@ -422,7 +444,7 @@ studentsRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
       ? String(req.query.sortBy)
       : '';
     const sortDir = req.query.sortDir === 'asc' ? 'asc' : 'desc';
-    const where = studentListWhere(req);
+    const where = await scopedStudentListWhere(req);
     const [total, rows] = await Promise.all([
       prisma.student.count({ where }),
       prisma.student.findMany({
@@ -444,9 +466,9 @@ studentsRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
   }
 });
 
-studentsRouter.get('/ids', requireAuth, requireAdmin, async (req, res, next) => {
+studentsRouter.get('/ids', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
-    const where = studentListWhere(req);
+    const where = await scopedStudentListWhere(req);
     const rows = await prisma.student.findMany({ where, select: { id: true } });
     res.json({ ids: rows.map((r) => r.id), total: rows.length });
   } catch (err) {
@@ -454,8 +476,9 @@ studentsRouter.get('/ids', requireAuth, requireAdmin, async (req, res, next) => 
   }
 });
 
-studentsRouter.get('/:id/history', requireAuth, requireAdmin, async (req, res, next) => {
+studentsRouter.get('/:id/history', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
+    await assertMentorCanViewStudent(req, req.params.id);
     const history = await buildStudentScoreHistory(req.params.id, {
       revealScores: true,
       includeHiddenActivities: true,
@@ -466,8 +489,9 @@ studentsRouter.get('/:id/history', requireAuth, requireAdmin, async (req, res, n
   }
 });
 
-studentsRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
+studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
+    await assertMentorCanViewStudent(req, req.params.id);
     const student = await prisma.student.findUnique({
       where: { id: req.params.id },
       include: {

@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { AttendanceQrPresentView } from '@/components/attendance-qr-present';
+import { api, ApiError } from '@/lib/api';
+import {
+  clearAttendanceQrSession,
+  useStoredAttendanceQr,
+  type AttendanceStatusResponse,
+} from '@/lib/attendance-qr-session';
+
+export function AttendanceQrDisplayPage() {
+  const { id } = useParams();
+  const stored = useStoredAttendanceQr();
+  const [qrScale, setQrScale] = useState(1);
+  const match = stored?.sessionId === id ? stored : null;
+
+  const q = useQuery({
+    queryKey: ['att-status', id],
+    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`),
+    enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
+  });
+
+  const session = q.data?.session;
+  const inactive = Boolean(session && !session.active);
+  const missing = q.error instanceof ApiError && q.error.status === 404;
+
+  useEffect(() => {
+    if (!id) return;
+    if ((inactive || missing) && stored?.sessionId === id) {
+      clearAttendanceQrSession();
+    }
+  }, [id, inactive, missing, stored?.sessionId]);
+
+  useEffect(() => {
+    if (inactive || missing) window.close();
+  }, [inactive, missing]);
+
+  return (
+    <AttendanceQrPresentView
+      session={session}
+      qr={match?.qrDataUrl ?? null}
+      qrScale={qrScale}
+      onScaleChange={setQrScale}
+      emptyLabel="No stored QR in this window. Activate or refresh the code from the session page."
+      footer={
+        <p className="max-w-md text-center text-xs text-muted-foreground">
+          Keep this window on the second screen. Closing it does not deactivate the session.
+        </p>
+      }
+    />
+  );
+}

@@ -25,6 +25,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 
 type Student = {
   id: string;
@@ -137,6 +138,8 @@ const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
 ];
 
 export function StudentsPage() {
+  const { user } = useAuth();
+  const isMentor = user?.role === 'mentor';
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -166,18 +169,22 @@ export function StudentsPage() {
   const groups = useQuery({
     queryKey: ['groups-all'],
     queryFn: () => api<{ groups: Group[] }>('/api/groups/all'),
+    enabled: !isMentor,
   });
   const specs = useQuery({
     queryKey: ['specs-all'],
     queryFn: () => api<{ specializations: Spec[] }>('/api/specializations/all'),
+    enabled: !isMentor,
   });
   const files = useQuery({
     queryKey: ['chairman-files'],
     queryFn: () => api<{ files: string[] }>('/api/chairman/files'),
+    enabled: !isMentor,
   });
   const mappings = useQuery({
     queryKey: ['chairman-videos'],
     queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
+    enabled: !isMentor,
   });
   const list = useQuery({
     queryKey: ['students', searchQ, groupFilter, page, pageSize, sortBy, sortDir],
@@ -367,7 +374,14 @@ export function StudentsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Students" description="Search, edit, and bulk-update enrolled students." />
+      <PageHeader
+        title="Students"
+        description={
+          isMentor
+            ? 'Students in your assigned group.'
+            : 'Search, edit, and bulk-update enrolled students.'
+        }
+      />
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative min-w-0 flex-1">
@@ -379,6 +393,7 @@ export function StudentsPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        {isMentor ? null : (
         <Select
           value={groupFilter}
           onValueChange={(value) => {
@@ -400,6 +415,7 @@ export function StudentsPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
+        )}
         <TableSortSelect
           sortBy={sortBy}
           sortDir={sortDir}
@@ -426,6 +442,7 @@ export function StudentsPage() {
         </Button>
       </div>
 
+      {isMentor ? null : (
       <TableSelectBar selection={selection}>
             <Button
               size="sm"
@@ -447,6 +464,7 @@ export function StudentsPage() {
               <span className="hidden sm:inline">Deactivate</span>
             </Button>
       </TableSelectBar>
+      )}
 
       <ResponsiveRecordList
         table={
@@ -454,9 +472,11 @@ export function StudentsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="students" />
-                  </TableHead>
+                  {isMentor ? null : (
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={selection} entityLabel="students" />
+                    </TableHead>
+                  )}
                   <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead
@@ -500,13 +520,15 @@ export function StudentsPage() {
                     ))
                   : students.map((s) => (
                       <TableRow key={s.id}>
-                        <TableCell>
-                          <Checkbox
-                            checked={selectedIds.has(s.id)}
-                            onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                            aria-label={`Select ${s.fullName ?? s.email}`}
-                          />
-                        </TableCell>
+                        {isMentor ? null : (
+                          <TableCell>
+                            <Checkbox
+                              checked={selectedIds.has(s.id)}
+                              onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                              aria-label={`Select ${s.fullName ?? s.email}`}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell>
                         <TableCell>{s.email}</TableCell>
                         <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
@@ -526,6 +548,8 @@ export function StudentsPage() {
                                 <Eye />
                               </Link>
                             </Button>
+                            {isMentor ? null : (
+                              <>
                             <Button
                               size="icon"
                               variant="outline"
@@ -563,6 +587,8 @@ export function StudentsPage() {
                                 <UserCog />
                               </Button>
                             )}
+                              </>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -573,7 +599,7 @@ export function StudentsPage() {
         }
         cards={
           <>
-            {pageIds.length > 0 ? (
+            {!isMentor && pageIds.length > 0 ? (
               <TableSelectPageLabel selection={selection} entityLabel="students" />
             ) : null}
             {list.isPending
@@ -582,11 +608,13 @@ export function StudentsPage() {
                 <RecordCard key={s.id}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={selectedIds.has(s.id)}
-                        onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                        aria-label={`Select ${s.fullName ?? s.email}`}
-                      />
+                      {isMentor ? null : (
+                        <Checkbox
+                          checked={selectedIds.has(s.id)}
+                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                          aria-label={`Select ${s.fullName ?? s.email}`}
+                        />
+                      )}
                       <div>
                         <p className="font-medium">{s.fullName ?? '—'}</p>
                         <p className="text-xs text-muted-foreground">{s.email}</p>
@@ -604,18 +632,20 @@ export function StudentsPage() {
                         <Eye />
                       </Link>
                     </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Edit student"
-                      onClick={() => {
-                        setEditTarget(s);
-                        setForm(toEditForm(s, videos));
-                        setEditErrors({});
-                      }}
-                    >
-                      <Pencil />
-                    </Button>
+                    {isMentor ? null : (
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        aria-label="Edit student"
+                        onClick={() => {
+                          setEditTarget(s);
+                          setForm(toEditForm(s, videos));
+                          setEditErrors({});
+                        }}
+                      >
+                        <Pencil />
+                      </Button>
+                    )}
                   </div>
                 </RecordCard>
               ))

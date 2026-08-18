@@ -36,6 +36,7 @@ enum ChairmanVideoSource {
 enum ActivityType {
   individual
   group
+  both
 }
 
 enum ActivityStatus {
@@ -57,18 +58,40 @@ enum ReflectionReviewStatus {
   rejected
 }
 
+enum AdminRole {
+  admin
+  mentor
+}
+
+enum EvaluationStatus {
+  draft
+  submitted
+}
+
+enum MentorDashboardFieldType {
+  text
+  rating
+  number
+  dropdown
+}
+
 model AdminUser {
   id             String    @id @default(uuid())
   email          String    @unique
   passwordHash   String    @map("password_hash")
   name           String
+  role           AdminRole @default(admin)
+  groupId        String?   @unique @map("group_id")
   isActive       Boolean   @default(true) @map("is_active")
   sessionVersion Int       @default(0) @map("session_version")
   lastLoginAt    DateTime? @map("last_login_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  authSessions AuthSession[]
+  group                   Group?                       @relation(fields: [groupId], references: [id])
+  authSessions            AuthSession[]
+  activityEvaluations     ActivityEvaluation[]
+  dashboardSubmissions    MentorDashboardSubmission[]
 
   @@map("admin_users")
 }
@@ -107,6 +130,7 @@ model Student {
   reattemptGrants  ReattemptGrant[]
   individualActivityScores IndividualActivityScore[]
   reflectionSubmissions    ReflectionSubmission[]
+  evaluationLines          ActivityEvaluationIndividual[]
 
   @@index([groupId])
   @@index([specializationId])
@@ -163,6 +187,10 @@ model Group {
 
   students Student[]
   groupActivityScores GroupActivityScore[]
+  mentor AdminUser?
+  activityGroups ActivityGroup[]
+  activityEvaluations ActivityEvaluation[]
+  dashboardSubmissions MentorDashboardSubmission[]
 
   @@map("groups")
 }
@@ -355,6 +383,8 @@ model Activity {
   description          String?
   type                 ActivityType
   maxMarks             Int            @map("max_marks")
+  maxIndividualMarks   Int?           @map("max_individual_marks")
+  maxGroupMarks        Int?           @map("max_group_marks")
   activityDate         DateTime       @map("activity_date") @db.Date
   status               ActivityStatus @default(draft)
   countsForLeaderboard Boolean        @default(true) @map("counts_for_leaderboard")
@@ -364,10 +394,141 @@ model Activity {
 
   individualScores IndividualActivityScore[]
   groupScores      GroupActivityScore[]
+  applicableGroups ActivityGroup[]
+  evaluations      ActivityEvaluation[]
 
   @@index([type, status])
   @@index([activityDate])
   @@map("activities")
+}
+
+model ActivityGroup {
+  activityId String @map("activity_id")
+  groupId    String @map("group_id")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, groupId])
+  @@index([groupId])
+  @@map("activity_groups")
+}
+
+model ActivityEvaluation {
+  id          String           @id @default(uuid())
+  activityId  String           @map("activity_id")
+  groupId     String           @map("group_id")
+  mentorId    String           @map("mentor_id")
+  status      EvaluationStatus @default(draft)
+  submittedAt DateTime?        @map("submitted_at")
+  unlockedAt  DateTime?        @map("unlocked_at")
+  unlockedBy  String?          @map("unlocked_by")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  activity         Activity                         @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  group            Group                            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  mentor           AdminUser                        @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  individualLines  ActivityEvaluationIndividual[]
+  groupLine        ActivityEvaluationGroup?
+
+  @@unique([activityId, groupId])
+  @@index([mentorId])
+  @@index([groupId, status])
+  @@map("activity_evaluations")
+}
+
+model ActivityEvaluationIndividual {
+  id           String @id @default(uuid())
+  evaluationId String @map("evaluation_id")
+  studentId    String @map("student_id")
+  marks        Int
+  remarks      String?
+
+  evaluation ActivityEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([evaluationId, studentId])
+  @@index([studentId])
+  @@map("activity_evaluation_individuals")
+}
+
+model ActivityEvaluationGroup {
+  id           String @id @default(uuid())
+  evaluationId String @unique @map("evaluation_id")
+  marks        Int
+  remarks      String?
+
+  evaluation ActivityEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@map("activity_evaluation_groups")
+}
+
+model MentorDashboardField {
+  id         String                   @id @default(uuid())
+  label      String
+  type       MentorDashboardFieldType
+  required   Boolean                  @default(true)
+  options    Json?
+  orderIndex Int                      @map("order_index")
+  active     Boolean                  @default(true)
+  createdAt  DateTime                 @default(now()) @map("created_at")
+  updatedAt  DateTime                 @updatedAt @map("updated_at")
+
+  responses MentorDashboardResponse[]
+
+  @@index([active, orderIndex])
+  @@map("mentor_dashboard_fields")
+}
+
+model MentorDashboardSubmission {
+  id            String           @id @default(uuid())
+  mentorId      String           @map("mentor_id")
+  groupId       String           @map("group_id")
+  submissionDate DateTime        @map("submission_date") @db.Date
+  status        EvaluationStatus @default(draft)
+  submittedAt   DateTime?        @map("submitted_at")
+  reopenedAt    DateTime?        @map("reopened_at")
+  reopenedBy    String?          @map("reopened_by")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  mentor    AdminUser                  @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  group     Group                      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  responses MentorDashboardResponse[]
+
+  @@unique([groupId, submissionDate])
+  @@index([mentorId, submissionDate])
+  @@map("mentor_dashboard_submissions")
+}
+
+model MentorDashboardResponse {
+  id           String @id @default(uuid())
+  submissionId String @map("submission_id")
+  fieldId      String @map("field_id")
+  value        String
+
+  submission MentorDashboardSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  field      MentorDashboardField      @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, fieldId])
+  @@index([fieldId])
+  @@map("mentor_dashboard_responses")
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  actorId    String   @map("actor_id")
+  actorRole  String   @map("actor_role")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_events")
 }
 
 model IndividualActivityScore {

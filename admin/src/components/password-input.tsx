@@ -8,12 +8,12 @@ export function PasswordInput({ className, ...props }: ComponentProps<typeof Inp
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <Input type={show ? 'text' : 'password'} className={cn('pr-11', className)} {...props} />
+      <Input type={show ? 'text' : 'password'} className={cn('pr-10', className)} {...props} />
       <Button
         type="button"
         variant="ghost"
-        size="icon"
-        className="absolute top-0.5 right-0.5 size-9"
+        size="icon-sm"
+        className="absolute inset-y-0 right-0.5 z-10 my-auto hover:translate-y-0 active:translate-y-0 active:scale-100"
         aria-label={show ? 'Hide password' : 'Show password'}
         onClick={() => setShow((v) => !v)}
       >

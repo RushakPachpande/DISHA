@@ -7,10 +7,6 @@ import { ActivityStatus, ActivityType, Prisma } from '../../generated/prisma/cli
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { requireAdmin, requireAuth } from '../../middleware/auth.js';
-import { sendTabularExport } from '../../lib/tabular-export.js';
-import { normalizeEmail } from '../../lib/normalize.js';
-import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import {
   assertMarksInRange,
   assertScoreTypeMatch,
@@ -20,20 +16,66 @@ import {
   type ImportErrorRow,
   type ImportValidRow,
 } from '../../lib/activity-scores.js';
+import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { sendTabularExport } from '../../lib/tabular-export.js';
+import { normalizeEmail } from '../../lib/normalize.js';
+import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
+import { writeAudit } from '../../lib/audit.js';
+import {
+  activityHasGroup,
+  activityHasIndividual,
+  groupMax,
+  individualMax,
+  resolveActivityCaps,
+} from '../../lib/activity-caps.js';
 
-const createSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+const createSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(2000).optional().nullable(),
+    type: z.enum(['individual', 'group', 'both']),
+    maxMarks: z.number().int().positive().optional(),
+    maxIndividualMarks: z.number().int().positive().optional().nullable(),
+    maxGroupMarks: z.number().int().positive().optional().nullable(),
+    activityDate: z.string().min(8),
+    status: z.enum(['draft', 'active', 'completed']).optional(),
+    countsForLeaderboard: z.boolean().optional(),
+    visibleToStudents: z.boolean().optional(),
+    groupIds: z.array(z.string().uuid()).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type === 'individual' || value.type === 'both') {
+      if (value.maxIndividualMarks == null && value.maxMarks == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Maximum individual marks are required',
+          path: ['maxIndividualMarks'],
+        });
+      }
+    }
+    if (value.type === 'group' || value.type === 'both') {
+      if (value.maxGroupMarks == null && value.maxMarks == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Maximum group marks are required',
+          path: ['maxGroupMarks'],
+        });
+      }
+    }
+  });
+
+const updateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(2000).optional().nullable(),
-  type: z.enum(['individual', 'group']),
-  maxMarks: z.number().int().positive(),
-  activityDate: z.string().min(8),
+  type: z.enum(['individual', 'group', 'both']).optional(),
+  maxMarks: z.number().int().positive().optional(),
+  maxIndividualMarks: z.number().int().positive().optional().nullable(),
+  maxGroupMarks: z.number().int().positive().optional().nullable(),
+  activityDate: z.string().min(8).optional(),
   status: z.enum(['draft', 'active', 'completed']).optional(),
   countsForLeaderboard: z.boolean().optional(),
   visibleToStudents: z.boolean().optional(),
-});
-
-const updateSchema = createSchema.partial().omit({ type: true }).extend({
-  type: z.enum(['individual', 'group']).optional(),
+  groupIds: z.array(z.string().uuid()).optional(),
 });
 
 const scoreSchema = z.object({
@@ -96,6 +138,7 @@ async function loadActivity(id: string) {
     where: { id },
     include: {
       _count: { select: { individualScores: true, groupScores: true } },
+      applicableGroups: true,
     },
   });
   if (!activity) throw new AppError(404, 'Activity not found');
@@ -106,7 +149,10 @@ function scoreCount(activity: {
   type: ActivityType;
   _count: { individualScores: number; groupScores: number };
 }) {
-  return activity.type === 'individual'
+  if (activity.type === 'both') {
+    return activity._count.individualScores + activity._count.groupScores;
+  }
+  return activityHasIndividual(activity.type)
     ? activity._count.individualScores
     : activity._count.groupScores;
 }
@@ -117,6 +163,8 @@ function serializeActivity(activity: {
   description: string | null;
   type: ActivityType;
   maxMarks: number;
+  maxIndividualMarks: number | null;
+  maxGroupMarks: number | null;
   activityDate: Date;
   status: ActivityStatus;
   countsForLeaderboard: boolean;
@@ -124,6 +172,7 @@ function serializeActivity(activity: {
   createdAt: Date;
   updatedAt: Date;
   _count?: { individualScores: number; groupScores: number };
+  applicableGroups?: { groupId: string }[];
 }) {
   const scored = activity._count
     ? scoreCount({ type: activity.type, _count: activity._count })
@@ -134,10 +183,13 @@ function serializeActivity(activity: {
     description: activity.description,
     type: activity.type,
     maxMarks: activity.maxMarks,
+    maxIndividualMarks: activity.maxIndividualMarks,
+    maxGroupMarks: activity.maxGroupMarks,
     activityDate: calendarYmd(activity.activityDate),
     status: activity.status,
     countsForLeaderboard: activity.countsForLeaderboard,
     visibleToStudents: activity.visibleToStudents,
+    groupIds: activity.applicableGroups?.map((g) => g.groupId) ?? [],
     createdAt: activity.createdAt,
     updatedAt: activity.updatedAt,
     ...(scored != null ? { scoreCount: scored, _count: activity._count } : {}),
@@ -156,12 +208,12 @@ activitiesRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
         { description: { contains: q, mode: 'insensitive' } },
       ];
     }
-    if (type === 'individual' || type === 'group') where.type = type;
+    if (type === 'individual' || type === 'group' || type === 'both') where.type = type;
     if (status === 'draft' || status === 'active' || status === 'completed') where.status = status;
 
     const activities = await prisma.activity.findMany({
       where,
-      include: { _count: { select: { individualScores: true, groupScores: true } } },
+      include: { _count: { select: { individualScores: true, groupScores: true } }, applicableGroups: true },
       orderBy: [{ activityDate: 'desc' }, { createdAt: 'desc' }],
     });
     res.json({ activities: activities.map(serializeActivity) });
@@ -173,18 +225,34 @@ activitiesRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
 activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof createSchema>;
+    let caps;
+    try {
+      caps = resolveActivityCaps({
+        type: body.type,
+        maxMarks: body.maxMarks,
+        maxIndividualMarks: body.maxIndividualMarks,
+        maxGroupMarks: body.maxGroupMarks,
+      });
+    } catch (err) {
+      throw new AppError(400, err instanceof Error ? err.message : 'Invalid marks');
+    }
     const created = await prisma.activity.create({
       data: {
         name: body.name,
         description: body.description || null,
         type: body.type,
-        maxMarks: body.maxMarks,
+        maxMarks: caps.maxMarks,
+        maxIndividualMarks: caps.maxIndividualMarks,
+        maxGroupMarks: caps.maxGroupMarks,
         activityDate: istDateOnly(calendarYmd(body.activityDate)),
         status: body.status ?? 'draft',
         countsForLeaderboard: body.countsForLeaderboard ?? true,
         visibleToStudents: body.visibleToStudents ?? true,
+        ...(body.groupIds?.length
+          ? { applicableGroups: { create: body.groupIds.map((groupId) => ({ groupId })) } }
+          : {}),
       },
-      include: { _count: { select: { individualScores: true, groupScores: true } } },
+      include: { _count: { select: { individualScores: true, groupScores: true } }, applicableGroups: true },
     });
     res.status(201).json({ activity: serializeActivity(created) });
   } catch (err) {
@@ -195,8 +263,19 @@ activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema)
 activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const activity = await loadActivity(req.params.id);
+    const evaluations = await prisma.activityEvaluation.findMany({
+      where: { activityId: activity.id },
+      include: { group: { select: { id: true, name: true, code: true } }, mentor: { select: { id: true, name: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
     let eligibleCount = 0;
-    if (activity.type === 'individual') {
+    if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
+      const [students, groups] = await Promise.all([
+        prisma.student.count({ where: { isActive: true } }),
+        prisma.group.count({ where: { active: true } }),
+      ]);
+      eligibleCount = students + groups;
+    } else if (activityHasIndividual(activity.type)) {
       eligibleCount = await prisma.student.count({ where: { isActive: true } });
     } else {
       eligibleCount = await prisma.group.count({ where: { active: true } });
@@ -205,6 +284,16 @@ activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) =
       activity: serializeActivity(activity),
       eligibleCount,
       scoredCount: scoreCount(activity),
+      evaluations: evaluations.map((e) => ({
+        id: e.id,
+        groupId: e.groupId,
+        groupName: e.group.name,
+        groupCode: e.group.code,
+        mentorName: e.mentor.name,
+        status: e.status,
+        submittedAt: e.submittedAt,
+        unlockedAt: e.unlockedAt,
+      })),
     });
   } catch (err) {
     next(err);
@@ -247,21 +336,50 @@ activitiesRouter.put('/:id', requireAuth, requireAdmin, validateBody(updateSchem
       }
     }
 
+    const nextType = body.type ?? existing.type;
+    let capsPatch: { maxMarks?: number; maxIndividualMarks?: number | null; maxGroupMarks?: number | null } = {};
+    if (
+      body.type != null ||
+      body.maxMarks != null ||
+      body.maxIndividualMarks !== undefined ||
+      body.maxGroupMarks !== undefined
+    ) {
+      try {
+        capsPatch = resolveActivityCaps({
+          type: nextType,
+          maxMarks: body.maxMarks ?? existing.maxMarks,
+          maxIndividualMarks:
+            body.maxIndividualMarks !== undefined ? body.maxIndividualMarks : existing.maxIndividualMarks,
+          maxGroupMarks: body.maxGroupMarks !== undefined ? body.maxGroupMarks : existing.maxGroupMarks,
+        });
+      } catch (err) {
+        throw new AppError(400, err instanceof Error ? err.message : 'Invalid marks');
+      }
+    }
+
     const updated = await prisma.activity.update({
       where: { id: existing.id },
       data: {
         ...(body.name != null ? { name: body.name } : {}),
         ...(body.description !== undefined ? { description: body.description || null } : {}),
         ...(body.type != null ? { type: body.type } : {}),
-        ...(body.maxMarks != null ? { maxMarks: body.maxMarks } : {}),
+        ...capsPatch,
         ...(body.activityDate != null ? { activityDate: istDateOnly(calendarYmd(body.activityDate)) } : {}),
         ...(body.status != null ? { status: body.status } : {}),
         ...(body.countsForLeaderboard != null
           ? { countsForLeaderboard: body.countsForLeaderboard }
           : {}),
         ...(body.visibleToStudents != null ? { visibleToStudents: body.visibleToStudents } : {}),
+        ...(body.groupIds
+          ? {
+              applicableGroups: {
+                deleteMany: {},
+                create: body.groupIds.map((groupId: string) => ({ groupId })),
+              },
+            }
+          : {}),
       },
-      include: { _count: { select: { individualScores: true, groupScores: true } } },
+      include: { _count: { select: { individualScores: true, groupScores: true } }, applicableGroups: true },
     });
     res.json({ activity: serializeActivity(updated) });
   } catch (err) {
@@ -292,7 +410,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
     const q = String(req.query.q ?? '').trim().toLowerCase();
     const scoredFilter = String(req.query.scored ?? 'all');
 
-    if (activity.type === 'individual') {
+    if (activityHasIndividual(activity.type) && !activityHasGroup(activity.type)) {
       const students = await prisma.student.findMany({
         where: { isActive: true },
         include: {
@@ -329,7 +447,12 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
       }
       if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
       if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
-      res.json({ type: 'individual', maxMarks: activity.maxMarks, rows });
+      res.json({
+        type: activity.type,
+        maxMarks: individualMax(activity),
+        maxIndividualMarks: individualMax(activity),
+        rows,
+      });
       return;
     }
 
@@ -338,6 +461,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
       include: {
         _count: { select: { students: { where: { isActive: true } } } },
         groupActivityScores: { where: { activityId: activity.id }, take: 1 },
+        activityEvaluations: { where: { activityId: activity.id }, take: 1 },
       },
       orderBy: { code: 'asc' },
     });
@@ -352,6 +476,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
         remarks: score?.remarks ?? null,
         scored: Boolean(score),
         scoreId: score?.id ?? null,
+        evaluationStatus: g.activityEvaluations[0]?.status ?? null,
       };
     });
     if (q) {
@@ -362,7 +487,56 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
     }
     if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
     if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
-    res.json({ type: 'group', maxMarks: activity.maxMarks, rows });
+
+    if (activity.type === 'both') {
+      const students = await prisma.student.findMany({
+        where: { isActive: true },
+        include: {
+          group: { select: { id: true, code: true, name: true } },
+          individualActivityScores: { where: { activityId: activity.id }, take: 1 },
+        },
+        orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
+      });
+      let individualRows = students.map((s) => {
+        const score = s.individualActivityScores[0] ?? null;
+        return {
+          entityId: s.id,
+          identifier: s.email,
+          displayName: s.fullName?.trim() || s.email,
+          groupCode: s.group?.code ?? null,
+          groupName: s.group?.name ?? null,
+          marks: score?.marks ?? null,
+          remarks: score?.remarks ?? null,
+          scored: Boolean(score),
+          scoreId: score?.id ?? null,
+        };
+      });
+      if (q) {
+        individualRows = individualRows.filter(
+          (r) =>
+            r.displayName.toLowerCase().includes(q) ||
+            r.identifier.toLowerCase().includes(q) ||
+            (r.groupCode?.toLowerCase().includes(q) ?? false) ||
+            (r.groupName?.toLowerCase().includes(q) ?? false),
+        );
+      }
+      res.json({
+        type: 'both',
+        maxMarks: individualMax(activity),
+        maxIndividualMarks: individualMax(activity),
+        maxGroupMarks: groupMax(activity),
+        rows: individualRows,
+        groupRows: rows,
+      });
+      return;
+    }
+
+    res.json({
+      type: 'group',
+      maxMarks: groupMax(activity),
+      maxGroupMarks: groupMax(activity),
+      rows,
+    });
   } catch (err) {
     next(err);
   }
@@ -373,19 +547,20 @@ activitiesRouter.put(
   requireAuth,
   requireAdmin,
   validateBody(scoreSchema),
-  async (req, res, next) => {
+  async (req: AuthedRequest, res, next) => {
     try {
       const activity = await loadActivity(req.params.id);
       const body = req.body as z.infer<typeof scoreSchema>;
-      assertMarksInRange(body.marks, activity.maxMarks);
       const remarks = body.remarks?.trim() || null;
+      const target = String(req.query.target ?? '');
 
-      if (activity.type === 'individual') {
+      const student =
+        activityHasIndividual(activity.type) && target !== 'group'
+          ? await prisma.student.findFirst({ where: { id: req.params.entityId, isActive: true } })
+          : null;
+      if (student) {
         assertScoreTypeMatch(activity.type, 'individual');
-        const student = await prisma.student.findFirst({
-          where: { id: req.params.entityId, isActive: true },
-        });
-        if (!student) throw new AppError(404, 'Student not found or inactive');
+        assertMarksInRange(body.marks, individualMax(activity));
         const score = await prisma.individualActivityScore.upsert({
           where: {
             activityId_studentId: { activityId: activity.id, studentId: student.id },
@@ -398,15 +573,24 @@ activitiesRouter.put(
           },
           update: { marks: body.marks, remarks },
         });
+        await writeAudit({
+          actorId: req.auth!.sub,
+          actorRole: req.auth!.role,
+          action: 'activity.score.correct',
+          entityType: 'IndividualActivityScore',
+          entityId: score.id,
+          metadata: { activityId: activity.id, studentId: student.id, marks: body.marks },
+        });
         res.json({ score });
         return;
       }
 
       assertScoreTypeMatch(activity.type, 'group');
+      assertMarksInRange(body.marks, groupMax(activity));
       const group = await prisma.group.findFirst({
         where: { id: req.params.entityId, active: true },
       });
-      if (!group) throw new AppError(404, 'Group not found or inactive');
+      if (!group) throw new AppError(404, 'Student or group not found');
       const score = await prisma.groupActivityScore.upsert({
         where: {
           activityId_groupId: { activityId: activity.id, groupId: group.id },
@@ -419,6 +603,14 @@ activitiesRouter.put(
         },
         update: { marks: body.marks, remarks },
       });
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: req.auth!.role,
+        action: 'activity.score.correct',
+        entityType: 'GroupActivityScore',
+        entityId: score.id,
+        metadata: { activityId: activity.id, groupId: group.id, marks: body.marks },
+      });
       res.json({ score });
     } catch (err) {
       next(err);
@@ -429,11 +621,12 @@ activitiesRouter.put(
 activitiesRouter.delete('/:id/scores/:entityId', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const activity = await loadActivity(req.params.id);
-    if (activity.type === 'individual') {
+    if (activityHasIndividual(activity.type)) {
       await prisma.individualActivityScore.deleteMany({
         where: { activityId: activity.id, studentId: req.params.entityId },
       });
-    } else {
+    }
+    if (activityHasGroup(activity.type)) {
       await prisma.groupActivityScore.deleteMany({
         where: { activityId: activity.id, groupId: req.params.entityId },
       });

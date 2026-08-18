@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireStaff } from '../../middleware/auth.js';
+import { loadPortalActor } from '../../lib/portal-actor.js';
 import { getSettings } from '../../lib/settings.js';
 import { buildGroupScoreHistory } from '../../lib/score-history.js';
 
@@ -81,8 +82,12 @@ groupsRouter.post('/', requireAuth, requireAdmin, validateBody(schema), async (r
   }
 });
 
-groupsRouter.get('/:id/history', requireAuth, requireAdmin, async (req, res, next) => {
+groupsRouter.get('/:id/history', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
+    const actor = await loadPortalActor(req);
+    if (actor.role === 'mentor' && actor.groupId !== req.params.id) {
+      throw new AppError(403, 'You can only view detailed scores for your assigned group');
+    }
     const history = await buildGroupScoreHistory(req.params.id);
     res.json(history);
   } catch (err) {

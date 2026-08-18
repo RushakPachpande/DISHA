@@ -1,54 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Download, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { AttendanceMarksDialog } from '@/components/attendance-marks-dialog';
+import { AttendanceQrPresentView, QrZoomControls } from '@/components/attendance-qr-present';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { BrandMark } from '@/components/brand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api, ApiError } from '@/lib/api';
+import {
+  clearAttendanceQrSession,
+  getStoredAttendanceQr,
+  openAttendanceDisplayWindow,
+  setStoredAttendanceQr,
+  useStoredAttendanceQr,
+  type AttendanceStatusResponse,
+} from '@/lib/attendance-qr-session';
 import {
   canExportSession,
   downloadSessionExport,
   EXPORT_DISABLED_HINT,
   sessionExportFilename,
 } from '@/lib/session-export';
-import { formatDisplayDate, formatDisplayTime, formatDisplayTimeRange } from '@/lib/format-datetime';
+import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
-
-type SessionInfo = {
-  name: string;
-  date: string;
-  active: boolean;
-  presentCount: number;
-  startsAt: string;
-  endsAt: string;
-  status: 'inactive' | 'active' | 'closed';
-};
-
-interface RecentMark {
-  id: string;
-  studentName: string;
-  scannedAt: string;
-}
 
 function rememberAndToastMarks(
   seenIds: Set<string>,
   baselined: { current: boolean },
   sessionName: string,
-  marks: RecentMark[],
+  marks: AttendanceStatusResponse['recentMarks'],
 ) {
   if (!baselined.current) {
     for (const mark of marks) seenIds.add(mark.id);
@@ -65,7 +50,7 @@ function rememberAndToastMarks(
 function useAttendanceMarkToasts(
   sessionId: string | undefined,
   sessionName: string | undefined,
-  marks: RecentMark[] | undefined,
+  marks: AttendanceStatusResponse['recentMarks'] | undefined,
 ) {
   const seenIds = useRef(new Set<string>());
   const baselined = useRef(false);
@@ -81,195 +66,32 @@ function useAttendanceMarkToasts(
   }, [marks, sessionName]);
 }
 
-function formatMarkTime(scannedAt: string) {
-  return formatDisplayTime(scannedAt);
-}
-
-function PresentMarksList({
-  marks,
-  onDeleteMark,
-}: {
-  marks: RecentMark[];
-  onDeleteMark?: (mark: RecentMark) => void;
-}) {
-  if (marks.length === 0) {
-    return (
-      <Empty className="border-0 p-6 md:p-6">
-        <EmptyHeader>
-          <EmptyTitle>No one present yet</EmptyTitle>
-          <EmptyDescription>Students who scan the QR will appear here.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
-  return (
-    <ul className="flex max-h-[min(60vh,24rem)] flex-col gap-1 overflow-y-auto">
-      {marks.map((mark) => (
-        <li key={mark.id} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm">
-          <span className="min-w-0 truncate font-medium">{mark.studentName}</span>
-          <span className="flex shrink-0 items-center gap-1">
-            <span className="tabular-nums text-muted-foreground">{formatMarkTime(mark.scannedAt)}</span>
-            {onDeleteMark ? (
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                aria-label={`Clear attendance for ${mark.studentName}`}
-                onClick={() => onDeleteMark(mark)}
-              >
-                <Trash2 />
-              </Button>
-            ) : null}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function PresentMarksDialog({
-  open,
-  onOpenChange,
-  sessionId,
-  sessionName,
-  marks,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  sessionId: string | undefined;
-  sessionName: string;
-  marks: RecentMark[];
-}) {
-  const qc = useQueryClient();
-  const [deleteTarget, setDeleteTarget] = useState<RecentMark | null>(null);
-  const [clearing, setClearing] = useState(false);
-  const canClearMarks = import.meta.env.DEV;
-
-  async function onClearMark() {
-    if (!deleteTarget || !sessionId) return;
-    setClearing(true);
-    try {
-      await api(`/api/attendance/admin/${sessionId}/records/${deleteTarget.id}`, { method: 'DELETE' });
-      toast.success(`${deleteTarget.studentName}'s attendance was cleared`);
-      setDeleteTarget(null);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['att-status', sessionId] }),
-        qc.invalidateQueries({ queryKey: ['att-admin'] }),
-        qc.invalidateQueries({ queryKey: ['reports-overview'] }),
-        qc.invalidateQueries({ queryKey: ['admin-dash'] }),
-      ]);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not clear attendance');
-    } finally {
-      setClearing(false);
-    }
-  }
-
-  return (
-    <>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          onOpenChange(next);
-          if (!next) setDeleteTarget(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Present students</DialogTitle>
-            <DialogDescription>
-              {marks.length} marked in {sessionName}
-            </DialogDescription>
-          </DialogHeader>
-          <PresentMarksList marks={marks} onDeleteMark={canClearMarks ? setDeleteTarget : undefined} />
-        </DialogContent>
-      </Dialog>
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(next) => {
-          if (!next) setDeleteTarget(null);
-        }}
-        title="Clear this attendance mark?"
-        description={
-          deleteTarget ? (
-            <>
-              Remove <span className="font-medium">{deleteTarget.studentName}</span> from this session? They can scan
-              again as if they never marked. Reports will no longer include this record. Dev only.
-            </>
-          ) : null
-        }
-        confirmLabel="Clear mark"
-        variant="destructive"
-        loading={clearing}
-        onConfirm={() => void onClearMark()}
-      />
-    </>
-  );
-}
-
-function statusVariant(status: SessionInfo['status']): 'success' | 'warning' | 'outline' {
+function statusVariant(status: AttendanceStatusResponse['session']['status']): 'success' | 'warning' | 'outline' {
   if (status === 'active') return 'success';
   if (status === 'inactive') return 'warning';
   return 'outline';
 }
 
-function statusLabel(status: SessionInfo['status']) {
+function statusLabel(status: AttendanceStatusResponse['session']['status']) {
   if (status === 'active') return 'Active';
   if (status === 'inactive') return 'Inactive';
   return 'Closed';
 }
 
-const QR_SCALE_MIN = 0.5;
-const QR_SCALE_MAX = 2;
-const QR_SCALE_STEP = 0.1;
-
-function clampQrScale(value: number) {
-  return Math.min(QR_SCALE_MAX, Math.max(QR_SCALE_MIN, Math.round(value * 10) / 10));
-}
-
-function QrZoomControls({
-  scale,
-  onChange,
-}: {
-  scale: number;
-  onChange: (next: number) => void;
-}) {
-  return (
-    <div className="flex items-center justify-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={scale <= QR_SCALE_MIN}
-        onClick={() => onChange(clampQrScale(scale - QR_SCALE_STEP))}
-      >
-        <ZoomOut data-icon="inline-start" />
-        Zoom out
-      </Button>
-      <Button type="button" variant="ghost" size="sm" onClick={() => onChange(1)}>
-        {Math.round(scale * 100)}%
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={scale >= QR_SCALE_MAX}
-        onClick={() => onChange(clampQrScale(scale + QR_SCALE_STEP))}
-      >
-        <ZoomIn data-icon="inline-start" />
-        Zoom in
-      </Button>
-    </div>
-  );
+function storedQrForSession(sessionId: string | undefined) {
+  if (!sessionId) return null;
+  const stored = getStoredAttendanceQr();
+  return stored?.sessionId === sessionId ? stored : null;
 }
 
 export function AttendanceQrPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [qr, setQr] = useState<string | null>(null);
-  const [deepLink, setDeepLink] = useState<string | null>(null);
+  const stored = useStoredAttendanceQr();
+  const initial = storedQrForSession(id);
+  const [qr, setQr] = useState<string | null>(initial?.qrDataUrl ?? null);
+  const [deepLink, setDeepLink] = useState<string | null>(initial?.deepLink ?? null);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -281,26 +103,44 @@ export function AttendanceQrPage() {
 
   const q = useQuery({
     queryKey: ['att-status', id],
-    queryFn: () =>
-      api<{ session: SessionInfo; recentMarks: RecentMark[] }>(`/api/attendance/admin/${id}/status`),
+    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`),
     refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
   });
 
   const session = q.data?.session;
   useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
 
+  useEffect(() => {
+    if (!id) return;
+    const current = storedQrForSession(id);
+    setQr(current?.qrDataUrl ?? null);
+    setDeepLink(current?.deepLink ?? null);
+  }, [id, stored]);
+
+  useEffect(() => {
+    if (!id || activating || !session || session.active) return;
+    if (getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
+  }, [id, activating, session?.active]);
+
   async function activate() {
+    if (!id) return;
     setActivating(true);
     try {
       const res = await api<{ qrDataUrl: string; deepLink?: string }>(
         `/api/attendance/admin/${id}/activate`,
         { method: 'POST' },
       );
-      setQr(res.qrDataUrl);
-      setDeepLink(res.deepLink ?? null);
       await qc.invalidateQueries({ queryKey: ['att-status', id] });
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
-      toast.success('QR activated — students can scan now');
+      setStoredAttendanceQr({
+        sessionId: id,
+        sessionName: session?.name ?? 'Attendance',
+        qrDataUrl: res.qrDataUrl,
+        deepLink: res.deepLink ?? null,
+      });
+      setQr(res.qrDataUrl);
+      setDeepLink(res.deepLink ?? null);
+      toast.success(qr ? 'QR refreshed — previous code is no longer valid' : 'QR activated — students can scan now');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Activate failed');
     } finally {
@@ -311,8 +151,10 @@ export function AttendanceQrPage() {
   async function deactivate() {
     try {
       await api(`/api/attendance/admin/${id}/deactivate`, { method: 'POST' });
+      clearAttendanceQrSession();
       setQr(null);
       setDeepLink(null);
+      setPresent(false);
       setDeactivateOpen(false);
       await qc.invalidateQueries({ queryKey: ['att-status', id] });
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
@@ -326,6 +168,7 @@ export function AttendanceQrPage() {
     setDeleting(true);
     try {
       await api(`/api/attendance/admin/${id}`, { method: 'DELETE' });
+      if (getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       toast.success('Attendance session deleted');
       setDeleteOpen(false);
@@ -349,49 +192,32 @@ export function AttendanceQrPage() {
     }
   }
 
+  function onPresentMode() {
+    if (!id || !qr) return;
+    const popup = openAttendanceDisplayWindow(id);
+    if (popup) return;
+    setPresent(true);
+  }
+
   if (present) {
     return (
-      <div className="hero-mesh fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden text-foreground">
-        <header className="flex shrink-0 flex-col items-center px-4 pt-4 pb-3">
-          <div className="flex flex-col items-center">
-            <BrandMark variant="header" subtitle="DISHA" className="md:flex-row md:gap-3" />
-          </div>
-          <div className="mt-4 flex w-full max-w-md flex-col items-center gap-1.5 border-t border-border/70 pt-4">
-            <p className="font-display text-center text-xl font-bold tracking-wide text-foreground uppercase md:text-2xl">
-              {session?.name ?? 'Attendance'}
-            </p>
-            {session ? (
-              <p className="text-sm text-muted-foreground tabular-nums">
-                {formatDisplayTimeRange(session.startsAt, session.endsAt)}
-              </p>
-            ) : null}
-          </div>
-        </header>
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2">
-          {qr ? (
-            <img
-              src={qr}
-              alt="Attendance QR"
-              className="max-h-full max-w-full origin-center rounded-2xl bg-white p-3 object-contain shadow-elevated"
-              style={{ transform: `scale(${qrScale})` }}
-            />
-          ) : (
-            <p className="text-center text-muted-foreground">Activate to display a live QR.</p>
-          )}
-        </div>
-        <footer className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-4">
-          <p className="text-sm text-foreground md:text-base">Scan in the student portal to mark attendance</p>
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> {session?.presentCount ?? 0} present
-          </p>
-          <QrZoomControls scale={qrScale} onChange={setQrScale} />
+      <AttendanceQrPresentView
+        session={session}
+        qr={qr}
+        qrScale={qrScale}
+        onScaleChange={setQrScale}
+        footer={
           <Button variant="outline" onClick={() => setPresent(false)}>
             Exit present mode
           </Button>
-        </footer>
-      </div>
+        }
+      />
     );
   }
+
+  const registeredCount = session?.registeredCount ?? 0;
+  const presentCount = session?.presentCount ?? 0;
+  const absentCount = session?.absentCount ?? 0;
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4">
@@ -420,11 +246,21 @@ export function AttendanceQrPage() {
         <CardContent className="flex flex-col items-center gap-4">
           <button
             type="button"
-            className="w-full rounded-lg border bg-muted/30 p-4 text-center transition-colors hover:bg-muted/50"
+            className="grid w-full grid-cols-3 gap-2 rounded-xl border bg-muted/20 p-2 text-center transition-colors hover:bg-muted/40"
             onClick={() => setMarksOpen(true)}
           >
-            <p className="text-3xl font-bold tabular-nums">{session?.presentCount ?? 0}</p>
-            <p className="text-sm text-muted-foreground">students present</p>
+            <span className="rounded-lg px-2 py-2">
+              <span className="block text-2xl font-bold tabular-nums">{registeredCount}</span>
+              <span className="text-xs text-muted-foreground">Total</span>
+            </span>
+            <span className="rounded-lg bg-brand-green/10 px-2 py-2">
+              <span className="block text-2xl font-bold tabular-nums">{presentCount}</span>
+              <span className="text-xs text-muted-foreground">Present</span>
+            </span>
+            <span className="rounded-lg bg-warning-muted/50 px-2 py-2">
+              <span className="block text-2xl font-bold tabular-nums">{absentCount}</span>
+              <span className="text-xs text-muted-foreground">Absent</span>
+            </span>
           </button>
 
           {qr ? (
@@ -442,14 +278,14 @@ export function AttendanceQrPage() {
           ) : (
             <div className="flex h-48 w-full max-w-xs items-center justify-center rounded-xl border border-dashed bg-muted/20 p-4 text-center text-sm text-muted-foreground">
               {session?.active
-                ? 'Session is active. Activate again to display a fresh QR code.'
+                ? 'Session is already active. Refresh QR to show it here — that issues a new code and invalidates any QR already on another screen.'
                 : 'Activate to generate the attendance QR code.'}
             </div>
           )}
 
           <p className="text-center text-sm text-muted-foreground">
-            Students scan this code in the student app. The QR identifies this session's date, time window, title, and
-            a one-time token.
+            Students scan this code in the student app. Present mode opens a window you can keep on a second screen
+            while you work in the admin panel. The QR stays the same until you refresh it or deactivate the session.
           </p>
 
           {import.meta.env.DEV &&
@@ -467,7 +303,7 @@ export function AttendanceQrPage() {
               {activating ? <Spinner data-icon="inline-start" /> : null}
               {activating ? 'Activating…' : qr ? 'Refresh QR' : 'Activate QR'}
             </Button>
-            <Button variant="outline" disabled={!qr} onClick={() => setPresent(true)}>
+            <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
               Present mode
             </Button>
             <Button variant="warning" disabled={!session?.active} onClick={() => setDeactivateOpen(true)}>
@@ -514,27 +350,25 @@ export function AttendanceQrPage() {
               Delete session
             </Button>
           </div>
-
-          {!session?.active && qr ? (
-            <p className="text-center text-xs text-muted-foreground">
-              After a page refresh, re-activate to display the QR again. Present count is always loaded from the server.
-            </p>
-          ) : null}
         </CardContent>
       </Card>
 
-      <PresentMarksDialog
+      <AttendanceMarksDialog
         open={marksOpen}
         onOpenChange={setMarksOpen}
         sessionId={id}
         sessionName={session?.name ?? 'this session'}
         marks={q.data?.recentMarks ?? []}
+        absentStudents={q.data?.absentStudents ?? []}
+        registeredCount={registeredCount}
+        presentCount={presentCount}
+        absentCount={absentCount}
       />
       <ConfirmDialog
         open={deactivateOpen}
         onOpenChange={setDeactivateOpen}
         title="Deactivate this session?"
-        description="Students will no longer be able to mark attendance until you activate a new QR."
+        description="Students will no longer be able to mark attendance until you activate a new QR. The display window will close."
         confirmLabel="Deactivate"
         variant="warning"
         onConfirm={() => void deactivate()}

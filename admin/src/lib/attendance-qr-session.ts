@@ -1,0 +1,148 @@
+import { useSyncExternalStore } from 'react';
+
+const STORAGE_KEY = 'pgdm.attendanceQr';
+export const ATTENDANCE_QR_WINDOW_NAME = 'pgdm-attendance-qr';
+
+export interface StoredAttendanceQr {
+  sessionId: string;
+  sessionName: string;
+  qrDataUrl: string;
+  deepLink: string | null;
+}
+
+export interface AttendanceSessionInfo {
+  id?: string;
+  name: string;
+  date: string;
+  active: boolean;
+  presentCount: number;
+  registeredCount: number;
+  absentCount: number;
+  startsAt: string;
+  endsAt: string;
+  status: 'inactive' | 'active' | 'closed';
+}
+
+export interface AttendanceMark {
+  id: string;
+  studentId?: string;
+  studentName: string;
+  scannedAt: string;
+}
+
+export interface AbsentStudent {
+  id: string;
+  studentName: string;
+}
+
+export interface AttendanceStatusResponse {
+  session: AttendanceSessionInfo;
+  recentMarks: AttendanceMark[];
+  absentStudents: AbsentStudent[];
+}
+
+type Listener = () => void;
+
+const listeners = new Set<Listener>();
+let cached: StoredAttendanceQr | null | undefined;
+let displayWindow: Window | null = null;
+let storageBound = false;
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function parseStored(raw: string | null): StoredAttendanceQr | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as StoredAttendanceQr;
+    if (!parsed?.sessionId || !parsed.qrDataUrl) return null;
+    return {
+      sessionId: parsed.sessionId,
+      sessionName: parsed.sessionName ?? '',
+      qrDataUrl: parsed.qrDataUrl,
+      deepLink: parsed.deepLink ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readFromStorage(): StoredAttendanceQr | null {
+  if (typeof window === 'undefined') return null;
+  return parseStored(sessionStorage.getItem(STORAGE_KEY)) ?? parseStored(localStorage.getItem(STORAGE_KEY));
+}
+
+function bindStorageListener() {
+  if (storageBound || typeof window === 'undefined') return;
+  storageBound = true;
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY && event.key !== null) return;
+    cached = event.key === null ? readFromStorage() : parseStored(event.newValue);
+    emit();
+  });
+}
+
+export function getStoredAttendanceQr(): StoredAttendanceQr | null {
+  bindStorageListener();
+  if (cached === undefined) cached = readFromStorage();
+  return cached ?? null;
+}
+
+export function setStoredAttendanceQr(next: StoredAttendanceQr) {
+  bindStorageListener();
+  cached = next;
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  emit();
+}
+
+export function clearStoredAttendanceQr() {
+  bindStorageListener();
+  cached = null;
+  sessionStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(STORAGE_KEY);
+  emit();
+}
+
+export function subscribeAttendanceQr(listener: Listener) {
+  bindStorageListener();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useStoredAttendanceQr() {
+  return useSyncExternalStore(subscribeAttendanceQr, getStoredAttendanceQr, () => null);
+}
+
+export function attendanceDisplayPath(sessionId: string) {
+  return `/admin/attendance/${sessionId}/display`;
+}
+
+export function openAttendanceDisplayWindow(sessionId: string): Window | null {
+  if (displayWindow && !displayWindow.closed) {
+    displayWindow.focus();
+    return displayWindow;
+  }
+  const next = window.open(
+    attendanceDisplayPath(sessionId),
+    ATTENDANCE_QR_WINDOW_NAME,
+    'popup=yes,width=960,height=1100,menubar=no,toolbar=no,location=no,status=no',
+  );
+  if (!next || next.closed) return null;
+  displayWindow = next;
+  next.focus();
+  return next;
+}
+
+export function closeAttendanceDisplayWindow() {
+  if (displayWindow && !displayWindow.closed) displayWindow.close();
+  displayWindow = null;
+}
+
+export function clearAttendanceQrSession() {
+  clearStoredAttendanceQr();
+  closeAttendanceDisplayWindow();
+}

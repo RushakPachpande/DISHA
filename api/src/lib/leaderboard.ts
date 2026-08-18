@@ -139,7 +139,7 @@ export async function overallIndividual() {
     prisma.individualActivityScore.findMany({
       where: {
         activity: {
-          type: 'individual',
+          type: { in: ['individual', 'both'] },
           countsForLeaderboard: true,
         },
         student: { isActive: true },
@@ -194,7 +194,7 @@ export async function overallGroup() {
     prisma.groupActivityScore.findMany({
       where: {
         activity: {
-          type: 'group',
+          type: { in: ['group', 'both'] },
           countsForLeaderboard: true,
         },
         group: { active: true },

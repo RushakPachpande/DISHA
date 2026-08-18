@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
@@ -21,6 +23,10 @@ type AdminRow = {
   id: string;
   email: string;
   name: string;
+  role: 'admin' | 'mentor';
+  groupId: string | null;
+  groupName: string | null;
+  groupCode: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -39,23 +45,39 @@ export function AdminsPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [role, setRole] = useState<'admin' | 'mentor'>('admin');
+  const [groupId, setGroupId] = useState('');
+  const [tab, setTab] = useState<'admin' | 'mentor'>('admin');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [statusTarget, setStatusTarget] = useState<AdminRow | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const list = useQuery({
     queryKey: ['admins'],
     queryFn: () => api<{ admins: AdminRow[] }>('/api/admin/admins'),
   });
+  const groups = useQuery({
+    queryKey: ['groups-all'],
+    queryFn: () => api<{ groups: { id: string; name: string; code: string }[] }>('/api/groups/all'),
+  });
 
-  const rows = list.data?.admins ?? [];
-  const activeCount = useMemo(() => rows.filter((a) => a.isActive).length, [rows]);
+  const rows = (list.data?.admins ?? []).filter((a) => a.role === tab);
+  const activeAdminCount = useMemo(
+    () => (list.data?.admins ?? []).filter((a) => a.role === 'admin' && a.isActive).length,
+    [list.data?.admins],
+  );
+  const assignedGroupIds = new Set(
+    (list.data?.admins ?? []).filter((a) => a.role === 'mentor' && a.groupId).map((a) => a.groupId as string),
+  );
+  const freeGroups = (groups.data?.groups ?? []).filter((g) => !assignedGroupIds.has(g.id));
 
   function resetCreateForm() {
     setName('');
     setEmail('');
     setPassword('');
     setConfirmPassword('');
+    setRole('admin');
+    setGroupId('');
     setErrors({});
   }
 
@@ -66,7 +88,7 @@ export function AdminsPage() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
-    if (!confirmPassword) nextErrors.confirmPassword = 'Confirm the password.';
+    if (role === 'mentor' && !groupId) nextErrors.groupId = 'Assign a group.';
     else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -79,16 +101,31 @@ export function AdminsPage() {
           email: email.trim(),
           password,
           confirmPassword,
+          role,
+          groupId: role === 'mentor' ? groupId : undefined,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success('Admin created');
+      toast.success(role === 'mentor' ? 'Mentor created' : 'Admin created');
       resetCreateForm();
       setCreateOpen(false);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Create failed');
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function assignGroup(admin: AdminRow, nextGroupId: string) {
+    try {
+      await api(`/api/admin/admins/${admin.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ groupId: nextGroupId }),
+      });
+      await qc.invalidateQueries({ queryKey: ['admins'] });
+      toast.success('Group reassigned');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
     }
   }
 
@@ -99,7 +136,7 @@ export function AdminsPage() {
         body: JSON.stringify({ isActive }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success(isActive ? 'Admin activated' : 'Admin deactivated');
+      toast.success(isActive ? 'Account activated' : 'Account deactivated');
       setStatusTarget(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Update failed');
@@ -109,15 +146,22 @@ export function AdminsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Admins"
-        description="Create admin accounts and activate or deactivate them."
+        title="Staff accounts"
+        description="Create administrators and mentors. Mentors are assigned to one group."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" />
-            Create admin
+            Create account
           </Button>
         }
       />
+
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'admin' | 'mentor')}>
+        <TabsList>
+          <TabsTrigger value="admin">Administrators</TabsTrigger>
+          <TabsTrigger value="mentor">Mentors</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <ResponsiveRecordList
         table={
@@ -127,6 +171,7 @@ export function AdminsPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
+                  {tab === 'mentor' ? <TableHead>Group</TableHead> : null}
                   <TableHead>Status</TableHead>
                   <TableHead>Last login</TableHead>
                   <TableHead className="w-40" />
@@ -135,7 +180,7 @@ export function AdminsPage() {
               <TableBody>
                 {rows.map((a) => {
                   const isSelf = a.id === user?.id;
-                  const cannotDeactivate = isSelf || (a.isActive && activeCount <= 1);
+                  const cannotDeactivate = isSelf || (a.role === 'admin' && a.isActive && activeAdminCount <= 1);
                   return (
                     <TableRow key={a.id}>
                       <TableCell className="font-medium">
@@ -143,6 +188,28 @@ export function AdminsPage() {
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
                       </TableCell>
                       <TableCell>{a.email}</TableCell>
+                      {tab === 'mentor' ? (
+                        <TableCell>
+                          <Select
+                            value={a.groupId ?? ''}
+                            onValueChange={(value) => void assignGroup(a, value)}
+                          >
+                            <SelectTrigger className="h-8 w-44">
+                              <SelectValue placeholder="Assign group" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {a.groupId ? (
+                                <SelectItem value={a.groupId}>{a.groupName}</SelectItem>
+                              ) : null}
+                              {freeGroups.map((g) => (
+                                <SelectItem key={g.id} value={g.id}>
+                                  {g.code} · {g.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                      ) : null}
                       <TableCell>
                         <Badge variant={a.isActive ? 'success' : 'outline'}>
                           {a.isActive ? 'Active' : 'Inactive'}
@@ -180,7 +247,7 @@ export function AdminsPage() {
           <div className="flex flex-col gap-3">
             {rows.map((a) => {
               const isSelf = a.id === user?.id;
-              const cannotDeactivate = isSelf || (a.isActive && activeCount <= 1);
+              const cannotDeactivate = isSelf || (a.role === 'admin' && a.isActive && activeAdminCount <= 1);
               return (
                 <RecordCard key={a.id}>
                   <div className="flex items-start justify-between gap-2">
@@ -190,6 +257,9 @@ export function AdminsPage() {
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
                       </p>
                       <p className="text-sm text-muted-foreground">{a.email}</p>
+                      {a.role === 'mentor' ? (
+                        <p className="text-xs text-muted-foreground">{a.groupName ?? 'No group'}</p>
+                      ) : null}
                     </div>
                     <Badge variant={a.isActive ? 'success' : 'outline'}>
                       {a.isActive ? 'Active' : 'Inactive'}
@@ -231,7 +301,7 @@ export function AdminsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create admin</DialogTitle>
+            <DialogTitle>Create {role === 'mentor' ? 'mentor' : 'admin'}</DialogTitle>
           </DialogHeader>
           <fieldset disabled={creating} className="contents">
           <div className="flex flex-col gap-3">
@@ -240,6 +310,36 @@ export function AdminsPage() {
               <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!errors.name} />
               {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Role</Label>
+              <Select value={role} onValueChange={(v) => setRole(v as 'admin' | 'mentor')}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">Administrator</SelectItem>
+                  <SelectItem value="mentor">Mentor</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {role === 'mentor' ? (
+              <div className="flex flex-col gap-1.5">
+                <Label>Group</Label>
+                <Select value={groupId} onValueChange={setGroupId}>
+                  <SelectTrigger aria-invalid={!!errors.groupId}>
+                    <SelectValue placeholder="Select group" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {freeGroups.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.code} · {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.groupId ? <p className="text-sm text-destructive">{errors.groupId}</p> : null}
+              </div>
+            ) : null}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admin-email">Email</Label>
               <Input
