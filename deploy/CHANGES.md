@@ -1,3 +1,37 @@
+## 2026-08-19 — Postgres backup script and additive restore
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. No migration, no env variable, no restart — these are operator tools, not runtime code
+3. Create the backup root once: `sudo mkdir -p /var/backups/pgdm-induction && sudo chown "$USER":"$USER" /var/backups/pgdm-induction`
+4. Take a backup **before** any seed, prune, or risky migration: `bash deploy/scripts/backup-induction-postgres.sh`
+5. Confirm it worked: `ls -lh /var/backups/pgdm-induction/<timestamp>` and `cat /var/backups/pgdm-induction/<timestamp>/MANIFEST.txt`
+6. If `induction.dump` is empty or `MANIFEST.txt` row counts look wrong, **stop** — do not run the hazardous command
+
+### Restore (only when data is missing)
+1. Preview, reads only: `cd api && npx tsx prisma/restore-from-backup.ts --dry-run /var/backups/pgdm-induction/<timestamp>`
+2. Apply, needs a typed `RESTORE` confirmation: `npx tsx prisma/restore-from-backup.ts /var/backups/pgdm-induction/<timestamp>`
+3. CloudBeaver alternative, ids already resolved: add `--emit-sql`, then run the generated `restore_remapped.sql`
+4. Same-ids alternative (empty tables only): run `induction_data_additive.sql` from the backup folder
+5. Exact snapshot, **destroys anything created after the backup**: `docker exec -i induction-postgres pg_restore -U induction -d induction --clean --if-exists < /var/backups/pgdm-induction/<timestamp>/induction.dump`
+6. After step 5 only: `npx prisma migrate deploy`
+7. Restart the API so it sees a consistent database: `pm2 restart induction-api`
+
+### Notes
+- Backup is read-only against Postgres (`pg_dump` and `SELECT`); it never seeds, migrates, or deletes
+- `restore-from-backup.ts` only inserts missing rows — it never deletes or overwrites, so a fresh admin, the ghost student, and seeded groups all survive
+- Deleted rows come back with their original ids, so quizzes, attempts and responses reattach correctly
+- **A row that was deleted and then recreated under the same natural key keeps the new values.** `prisma:wipe:seed` deletes all `system_settings` and recreates the keys with defaults, so customised settings are *not* restored — compare `tables/system_settings.json` by hand if settings mattered
+- `prisma:wipe:seed` also recreates groups and specializations with new uuids; the restore matches them on name/code/email and rewrites child ids, which the plain SQL file cannot do
+- **Uploaded media is not in Postgres.** Back it up separately: `tar -C <app>/api -czf /var/backups/pgdm-induction/<timestamp>/media.tgz media`
+- If the dry run lists ambiguous rows, resolve them before restoring; an ambiguous group or student can abort the whole restore on a foreign key (nothing is written — it runs in one transaction)
+- Backups hold student PII and password hashes: keep them under `/var/backups`, never in the repo
+- New npm script: `npm run prisma:restore-backup -- <backup-dir>`
+
+---
+
 ## 2026-08-19 — Rename wipe seed npm script
 
 **Apps affected:** api

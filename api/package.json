@@ -18,6 +18,7 @@
     "prisma:seed:settings": "tsx prisma/seeds/settings.ts",
     "prisma:seed:quiz": "tsx prisma/seeds/practice-quiz.ts",
     "prisma:seed:ghost": "tsx prisma/seeds/ghost-student.ts",
+    "prisma:restore-backup": "tsx prisma/restore-from-backup.ts",
     "db:reset": "prisma migrate reset --force && npm run prisma:wipe:seed",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
