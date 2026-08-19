@@ -1,3 +1,83 @@
+## 2026-08-19 — Rename wipe seed npm script
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. No migrate, env, or restart required for this rename
+
+### Notes
+- Destructive local/reset seed is now `npm run prisma:wipe:seed` (was `npm run prisma:seed`)
+- Additive scripts are unchanged (`prisma:seed:production`, `prisma:seed:ghost`, etc.)
+- Do not run `prisma:wipe:seed` on production
+
+---
+
+## 2026-08-19 — Ghost student email and password from env
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Set both in the API env file:
+   - `GHOST_STUDENT_EMAIL=<login-email>`
+   - `GHOST_STUDENT_PASSWORD=<login-password>`
+4. Apply (does **not** wipe data): `NODE_ENV=production npm run prisma:seed:ghost`
+   - Or re-run `NODE_ENV=production npm run prisma:seed:production` if catalog seed is still needed
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No migration
+- Changing these values and re-running the ghost seed updates the existing ghost account and invalidates its old sessions
+- Do not run `npm run prisma:wipe:seed` on production (that wipe script)
+
+---
+
+## 2026-08-19 — Additive production seed and ghost student
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Add `GHOST_STUDENT_EMAIL=<value>` and `GHOST_STUDENT_PASSWORD=<value>` to the API env on the VPS (required for production ghost seed)
+5. Additive catalog + ghost student (does **not** wipe data): `npm run prisma:seed:production`
+6. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Ghost login comes from `GHOST_STUDENT_EMAIL` and `GHOST_STUDENT_PASSWORD` (both required in production)
+- The ghost student can use the student app but is omitted from reports, attendance admin stats/exports, leaderboards, occupancy, and mentor rosters
+- Admins see the account in Students with a Test badge
+- Individual additive scripts: `prisma:seed:specializations`, `prisma:seed:groups`, `prisma:seed:settings`, `prisma:seed:quiz`, `prisma:seed:ghost`
+
+---
+
+## 2026-08-19 — Group score toggle, in-place exports, attendance roster group
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New quiz field `countsForGroupLeaderboard` defaults to on for existing quizzes
+- Turning it off excludes that quiz from daily and overall group totals without deleting attempts
+- Student and admin leaderboard pages refresh about every 15 seconds
+- No new env vars
+
+---
+
 ## 2026-08-19 — Admin toggles for student leaderboard visibility
 
 **Apps affected:** api, student, admin

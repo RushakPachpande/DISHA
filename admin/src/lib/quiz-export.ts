@@ -1,10 +1,9 @@
 import { api } from './api';
 
-export const EXPORT_DISABLED_HINT =
-  'Close the quiz and wait until at least one student has attempted.';
+export const EXPORT_DISABLED_HINT = 'Export after at least one student has attempted.';
 
 export function canExportQuiz(quiz: { status: string; _count: { attempts: number } }) {
-  return quiz.status === 'closed' && quiz._count.attempts >= 1;
+  return quiz._count.attempts >= 1;
 }
 
 export function quizExportFilename(quiz: { scheduledDate: string; name: string }) {

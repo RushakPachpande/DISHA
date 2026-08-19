@@ -54,6 +54,7 @@ export function publicStudent(student: Student & {
       relationship: student.emergencyContactRelationship,
     },
     isActive: student.isActive,
+    isGhost: student.isGhost,
     role: 'student' as const,
   };
 }

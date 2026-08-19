@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Plus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
+import { downloadReportExport } from '@/lib/reports-export';
 
 const UNASSIGNED = '__unassigned__';
 
@@ -148,7 +150,13 @@ export function GroupsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Groups" description="Create groups, view members, and move students between groups." />
+      <PageHeader
+        title="Groups"
+        description="Create groups, view members, and move students between groups."
+        actions={
+          <FormatExportButtons onExport={(format) => downloadReportExport('groups', format, 'group-roster')} />
+        }
+      />
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
           <Input placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />

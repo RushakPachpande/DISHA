@@ -415,7 +415,21 @@ export function ActivityDetailPage() {
               }
             >
               <Download className="size-4" />
-              Export
+              Excel
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                void downloadBlob(
+                  `/api/activities/${id}/export?format=csv`,
+                  `${activity.name}-scores.csv`,
+                ).catch((err) =>
+                  toast.error(err instanceof ApiError ? err.message : 'Export failed'),
+                )
+              }
+            >
+              <Download className="size-4" />
+              CSV
             </Button>
           </div>
         }

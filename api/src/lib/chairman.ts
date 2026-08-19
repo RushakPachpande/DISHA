@@ -4,6 +4,7 @@ import { prisma } from './prisma.js';
 import { getSettings } from './settings.js';
 import { env } from '../config/env.js';
 import { AppError } from './errors.js';
+import { realStudentWhere } from './real-student.js';
 import { assertChairmanVideoUrl, tryParseChairmanVideoUrl, type ChairmanPlayback } from './chairman-url.js';
 
 export type ResolvedChairmanVideo = {
@@ -264,7 +265,7 @@ export function chairmanPlaybackForStudent(student: {
 
 async function loadNamedStudents() {
   const rows = await prisma.student.findMany({
-    where: { OR: [{ firstName: { not: null } }, { fullName: { not: null } }] },
+    where: { ...realStudentWhere, OR: [{ firstName: { not: null } }, { fullName: { not: null } }] },
     select: {
       id: true,
       firstName: true,

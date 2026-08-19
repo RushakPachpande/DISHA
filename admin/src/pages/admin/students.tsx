@@ -24,8 +24,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
+import { FormatExportButtons } from '@/components/format-export-menu';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { downloadReportExport } from '@/lib/reports-export';
 
 type Student = {
   id: string;
@@ -33,6 +35,7 @@ type Student = {
   email: string;
   phone: string;
   isActive: boolean;
+  isGhost?: boolean;
   specializationId: string | null;
   collegeId: string | null;
   groupId: string | null;
@@ -397,6 +400,13 @@ export function StudentsPage() {
             ? 'Students in your assigned group.'
             : 'Search, edit, and bulk-update enrolled students.'
         }
+        actions={
+          isMentor ? undefined : (
+            <FormatExportButtons
+              onExport={(format) => downloadReportExport('students', format, 'student-roster')}
+            />
+          )
+        }
       />
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -565,7 +575,10 @@ export function StudentsPage() {
                           {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
+                            <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+                          </div>
                         </TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-1">
@@ -646,7 +659,10 @@ export function StudentsPage() {
                         <p className="text-xs text-muted-foreground">{s.email}</p>
                       </div>
                     </div>
-                    <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
+                      <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+                    </div>
                   </div>
                   <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
                   <p className="text-sm text-muted-foreground">{s.college?.name ?? 'No college'}</p>

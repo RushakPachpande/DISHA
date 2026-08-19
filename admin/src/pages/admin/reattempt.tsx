@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,6 +10,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
+import { downloadReportExport } from '@/lib/reports-export';
 
 export function ReattemptPage() {
   const qc = useQueryClient();
@@ -44,6 +46,11 @@ export function ReattemptPage() {
       <PageHeader
         title="Grant re-attempt"
         description="Removes the student's previous attempt for that quiz (score and leaderboard as if they never took it), then lets them take it again."
+        actions={
+          <FormatExportButtons
+            onExport={(format) => downloadReportExport('reattempts', format, 'reattempt-grant-log')}
+          />
+        }
       />
       <Card>
         <CardHeader>

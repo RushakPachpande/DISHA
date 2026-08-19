@@ -383,12 +383,14 @@ export function LeaderboardPage() {
   const daily = useQuery({
     queryKey: ['lb', 'daily', kind],
     queryFn: () => api<Board>(dailyPath),
-    retry: (count, err) => !isForbidden(err) && count < 1,
+    refetch: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
   const overall = useQuery({
     queryKey: ['lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
   const scoreHistory = useQuery({
     queryKey: ['student-score-history'],

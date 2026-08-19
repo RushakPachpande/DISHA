@@ -1,6 +1,7 @@
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import { istDisplayDate, istDisplayDateTime, istYmd } from './ist-date.js';
+import { realStudentWhere } from './real-student.js';
 
 export function quizExportFilename(quiz: { scheduledDate: Date; name: string }) {
   const slug = quiz.name.trim().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || 'quiz';
@@ -31,7 +32,7 @@ function joinQuizGrantNotes(grants: { note: string | null; grantedAt: Date }[]) 
 export async function quizResultsExport(quizId: string) {
   const quiz = await prisma.quiz.findUnique({
     where: { id: quizId },
-    include: { _count: { select: { attempts: true } } },
+    include: { _count: { select: { attempts: { where: { student: realStudentWhere } } } } },
   });
   if (!quiz) throw new AppError(404, 'Quiz not found');
   if (quiz.status !== 'closed') {
@@ -43,15 +44,16 @@ export async function quizResultsExport(quizId: string) {
 
   const [students, attempts, grants] = await Promise.all([
     prisma.student.findMany({
+      where: realStudentWhere,
       include: { group: true },
       orderBy: { fullName: 'asc' },
     }),
     prisma.quizAttempt.findMany({
-      where: { quizId: quiz.id, isAuthoritative: true },
+      where: { quizId: quiz.id, isAuthoritative: true, student: realStudentWhere },
       include: { responses: { select: { isCorrect: true } } },
     }),
     prisma.reattemptGrant.findMany({
-      where: { quizId: quiz.id },
+      where: { quizId: quiz.id, student: realStudentWhere },
       orderBy: { grantedAt: 'asc' },
     }),
   ]);

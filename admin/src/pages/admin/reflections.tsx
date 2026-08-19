@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { FilterX, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -37,6 +38,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
+import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
 
 type Reflection = {
@@ -186,6 +188,17 @@ export function ReflectionsPage() {
         <Button className="min-w-24" size="sm" variant="outline" asChild>
           <Link to={`/admin/reflections/${row.id}`}>Manage</Link>
         </Button>
+        <FormatExportMenu
+          ariaLabel={`Export ${row.title}`}
+          disabled={row._count.submissions < 1}
+          disabledHint="Export after at least one student has submitted."
+          onExport={(format) =>
+            downloadApiBlob(
+              `/api/reflections/admin/${row.id}/export?format=${format}`,
+              `reflection-${exportFilenameSlug(row.title, 'reflection')}.${format}`,
+            )
+          }
+        />
       </div>
     );
   }

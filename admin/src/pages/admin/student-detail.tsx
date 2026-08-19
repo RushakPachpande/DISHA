@@ -23,6 +23,7 @@ type Detail = {
     email: string;
     phone: string;
     isActive: boolean;
+    isGhost?: boolean;
     chairmanVideoViewed: boolean;
     medicalCondition: string | null;
     group: { name: string } | null;
@@ -54,7 +55,12 @@ export function StudentDetailPage() {
       <PageHeader
         title={s.fullName ?? s.email}
         description={`${s.specialization?.name ?? 'No specialization'} · ${s.college?.name ?? 'No college'} · ${s.group?.name ?? 'No group'}`}
-        actions={<Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>}
+        actions={
+          <div className="flex flex-wrap items-center gap-1">
+            {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
+            <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+          </div>
+        }
       />
       <Tabs defaultValue="overview">
         <TabsList>

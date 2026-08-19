@@ -24,6 +24,7 @@ type RosterTab = 'total' | 'present' | 'absent';
 interface RosterRow {
   key: string;
   studentName: string;
+  groupName: string;
   status: 'present' | 'absent';
   scannedAt?: string;
   mark?: AttendanceMark;
@@ -37,10 +38,25 @@ function compareName(a: string, b: string) {
   return a.localeCompare(b, undefined, { sensitivity: 'base' });
 }
 
+function groupLabel(name?: string | null) {
+  const trimmed = name?.trim();
+  return trimmed ? trimmed : 'No group';
+}
+
+function compareGroupThenName(
+  a: { groupName?: string | null; studentName: string },
+  b: { groupName?: string | null; studentName: string },
+) {
+  const byGroup = groupLabel(a.groupName).localeCompare(groupLabel(b.groupName), undefined, { sensitivity: 'base' });
+  if (byGroup !== 0) return byGroup;
+  return compareName(a.studentName, b.studentName);
+}
+
 function buildRoster(marks: AttendanceMark[], absent: AbsentStudent[]): RosterRow[] {
   const present = marks.map((mark) => ({
     key: mark.studentId ?? mark.id,
     studentName: mark.studentName,
+    groupName: groupLabel(mark.groupName),
     status: 'present' as const,
     scannedAt: mark.scannedAt,
     mark,
@@ -48,9 +64,10 @@ function buildRoster(marks: AttendanceMark[], absent: AbsentStudent[]): RosterRo
   const absentRows = absent.map((student) => ({
     key: student.id,
     studentName: student.studentName,
+    groupName: groupLabel(student.groupName),
     status: 'absent' as const,
   }));
-  return [...present, ...absentRows].sort((a, b) => compareName(a.studentName, b.studentName));
+  return [...present, ...absentRows].sort(compareGroupThenName);
 }
 
 function CountTile({
@@ -90,14 +107,19 @@ function RosterEmpty({ title, description }: { title: string; description: strin
 
 function StudentRow({
   name,
+  groupName,
   trailing,
 }: {
   name: string;
+  groupName?: string;
   trailing: ReactNode;
 }) {
   return (
     <li className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted/50">
-      <span className="min-w-0 truncate font-medium">{name}</span>
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{name}</span>
+        <span className="block truncate text-xs text-muted-foreground">{groupName || 'No group'}</span>
+      </span>
       <span className="flex shrink-0 items-center gap-2">{trailing}</span>
     </li>
   );
@@ -115,10 +137,11 @@ function PresentMarksList({
   }
   return (
     <ul className="flex flex-col">
-      {marks.map((mark) => (
+      {[...marks].sort(compareGroupThenName).map((mark) => (
         <StudentRow
           key={mark.id}
           name={mark.studentName}
+          groupName={groupLabel(mark.groupName)}
           trailing={
             <>
               <span className="tabular-nums text-muted-foreground">{formatMarkTime(mark.scannedAt)}</span>
@@ -148,10 +171,11 @@ function AbsentList({ students }: { students: AbsentStudent[] }) {
   }
   return (
     <ul className="flex flex-col">
-      {students.map((student) => (
+      {[...students].sort(compareGroupThenName).map((student) => (
         <StudentRow
           key={student.id}
           name={student.studentName}
+          groupName={groupLabel(student.groupName)}
           trailing={<Badge variant="warning">Absent</Badge>}
         />
       ))}
@@ -177,6 +201,7 @@ function TotalList({
         <StudentRow
           key={row.key}
           name={row.studentName}
+          groupName={row.groupName}
           trailing={
             row.status === 'present' ? (
               <>

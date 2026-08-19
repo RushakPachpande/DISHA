@@ -14,9 +14,22 @@ Runs beside LevelUP on the same machine/VPS: Induction uses API **3001** and Pos
 
 ## Seed
 
-`npm run prisma:seed` (or `npx prisma db seed`) from `api/` runs in an interactive terminal (PowerShell, cmd, bash, zsh, macOS Terminal, etc.). It asks for admin name, email, and password (min 8 characters, confirmed), then wipes the DB and seeds that admin, 10 groups, five specializations, default settings, and a draft Practice Quiz. No students.
+`npm run prisma:wipe:seed` from `api/` runs in an interactive terminal (PowerShell, cmd, bash, zsh, macOS Terminal, etc.). It asks for admin name, email, and password (min 8 characters, confirmed), then **wipes** the DB and seeds that admin, 10 demo groups, five specializations, default settings, a draft Practice Quiz, and the ghost/test student. Never run this on production.
 
-Prisma 7 no longer auto-seeds after `migrate` / `migrate reset`, and `migrate` no longer runs `generate` automatically. Use `npm run prisma:seed` (or `npm run db:reset`), and `npm run prisma:generate` / `postinstall` for the client.
+Additive (non-destructive) scripts — safe to re-run; they only insert missing rows:
+
+| Command | What it adds |
+|---|---|
+| `npm run prisma:seed:production` | Settings (missing keys), 11 production specializations, Group 1–11, Practice Quiz if absent, ghost student |
+| `npm run prisma:seed:specializations` | Production specializations by name |
+| `npm run prisma:seed:groups` | Group 1–11 (codes `G01`–`G11`, or `GRP01`–`GRP11` if taken) |
+| `npm run prisma:seed:settings` | Missing system setting keys |
+| `npm run prisma:seed:quiz` | Practice Quiz + sample MCQs if that name does not exist |
+| `npm run prisma:seed:ghost` | Ghost/test student |
+
+Ghost student login comes from API env: `GHOST_STUDENT_EMAIL` and `GHOST_STUDENT_PASSWORD` (phone stays `9999999999`). Both are required in production. Locally they default to `ghost@asm.internal` / `Ghost@1234` if unset. Change the env values and re-run `npm run prisma:seed:ghost` (or `prisma:seed:production`) to rotate credentials without wiping data. The account can use the student app (quiz, attendance, leaderboard) but is excluded from reports, attendance stats/exports, leaderboards, occupancy, and mentor rosters. Admins see it in Students with a **Test** badge.
+
+Prisma 7 no longer auto-seeds after `migrate` / `migrate reset`, and `migrate` no longer runs `generate` automatically. Use `npm run prisma:wipe:seed` (or `npm run db:reset`) only when you intend to wipe, and `npm run prisma:generate` / `postinstall` for the client.
 
 Campus geofence defaults to Pimpri, Pune (`18.6298, 73.7997`, 150 m). Disable enforcement in Admin → Settings for remote demos.
 
@@ -35,7 +48,7 @@ cd api
 copy .env.example .env.dev   # Windows
 npm install
 npx prisma migrate dev --name init
-npx prisma db seed
+npm run prisma:wipe:seed
 npm run dev
 
 # 3. Student (new terminal)

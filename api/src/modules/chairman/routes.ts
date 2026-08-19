@@ -364,7 +364,7 @@ chairmanRouter.post(
 
       const { resetViewed } = req.body as z.infer<typeof applySchema>;
       const students = await prisma.student.findMany({
-        where: { OR: [{ firstName: { not: null } }, { fullName: { not: null } }] },
+        where: { isGhost: false, OR: [{ firstName: { not: null } }, { fullName: { not: null } }] },
         select: { id: true, firstName: true, fullName: true },
       });
       const ids = students

@@ -6,6 +6,7 @@ import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
 import { combineIstDateTime, istDateOnly, istDayBounds, istDateTime, istDisplayDate, istHm, istYmd } from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
+import { realAttendanceRecordWhere, realStudentWhere } from './real-student.js';
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
 export type StudentAttendanceStatus = 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
@@ -146,6 +147,15 @@ export function studentDisplayName(student: {
   return composed || student.email;
 }
 
+const studentRosterSelect = {
+  id: true,
+  fullName: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  group: { select: { name: true, code: true } },
+} as const;
+
 export function serializeAttendanceMark(record: {
   id: string;
   scannedAt: Date;
@@ -155,6 +165,7 @@ export function serializeAttendanceMark(record: {
     firstName: string | null;
     lastName: string | null;
     email: string;
+    group?: { name: string; code: string } | null;
   };
 }) {
   return {
@@ -162,6 +173,8 @@ export function serializeAttendanceMark(record: {
     studentId: record.student.id,
     scannedAt: record.scannedAt,
     studentName: studentDisplayName(record.student),
+    groupName: record.student.group?.name ?? '',
+    groupCode: record.student.group?.code ?? '',
   };
 }
 
@@ -173,20 +186,21 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
     include: {
-      _count: { select: { records: true } },
+      _count: { select: { records: { where: realAttendanceRecordWhere } } },
       records: {
+        where: realAttendanceRecordWhere,
         orderBy: { scannedAt: 'desc' },
         select: {
           id: true,
           scannedAt: true,
-          student: { select: { id: true, fullName: true, firstName: true, lastName: true, email: true } },
+          student: { select: studentRosterSelect },
         },
       },
     },
   });
   if (!session) throw new AppError(404, 'Session not found');
 
-  const registeredCount = await prisma.student.count();
+  const registeredCount = await prisma.student.count({ where: realStudentWhere });
   const presentCount = session._count.records;
   const absentStudents = opts?.roster
     ? await loadAbsentStudents(
@@ -208,11 +222,17 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
 async function loadAbsentStudents(presentIds: string[]) {
   const present = new Set(presentIds);
   const students = await prisma.student.findMany({
-    select: { id: true, fullName: true, firstName: true, lastName: true, email: true },
+    where: realStudentWhere,
+    select: studentRosterSelect,
   });
   return students
     .filter((student) => !present.has(student.id))
-    .map((student) => ({ id: student.id, studentName: studentDisplayName(student) }))
+    .map((student) => ({
+      id: student.id,
+      studentName: studentDisplayName(student),
+      groupName: student.group?.name ?? '',
+      groupCode: student.group?.code ?? '',
+    }))
     .sort((a, b) => compareStudentName(a.studentName, b.studentName));
 }
 
@@ -300,7 +320,7 @@ export function sessionExportFilename(session: { date: Date; name: string }) {
 export async function sessionAttendanceExport(sessionId: string) {
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
-    include: { _count: { select: { records: true } } },
+    include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
   });
   if (!session) throw new AppError(404, 'Session not found');
   if (session.active) {
@@ -311,6 +331,7 @@ export async function sessionAttendanceExport(sessionId: string) {
   }
 
   const students = await prisma.student.findMany({
+    where: realStudentWhere,
     include: { attendanceRecords: { where: { sessionId: session.id } }, group: true },
     orderBy: { fullName: 'asc' },
   });

@@ -7,6 +7,7 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { gradeReflectionAnswer, reviewStatusLabel } from '../../lib/reflection-grading.js';
 import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
+import { realStudentWhere } from '../../lib/real-student.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -120,7 +121,14 @@ reflectionsRouter.get('/active', requireAuth, requireStudent, async (req: Authed
 reflectionsRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const reflections = await prisma.reflection.findMany({
-      include: { _count: { select: { questions: true, submissions: true } } },
+      include: {
+        _count: {
+          select: {
+            questions: true,
+            submissions: { where: { student: realStudentWhere } },
+          },
+        },
+      },
       orderBy: { scheduledDate: 'desc' },
     });
     res.json({ reflections: reflections.map(withIstWindow) });
@@ -160,6 +168,7 @@ reflectionsRouter.get(
         include: {
           questions: { orderBy: { orderIndex: 'asc' } },
           submissions: {
+            where: { student: realStudentWhere },
             include: {
               student: { select: { id: true, fullName: true, email: true } },
               answers: true,
@@ -226,6 +235,7 @@ reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req
       include: {
         questions: { orderBy: { orderIndex: 'asc' } },
         submissions: {
+          where: { student: realStudentWhere },
           include: {
             student: { select: { fullName: true, email: true, phone: true } },
             answers: true,
@@ -272,7 +282,9 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     if (!reflection) throw new AppError(404, 'Reflection not found');
 
     if (req.auth?.role === 'admin') {
-      const count = await prisma.reflectionSubmission.count({ where: { reflectionId: reflection.id } });
+      const count = await prisma.reflectionSubmission.count({
+        where: { reflectionId: reflection.id, student: realStudentWhere },
+      });
       res.json({
         reflection: withIstWindow({
           ...reflection,
@@ -375,7 +387,12 @@ reflectionsRouter.patch(
           ...rest,
           ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
         },
-        include: { questions: { orderBy: { orderIndex: 'asc' } }, _count: { select: { questions: true, submissions: true } } },
+        include: {
+          questions: { orderBy: { orderIndex: 'asc' } },
+          _count: {
+            select: { questions: true, submissions: { where: { student: realStudentWhere } } },
+          },
+        },
       });
       res.json({ reflection: withIstWindow(reflection) });
     } catch (err) {

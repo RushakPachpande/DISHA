@@ -23,6 +23,7 @@ import {
   assertSessionIsToday,
 } from '../../lib/attendance.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
+import { realAttendanceRecordWhere } from '../../lib/real-student.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
@@ -82,7 +83,7 @@ attendanceRouter.post(
 attendanceRouter.get('/admin', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const sessions = await prisma.attendanceSession.findMany({
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
       orderBy: [{ date: 'desc' }, { startsAt: 'asc' }],
     });
     res.json({ sessions: sessions.map((s) => serializeAdminSession(s)) });
@@ -121,7 +122,7 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, validateBody(ses
   try {
     const existing = await prisma.attendanceSession.findUnique({
       where: { id: req.params.id },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
     });
     if (!existing) throw new AppError(404, 'Session not found');
     const body = req.body as z.infer<typeof sessionSchema>;
@@ -136,7 +137,7 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, validateBody(ses
         qrExpiresAt: endsAt,
         ...(!sessionIsToday(date) && existing.active ? { active: false } : {}),
       },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
     });
     res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
@@ -148,7 +149,7 @@ attendanceRouter.post('/admin/:id/activate', requireAuth, requireAdmin, async (r
   try {
     const session = await prisma.attendanceSession.findUnique({
       where: { id: req.params.id },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
     });
     if (!session) throw new AppError(404, 'Session not found');
     assertSessionIsToday(session.date, 'activated');
@@ -164,7 +165,7 @@ attendanceRouter.post('/admin/:id/activate', requireAuth, requireAdmin, async (r
         qrTokenHash: hashToken(token),
         qrExpiresAt: session.endsAt,
       },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
     });
     const qrDataUrl = await QRCode.toDataURL(encodeAttendanceQrPayload(updated, token), {
       margin: 1,
@@ -187,7 +188,7 @@ attendanceRouter.post('/admin/:id/deactivate', requireAuth, requireAdmin, async 
     const updated = await prisma.attendanceSession.update({
       where: { id: req.params.id },
       data: { active: false },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
     });
     res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
@@ -199,7 +200,7 @@ attendanceRouter.delete('/admin/:id', requireAuth, requireAdmin, async (req, res
   try {
     const session = await prisma.attendanceSession.findUnique({
       where: { id: req.params.id },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
     });
     if (!session) throw new AppError(404, 'Session not found');
     await prisma.attendanceSession.delete({ where: { id: session.id } });
@@ -221,7 +222,7 @@ attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req,
 attendanceRouter.get('/admin/:id/records', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const records = await prisma.attendanceRecord.findMany({
-      where: { sessionId: req.params.id },
+      where: { sessionId: req.params.id, ...realAttendanceRecordWhere },
       include: { student: { select: { id: true, fullName: true, email: true, phone: true, group: true } } },
       orderBy: { scannedAt: 'asc' },
     });

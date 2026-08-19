@@ -459,11 +459,13 @@ export function LeaderboardsPage() {
     queryKey: ['admin-lb', 'daily', kind, selectedQuizId],
     queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
   const overall = useQuery({
     queryKey: ['admin-lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
 
   const overallVisible = !isForbidden(overall.error);

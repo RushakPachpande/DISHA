@@ -235,6 +235,7 @@ async function resetLeaderboardMetadata(tx: Tx) {
       overallLeaderboardVisible: true,
       dailyGroupLeaderboardVisible: true,
       overallGroupLeaderboardVisible: true,
+      countsForGroupLeaderboard: true,
     },
   });
 }

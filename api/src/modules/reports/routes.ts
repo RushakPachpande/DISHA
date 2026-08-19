@@ -7,6 +7,7 @@ import { istDayBounds, istYmd, istDisplayDate, istDisplayDateTime } from '../../
 import { pickLiveOrLatestSession } from '../../lib/attendance.js';
 import { attemptCorrectWrong } from '../../lib/quiz-export.js';
 import { reviewStatusLabel } from '../../lib/reflection-grading.js';
+import { realActiveStudentWhere, realAttendanceRecordWhere, realStudentWhere } from '../../lib/real-student.js';
 
 export const reportsRouter = Router();
 
@@ -33,6 +34,7 @@ function joinGrantNotes(
 
 async function studentRows() {
   const students = await prisma.student.findMany({
+    where: realStudentWhere,
     include: {
       specialization: true,
       college: true,
@@ -69,6 +71,7 @@ async function attendanceRows() {
     orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
   });
   const students = await prisma.student.findMany({
+    where: realStudentWhere,
     include: { attendanceRecords: true, group: true },
     orderBy: { fullName: 'asc' },
   });
@@ -90,7 +93,7 @@ async function attendanceRows() {
 async function quizRows() {
   const [attempts, grants] = await Promise.all([
     prisma.quizAttempt.findMany({
-      where: { isAuthoritative: true },
+      where: { isAuthoritative: true, student: realStudentWhere },
       include: {
         student: { include: { group: true } },
         quiz: true,
@@ -99,6 +102,7 @@ async function quizRows() {
       orderBy: { startedAt: 'asc' },
     }),
     prisma.reattemptGrant.findMany({
+      where: { student: realStudentWhere },
       orderBy: { grantedAt: 'asc' },
     }),
   ]);
@@ -134,6 +138,7 @@ async function quizRows() {
 /** One row per re-attempt grant (full audit — survives wiped attempts). */
 async function reattemptRows() {
   const grants = await prisma.reattemptGrant.findMany({
+    where: { student: realStudentWhere },
     include: {
       student: { include: { group: true } },
       quiz: true,
@@ -155,7 +160,7 @@ async function reattemptRows() {
 
 async function groupRows() {
   const groups = await prisma.group.findMany({
-    include: { students: true },
+    include: { students: { where: realStudentWhere } },
     orderBy: { code: 'asc' },
   });
   const overall = await overallGroup();
@@ -177,6 +182,7 @@ function pct(marks: number, maxMarks: number) {
 async function activityMarksRows() {
   const [individual, group] = await Promise.all([
     prisma.individualActivityScore.findMany({
+      where: { student: realStudentWhere },
       include: {
         activity: true,
         student: { include: { group: { select: { code: true, name: true } } } },
@@ -251,7 +257,7 @@ async function activityPerformanceRows(activityId?: string) {
   for (const activity of activities) {
     if (activity.type === 'individual') {
       const scores = await prisma.individualActivityScore.findMany({
-        where: { activityId: activity.id },
+        where: { activityId: activity.id, student: realStudentWhere },
         include: {
           student: { include: { group: { select: { name: true } } } },
         },
@@ -286,7 +292,7 @@ async function activityPerformanceRows(activityId?: string) {
       const scores = await prisma.groupActivityScore.findMany({
         where: { activityId: activity.id },
         include: {
-          group: { include: { _count: { select: { students: { where: { isActive: true } } } } } },
+          group: { include: { _count: { select: { students: { where: realActiveStudentWhere } } } } },
         },
         orderBy: { marks: 'desc' },
       });
@@ -327,6 +333,7 @@ async function reflectionGradingRows(reflectionId?: string) {
     include: {
       questions: { orderBy: { orderIndex: 'asc' } },
       submissions: {
+        where: { student: realStudentWhere },
         include: {
           student: { select: { fullName: true, email: true, group: { select: { name: true } } } },
           answers: true,
@@ -382,24 +389,29 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
     const { start, end } = istDayBounds();
 
     const [registered, profileComplete, groups, occupancy, todaySessions, quizzes] = await Promise.all([
-      prisma.student.count(),
+      prisma.student.count({ where: realStudentWhere }),
       prisma.student.count({
-        where: { fullName: { not: null }, specializationId: { not: null }, collegeId: { not: null } },
+        where: {
+          ...realStudentWhere,
+          fullName: { not: null },
+          specializationId: { not: null },
+          collegeId: { not: null },
+        },
       }),
       prisma.group.count({ where: { active: true } }),
       prisma.group.findMany({
         where: { active: true },
-        include: { _count: { select: { students: true } } },
+        include: { _count: { select: { students: { where: realStudentWhere } } } },
       }),
       prisma.attendanceSession.findMany({
         where: { date: { gte: start, lt: end } },
-        include: { _count: { select: { records: true } } },
+        include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
         orderBy: { startsAt: 'asc' },
       }),
       prisma.quiz.findMany({
         where: { scheduledDate: { gte: start, lt: end }, status: { in: ['published', 'closed'] } },
         include: {
-          attempts: { where: { isAuthoritative: true } },
+          attempts: { where: { isAuthoritative: true, student: realStudentWhere } },
           _count: { select: { questions: true } },
         },
       }),
@@ -452,11 +464,11 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
 
     const [registered, sessionCount, todaySessions, students, quizzes, overallInd, overallGrp, groups] =
       await Promise.all([
-        prisma.student.count(),
+        prisma.student.count({ where: realStudentWhere }),
         prisma.attendanceSession.count(),
         prisma.attendanceSession.findMany({
           where: { date: { gte: start, lt: end } },
-          include: { _count: { select: { records: true } } },
+          include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
           orderBy: { startsAt: 'asc' },
         }),
         studentRows(),
@@ -464,7 +476,11 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
           where: { status: { in: ['published', 'closed'] } },
           include: {
             attempts: {
-              where: { isAuthoritative: true, status: { in: ['submitted', 'auto_submitted'] } },
+              where: {
+                isAuthoritative: true,
+                status: { in: ['submitted', 'auto_submitted'] },
+                student: realStudentWhere,
+              },
             },
           },
           orderBy: { scheduledDate: 'asc' },
@@ -562,7 +578,8 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
       rows = quizId ? await dailyGroup(quizId) : [];
       name = 'daily-group';
     } else if (type === 'overall-individual') {
-      rows = await overallIndividual();
+      const overall = await overallIndividual();
+      rows = overall.map(({ groupQuizPoints: _groupQuizPoints, ...row }) => row);
       name = 'overall-individual';
     } else if (type === 'overall-group') {
       rows = await overallGroup();

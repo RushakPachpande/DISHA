@@ -180,7 +180,7 @@ export async function buildGroupScoreHistory(groupId: string) {
       name: true,
       code: true,
       students: {
-        where: { isActive: true },
+        where: { isActive: true, isGhost: false },
         select: { id: true, fullName: true, email: true },
         orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
       },

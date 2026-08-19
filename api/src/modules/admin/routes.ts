@@ -9,6 +9,7 @@ import { revokeAdminSessions } from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAdmin, requireAuth, requireStaff, type AuthedRequest } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
+import { realStudentWhere } from '../../lib/real-student.js';
 import { getSettings, upsertSettings } from '../../lib/settings.js';
 import {
   ensurePoliciesDir,
@@ -213,7 +214,7 @@ adminRouter.post(
 adminRouter.get('/stats', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const [students, groups, quizzes, sessions] = await Promise.all([
-      prisma.student.count(),
+      prisma.student.count({ where: realStudentWhere }),
       prisma.group.count(),
       prisma.quiz.count(),
       prisma.attendanceSession.count(),

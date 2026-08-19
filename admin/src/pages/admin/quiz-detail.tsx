@@ -135,6 +135,7 @@ type Quiz = {
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
+  countsForGroupLeaderboard: boolean;
   questions: Question[];
   _count: { attempts: number };
 };
@@ -164,6 +165,7 @@ type QuizForm = {
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
+  countsForGroupLeaderboard: boolean;
 };
 
 type ImportResult = {
@@ -245,6 +247,7 @@ function toQuizForm(quiz: Quiz): QuizForm {
     overallLeaderboardVisible: quiz.overallLeaderboardVisible,
     dailyGroupLeaderboardVisible: quiz.dailyGroupLeaderboardVisible,
     overallGroupLeaderboardVisible: quiz.overallGroupLeaderboardVisible,
+    countsForGroupLeaderboard: quiz.countsForGroupLeaderboard ?? true,
   };
 }
 
@@ -282,6 +285,7 @@ function quizPayload(form: QuizForm) {
     overallLeaderboardVisible: form.overallLeaderboardVisible,
     dailyGroupLeaderboardVisible: form.dailyGroupLeaderboardVisible,
     overallGroupLeaderboardVisible: form.overallGroupLeaderboardVisible,
+    countsForGroupLeaderboard: form.countsForGroupLeaderboard,
   };
 }
 
@@ -1249,6 +1253,23 @@ export function QuizDetailPage() {
                     }
                   />
                   Show answers after submit
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={quizForm.countsForGroupLeaderboard}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, countsForGroupLeaderboard: v === true })
+                    }
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span>Count toward group scores</span>
+                    <span className="text-xs text-muted-foreground">
+                      When off, this quiz still ranks students individually. Marks are not added to
+                      daily or overall group totals. You can change this later; group boards update
+                      on the next refresh.
+                    </span>
+                  </span>
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox

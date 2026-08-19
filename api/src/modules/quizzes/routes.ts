@@ -10,6 +10,7 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { quizResultsExport } from '../../lib/quiz-export.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
+import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import {
   ensureQuestionsMediaDir,
@@ -71,6 +72,7 @@ const quizSchema = z.object({
   overallLeaderboardVisible: z.boolean().optional(),
   dailyGroupLeaderboardVisible: z.boolean().optional(),
   overallGroupLeaderboardVisible: z.boolean().optional(),
+  countsForGroupLeaderboard: z.boolean().optional(),
   status: z.enum(['draft', 'published', 'closed']).optional(),
 });
 
@@ -390,6 +392,7 @@ quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), asy
         overallLeaderboardVisible: body.overallLeaderboardVisible ?? true,
         dailyGroupLeaderboardVisible: body.dailyGroupLeaderboardVisible ?? true,
         overallGroupLeaderboardVisible: body.overallGroupLeaderboardVisible ?? true,
+        countsForGroupLeaderboard: body.countsForGroupLeaderboard ?? true,
         status: body.status ?? 'draft',
       },
     });
@@ -467,6 +470,7 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.p
         ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
       },
     });
+    invalidateOverallIndividualCache();
     res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);

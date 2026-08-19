@@ -118,6 +118,7 @@ model Student {
   emergencyContactPhone        String?   @map("emergency_contact_phone")
   emergencyContactRelationship String?   @map("emergency_contact_relationship")
   isActive               Boolean   @default(true) @map("is_active")
+  isGhost                Boolean   @default(false) @map("is_ghost")
   sessionVersion         Int       @default(0) @map("session_version")
   lastLoginAt            DateTime? @map("last_login_at")
   createdAt              DateTime  @default(now()) @map("created_at")
@@ -137,6 +138,7 @@ model Student {
   @@index([groupId])
   @@index([specializationId])
   @@index([collegeId])
+  @@index([isGhost])
   @@map("students")
 }
 
@@ -289,6 +291,7 @@ model Quiz {
   overallLeaderboardVisible    Boolean    @default(true) @map("overall_leaderboard_visible")
   dailyGroupLeaderboardVisible Boolean    @default(true) @map("daily_group_leaderboard_visible")
   overallGroupLeaderboardVisible Boolean  @default(true) @map("overall_group_leaderboard_visible")
+  countsForGroupLeaderboard    Boolean    @default(true) @map("counts_for_group_leaderboard")
   leaderboardReleasedAt        DateTime?  @map("leaderboard_released_at")
   createdAt                    DateTime   @default(now()) @map("created_at")
   updatedAt                    DateTime   @updatedAt @map("updated_at")

@@ -23,6 +23,7 @@ import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/at
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { buildStudentScoreHistory } from '../../lib/score-history.js';
+import { realStudentWhere } from '../../lib/real-student.js';
 
 const profileSchema = z
   .object({
@@ -64,7 +65,7 @@ async function scopedStudentListWhere(req: AuthedRequest) {
   const base = studentListWhere(req);
   if (actor.role !== 'mentor') return base;
   if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
-  return { ...base, groupId: actor.groupId };
+  return { ...base, groupId: actor.groupId, isGhost: false };
 }
 
 async function assertMentorCanViewStudent(req: AuthedRequest, studentId: string) {
@@ -73,9 +74,9 @@ async function assertMentorCanViewStudent(req: AuthedRequest, studentId: string)
   if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    select: { groupId: true },
+    select: { groupId: true, isGhost: true },
   });
-  if (!student || student.groupId !== actor.groupId) {
+  if (!student || student.isGhost || student.groupId !== actor.groupId) {
     throw new AppError(403, 'You can only view students in your assigned group');
   }
 }
@@ -166,6 +167,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
         group: {
           include: {
             students: {
+              where: realStudentWhere,
               select: { id: true, fullName: true },
               orderBy: { fullName: 'asc' },
             },
@@ -303,7 +305,9 @@ studentsRouter.get('/me/group', requireAuth, requireStudent, async (req: AuthedR
     });
     if (!student) throw new AppError(404, 'Student not found');
     if (!student.group) return res.json({ group: null });
-    const memberCount = await prisma.student.count({ where: { groupId: student.group.id } });
+    const memberCount = await prisma.student.count({
+      where: { groupId: student.group.id, ...realStudentWhere },
+    });
     res.json({
       group: {
         id: student.group.id,
@@ -345,7 +349,7 @@ studentsRouter.post(
         await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
         const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
         if (!group) throw new AppError(404, 'Group not found');
-        const count = await tx.student.count({ where: { groupId } });
+        const count = await tx.student.count({ where: { groupId, ...realStudentWhere } });
         if (count >= group.capacity) {
           throw new AppError(409, `This group has reached its maximum capacity of ${group.capacity} students. Please select another group.`, 'GROUP_FULL');
         }
@@ -729,7 +733,7 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
         if (!group) throw new AppError(404, 'Group not found');
         const alreadyIn = existing.filter((s) => s.groupId === body.groupId).length;
         const incoming = existing.length - alreadyIn;
-        const currentCount = await tx.student.count({ where: { groupId: body.groupId } });
+        const currentCount = await tx.student.count({ where: { groupId: body.groupId, ...realStudentWhere } });
         if (currentCount + incoming > group.capacity) {
           throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
         }
@@ -788,7 +792,7 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
         const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
         if (!group) throw new AppError(404, 'Group not found');
         const count = await tx.student.count({
-          where: { groupId, id: { not: student.id } },
+          where: { groupId, id: { not: student.id }, ...realStudentWhere },
         });
         if (count >= group.capacity) {
           throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');

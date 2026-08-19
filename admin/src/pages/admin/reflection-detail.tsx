@@ -283,7 +283,23 @@ export function ReflectionDetailPage() {
               }}
             >
               {exporting ? <Spinner data-icon="inline-start" /> : <Download />}
-              Export
+              Export submissions
+            </Button>
+            <Button
+              variant="outline"
+              disabled={exporting || submissions.length === 0}
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  await downloadExport(reflection.id, reflection.title, 'csv');
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Export failed');
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              CSV
             </Button>
           </div>
         }

@@ -22,6 +22,7 @@ import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { normalizeEmail } from '../../lib/normalize.js';
 import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import { writeAudit } from '../../lib/audit.js';
+import { realActiveStudentWhere } from '../../lib/real-student.js';
 import {
   activityHasGroup,
   activityHasIndividual,
@@ -272,12 +273,12 @@ activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) =
     let eligibleCount = 0;
     if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
       const [students, groups] = await Promise.all([
-        prisma.student.count({ where: { isActive: true } }),
+        prisma.student.count({ where: realActiveStudentWhere }),
         prisma.group.count({ where: { active: true } }),
       ]);
       eligibleCount = students + groups;
     } else if (activityHasIndividual(activity.type)) {
-      eligibleCount = await prisma.student.count({ where: { isActive: true } });
+      eligibleCount = await prisma.student.count({ where: realActiveStudentWhere });
     } else {
       eligibleCount = await prisma.group.count({ where: { active: true } });
     }
@@ -413,7 +414,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
 
     if (activityHasIndividual(activity.type) && !activityHasGroup(activity.type)) {
       const students = await prisma.student.findMany({
-        where: { isActive: true },
+        where: realActiveStudentWhere,
         include: {
           group: { select: { id: true, code: true, name: true } },
           individualActivityScores: {
@@ -460,7 +461,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
     const groups = await prisma.group.findMany({
       where: { active: true },
       include: {
-        _count: { select: { students: { where: { isActive: true } } } },
+        _count: { select: { students: { where: realActiveStudentWhere } } },
         groupActivityScores: { where: { activityId: activity.id }, take: 1 },
         activityEvaluations: { where: { activityId: activity.id }, take: 1 },
       },
@@ -491,7 +492,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
 
     if (activity.type === 'both') {
       const students = await prisma.student.findMany({
-        where: { isActive: true },
+        where: realActiveStudentWhere,
         include: {
           group: { select: { id: true, code: true, name: true } },
           individualActivityScores: { where: { activityId: activity.id }, take: 1 },
@@ -557,7 +558,7 @@ activitiesRouter.put(
 
       const student =
         activityHasIndividual(activity.type) && target !== 'group'
-          ? await prisma.student.findFirst({ where: { id: req.params.entityId, isActive: true } })
+          ? await prisma.student.findFirst({ where: { id: req.params.entityId, ...realActiveStudentWhere } })
           : null;
       if (student) {
         assertScoreTypeMatch(activity.type, 'individual');
@@ -720,7 +721,7 @@ async function validateImportRows(
   if (activity.type === 'individual') {
     const emails = [...new Set(parsed.map((p) => p.identifier).filter(Boolean))];
     const students = await prisma.student.findMany({
-      where: { email: { in: emails }, isActive: true },
+      where: { email: { in: emails }, ...realActiveStudentWhere },
       select: { id: true, email: true, fullName: true },
     });
     const byEmail = new Map(students.map((s) => [normalizeEmail(s.email), s]));
@@ -839,7 +840,7 @@ async function writeTemplate(activity: Awaited<ReturnType<typeof loadActivity>>,
       { header: 'Remarks', key: 'remarks', width: 28 },
     ];
     const students = await prisma.student.findMany({
-      where: { isActive: true },
+      where: realActiveStudentWhere,
       include: { group: { select: { code: true } } },
       orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
     });
@@ -959,7 +960,7 @@ activitiesRouter.post(
       await prisma.$transaction(async (tx) => {
         if (activity.type === 'individual') {
           const students = await tx.student.findMany({
-            where: { id: { in: entityIds }, isActive: true },
+            where: { id: { in: entityIds }, ...realActiveStudentWhere },
             select: { id: true },
           });
           if (students.length !== entityIds.length) {

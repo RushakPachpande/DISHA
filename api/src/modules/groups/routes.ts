@@ -7,6 +7,7 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStaff } from '../../mi
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { getSettings } from '../../lib/settings.js';
 import { buildGroupScoreHistory } from '../../lib/score-history.js';
+import { realStudentWhere } from '../../lib/real-student.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -21,7 +22,7 @@ groupsRouter.get('/', requireAuth, async (_req, res, next) => {
   try {
     const groups = await prisma.group.findMany({
       where: { active: true },
-      include: { _count: { select: { students: true } } },
+      include: { _count: { select: { students: { where: realStudentWhere } } } },
       orderBy: { code: 'asc' },
     });
     res.json({
@@ -43,7 +44,10 @@ groupsRouter.get('/', requireAuth, async (_req, res, next) => {
 groupsRouter.get('/all', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const groups = await prisma.group.findMany({
-      include: { _count: { select: { students: true } }, students: { select: { id: true, fullName: true, email: true } } },
+      include: {
+        _count: { select: { students: { where: realStudentWhere } } },
+        students: { where: realStudentWhere, select: { id: true, fullName: true, email: true } },
+      },
       orderBy: { code: 'asc' },
     });
     res.json({
@@ -100,7 +104,7 @@ groupsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(schema.partia
     const existing = await prisma.group.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError(404, 'Group not found');
     if (req.body.capacity != null) {
-      const memberCount = await prisma.student.count({ where: { groupId: existing.id } });
+      const memberCount = await prisma.student.count({ where: { groupId: existing.id, ...realStudentWhere } });
       if (req.body.capacity < memberCount) {
         throw new AppError(400, `Capacity cannot be below current occupancy (${memberCount})`);
       }

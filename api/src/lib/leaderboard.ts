@@ -74,7 +74,7 @@ export async function dailyIndividual(quizId: string) {
       quizId,
       isAuthoritative: true,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
-      student: { isActive: true },
+      student: { isActive: true, isGhost: false },
     },
     include: attemptInclude,
   });
@@ -100,10 +100,15 @@ export async function dailyIndividual(quizId: string) {
 }
 
 export async function dailyGroup(quizId: string) {
+  const quiz = await prisma.quiz.findUnique({
+    where: { id: quizId },
+    select: { countsForGroupLeaderboard: true },
+  });
+  if (quiz && !quiz.countsForGroupLeaderboard) return [];
   const individuals = await dailyIndividual(quizId);
   const groups = await prisma.group.findMany({
     where: { active: true },
-    include: { _count: { select: { students: { where: { isActive: true } } } } },
+    include: { _count: { select: { students: { where: { isActive: true, isGhost: false } } } } },
   });
   const totals = groups
     .map((g) => {
@@ -134,7 +139,7 @@ export function invalidateOverallIndividualCache() {
 async function computeOverallIndividual() {
   const [students, attempts, activityScores] = await Promise.all([
     prisma.student.findMany({
-      where: { isActive: true },
+      where: { isActive: true, isGhost: false },
       include: { group: true, specialization: true },
     }),
     prisma.quizAttempt.findMany({
@@ -142,6 +147,12 @@ async function computeOverallIndividual() {
         isAuthoritative: true,
         status: { in: [...submittedStatuses] },
         quiz: { status: { in: ['published', 'closed'] } },
+        student: { isGhost: false },
+      },
+      select: {
+        studentId: true,
+        score: true,
+        quiz: { select: { countsForGroupLeaderboard: true } },
       },
     }),
     prisma.individualActivityScore.findMany({
@@ -150,17 +161,18 @@ async function computeOverallIndividual() {
           type: { in: ['individual', 'both'] },
           countsForLeaderboard: true,
         },
-        student: { isActive: true },
+        student: { isActive: true, isGhost: false },
       },
       select: { studentId: true, marks: true },
     }),
   ]);
 
-  const quizByStudent = new Map<string, { score: number; quizzesAttempted: number }>();
+  const quizByStudent = new Map<string, { score: number; groupScore: number; quizzesAttempted: number }>();
   for (const a of attempts) {
     const existing = quizByStudent.get(a.studentId);
     quizByStudent.set(a.studentId, {
       score: (existing?.score ?? 0) + a.score,
+      groupScore: (existing?.groupScore ?? 0) + (a.quiz.countsForGroupLeaderboard ? a.score : 0),
       quizzesAttempted: (existing?.quizzesAttempted ?? 0) + 1,
     });
   }
@@ -173,6 +185,7 @@ async function computeOverallIndividual() {
   const rows = students.map((s) => {
     const quizAgg = quizByStudent.get(s.id);
     const quizPoints = quizAgg?.score ?? 0;
+    const groupQuizPoints = quizAgg?.groupScore ?? 0;
     const activityPoints = activityByStudent.get(s.id) ?? 0;
     const score = quizPoints + activityPoints;
     const attempted = Boolean(quizAgg) || activityByStudent.has(s.id);
@@ -185,6 +198,7 @@ async function computeOverallIndividual() {
       specializationId: s.specializationId,
       specializationName: s.specialization?.name ?? null,
       quizPoints,
+      groupQuizPoints,
       activityPoints,
       score,
       attempted,
@@ -227,10 +241,10 @@ export async function overallGroup() {
 
   const totals = groups.map((g) => {
     const members = individuals.filter((r) => r.groupId === g.id);
-    // Member quiz total only (for reports / quiz slice) — never includes group activity marks.
-    const quizPoints = members.reduce((sum, m) => sum + m.quizPoints, 0);
-    // Sum of members' overall individual scores (quiz + individual activities).
-    const memberPoints = members.reduce((sum, m) => sum + m.score, 0);
+    // Quiz slice that counts toward group boards only.
+    const quizPoints = members.reduce((sum, m) => sum + m.groupQuizPoints, 0);
+    // Member contribution: group-counting quizzes + individual activity marks.
+    const memberPoints = members.reduce((sum, m) => sum + m.groupQuizPoints + m.activityPoints, 0);
     // Group activity marks stay on the group only — not added to any student.
     const activityPoints = activityByGroup.get(g.id) ?? 0;
     const attemptedCount = members.filter((m) => m.attempted).length;

@@ -16,6 +16,7 @@ import {
 import { assertMarksInRange } from '../../lib/activity-scores.js';
 import { calendarYmd, istDateOnly, istDayBounds, istYmd } from '../../lib/ist-date.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
+import { realActiveStudentWhere } from '../../lib/real-student.js';
 
 export const mentorRouter = Router();
 
@@ -97,7 +98,7 @@ async function writeDraftLines(
 ) {
   if (activityHasIndividual(activity.type) && body.individual) {
     const members = await prisma.student.findMany({
-      where: { groupId, isActive: true },
+      where: { groupId, ...realActiveStudentWhere },
       select: { id: true },
     });
     const allowed = new Set(members.map((m) => m.id));
@@ -206,7 +207,7 @@ mentorRouter.get('/home', requireAuth, requireStaff, async (req: AuthedRequest, 
     if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
     const today = istDayBounds();
     const [memberCount, activities, todayDash] = await Promise.all([
-      prisma.student.count({ where: { groupId: actor.groupId, isActive: true } }),
+      prisma.student.count({ where: { groupId: actor.groupId, ...realActiveStudentWhere } }),
       prisma.activity.findMany({
         where: { status: { in: ['active', 'completed'] } },
         include: {
@@ -297,7 +298,7 @@ mentorRouter.get('/activities/:id', requireAuth, requireStaff, async (req: Authe
     const activity = await loadApplicableActivity(req.params.id, actor.groupId);
     const [students, evaluation] = await Promise.all([
       prisma.student.findMany({
-        where: { groupId: actor.groupId, isActive: true },
+        where: { groupId: actor.groupId, ...realActiveStudentWhere },
         select: { id: true, fullName: true, email: true },
         orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
       }),
@@ -409,7 +410,9 @@ mentorRouter.post(
         include: { individualLines: true, groupLine: true },
       });
       if (activityHasIndividual(activity.type)) {
-        const members = await prisma.student.count({ where: { groupId: actor.groupId, isActive: true } });
+        const members = await prisma.student.count({
+          where: { groupId: actor.groupId, ...realActiveStudentWhere },
+        });
         if ((filled?.individualLines.length ?? 0) < members) {
           throw new AppError(400, 'Enter marks for every student in your group before submitting');
         }
