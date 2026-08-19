@@ -19,7 +19,7 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
     queryKey: ['att-status', sessionId],
     queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${sessionId}/status`),
     enabled: Boolean(sessionId),
-    refetchInterval: 2000,
+    refetchInterval: 10_000,
   });
 
   const inactive = Boolean(q.data && !q.data.session.active);

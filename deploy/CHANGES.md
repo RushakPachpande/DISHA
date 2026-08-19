@@ -1,4 +1,52 @@
-## 2026-08-18 — Attendance roster dialog and persistent QR
+## 2026-08-19 — Present-mode scan popups, multi-device admin login, API capacity
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Optional: set `PG_POOL_MAX=30` in the API env (defaults to 30 if unset)
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No Prisma migration
+- Admin login no longer signs out other devices; password change and deactivation still revoke all sessions
+- Attendance status polls skip the full absent roster unless `?roster=1` (dialog open)
+- Global API rate limit is 600/min; auth login/register 120/min; refresh is not rate-limited
+- Present mode window shows name toasts and a large “Just marked” overlay; QR still rotates only on Refresh QR or deactivate+activate
+
+---
+
+## 2026-08-19 — Fix attendance roster dialog scroll and tab visibility
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Rebuild admin: `cd admin && npm ci && npm run build`
+3. Copy `admin/dist/` to the nginx/static root and reload if needed
+
+### Notes
+- No API restart, env vars, or Prisma migration
+
+---
+
+## 2026-08-19 — Restore reflections API route registration
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Hotfix: `/api/reflections` was accidentally dropped when the mentor router was added; student and admin reflection pages return 404 until the API is restarted
+
+---
+
 
 **Apps affected:** api, admin
 

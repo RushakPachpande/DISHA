@@ -169,7 +169,7 @@ function compareStudentName(a: string, b: string) {
   return a.localeCompare(b, undefined, { sensitivity: 'base' });
 }
 
-export async function attendanceAdminStatus(sessionId: string) {
+export async function attendanceAdminStatus(sessionId: string, opts?: { roster?: boolean }) {
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
     include: {
@@ -186,16 +186,13 @@ export async function attendanceAdminStatus(sessionId: string) {
   });
   if (!session) throw new AppError(404, 'Session not found');
 
-  const students = await prisma.student.findMany({
-    select: { id: true, fullName: true, firstName: true, lastName: true, email: true },
-  });
-  const presentIds = new Set(session.records.map((record) => record.student.id));
-  const registeredCount = students.length;
+  const registeredCount = await prisma.student.count();
   const presentCount = session._count.records;
-  const absentStudents = students
-    .filter((student) => !presentIds.has(student.id))
-    .map((student) => ({ id: student.id, studentName: studentDisplayName(student) }))
-    .sort((a, b) => compareStudentName(a.studentName, b.studentName));
+  const absentStudents = opts?.roster
+    ? await loadAbsentStudents(
+        session.records.map((record) => record.student.id),
+      )
+    : [];
 
   return {
     session: {
@@ -206,6 +203,17 @@ export async function attendanceAdminStatus(sessionId: string) {
     recentMarks: session.records.map(serializeAttendanceMark),
     absentStudents,
   };
+}
+
+async function loadAbsentStudents(presentIds: string[]) {
+  const present = new Set(presentIds);
+  const students = await prisma.student.findMany({
+    select: { id: true, fullName: true, firstName: true, lastName: true, email: true },
+  });
+  return students
+    .filter((student) => !present.has(student.id))
+    .map((student) => ({ id: student.id, studentName: studentDisplayName(student) }))
+    .sort((a, b) => compareStudentName(a.studentName, b.studentName));
 }
 
 function unavailableContext() {

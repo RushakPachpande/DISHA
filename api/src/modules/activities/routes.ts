@@ -18,6 +18,7 @@ import {
 } from '../../lib/activity-scores.js';
 import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
+import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { normalizeEmail } from '../../lib/normalize.js';
 import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import { writeAudit } from '../../lib/audit.js';
@@ -581,6 +582,7 @@ activitiesRouter.put(
           entityId: score.id,
           metadata: { activityId: activity.id, studentId: student.id, marks: body.marks },
         });
+        invalidateOverallIndividualCache();
         res.json({ score });
         return;
       }
@@ -611,6 +613,7 @@ activitiesRouter.put(
         entityId: score.id,
         metadata: { activityId: activity.id, groupId: group.id, marks: body.marks },
       });
+      invalidateOverallIndividualCache();
       res.json({ score });
     } catch (err) {
       next(err);
@@ -631,6 +634,7 @@ activitiesRouter.delete('/:id/scores/:entityId', requireAuth, requireAdmin, asyn
         where: { activityId: activity.id, groupId: req.params.entityId },
       });
     }
+    invalidateOverallIndividualCache();
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -1016,6 +1020,7 @@ activitiesRouter.post(
         }
       });
 
+      invalidateOverallIndividualCache();
       res.json({ created, updated, errors: 0 });
     } catch (err) {
       next(err);

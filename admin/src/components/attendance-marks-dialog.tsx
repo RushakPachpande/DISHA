@@ -245,6 +245,7 @@ export function AttendanceMarksDialog({
       setDeleteTarget(null);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['att-status', sessionId] }),
+        qc.invalidateQueries({ queryKey: ['att-status-roster', sessionId] }),
         qc.invalidateQueries({ queryKey: ['att-admin'] }),
         qc.invalidateQueries({ queryKey: ['reports-overview'] }),
         qc.invalidateQueries({ queryKey: ['admin-dash'] }),
@@ -285,7 +286,7 @@ export function AttendanceMarksDialog({
             onValueChange={(value) => setTab(value as RosterTab)}
             className="flex min-h-0 flex-1 flex-col px-6 pt-4 pb-5"
           >
-            <TabsList>
+            <TabsList className="shrink-0">
               <TabsTrigger value="total" className="gap-1.5">
                 Total
                 <span className="tabular-nums opacity-70">{registeredCount}</span>
@@ -299,7 +300,7 @@ export function AttendanceMarksDialog({
                 <span className="tabular-nums opacity-70">{absentCount}</span>
               </TabsTrigger>
             </TabsList>
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-xl border bg-muted/20">
+            <div className="mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-xl border bg-muted/20">
               <TabsContent value="total" className="mt-0 p-1">
                 <TotalList rows={roster} onDeleteMark={clearHandler} />
               </TabsContent>

@@ -57,6 +57,7 @@ export function AttendanceQrPresentView({
   onScaleChange,
   footer,
   emptyLabel = 'Activate to display a live QR.',
+  announcement,
 }: {
   session?: Pick<AttendanceSessionInfo, 'name' | 'startsAt' | 'endsAt' | 'presentCount'> | null;
   qr: string | null;
@@ -64,6 +65,7 @@ export function AttendanceQrPresentView({
   onScaleChange: (next: number) => void;
   footer?: ReactNode;
   emptyLabel?: string;
+  announcement?: string | null;
 }) {
   return (
     <div className="hero-mesh fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden text-foreground">
@@ -80,7 +82,15 @@ export function AttendanceQrPresentView({
           ) : null}
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-2">
+        {announcement ? (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
+            <div className="max-w-lg rounded-2xl border border-brand-green/40 bg-card/95 px-6 py-4 text-center shadow-elevated">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Just marked</p>
+              <p className="font-display mt-1 text-2xl font-bold md:text-3xl">{announcement}</p>
+            </div>
+          </div>
+        ) : null}
         {qr ? (
           <img
             src={qr}
