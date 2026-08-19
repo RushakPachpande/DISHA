@@ -11,12 +11,13 @@ import {
 import { toast } from 'sonner';
 import { api, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
 import { clearQueryCache } from './query-client';
-import type { Onboarding, StudentUser } from './types';
+import { DEFAULT_STUDENT_FEATURES, type Onboarding, type StudentFeatures, type StudentUser } from './types';
 
 type AuthState = {
   token: string | null;
   user: StudentUser | null;
   onboarding: Onboarding | null;
+  features: StudentFeatures;
   ready: boolean;
   login: (email: string, password: string) => Promise<Onboarding>;
   register: (payload: {
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(initial?.token ?? null);
   const [user, setUser] = useState<StudentUser | null>(initial?.user ?? null);
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
+  const [features, setFeatures] = useState<StudentFeatures>(DEFAULT_STUDENT_FEATURES);
   const [ready, setReady] = useState(false);
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -94,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
     setOnboarding(null);
+    setFeatures(DEFAULT_STUDENT_FEATURES);
     tokenRef.current = null;
     sessionStorage.removeItem(STORAGE_KEY);
     clearQueryCache();
@@ -118,10 +121,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (tokenRef.current && !cancelled) {
         try {
-          const me = await api<{ user: StudentUser; onboarding: Onboarding }>('/api/auth/me');
+          const me = await api<{ user: StudentUser; onboarding: Onboarding; features?: StudentFeatures }>(
+            '/api/auth/me',
+          );
           if (!cancelled && tokenRef.current) {
             persist(tokenRef.current, me.user);
             setOnboarding(me.onboarding);
+            setFeatures(me.features ?? DEFAULT_STUDENT_FEATURES);
           }
         } catch {
           if (!cancelled) clear();
@@ -136,7 +142,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const data = await api<{ token: string; user: StudentUser; onboarding: Onboarding }>('/api/auth/login', {
+      const data = await api<{
+        token: string;
+        user: StudentUser;
+        onboarding: Onboarding;
+        features?: StudentFeatures;
+      }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
         skipAuthRetry: true,
@@ -144,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearQueryCache();
       persist(data.token, data.user);
       setOnboarding(data.onboarding);
+      setFeatures(data.features ?? DEFAULT_STUDENT_FEATURES);
       return data.onboarding;
     },
     [persist],
@@ -164,7 +176,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       medicalCondition?: string;
       emergencyContact: { name: string; phone: string; relationship: string };
     }) => {
-      const data = await api<{ token: string; user: StudentUser; onboarding: Onboarding }>('/api/auth/register', {
+      const data = await api<{
+        token: string;
+        user: StudentUser;
+        onboarding: Onboarding;
+        features?: StudentFeatures;
+      }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify(payload),
         skipAuthRetry: true,
@@ -172,6 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearQueryCache();
       persist(data.token, data.user);
       setOnboarding(data.onboarding);
+      setFeatures(data.features ?? DEFAULT_STUDENT_FEATURES);
       return data.onboarding;
     },
     [persist],
@@ -187,14 +205,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const refreshMe = useCallback(async () => {
-    const me = await api<{ user: StudentUser; onboarding: Onboarding }>('/api/auth/me');
+    const me = await api<{ user: StudentUser; onboarding: Onboarding; features?: StudentFeatures }>(
+      '/api/auth/me',
+    );
     if (tokenRef.current) persist(tokenRef.current, me.user);
     setOnboarding(me.onboarding);
+    setFeatures(me.features ?? DEFAULT_STUDENT_FEATURES);
   }, [persist]);
 
+  useEffect(() => {
+    const onFocus = () => {
+      if (!tokenRef.current) return;
+      void refreshMe().catch(() => {
+        /* ignore */
+      });
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshMe]);
+
   const value = useMemo(
-    () => ({ token, user, onboarding, ready, login, register, logout, refreshMe }),
-    [token, user, onboarding, ready, login, register, logout, refreshMe],
+    () => ({ token, user, onboarding, features, ready, login, register, logout, refreshMe }),
+    [token, user, onboarding, features, ready, login, register, logout, refreshMe],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

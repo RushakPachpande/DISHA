@@ -365,10 +365,15 @@ function RankList({
 }
 
 export function LeaderboardPage() {
-  const { user } = useAuth();
-  const [kind, setKind] = useState<Kind>('group');
+  const { user, features } = useAuth();
+  const groupVisible = features.groupLeaderboardEnabled;
+  const [kind, setKind] = useState<Kind>(groupVisible ? 'group' : 'individual');
   const [period, setPeriod] = useState<Period>('daily');
   const [breakdownOpen, setBreakdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!groupVisible && kind === 'group') setKind('individual');
+  }, [groupVisible, kind]);
 
   const dailyPath =
     kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
@@ -413,12 +418,14 @@ export function LeaderboardPage() {
       <BrandBanner kicker="The arena" title="Compete. Climb. Conquer." icons={ARENA_ICONS} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
-          <TabsList>
-            <TabsTrigger value="individual">Individual</TabsTrigger>
-            <TabsTrigger value="group">Group</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {groupVisible ? (
+          <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
+            <TabsList>
+              <TabsTrigger value="individual">Individual</TabsTrigger>
+              <TabsTrigger value="group">Group</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
         <ToggleGroup
           type="single"
           value={period}

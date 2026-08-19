@@ -19,7 +19,7 @@ type AttendanceRow = {
 };
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, features } = useAuth();
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const dash = useQuery({
@@ -72,10 +72,14 @@ export function ProfilePage() {
             <span className="flex items-center gap-1.5">
               <Users /> {user?.group?.name ?? 'No group'}
             </span>
-            <span className="flex items-center gap-1.5">
-              <Trophy /> Individual {ranks?.individualRank ? `#${ranks.individualRank}` : '—'}
-            </span>
-            <span>Group {ranks?.groupRank ? `#${ranks.groupRank}` : '—'}</span>
+            {features.leaderboardEnabled ? (
+              <span className="flex items-center gap-1.5">
+                <Trophy /> Individual {ranks?.individualRank ? `#${ranks.individualRank}` : '—'}
+              </span>
+            ) : null}
+            {features.leaderboardEnabled && features.groupLeaderboardEnabled ? (
+              <span>Group {ranks?.groupRank ? `#${ranks.groupRank}` : '—'}</span>
+            ) : null}
           </div>
         </CardContent>
       </Card>

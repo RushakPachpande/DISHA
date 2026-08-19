@@ -32,6 +32,8 @@ type Settings = {
   registrationPolicyMessage: string | null;
   registrationPolicySourceType: PolicySourceType;
   registrationPolicySourceUrl: string | null;
+  studentLeaderboardEnabled: boolean;
+  studentGroupLeaderboardEnabled: boolean;
 };
 
 const DEFAULT_POLICY_LABEL = 'Terms & Conditions';
@@ -141,6 +143,8 @@ function toForm(settings: Settings): SettingsForm {
     registrationPolicyLabel: settings.registrationPolicyLabel || DEFAULT_POLICY_LABEL,
     registrationPolicySourceType: settings.registrationPolicySourceType ?? 'FILE',
     registrationPolicySourceUrl: settings.registrationPolicySourceUrl ?? null,
+    studentLeaderboardEnabled: settings.studentLeaderboardEnabled ?? true,
+    studentGroupLeaderboardEnabled: settings.studentGroupLeaderboardEnabled ?? true,
   };
 }
 
@@ -183,7 +187,7 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description="Campus geofence, group defaults, terms and conditions, and chairman video fallback." />
+      <PageHeader title="Settings" description="Campus geofence, group defaults, student leaderboard, terms and conditions, and chairman video fallback." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
@@ -270,6 +274,31 @@ export function SettingsPage() {
               <FieldLabel>Default group capacity</FieldLabel>
               <Input type="number" value={form.defaultGroupCapacity} onChange={(e) => set('defaultGroupCapacity', Number(e.target.value))} />
             </Field>
+          </CardContent>
+        </Card>
+        <Card className="md:col-span-2 xl:col-span-1">
+          <CardHeader>
+            <CardTitle>Student portal leaderboard</CardTitle>
+            <CardDescription>Controls the Ranks page and Group board in the student app. Admin and mentor leaderboards are unchanged.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <Field orientation="horizontal">
+                <FieldLabel>Show Ranks page</FieldLabel>
+                <Switch
+                  checked={form.studentLeaderboardEnabled}
+                  onCheckedChange={(v) => set('studentLeaderboardEnabled', v)}
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel>Show Group leaderboard</FieldLabel>
+                <Switch
+                  checked={form.studentGroupLeaderboardEnabled}
+                  disabled={!form.studentLeaderboardEnabled}
+                  onCheckedChange={(v) => set('studentGroupLeaderboardEnabled', v)}
+                />
+              </Field>
+            </FieldGroup>
           </CardContent>
         </Card>
         <Card className="md:col-span-2">

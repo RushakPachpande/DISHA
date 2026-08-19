@@ -18,7 +18,7 @@ import {
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent } from '../../lib/onboarding.js';
 import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
-import { getSettings } from '../../lib/settings.js';
+import { getSettings, studentLeaderboardFeatures } from '../../lib/settings.js';
 import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
@@ -167,10 +167,12 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     const token = issueStudentToken(updated, session.id);
     setRefreshCookie(res, rawRefresh, 'student');
     const onboarding = await onboardingState(updated);
+    const features = studentLeaderboardFeatures(await getSettings());
     res.status(201).json({
       token,
       user: publicStudent(updated),
       onboarding,
+      features,
     });
   } catch (err) {
     next(err);
@@ -205,6 +207,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       token,
       user: publicStudent(assigned),
       onboarding: await onboardingState(assigned),
+      features: studentLeaderboardFeatures(await getSettings()),
     });
   } catch (err) {
     next(err);
@@ -295,6 +298,7 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         token,
         user: publicStudent(assigned),
         onboarding: await onboardingState(assigned),
+        features: studentLeaderboardFeatures(await getSettings()),
       });
     }
 
@@ -369,6 +373,7 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
     res.json({
       user: publicStudent(assigned),
       onboarding: await onboardingState(assigned),
+      features: studentLeaderboardFeatures(await getSettings()),
     });
   } catch (err) {
     next(err);

@@ -18,7 +18,7 @@ import {
 } from '../../lib/chairman.js';
 import { getSettings } from '../../lib/settings.js';
 import { signMediaToken } from '../../lib/jwt.js';
-import { dailyGroup, dailyIndividual, overallIndividual } from '../../lib/leaderboard.js';
+import { dailyGroup, dailyIndividual, invalidateOverallIndividualCache, overallIndividual } from '../../lib/leaderboard.js';
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
@@ -192,15 +192,16 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
       : null;
 
     const rankQuizId = await resolveDailyQuizId(studentTodayQuizId ?? undefined);
+    const settings = await getSettings();
     let individualRank: number | null = null;
     let groupRank: number | null = null;
-    if (rankQuizId) {
+    if (rankQuizId && settings.studentLeaderboardEnabled) {
       const rankQuiz = await prisma.quiz.findUnique({ where: { id: rankQuizId } });
       if (rankQuiz?.dailyLeaderboardVisible) {
         const ind = await dailyIndividual(rankQuizId);
         individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
       }
-      if (rankQuiz?.dailyGroupLeaderboardVisible && student.groupId) {
+      if (settings.studentGroupLeaderboardEnabled && rankQuiz?.dailyGroupLeaderboardVisible && student.groupId) {
         const grp = await dailyGroup(rankQuizId);
         groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
       }
@@ -764,6 +765,8 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       return result.count;
     });
 
+    if (body.groupId !== undefined) invalidateOverallIndividualCache();
+
     res.json({ updated });
   } catch (err) {
     next(err);
@@ -809,6 +812,8 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
         },
       });
     }
+
+    if (groupId !== undefined && groupId !== student.groupId) invalidateOverallIndividualCache();
 
     const updated = await prisma.student.findUnique({
       where: { id: student.id },

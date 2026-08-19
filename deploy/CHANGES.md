@@ -1,3 +1,24 @@
+## 2026-08-19 — Admin toggles for student leaderboard visibility
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+6. In `admin/`: `npm ci && npm run build`
+7. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No Prisma migration and no new env vars
+- New settings keys `studentLeaderboardEnabled` and `studentGroupLeaderboardEnabled` default to on until saved in Admin → Settings
+- Admin/mentor leaderboards are not affected
+- Changing a student's group invalidates overall leaderboard cache so group ranks update immediately
+
+---
+
 ## 2026-08-19 — Student college field and admin college catalog
 
 **Apps affected:** api, student, admin

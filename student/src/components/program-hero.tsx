@@ -7,11 +7,15 @@ export function ProgramHero({
   groupName,
   individualRank,
   groupRank,
+  showRanks = true,
+  showGroupRank = true,
 }: {
   name: string;
   groupName?: string | null;
   individualRank?: number | null;
   groupRank?: number | null;
+  showRanks?: boolean;
+  showGroupRank?: boolean;
 }) {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -26,10 +30,14 @@ export function ProgramHero({
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Ready for today’s challenge?</p>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <RankStat icon={Trophy} label="Your rank" value={individualRank ? `#${individualRank}` : '—'} />
-          <RankStat icon={Users} label="Group rank" value={groupRank ? `#${groupRank}` : '—'} />
-        </div>
+        {showRanks ? (
+          <div className={showGroupRank ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
+            <RankStat icon={Trophy} label="Your rank" value={individualRank ? `#${individualRank}` : '—'} />
+            {showGroupRank ? (
+              <RankStat icon={Users} label="Group rank" value={groupRank ? `#${groupRank}` : '—'} />
+            ) : null}
+          </div>
+        ) : null}
         {groupName ? <p className="text-xs text-muted-foreground">Squad {groupName}</p> : null}
       </CardContent>
     </Card>

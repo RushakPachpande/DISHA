@@ -1,3 +1,13 @@
+export type StudentFeatures = {
+  leaderboardEnabled: boolean;
+  groupLeaderboardEnabled: boolean;
+};
+
+export const DEFAULT_STUDENT_FEATURES: StudentFeatures = {
+  leaderboardEnabled: true,
+  groupLeaderboardEnabled: true,
+};
+
 export type Onboarding = {
   profileComplete: boolean;
   chairmanVideoViewed: boolean;

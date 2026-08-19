@@ -5,7 +5,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
-import { GuestOnly, RequireAuth, RequireOnboarding } from '@/components/guards';
+import { GuestOnly, RequireAuth, RequireLeaderboard, RequireOnboarding } from '@/components/guards';
 import { BrandLoading } from '@/components/brand';
 import { StudentShell } from '@/components/student-shell';
 
@@ -118,7 +118,14 @@ export default function App() {
                 <Route path="/quiz/:attemptId" element={<QuizTakePage />} />
                 <Route path="/reflection" element={<ReflectionListPage />} />
                 <Route path="/reflection/:id" element={<ReflectionTakePage />} />
-                <Route path="/leaderboard" element={<LeaderboardPage />} />
+                <Route
+                  path="/leaderboard"
+                  element={
+                    <RequireLeaderboard>
+                      <LeaderboardPage />
+                    </RequireLeaderboard>
+                  }
+                />
                 <Route path="/profile" element={<ProfilePage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -24,6 +24,13 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   return children;
 }
 
+export function RequireLeaderboard({ children }: { children: ReactNode }) {
+  const { ready, features } = useAuth();
+  if (!ready) return <BrandLoading />;
+  if (!features.leaderboardEnabled) return <Navigate to="/" replace />;
+  return children;
+}
+
 export function RequireOnboarding({ children }: { children: ReactNode }) {
   const { ready, user, onboarding } = useAuth();
   const loc = useLocation();

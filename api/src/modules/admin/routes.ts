@@ -51,6 +51,8 @@ const settingsSchema = z
       .optional()
       .transform((value) => (value === '' ? null : value)),
     registrationPolicySourceType: z.enum(['FILE', 'URL']).optional(),
+    studentLeaderboardEnabled: z.boolean().optional(),
+    studentGroupLeaderboardEnabled: z.boolean().optional(),
     registrationPolicySourceUrl: z
       .union([z.string().trim().max(2000), z.null()])
       .optional()

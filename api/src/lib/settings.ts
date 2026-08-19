@@ -17,6 +17,8 @@ export type AppSettings = {
   registrationPolicyMessage: string | null;
   registrationPolicySourceType: PolicySourceType;
   registrationPolicySourceUrl: string | null;
+  studentLeaderboardEnabled: boolean;
+  studentGroupLeaderboardEnabled: boolean;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -34,7 +36,21 @@ export const DEFAULT_SETTINGS: AppSettings = {
   registrationPolicyMessage: 'I have read and agree to the Terms & Conditions',
   registrationPolicySourceType: 'FILE',
   registrationPolicySourceUrl: null,
+  studentLeaderboardEnabled: true,
+  studentGroupLeaderboardEnabled: true,
 };
+
+export type StudentLeaderboardFeatures = {
+  leaderboardEnabled: boolean;
+  groupLeaderboardEnabled: boolean;
+};
+
+export function studentLeaderboardFeatures(settings: AppSettings): StudentLeaderboardFeatures {
+  return {
+    leaderboardEnabled: settings.studentLeaderboardEnabled,
+    groupLeaderboardEnabled: settings.studentGroupLeaderboardEnabled,
+  };
+}
 
 function nullableSetting(value: unknown): string | null {
   if (value == null || value === '') return null;
@@ -68,6 +84,12 @@ export async function getSettings(): Promise<AppSettings> {
     registrationPolicyMessage: nullableSetting(map.registrationPolicyMessage),
     registrationPolicySourceType: policySourceType(map.registrationPolicySourceType),
     registrationPolicySourceUrl: nullableSetting(map.registrationPolicySourceUrl),
+    studentLeaderboardEnabled: Boolean(
+      map.studentLeaderboardEnabled ?? DEFAULT_SETTINGS.studentLeaderboardEnabled,
+    ),
+    studentGroupLeaderboardEnabled: Boolean(
+      map.studentGroupLeaderboardEnabled ?? DEFAULT_SETTINGS.studentGroupLeaderboardEnabled,
+    ),
   };
 }
 
