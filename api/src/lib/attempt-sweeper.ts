@@ -1,5 +1,6 @@
 import { prisma } from './prisma.js';
 import { finalizeAttempt } from './attempt-lifecycle.js';
+import { invalidateOverallIndividualCache } from './leaderboard.js';
 
 const INTERVAL_MS = 15_000;
 
@@ -24,6 +25,7 @@ async function tick() {
     for (const row of expired) {
       await finalizeAttempt(row.id, true);
     }
+    if (expired.length > 0) invalidateOverallIndividualCache();
   } catch (err) {
     console.error('attempt sweeper failed', err);
   }

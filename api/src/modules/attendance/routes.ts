@@ -211,7 +211,8 @@ attendanceRouter.delete('/admin/:id', requireAuth, requireAdmin, async (req, res
 
 attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    res.json(await attendanceAdminStatus(req.params.id));
+    const roster = req.query.roster === '1' || req.query.roster === 'true';
+    res.json(await attendanceAdminStatus(String(req.params.id), { roster }));
   } catch (err) {
     next(err);
   }

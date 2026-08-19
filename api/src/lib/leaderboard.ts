@@ -123,7 +123,15 @@ export async function dailyGroup(quizId: string) {
   return assignRanks(totals);
 }
 
-export async function overallIndividual() {
+const OVERALL_TTL_MS = 30_000;
+let overallIndividualCache: { at: number; rows: Awaited<ReturnType<typeof computeOverallIndividual>> } | null =
+  null;
+
+export function invalidateOverallIndividualCache() {
+  overallIndividualCache = null;
+}
+
+async function computeOverallIndividual() {
   const [students, attempts, activityScores] = await Promise.all([
     prisma.student.findMany({
       where: { isActive: true },
@@ -185,6 +193,15 @@ export async function overallIndividual() {
   });
   rows.sort(compareIndividuals);
   return assignRanks(rows);
+}
+
+export async function overallIndividual() {
+  if (overallIndividualCache && Date.now() - overallIndividualCache.at < OVERALL_TTL_MS) {
+    return overallIndividualCache.rows;
+  }
+  const rows = await computeOverallIndividual();
+  overallIndividualCache = { at: Date.now(), rows };
+  return rows;
 }
 
 export async function overallGroup() {

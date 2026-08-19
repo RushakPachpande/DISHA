@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AttendanceQrPresentView } from '@/components/attendance-qr-present';
 import { api, ApiError } from '@/lib/api';
+import { useAttendanceMarkToasts } from '@/lib/attendance-mark-toasts';
 import {
   clearAttendanceQrSession,
   useStoredAttendanceQr,
@@ -23,6 +24,7 @@ export function AttendanceQrDisplayPage() {
   });
 
   const session = q.data?.session;
+  const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
   const inactive = Boolean(session && !session.active);
   const missing = q.error instanceof ApiError && q.error.status === 404;
 
@@ -43,6 +45,7 @@ export function AttendanceQrDisplayPage() {
       qr={match?.qrDataUrl ?? null}
       qrScale={qrScale}
       onScaleChange={setQrScale}
+      announcement={announcement}
       emptyLabel="No stored QR in this window. Activate or refresh the code from the session page."
       footer={
         <p className="max-w-md text-center text-xs text-muted-foreground">

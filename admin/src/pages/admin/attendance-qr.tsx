@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, Trash2 } from 'lucide-react';
@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api, ApiError } from '@/lib/api';
+import { useAttendanceMarkToasts } from '@/lib/attendance-mark-toasts';
 import {
   clearAttendanceQrSession,
   getStoredAttendanceQr,
@@ -28,43 +29,6 @@ import {
 } from '@/lib/session-export';
 import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
-
-function rememberAndToastMarks(
-  seenIds: Set<string>,
-  baselined: { current: boolean },
-  sessionName: string,
-  marks: AttendanceStatusResponse['recentMarks'],
-) {
-  if (!baselined.current) {
-    for (const mark of marks) seenIds.add(mark.id);
-    baselined.current = true;
-    return;
-  }
-  for (const mark of marks) {
-    if (seenIds.has(mark.id)) continue;
-    seenIds.add(mark.id);
-    toast.success(`${mark.studentName} just marked attendance in ${sessionName}`);
-  }
-}
-
-function useAttendanceMarkToasts(
-  sessionId: string | undefined,
-  sessionName: string | undefined,
-  marks: AttendanceStatusResponse['recentMarks'] | undefined,
-) {
-  const seenIds = useRef(new Set<string>());
-  const baselined = useRef(false);
-
-  useEffect(() => {
-    seenIds.current = new Set();
-    baselined.current = false;
-  }, [sessionId]);
-
-  useEffect(() => {
-    if (!marks || !sessionName) return;
-    rememberAndToastMarks(seenIds.current, baselined, sessionName, marks);
-  }, [marks, sessionName]);
-}
 
 function statusVariant(status: AttendanceStatusResponse['session']['status']): 'success' | 'warning' | 'outline' {
   if (status === 'active') return 'success';
@@ -108,7 +72,15 @@ export function AttendanceQrPage() {
   });
 
   const session = q.data?.session;
-  useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+
+  const rosterQ = useQuery({
+    queryKey: ['att-status-roster', id],
+    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status?roster=1`),
+    enabled: marksOpen && Boolean(id),
+    refetchInterval: (query) =>
+      marksOpen && query.state.data?.session.active ? 2000 : false,
+  });
 
   useEffect(() => {
     if (!id) return;
@@ -131,6 +103,7 @@ export function AttendanceQrPage() {
         { method: 'POST' },
       );
       await qc.invalidateQueries({ queryKey: ['att-status', id] });
+      await qc.invalidateQueries({ queryKey: ['att-status-roster', id] });
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       setStoredAttendanceQr({
         sessionId: id,
@@ -206,6 +179,7 @@ export function AttendanceQrPage() {
         qr={qr}
         qrScale={qrScale}
         onScaleChange={setQrScale}
+        announcement={announcement}
         footer={
           <Button variant="outline" onClick={() => setPresent(false)}>
             Exit present mode
@@ -358,11 +332,11 @@ export function AttendanceQrPage() {
         onOpenChange={setMarksOpen}
         sessionId={id}
         sessionName={session?.name ?? 'this session'}
-        marks={q.data?.recentMarks ?? []}
-        absentStudents={q.data?.absentStudents ?? []}
-        registeredCount={registeredCount}
-        presentCount={presentCount}
-        absentCount={absentCount}
+        marks={rosterQ.data?.recentMarks ?? q.data?.recentMarks ?? []}
+        absentStudents={rosterQ.data?.absentStudents ?? []}
+        registeredCount={rosterQ.data?.session.registeredCount ?? registeredCount}
+        presentCount={rosterQ.data?.session.presentCount ?? presentCount}
+        absentCount={rosterQ.data?.session.absentCount ?? absentCount}
       />
       <ConfirmDialog
         open={deactivateOpen}

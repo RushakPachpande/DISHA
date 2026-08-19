@@ -15,6 +15,7 @@ import {
 } from '../../lib/activity-caps.js';
 import { assertMarksInRange } from '../../lib/activity-scores.js';
 import { calendarYmd, istDateOnly, istDayBounds, istYmd } from '../../lib/ist-date.js';
+import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 
 export const mentorRouter = Router();
 
@@ -175,6 +176,8 @@ async function publishEvaluationToLedger(evaluationId: string, activityId: strin
       update: { marks: evaluation.groupLine.marks, remarks: evaluation.groupLine.remarks },
     });
   }
+
+  invalidateOverallIndividualCache();
 }
 
 function serializeField(field: {

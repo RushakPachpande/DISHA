@@ -217,7 +217,7 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
 
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
-      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      data: { lastLoginAt: new Date() },
       include: { group: { select: { name: true } } },
     });
     const { session, rawRefresh } = await createAuthSession({

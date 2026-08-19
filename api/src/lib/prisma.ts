@@ -9,9 +9,12 @@ export function createPrismaClient(): PrismaClient {
     throw new Error('DATABASE_URL is required');
   }
 
+  const parsedMax = Number.parseInt(process.env.PG_POOL_MAX ?? '30', 10);
   const pool = new Pool({
     connectionString,
-    connectionTimeoutMillis: 5000,
+    max: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 30,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
   });
   const adapter = new PrismaPg(pool);
   return new PrismaClient({ adapter });

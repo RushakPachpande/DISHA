@@ -47,7 +47,7 @@ export function createApp() {
 
   const limiter = rateLimit({
     windowMs: 60_000,
-    max: 180,
+    max: 600,
     standardHeaders: true,
     legacyHeaders: false,
     skip: (req) => {
@@ -60,9 +60,10 @@ export function createApp() {
   });
   const authLimiter = rateLimit({
     windowMs: 60_000,
-    max: 30,
+    max: 120,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => req.method === 'POST' && req.path === '/refresh',
   });
 
   app.use(
@@ -88,6 +89,7 @@ export function createApp() {
   app.use('/api/activities', activitiesRouter);
   app.use('/api/leaderboards', leaderboardsRouter);
   app.use('/api/reports', reportsRouter);
+  app.use('/api/reflections', reflectionsRouter);
   app.use('/api/mentor', mentorRouter);
   app.use('/api/admin', adminRouter);
   if (process.env.NODE_ENV !== 'production') {

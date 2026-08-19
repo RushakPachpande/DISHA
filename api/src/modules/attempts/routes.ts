@@ -11,6 +11,7 @@ import {
   saveResponse,
 } from '../../lib/attempt-lifecycle.js';
 import { assertTodayAttendanceMarked } from '../../lib/attendance.js';
+import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { istDisplayDateTime } from '../../lib/ist-date.js';
 
 const responseSchema = z.object({
@@ -162,6 +163,7 @@ attemptsRouter.post('/:id/submit', requireAuth, requireStudent, async (req: Auth
     if (!current) throw new AppError(404, 'Attempt not found');
     if (current.status === 'in_progress') {
       await finalizeAttempt(current.id, false);
+      invalidateOverallIndividualCache();
     }
     const quiz = await prisma.quiz.findUnique({ where: { id: attempt.quizId } });
     const updated = await prisma.quizAttempt.findUnique({ where: { id: attempt.id } });
