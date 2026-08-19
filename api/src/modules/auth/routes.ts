@@ -32,6 +32,7 @@ const registerSchema = z
     confirmPassword: z.string().min(8),
     phone: z.string().min(10),
     specializationId: z.string().uuid(),
+    collegeId: z.string().uuid(),
     agreedToPolicy: z.boolean().optional(),
     hasMedicalCondition: z.boolean(),
     medicalCondition: z.string().max(2000).optional(),
@@ -115,6 +116,10 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
       where: { id: body.specializationId, active: true },
     });
     if (!spec) throw new AppError(400, 'Select a valid specialization');
+    const college = await prisma.college.findFirst({
+      where: { id: body.collegeId, active: true },
+    });
+    if (!college) throw new AppError(400, 'Select a valid college');
 
     const existingEmail = await prisma.student.findUnique({ where: { email } });
     if (existingEmail) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
@@ -138,6 +143,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
         lastName,
         fullName,
         specializationId: spec.id,
+        collegeId: college.id,
         passwordHash: await bcrypt.hash(body.password, 10),
         medicalCondition,
         emergencyContactName: body.emergencyContact.name.trim(),
@@ -145,13 +151,13 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
         emergencyContactRelationship: body.emergencyContact.relationship.trim(),
         ...chairmanAssignment(resolved),
       },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
 
     const updated = await prisma.student.update({
       where: { id: student.id },
       data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     const { session, rawRefresh } = await createAuthSession({
       studentId: updated.id,
@@ -176,7 +182,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     const { email, password } = req.body as z.infer<typeof loginSchema>;
     const student = await prisma.student.findUnique({
       where: { email: normalizeEmail(email) },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     if (!student || !student.isActive) throw new AppError(401, 'Invalid email or password');
     const ok = await bcrypt.compare(password, student.passwordHash);
@@ -185,7 +191,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     const updated = await prisma.student.update({
       where: { id: student.id },
       data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     const { session, rawRefresh } = await createAuthSession({
       studentId: updated.id,
@@ -277,7 +283,7 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
     if (audience === 'student' && rotated.session.studentId) {
       const student = await prisma.student.findUnique({
         where: { id: rotated.session.studentId },
-        include: { specialization: true, group: true },
+        include: { specialization: true, college: true, group: true },
       });
       if (!student || !student.isActive) {
         clearRefreshCookie(res, audience);
@@ -356,7 +362,7 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
     }
     const student = await prisma.student.findUnique({
       where: { id: req.auth!.sub },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     if (!student) throw new AppError(401, 'Unauthorized');
     const assigned = await ensureStudentChairmanAssignment(student);

@@ -10,8 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
+import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { ApiError } from '@/lib/api';
+import { onboardingPath } from '@/lib/onboarding-path';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -33,8 +34,8 @@ export function LoginPage() {
     if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
-      await login(email, password);
-      navigate('/');
+      const onboarding = await login(email, password);
+      navigate(onboardingPath(onboarding.nextStep));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Login failed');
     } finally {

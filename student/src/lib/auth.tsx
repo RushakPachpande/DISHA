@@ -18,7 +18,7 @@ type AuthState = {
   user: StudentUser | null;
   onboarding: Onboarding | null;
   ready: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<Onboarding>;
   register: (payload: {
     firstName: string;
     lastName: string;
@@ -27,6 +27,7 @@ type AuthState = {
     confirmPassword: string;
     phone: string;
     specializationId: string;
+    collegeId: string;
     agreedToPolicy?: boolean;
     hasMedicalCondition: boolean;
     medicalCondition?: string;
@@ -143,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearQueryCache();
       persist(data.token, data.user);
       setOnboarding(data.onboarding);
+      return data.onboarding;
     },
     [persist],
   );
@@ -156,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       confirmPassword: string;
       phone: string;
       specializationId: string;
+      collegeId: string;
       agreedToPolicy?: boolean;
       hasMedicalCondition: boolean;
       medicalCondition?: string;

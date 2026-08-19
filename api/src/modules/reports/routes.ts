@@ -35,6 +35,7 @@ async function studentRows() {
   const students = await prisma.student.findMany({
     include: {
       specialization: true,
+      college: true,
       group: true,
       attempts: true,
       attendanceRecords: true,
@@ -50,6 +51,7 @@ async function studentRows() {
     phone: s.phone,
     medicalCondition: s.medicalCondition ?? '',
     specialization: s.specialization?.name ?? '',
+    college: s.college?.name ?? '',
     group: s.group?.name ?? '',
     groupSelectedAt: s.groupSelectedAt ? istDisplayDateTime(s.groupSelectedAt) : '',
     attendanceCount: s.attendanceRecords.length,
@@ -381,7 +383,9 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
 
     const [registered, profileComplete, groups, occupancy, todaySessions, quizzes] = await Promise.all([
       prisma.student.count(),
-      prisma.student.count({ where: { fullName: { not: null }, specializationId: { not: null } } }),
+      prisma.student.count({
+        where: { fullName: { not: null }, specializationId: { not: null }, collegeId: { not: null } },
+      }),
       prisma.group.count({ where: { active: true } }),
       prisma.group.findMany({
         where: { active: true },

@@ -15,6 +15,8 @@ export type StudentUser = {
   fullName: string | null;
   specializationId: string | null;
   specialization?: { id: string; name: string } | null;
+  collegeId: string | null;
+  college?: { id: string; name: string } | null;
   groupId: string | null;
   group?: { id: string; name: string; code: string } | null;
   groupSelectionLocked: boolean;

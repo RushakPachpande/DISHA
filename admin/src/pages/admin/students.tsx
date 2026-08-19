@@ -34,6 +34,7 @@ type Student = {
   phone: string;
   isActive: boolean;
   specializationId: string | null;
+  collegeId: string | null;
   groupId: string | null;
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
@@ -41,6 +42,7 @@ type Student = {
   medicalCondition: string | null;
   group: { id: string; name: string } | null;
   specialization: { id: string; name: string } | null;
+  college: { id: string; name: string } | null;
 };
 
 type Mapping = {
@@ -102,6 +104,7 @@ type EditForm = {
   email: string;
   phone: string;
   specializationId: string;
+  collegeId: string;
   groupId: string;
   chairmanVideo: string;
   chairmanVideoViewed: boolean;
@@ -116,6 +119,7 @@ function toEditForm(s: Student, mappings: Mapping[]): EditForm {
     email: s.email,
     phone: s.phone,
     specializationId: s.specializationId ?? UNASSIGNED,
+    collegeId: s.collegeId ?? UNASSIGNED,
     groupId: s.groupId ?? UNASSIGNED,
     chairmanVideo: studentVideoValue(s, mappings),
     chairmanVideoViewed: s.chairmanVideoViewed,
@@ -125,13 +129,14 @@ function toEditForm(s: Student, mappings: Mapping[]): EditForm {
   };
 }
 
-type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'group' | 'video' | 'status';
+type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'college' | 'group' | 'video' | 'status';
 
 const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'name', label: 'Name' },
   { value: 'email', label: 'Email' },
   { value: 'phone', label: 'Phone' },
   { value: 'specialization', label: 'Specialization' },
+  { value: 'college', label: 'College' },
   { value: 'group', label: 'Group' },
   { value: 'video', label: 'Video' },
   { value: 'status', label: 'Status' },
@@ -155,6 +160,7 @@ export function StudentsPage() {
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
   const [bulkGroupId, setBulkGroupId] = useState(NO_CHANGE);
   const [bulkSpecId, setBulkSpecId] = useState(NO_CHANGE);
+  const [bulkCollegeId, setBulkCollegeId] = useState(NO_CHANGE);
   const [bulkStatus, setBulkStatus] = useState(NO_CHANGE);
   const [bulkVideo, setBulkVideo] = useState(NO_CHANGE);
   const [bulkViewed, setBulkViewed] = useState(NO_CHANGE);
@@ -174,6 +180,11 @@ export function StudentsPage() {
   const specs = useQuery({
     queryKey: ['specs-all'],
     queryFn: () => api<{ specializations: Spec[] }>('/api/specializations/all'),
+    enabled: !isMentor,
+  });
+  const colleges = useQuery({
+    queryKey: ['colleges-all'],
+    queryFn: () => api<{ colleges: Spec[] }>('/api/colleges/all'),
     enabled: !isMentor,
   });
   const files = useQuery({
@@ -222,6 +233,7 @@ export function StudentsPage() {
   const selectedCount = selection.selectedCount;
   const activeGroups = (groups.data?.groups ?? []).filter((g) => g.active);
   const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
+  const activeColleges = (colleges.data?.colleges ?? []).filter((s) => s.active);
   const videoFiles = files.data?.files ?? [];
   const videos = mappings.data?.videos ?? [];
   const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
@@ -244,6 +256,7 @@ export function StudentsPage() {
         email: form.email.trim(),
         phone: form.phone.trim(),
         specializationId: form.specializationId === UNASSIGNED ? null : form.specializationId,
+        collegeId: form.collegeId === UNASSIGNED ? null : form.collegeId,
         groupId: form.groupId === UNASSIGNED ? null : form.groupId,
         ...assignmentPayload(form.chairmanVideo, videos),
         chairmanVideoViewed: form.chairmanVideoViewed,
@@ -319,6 +332,7 @@ export function StudentsPage() {
   const bulkHasChange =
     bulkGroupId !== NO_CHANGE ||
     bulkSpecId !== NO_CHANGE ||
+    bulkCollegeId !== NO_CHANGE ||
     bulkStatus !== NO_CHANGE ||
     bulkVideo !== NO_CHANGE ||
     bulkViewed !== NO_CHANGE;
@@ -332,6 +346,8 @@ export function StudentsPage() {
       else if (bulkGroupId !== NO_CHANGE) body.groupId = bulkGroupId;
       if (bulkSpecId === CLEAR) body.specializationId = null;
       else if (bulkSpecId !== NO_CHANGE) body.specializationId = bulkSpecId;
+      if (bulkCollegeId === CLEAR) body.collegeId = null;
+      else if (bulkCollegeId !== NO_CHANGE) body.collegeId = bulkCollegeId;
       if (bulkStatus !== NO_CHANGE) body.isActive = bulkStatus === 'active';
       if (bulkVideo === CLEAR) {
         body.chairmanVideoFilename = null;
@@ -450,6 +466,7 @@ export function StudentsPage() {
               onClick={() => {
                 setBulkGroupId(NO_CHANGE);
                 setBulkSpecId(NO_CHANGE);
+                setBulkCollegeId(NO_CHANGE);
                 setBulkStatus(NO_CHANGE);
                 setBulkVideo(NO_CHANGE);
                 setBulkViewed(NO_CHANGE);
@@ -495,6 +512,14 @@ export function StudentsPage() {
                     onSort={onSort}
                     className="hidden lg:table-cell"
                   />
+                  <SortableHead
+                    label="College"
+                    column="college"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    className="hidden xl:table-cell"
+                  />
                   <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead
                     label="Video"
@@ -513,7 +538,7 @@ export function StudentsPage() {
                 {list.isPending
                   ? Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={10}>
+                        <TableCell colSpan={11}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -533,6 +558,7 @@ export function StudentsPage() {
                         <TableCell>{s.email}</TableCell>
                         <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
                         <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
+                        <TableCell className="hidden xl:table-cell">{s.college?.name ?? '—'}</TableCell>
                         <TableCell>{s.group?.name ?? '—'}</TableCell>
                         <TableCell className="hidden xl:table-cell">{videoLabel(s)}</TableCell>
                         <TableCell className="hidden lg:table-cell">
@@ -623,6 +649,7 @@ export function StudentsPage() {
                     <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
+                  <p className="text-sm text-muted-foreground">{s.college?.name ?? 'No college'}</p>
                   <p className="text-sm text-muted-foreground">
                     Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
                   </p>
@@ -740,6 +767,28 @@ export function StudentsPage() {
                       {activeSpecs.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
                           {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>College</Label>
+                <Select
+                  disabled={saving}
+                  value={form.collegeId}
+                  onValueChange={(value) => setForm({ ...form, collegeId: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                      {activeColleges.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
                         </SelectItem>
                       ))}
                     </SelectGroup>
@@ -905,6 +954,25 @@ export function StudentsPage() {
                     {activeSpecs.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>College</Label>
+              <Select disabled={bulkSaving} value={bulkCollegeId} onValueChange={setBulkCollegeId}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                    <SelectItem value={CLEAR}>Unassigned</SelectItem>
+                    {activeColleges.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
                       </SelectItem>
                     ))}
                   </SelectGroup>

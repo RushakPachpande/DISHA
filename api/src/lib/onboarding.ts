@@ -5,7 +5,9 @@ export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';
 
 export async function onboardingState(student: Student) {
   const settings = await getSettings();
-  const profileComplete = Boolean(student.fullName && student.specializationId && student.phone);
+  const profileComplete = Boolean(
+    student.fullName && student.specializationId && student.collegeId && student.phone,
+  );
   const chairmanNeeded = settings.chairmanVideoEnabled && profileComplete && !student.chairmanVideoViewed;
   const groupNeeded = !student.groupId || !student.groupSelectionLocked;
 
@@ -23,7 +25,11 @@ export async function onboardingState(student: Student) {
   };
 }
 
-export function publicStudent(student: Student & { specialization?: { id: string; name: string } | null; group?: { id: string; name: string; code: string } | null }) {
+export function publicStudent(student: Student & {
+  specialization?: { id: string; name: string } | null;
+  college?: { id: string; name: string } | null;
+  group?: { id: string; name: string; code: string } | null;
+}) {
   return {
     id: student.id,
     email: student.email,
@@ -33,6 +39,8 @@ export function publicStudent(student: Student & { specialization?: { id: string
     fullName: student.fullName,
     specializationId: student.specializationId,
     specialization: student.specialization ?? null,
+    collegeId: student.collegeId,
+    college: student.college ?? null,
     groupId: student.groupId,
     group: student.group ?? null,
     groupSelectionLocked: student.groupSelectionLocked,

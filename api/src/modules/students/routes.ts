@@ -30,6 +30,7 @@ const profileSchema = z
     lastName: z.string().trim().min(1).max(80).optional(),
     fullName: z.string().trim().min(2).max(120).optional(),
     specializationId: z.string().uuid(),
+    collegeId: z.string().uuid(),
   })
   .refine((v) => Boolean((v.firstName && v.lastName) || v.fullName), {
     message: 'Enter your name',
@@ -39,7 +40,7 @@ const groupSchema = z.object({
   groupId: z.string().uuid(),
 });
 
-const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'group', 'video', 'status'] as const;
+const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'college', 'group', 'video', 'status'] as const;
 
 function studentListWhere(req: Request) {
   const q = String(req.query.q ?? '').trim();
@@ -93,6 +94,8 @@ function studentListOrderBy(sortBy: string, sortDir: 'asc' | 'desc') {
       return { group: { name: sortDir } };
     case 'specialization':
       return { specialization: { name: sortDir } };
+    case 'college':
+      return { college: { name: sortDir } };
     case 'video':
       return [{ chairmanVideoFilename: sortDir }, { chairmanVideoUrl: sortDir }];
     default:
@@ -106,7 +109,7 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
   try {
     const student = await prisma.student.findUnique({
       where: { id: req.auth!.sub },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     if (!student) throw new AppError(404, 'Student not found');
     const assigned = await ensureStudentChairmanAssignment(student);
@@ -118,13 +121,17 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
 
 studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchema), async (req: AuthedRequest, res, next) => {
   try {
-    const { firstName, lastName, fullName: bodyFullName, specializationId } = req.body as z.infer<
+    const { firstName, lastName, fullName: bodyFullName, specializationId, collegeId } = req.body as z.infer<
       typeof profileSchema
     >;
     const spec = await prisma.specialization.findFirst({
       where: { id: specializationId, active: true },
     });
     if (!spec) throw new AppError(400, 'Select a valid specialization');
+    const college = await prisma.college.findFirst({
+      where: { id: collegeId, active: true },
+    });
+    if (!college) throw new AppError(400, 'Select a valid college');
 
     const givenName = firstName?.trim() ?? '';
     const familyName = lastName?.trim() ?? '';
@@ -138,9 +145,10 @@ studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchem
         ...(familyName ? { lastName: familyName } : {}),
         fullName,
         specializationId,
+        collegeId,
         ...chairmanAssignment(resolved),
       },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
   } catch (err) {
@@ -154,6 +162,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
       where: { id: req.auth!.sub },
       include: {
         specialization: true,
+        college: true,
         group: {
           include: {
             students: {
@@ -319,7 +328,7 @@ studentsRouter.post(
       const { groupId } = req.body as z.infer<typeof groupSchema>;
       const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
       if (!student) throw new AppError(404, 'Student not found');
-      if (!student.fullName || !student.specializationId) {
+      if (!student.fullName || !student.specializationId || !student.collegeId) {
         throw new AppError(400, 'Complete your profile first', 'PROFILE_INCOMPLETE');
       }
       const assigned = await ensureStudentChairmanAssignment(student);
@@ -351,7 +360,7 @@ studentsRouter.post(
 
       const updated = await prisma.student.findUnique({
         where: { id: student.id },
-        include: { specialization: true, group: true },
+        include: { specialization: true, college: true, group: true },
       });
       res.json({
         user: publicStudent(updated!),
@@ -399,7 +408,7 @@ studentsRouter.post(
       const student = await prisma.student.update({
         where: { id: req.auth!.sub },
         data: { chairmanVideoPlaybackEnded: true },
-        include: { specialization: true, group: true },
+        include: { specialization: true, college: true, group: true },
       });
       res.json({
         playbackEnded: student.chairmanVideoPlaybackEnded,
@@ -427,7 +436,7 @@ studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, 
     const student = await prisma.student.update({
       where: { id: assigned.id },
       data: { chairmanVideoViewed: true },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
   } catch (err) {
@@ -449,7 +458,7 @@ studentsRouter.get('/', requireAuth, requireStaff, async (req: AuthedRequest, re
       prisma.student.count({ where }),
       prisma.student.findMany({
         where,
-        include: { specialization: true, group: true },
+        include: { specialization: true, college: true, group: true },
         orderBy: studentListOrderBy(sortBy, sortDir),
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -496,6 +505,7 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
       where: { id: req.params.id },
       include: {
         specialization: true,
+        college: true,
         group: true,
         attendanceRecords: { include: { session: true } },
         attempts: { include: { quiz: true }, orderBy: { startedAt: 'desc' } },
@@ -517,6 +527,7 @@ const adminPatchSchema = z
     email: z.string().email().optional(),
     phone: z.string().min(10).optional(),
     specializationId: z.string().uuid().nullable().optional(),
+    collegeId: z.string().uuid().nullable().optional(),
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
     chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     chairmanVideoViewed: z.boolean().optional(),
@@ -532,6 +543,7 @@ const adminPatchSchema = z
       v.email !== undefined ||
       v.phone !== undefined ||
       v.specializationId !== undefined ||
+      v.collegeId !== undefined ||
       v.chairmanVideoFilename !== undefined ||
       v.chairmanVideoUrl !== undefined ||
       v.chairmanVideoViewed !== undefined ||
@@ -545,6 +557,7 @@ const bulkUpdateSchema = z
     ids: z.array(z.string().uuid()).min(1).max(2000),
     groupId: z.string().uuid().nullable().optional(),
     specializationId: z.string().uuid().nullable().optional(),
+    collegeId: z.string().uuid().nullable().optional(),
     isActive: z.boolean().optional(),
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
     chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
@@ -554,6 +567,7 @@ const bulkUpdateSchema = z
     (v) =>
       v.groupId !== undefined ||
       v.specializationId !== undefined ||
+      v.collegeId !== undefined ||
       v.isActive !== undefined ||
       v.chairmanVideoFilename !== undefined ||
       v.chairmanVideoUrl !== undefined ||
@@ -588,6 +602,7 @@ type AdminStudentPatch = {
   email?: string;
   phone?: string;
   specializationId?: string | null;
+  collegeId?: string | null;
   chairmanVideoFilename?: string | null;
   chairmanVideoUrl?: string | null;
   chairmanVideoViewed?: boolean;
@@ -637,6 +652,15 @@ async function buildAdminStudentPatch(
     }
     data.specializationId = body.specializationId;
   }
+  if (body.collegeId !== undefined) {
+    if (body.collegeId) {
+      const college = await prisma.college.findFirst({
+        where: { id: body.collegeId, active: true },
+      });
+      if (!college) throw new AppError(400, 'Select a valid college');
+    }
+    data.collegeId = body.collegeId;
+  }
   if (body.reResolveVideo) {
     const mappingName = mappingNameFromStudent({
       firstName: data.firstName !== undefined ? data.firstName : student.firstName,
@@ -685,6 +709,13 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       if (!spec) throw new AppError(400, 'Select a valid specialization');
     }
 
+    if (body.collegeId) {
+      const college = await prisma.college.findFirst({
+        where: { id: body.collegeId, active: true },
+      });
+      if (!college) throw new AppError(400, 'Select a valid college');
+    }
+
     const videoPatch =
       body.chairmanVideoFilename === undefined && body.chairmanVideoUrl === undefined
         ? undefined
@@ -706,6 +737,7 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       const data: AdminStudentPatch = {};
       if (body.isActive !== undefined) data.isActive = body.isActive;
       if (body.specializationId !== undefined) data.specializationId = body.specializationId;
+      if (body.collegeId !== undefined) data.collegeId = body.collegeId;
       if (videoPatch) {
         data.chairmanVideoFilename = videoPatch.chairmanVideoFilename;
         data.chairmanVideoUrl = videoPatch.chairmanVideoUrl;
@@ -780,7 +812,7 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
 
     const updated = await prisma.student.findUnique({
       where: { id: student.id },
-      include: { specialization: true, group: true },
+      include: { specialization: true, college: true, group: true },
     });
     res.json({ student: publicStudent(updated!) });
   } catch (err) {

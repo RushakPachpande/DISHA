@@ -11,6 +11,7 @@ import { requireMediaAuth } from './middleware/auth.js';
 import { authRouter } from './modules/auth/routes.js';
 import { studentsRouter } from './modules/students/routes.js';
 import { specializationsRouter } from './modules/specializations/routes.js';
+import { collegesRouter } from './modules/colleges/routes.js';
 import { groupsRouter } from './modules/groups/routes.js';
 import { chairmanRouter, streamChairmanMediaFile } from './modules/chairman/routes.js';
 import { attendanceRouter } from './modules/attendance/routes.js';
@@ -81,6 +82,7 @@ export function createApp() {
   app.use('/api/auth', authLimiter, authRouter);
   app.use('/api/students', studentsRouter);
   app.use('/api/specializations', specializationsRouter);
+  app.use('/api/colleges', collegesRouter);
   app.use('/api/groups', groupsRouter);
   app.use('/api/chairman', chairmanRouter);
   app.use('/api/attendance', attendanceRouter);

@@ -282,6 +282,7 @@ async function seedCatalog(admin: { name: string; email: string; password: strin
   await prisma.chairmanVideo.deleteMany();
   await prisma.group.deleteMany();
   await prisma.specialization.deleteMany();
+  await prisma.college.deleteMany();
   await prisma.adminUser.deleteMany();
   await prisma.systemSetting.deleteMany();
 

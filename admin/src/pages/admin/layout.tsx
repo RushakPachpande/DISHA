@@ -2,6 +2,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import {
   BookOpenCheck,
   ClipboardList,
+  GraduationCap,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -73,6 +74,7 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
     label: 'Management',
     items: [
       { to: '/admin/specializations', label: 'Specializations', icon: BookOpenCheck },
+      { to: '/admin/colleges', label: 'Colleges', icon: GraduationCap },
       { to: '/admin/chairman', label: 'Chairman', icon: Video },
       { to: '/admin/reports', label: 'Reports', icon: ClipboardList },
       { to: '/admin/reattempt', label: 'Re-attempt', icon: RotateCcw },

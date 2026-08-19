@@ -27,6 +27,7 @@ type Detail = {
     medicalCondition: string | null;
     group: { name: string } | null;
     specialization: { name: string } | null;
+    college: { name: string } | null;
     attendanceRecords: { id: string; status: string; createdAt: string; session: { name: string } }[];
     attempts: { id: string; status: string; score: number | null; startedAt: string; quiz: { name: string } }[];
   };
@@ -52,7 +53,7 @@ export function StudentDetailPage() {
       </Button>
       <PageHeader
         title={s.fullName ?? s.email}
-        description={`${s.specialization?.name ?? 'No specialization'} · ${s.group?.name ?? 'No group'}`}
+        description={`${s.specialization?.name ?? 'No specialization'} · ${s.college?.name ?? 'No college'} · ${s.group?.name ?? 'No group'}`}
         actions={<Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>}
       />
       <Tabs defaultValue="overview">

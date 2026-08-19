@@ -47,6 +47,9 @@ const GroupsPage = lazy(() =>
 const SpecializationsPage = lazy(() =>
   import('@/pages/admin/specializations').then((m) => ({ default: m.SpecializationsPage })),
 );
+const CollegesPage = lazy(() =>
+  import('@/pages/admin/colleges').then((m) => ({ default: m.CollegesPage })),
+);
 const AttendancePage = lazy(() =>
   import('@/pages/admin/attendance').then((m) => ({ default: m.AttendancePage })),
 );
@@ -121,6 +124,7 @@ export default function App() {
                 <Route path="students/:id" element={<StudentDetailPage />} />
                 <Route path="groups" element={<RequireAdmin><GroupsPage /></RequireAdmin>} />
                 <Route path="specializations" element={<RequireAdmin><SpecializationsPage /></RequireAdmin>} />
+                <Route path="colleges" element={<RequireAdmin><CollegesPage /></RequireAdmin>} />
                 <Route path="attendance" element={<RequireAdmin><AttendancePage /></RequireAdmin>} />
                 <Route path="attendance/:id" element={<RequireAdmin><AttendanceQrPage /></RequireAdmin>} />
                 <Route path="quizzes" element={<RequireAdmin><QuizzesPage /></RequireAdmin>} />

@@ -105,6 +105,7 @@ model Student {
   lastName               String?   @map("last_name")
   fullName               String?   @map("full_name")
   specializationId       String?   @map("specialization_id")
+  collegeId              String?   @map("college_id")
   groupId                String?   @map("group_id")
   groupSelectionLocked   Boolean   @default(false) @map("group_selection_locked")
   groupSelectedAt        DateTime? @map("group_selected_at")
@@ -123,6 +124,7 @@ model Student {
   updatedAt              DateTime  @updatedAt @map("updated_at")
 
   specialization   Specialization?    @relation(fields: [specializationId], references: [id])
+  college          College?           @relation(fields: [collegeId], references: [id])
   group            Group?             @relation(fields: [groupId], references: [id])
   authSessions     AuthSession[]
   attendanceRecords AttendanceRecord[]
@@ -134,6 +136,7 @@ model Student {
 
   @@index([groupId])
   @@index([specializationId])
+  @@index([collegeId])
   @@map("students")
 }
 
@@ -174,6 +177,18 @@ model Specialization {
   students Student[]
 
   @@map("specializations")
+}
+
+model College {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  students Student[]
+
+  @@map("colleges")
 }
 
 model Group {

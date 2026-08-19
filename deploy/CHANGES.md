@@ -1,4 +1,25 @@
-## 2026-08-19 — Present-mode scan popups, multi-device admin login, API capacity
+## 2026-08-19 — Student college field and admin college catalog
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Add colleges in Admin → Management → Colleges before new students can register
+- Existing students without a college are sent to profile setup after login and cannot use the student portal until they select one
+- Seed/reset does not create colleges
+
+---
+
+
 
 **Apps affected:** api, admin
 

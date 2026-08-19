@@ -65,6 +65,7 @@ export function ProfilePage() {
         <CardHeader>
           <CardTitle className="font-display text-2xl">{user?.fullName}</CardTitle>
           <p className="text-sm text-muted-foreground">{user?.specialization?.name ?? 'Specialization pending'}</p>
+          <p className="text-sm text-muted-foreground">{user?.college?.name ?? 'College pending'}</p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-4 text-sm">
