@@ -117,23 +117,32 @@ function CountTile({
   label,
   value,
   tone,
+  selected,
+  onSelect,
 }: {
   label: string;
   value: number;
   tone: 'neutral' | 'present' | 'absent';
+  selected: boolean;
+  onSelect: () => void;
 }) {
   return (
-    <div
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
       className={cn(
-        'rounded-xl border px-3 py-3 text-center',
-        tone === 'present' && 'border-brand-green/30 bg-brand-green/10',
-        tone === 'absent' && 'border-warning/30 bg-warning-muted/40',
+        'rounded-xl border px-3 py-3 text-center transition-colors',
+        'hover:bg-muted/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        tone === 'present' && 'border-brand-green/30 bg-brand-green/10 hover:bg-brand-green/20',
+        tone === 'absent' && 'border-warning/30 bg-warning-muted/40 hover:bg-warning-muted/70',
         tone === 'neutral' && 'bg-muted/40',
+        selected && 'ring-2 ring-ring/50',
       )}
     >
       <p className="text-2xl font-bold tabular-nums tracking-tight">{value}</p>
       <p className="mt-0.5 text-xs font-medium text-muted-foreground">{label}</p>
-    </div>
+    </button>
   );
 }
 
@@ -440,9 +449,27 @@ export function AttendanceMarksDialog({
             <DialogDescription>{sessionName}</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-3 gap-2 px-6 pt-4">
-            <CountTile label="Total" value={registeredCount} tone="neutral" />
-            <CountTile label="Present" value={presentCount} tone="present" />
-            <CountTile label="Absent" value={absentCount} tone="absent" />
+            <CountTile
+              label="Total"
+              value={registeredCount}
+              tone="neutral"
+              selected={tab === 'total'}
+              onSelect={() => setTab('total')}
+            />
+            <CountTile
+              label="Present"
+              value={presentCount}
+              tone="present"
+              selected={tab === 'present'}
+              onSelect={() => setTab('present')}
+            />
+            <CountTile
+              label="Absent"
+              value={absentCount}
+              tone="absent"
+              selected={tab === 'absent'}
+              onSelect={() => setTab('absent')}
+            />
           </div>
           <Tabs
             value={tab}

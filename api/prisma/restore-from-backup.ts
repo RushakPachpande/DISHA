@@ -67,6 +67,11 @@ const TABLE_SPECS: readonly TableSpec[] = [
   },
   { table: 'attendance_sessions', uniqueBy: [['date', 'name'], ['qr_token_hash']] },
   {
+    table: 'attendance_qr_tokens',
+    uniqueBy: [['token_hash']],
+    refs: { session_id: 'attendance_sessions', issued_by_admin_id: 'admin_users' },
+  },
+  {
     table: 'attendance_records',
     uniqueBy: [['student_id', 'session_id']],
     refs: { student_id: 'students', session_id: 'attendance_sessions' },

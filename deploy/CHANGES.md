@@ -1,3 +1,74 @@
+## 2026-08-21 — Student leaderboard group column
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Hall rankings display (Top 5 / Bottom 5)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Chrome-free hall page: `/admin/leaderboards/display` (admin login required)
+- Reports quiz rows and Leaderboards “Present on projector” open this page
+- API unchanged
+
+---
+
+## 2026-08-21 — Roster count tiles switch tabs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Attendance session page layout
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Excel/CSV sit in the session header; deactivate is on its own row with a confirm dialog; delete is below the card
+
+---
+
+## 2026-08-21 — Multi-display attendance QR
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `POST /api/attendance/admin/:id/activate` now issues an extra QR token by default; the hall/projector code stays valid
+- Send `{ "rotate": true }` only to invalidate every live QR (including the projector)
+- Volunteers must open the same live session and tap Show QR
+
+---
+
 ## 2026-08-21 — Bulk set video on chairman mappings
 
 **Apps affected:** admin
