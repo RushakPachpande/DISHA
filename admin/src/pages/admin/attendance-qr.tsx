@@ -6,9 +6,11 @@ import { toast } from 'sonner';
 import { AttendanceMarksDialog } from '@/components/attendance-marks-dialog';
 import { AttendanceQrPresentView, QrZoomControls } from '@/components/attendance-qr-present';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api, ApiError } from '@/lib/api';
@@ -28,7 +30,6 @@ import {
   sessionExportFilename,
 } from '@/lib/session-export';
 import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
-import { cn } from '@/lib/utils';
 
 function statusVariant(status: AttendanceStatusResponse['session']['status']): 'success' | 'warning' | 'outline' {
   if (status === 'active') return 'success';
@@ -57,10 +58,13 @@ export function AttendanceQrPage() {
   const [qr, setQr] = useState<string | null>(initial?.qrDataUrl ?? null);
   const [deepLink, setDeepLink] = useState<string | null>(initial?.deepLink ?? null);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [present, setPresent] = useState(false);
   const [activating, setActivating] = useState(false);
+  const [rotateOpen, setRotateOpen] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const [qrScale, setQrScale] = useState(1);
   const [marksOpen, setMarksOpen] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
@@ -94,26 +98,44 @@ export function AttendanceQrPage() {
     if (getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
   }, [id, activating, session?.active]);
 
+  async function storeIssuedQr(qrDataUrl: string, deepLink: string | null) {
+    if (!id) return;
+    setStoredAttendanceQr({
+      sessionId: id,
+      sessionName: session?.name ?? 'Attendance',
+      qrDataUrl,
+      deepLink,
+    });
+    setQr(qrDataUrl);
+    setDeepLink(deepLink);
+  }
+
+  async function issueQr(rotate: boolean) {
+    if (!id) return;
+    const res = await api<{ qrDataUrl: string; deepLink?: string }>(
+      `/api/attendance/admin/${id}/activate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ rotate }),
+      },
+    );
+    await qc.invalidateQueries({ queryKey: ['att-status', id] });
+    await qc.invalidateQueries({ queryKey: ['att-status-roster', id] });
+    await qc.invalidateQueries({ queryKey: ['att-admin'] });
+    await storeIssuedQr(res.qrDataUrl, res.deepLink ?? null);
+  }
+
   async function activate() {
     if (!id) return;
     setActivating(true);
     try {
-      const res = await api<{ qrDataUrl: string; deepLink?: string }>(
-        `/api/attendance/admin/${id}/activate`,
-        { method: 'POST' },
+      const alreadyLive = Boolean(session?.active);
+      await issueQr(false);
+      toast.success(
+        alreadyLive
+          ? 'QR ready on this device — other screens stay valid'
+          : 'QR activated — students can scan now',
       );
-      await qc.invalidateQueries({ queryKey: ['att-status', id] });
-      await qc.invalidateQueries({ queryKey: ['att-status-roster', id] });
-      await qc.invalidateQueries({ queryKey: ['att-admin'] });
-      setStoredAttendanceQr({
-        sessionId: id,
-        sessionName: session?.name ?? 'Attendance',
-        qrDataUrl: res.qrDataUrl,
-        deepLink: res.deepLink ?? null,
-      });
-      setQr(res.qrDataUrl);
-      setDeepLink(res.deepLink ?? null);
-      toast.success(qr ? 'QR refreshed — previous code is no longer valid' : 'QR activated — students can scan now');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Activate failed');
     } finally {
@@ -121,7 +143,23 @@ export function AttendanceQrPage() {
     }
   }
 
+  async function rotateAll() {
+    if (!id) return;
+    setRotating(true);
+    try {
+      await issueQr(true);
+      setRotateOpen(false);
+      toast.success('All QRs rotated — other devices need to Show QR again');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Rotate failed');
+    } finally {
+      setRotating(false);
+    }
+  }
+
   async function deactivate() {
+    if (!id) return;
+    setDeactivating(true);
     try {
       await api(`/api/attendance/admin/${id}/deactivate`, { method: 'POST' });
       clearAttendanceQrSession();
@@ -134,13 +172,19 @@ export function AttendanceQrPage() {
       toast.success('Session deactivated');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Deactivate failed');
+    } finally {
+      setDeactivating(false);
     }
   }
 
-  async function onDelete() {
+  async function onDelete(password: string) {
+    if (!id) return;
     setDeleting(true);
     try {
-      await api(`/api/attendance/admin/${id}`, { method: 'DELETE' });
+      await api(`/api/attendance/admin/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
       if (getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       toast.success('Attendance session deleted');
@@ -193,6 +237,28 @@ export function AttendanceQrPage() {
   const presentCount = session?.presentCount ?? 0;
   const absentCount = session?.absentCount ?? 0;
 
+  const exportEnabled = Boolean(session && canExportSession(session));
+  const exportButtons = (
+    <>
+      <Button
+        variant="outline"
+        disabled={!exportEnabled || exporting !== null}
+        onClick={() => void exportSession('xlsx')}
+      >
+        {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+        Excel
+      </Button>
+      <Button
+        variant="outline"
+        disabled={!exportEnabled || exporting !== null}
+        onClick={() => void exportSession('csv')}
+      >
+        {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+        CSV
+      </Button>
+    </>
+  );
+
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4">
       <Button variant="ghost" size="sm" className="w-fit" asChild>
@@ -202,22 +268,32 @@ export function AttendanceQrPage() {
         </Link>
       </Button>
 
-      <Card className={cn('w-full')}>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <CardTitle>{session?.name ?? 'Attendance session'}</CardTitle>
-              {session ? (
-                <CardDescription>
-                  {formatDisplayDate(session.date)} ·{' '}
-                  {formatDisplayTimeRange(session.startsAt, session.endsAt)}
-                </CardDescription>
-              ) : null}
-            </div>
-            {session ? <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge> : null}
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center gap-4">
+      <PageHeader
+        title={session?.name ?? 'Attendance session'}
+        description={
+          session
+            ? `${formatDisplayDate(session.date)} · ${formatDisplayTimeRange(session.startsAt, session.endsAt)}`
+            : undefined
+        }
+        titleAddon={
+          session ? <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge> : null
+        }
+        actions={
+          exportEnabled ? (
+            <div className="flex flex-wrap gap-2">{exportButtons}</div>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex flex-wrap gap-2">{exportButtons}</span>
+              </TooltipTrigger>
+              <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
+            </Tooltip>
+          )
+        }
+      />
+
+      <Card className="w-full">
+        <CardContent className="flex flex-col items-center gap-4 pt-4">
           <button
             type="button"
             className="grid w-full grid-cols-3 gap-2 rounded-xl border bg-muted/20 p-2 text-center transition-colors hover:bg-muted/40"
@@ -252,14 +328,15 @@ export function AttendanceQrPage() {
           ) : (
             <div className="flex h-48 w-full max-w-xs items-center justify-center rounded-xl border border-dashed bg-muted/20 p-4 text-center text-sm text-muted-foreground">
               {session?.active
-                ? 'Session is already active. Refresh QR to show it here — that issues a new code and invalidates any QR already on another screen.'
+                ? 'Session is already live. Show QR on this device — the hall code stays valid.'
                 : 'Activate to generate the attendance QR code.'}
             </div>
           )}
 
           <p className="text-center text-sm text-muted-foreground">
-            Students scan this code in the student app. Present mode opens a window you can keep on a second screen
-            while you work in the admin panel. The QR stays the same until you refresh it or deactivate the session.
+            Students scan this code in the student app. Volunteers can open the same live session on another
+            device and tap Show QR without replacing the hall code. Present mode opens a window for a second
+            screen.
           </p>
 
           {import.meta.env.DEV &&
@@ -272,60 +349,49 @@ export function AttendanceQrPage() {
             </p>
           ) : null}
 
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={() => void activate()} disabled={activating}>
-              {activating ? <Spinner data-icon="inline-start" /> : null}
-              {activating ? 'Activating…' : qr ? 'Refresh QR' : 'Activate QR'}
-            </Button>
+          <div className="flex w-full flex-wrap justify-center gap-2">
+            {!qr ? (
+              <Button onClick={() => void activate()} disabled={activating}>
+                {activating ? <Spinner data-icon="inline-start" /> : null}
+                {activating ? (session?.active ? 'Showing…' : 'Activating…') : session?.active ? 'Show QR' : 'Activate QR'}
+              </Button>
+            ) : null}
             <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
               Present mode
             </Button>
-            <Button variant="warning" disabled={!session?.active} onClick={() => setDeactivateOpen(true)}>
-              Deactivate
-            </Button>
-            {session && canExportSession(session) ? (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={exporting !== null}
-                  onClick={() => void exportSession('xlsx')}
-                >
-                  {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-                  Excel
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={exporting !== null}
-                  onClick={() => void exportSession('csv')}
-                >
-                  {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-                  CSV
-                </Button>
-              </>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex flex-wrap justify-center gap-2">
-                    <Button variant="outline" disabled>
-                      <Download data-icon="inline-start" />
-                      Excel
-                    </Button>
-                    <Button variant="outline" disabled>
-                      <Download data-icon="inline-start" />
-                      CSV
-                    </Button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
-              </Tooltip>
-            )}
-            <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
-              <Trash2 data-icon="inline-start" />
-              Delete session
+            <Button
+              variant="outline"
+              disabled={!session?.active || rotating}
+              onClick={() => setRotateOpen(true)}
+            >
+              Rotate all QRs
             </Button>
           </div>
+
+          <Button
+            variant="warning"
+            className="w-full"
+            disabled={!session?.active || deactivating}
+            onClick={() => setDeactivateOpen(true)}
+          >
+            Deactivate session
+          </Button>
         </CardContent>
       </Card>
+
+      <div className="flex flex-col items-start gap-2 border-t pt-4">
+        <p className="text-xs text-muted-foreground">
+          Permanently remove this session and its attendance records. This cannot be undone.
+        </p>
+        <Button
+          variant="outline"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          onClick={() => setDeleteOpen(true)}
+        >
+          <Trash2 data-icon="inline-start" />
+          Delete session
+        </Button>
+      </div>
 
       <AttendanceMarksDialog
         open={marksOpen}
@@ -340,32 +406,37 @@ export function AttendanceQrPage() {
       />
       <ConfirmDialog
         open={deactivateOpen}
-        onOpenChange={setDeactivateOpen}
+        onOpenChange={(open) => {
+          if (!deactivating) setDeactivateOpen(open);
+        }}
         title="Deactivate this session?"
-        description="Students will no longer be able to mark attendance until you activate a new QR. The display window will close."
-        confirmLabel="Deactivate"
+        description="This closes attendance for every QR — the projector and any volunteer phones. Students cannot mark until an admin activates the session again. Existing marks are kept."
+        confirmLabel="Deactivate session"
         variant="warning"
+        loading={deactivating}
         onConfirm={() => void deactivate()}
       />
       <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title="Delete attendance session?"
-        description={
-          session ? (
-            <>
-              Permanently delete <span className="font-medium">{session.name}</span>? This removes the session and
-              all {session.presentCount} present record{session.presentCount === 1 ? '' : 's'} for it. Reports and
-              Excel/CSV exports will no longer include these records. This cannot be undone.
-            </>
-          ) : (
-            'Permanently delete this session and all of its attendance records? Reports will no longer include them. This cannot be undone.'
-          )
-        }
-        confirmLabel="Delete session"
+        open={rotateOpen}
+        onOpenChange={(open) => {
+          if (!rotating) setRotateOpen(open);
+        }}
+        title="Rotate every attendance QR?"
+        description="This invalidates every QR currently shown, including the projector. Other devices must tap Show QR again."
+        confirmLabel="Rotate all QRs"
         variant="destructive"
+        loading={rotating}
+        onConfirm={() => void rotateAll()}
+      />
+      <DeleteUserDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        kind="attendance"
+        name={session?.name ?? 'this session'}
         loading={deleting}
-        onConfirm={() => void onDelete()}
+        onConfirm={(password) => void onDelete(password)}
       />
     </div>
   );

@@ -1,3 +1,319 @@
+## 2026-08-21 — Student leaderboard group column
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Hall rankings display (Top 5 / Bottom 5)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Chrome-free hall page: `/admin/leaderboards/display` (admin login required)
+- Reports quiz rows and Leaderboards “Present on projector” open this page
+- API unchanged
+
+---
+
+## 2026-08-21 — Roster count tiles switch tabs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Attendance session page layout
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Excel/CSV sit in the session header; deactivate is on its own row with a confirm dialog; delete is below the card
+
+---
+
+## 2026-08-21 — Multi-display attendance QR
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `POST /api/attendance/admin/:id/activate` now issues an extra QR token by default; the hall/projector code stays valid
+- Send `{ "rotate": true }` only to invalidate every live QR (including the projector)
+- Volunteers must open the same live session and tap Show QR
+
+---
+
+## 2026-08-21 — Bulk set video on chairman mappings
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Add search on chairman name mappings
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Keep table row selection across search and filters
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Allow deleting groups
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `DELETE /api/groups/:id` permanently deletes (admin password required)
+- Students are unassigned (group lock cleared); the assigned mentor loses the group
+- Group activity scores for that group are removed
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `DELETE /api/specializations/:id` now permanently deletes (admin password required)
+- Deactivate uses `PATCH` with `{ active: false }` instead of DELETE
+- Assigned students keep their accounts; their specialization is cleared
+
+---
+
+
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — List granted re-attempts on the Re-attempt page
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New `GET /api/attempts/reattempts` lists grants for the admin Re-attempt page
+
+---
+
+## 2026-08-21 — Password-gated attendance session delete
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Deleting an attendance session (single or bulk) now requires the signed-in admin password
+- Clearing an individual roster mark is unchanged
+
+---
+
+## 2026-08-21 — Show roster group as its own column
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Search attendance roster by student name
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Show student status badges beside name
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Add Edit on student detail
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Match Excel/CSV export button height to page actions
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Show TableSelectBar action labels on mobile
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Clickable reflection and attendance rows
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Clicking a reflection row/card opens Manage; clicking an attendance row/card opens the session
+- Checkboxes, export, edit, and delete still stop the row click
+
+---
+
+## 2026-08-21 — Password-gated delete for quizzes, reflections, and activities
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Manage pages for quizzes, reflections, and activities now have Delete permanently (password confirmation)
+- Deleting an activity also removes its scores; previously scored activities could not be deleted
+- No migration
+
+---
+
+## 2026-08-21 — Clickable user rows; delete moved into edit dialogs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Trash icons are no longer in student/admin/mentor table or card action bars
+- Permanent delete is on the left of each Edit dialog footer (and on student detail header)
+- Clicking a student row/card opens the detail page; clicking an admin or mentor row/card opens Edit
+
+---
+
+## 2026-08-21 — Student attendance camera and location permission resolver
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Working phones skip the permission gate; native Camera/Location prompts appear only when the site has not been granted access yet (first visit or after clearing site data)
+- Attendance scanning uses the rear camera; GPS is re-read immediately before marking
+- Attendance history page now shows an active-session alert and a "Mark now" button while the session is open and unmarked
+- No API restart or migration
+
+---
+
 ## 2026-08-20 — Disable autofill on admin delete password dialogs
 
 **Apps affected:** admin

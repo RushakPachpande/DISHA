@@ -174,6 +174,7 @@ export function MentorsPage() {
       await qc.invalidateQueries({ queryKey: ['admins'] });
       toast.success('Mentor deleted');
       setDeleteTarget(null);
+      setEditTarget(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Delete failed');
     } finally {
@@ -232,15 +233,19 @@ export function MentorsPage() {
                   <TableHead>Group</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last login</TableHead>
-                  <TableHead className="w-48" />
+                  <TableHead className="w-48 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((a) => (
-                  <TableRow key={a.id}>
+                  <TableRow
+                    key={a.id}
+                    className="cursor-pointer"
+                    onClick={() => openEdit(a)}
+                  >
                     <TableCell className="font-medium">{a.name}</TableCell>
                     <TableCell>{a.email}</TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <Select value={a.groupId ?? ''} onValueChange={(value) => void assignGroup(a, value)}>
                         <SelectTrigger className="h-8 w-44">
                           <SelectValue placeholder="Assign group" />
@@ -261,7 +266,7 @@ export function MentorsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
                           <Pencil />
@@ -285,14 +290,6 @@ export function MentorsPage() {
                             Activate
                           </Button>
                         )}
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Delete mentor"
-                          onClick={() => setDeleteTarget(a)}
-                        >
-                          <Trash2 />
-                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -304,7 +301,7 @@ export function MentorsPage() {
         cards={
           <div className="flex flex-col gap-3">
             {rows.map((a) => (
-              <RecordCard key={a.id}>
+              <RecordCard key={a.id} onClick={() => openEdit(a)}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{a.name}</p>
@@ -316,7 +313,7 @@ export function MentorsPage() {
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-                <div className="flex justify-end gap-1">
+                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                   <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
                     <Pencil />
                   </Button>
@@ -339,14 +336,6 @@ export function MentorsPage() {
                       Activate
                     </Button>
                   )}
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Delete mentor"
-                    onClick={() => setDeleteTarget(a)}
-                  >
-                    <Trash2 />
-                  </Button>
                 </div>
               </RecordCard>
             ))}
@@ -519,14 +508,27 @@ export function MentorsPage() {
               </div>
             </div>
           </fieldset>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
-              Cancel
+          <DialogFooter className="sm:justify-between">
+            <Button
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={saving || !editTarget}
+              onClick={() => {
+                if (editTarget) setDeleteTarget(editTarget);
+              }}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
             </Button>
-            <Button disabled={saving} onClick={() => void saveEdit()}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              Save
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
+                Cancel
+              </Button>
+              <Button disabled={saving} onClick={() => void saveEdit()}>
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                Save
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -11,6 +11,8 @@ import { sendTabularExport } from '../../lib/tabular-export.js';
 import { gradeReflectionAnswer, reviewStatusLabel } from '../../lib/reflection-grading.js';
 import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import { realStudentWhere } from '../../lib/real-student.js';
+import { writeAudit } from '../../lib/audit.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -453,6 +455,42 @@ reflectionsRouter.patch(
         },
       });
       res.json({ reflection: withIstWindow(reflection) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Reflection id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const reflection = await prisma.reflection.findUnique({
+        where: { id },
+        include: { _count: { select: { questions: true, submissions: true } } },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'reflection.delete',
+        entityType: 'Reflection',
+        entityId: id,
+        metadata: {
+          title: reflection.title,
+          status: reflection.status,
+          questionCount: reflection._count.questions,
+          submissionCount: reflection._count.submissions,
+        },
+      });
+      await prisma.reflection.delete({ where: { id } });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }

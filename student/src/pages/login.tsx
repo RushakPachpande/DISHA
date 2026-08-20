@@ -1,6 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Mail } from 'lucide-react';
+
+declare global {
+  interface Window {
+    PasswordCredential?: new (init: { id: string; password: string; name?: string }) => Credential;
+  }
+}
 import { toast } from 'sonner';
 import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';

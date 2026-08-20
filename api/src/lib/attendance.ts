@@ -93,6 +93,99 @@ export function assertSessionIsToday(date: Date, action: 'marked' | 'activated')
   throw new AppError(400, message, 'NOT_TODAY');
 }
 
+export const MAX_LIVE_QR_TOKENS = 50;
+
+const liveSessionInclude = {
+  _count: { select: { records: { where: realPresentAttendanceWhere } } },
+} as const;
+
+export async function findSessionByQrToken(rawToken: string) {
+  const tokenHash = hashToken(rawToken);
+  const issued = await prisma.attendanceQrToken.findUnique({
+    where: { tokenHash },
+    select: { session: true },
+  });
+  if (issued) return issued.session;
+  return prisma.attendanceSession.findUnique({ where: { qrTokenHash: tokenHash } });
+}
+
+async function loadAdminAttendanceSession(sessionId: string) {
+  const session = await prisma.attendanceSession.findUnique({
+    where: { id: sessionId },
+    include: liveSessionInclude,
+  });
+  if (!session) throw new AppError(404, 'Session not found');
+  return session;
+}
+
+async function makeSoleActiveSession(sessionId: string) {
+  await prisma.attendanceSession.updateMany({
+    where: { id: { not: sessionId }, active: true },
+    data: { active: false },
+  });
+  await prisma.attendanceQrToken.deleteMany({ where: { session: { active: false } } });
+}
+
+async function assertQrTokenCapacity(sessionId: string) {
+  const liveCount = await prisma.attendanceQrToken.count({ where: { sessionId } });
+  if (liveCount < MAX_LIVE_QR_TOKENS) return;
+  throw new AppError(
+    400,
+    'Too many live QR codes for this session. Rotate all QRs or deactivate first.',
+    'QR_TOKEN_LIMIT',
+  );
+}
+
+async function replaceSessionQrToken(session: { id: string; endsAt: Date }, adminId: string) {
+  await prisma.attendanceQrToken.deleteMany({ where: { sessionId: session.id } });
+  const token = newAttendanceToken();
+  const tokenHash = hashToken(token);
+  const updated = await prisma.attendanceSession.update({
+    where: { id: session.id },
+    data: { active: true, qrTokenHash: tokenHash, qrExpiresAt: session.endsAt },
+    include: liveSessionInclude,
+  });
+  await prisma.attendanceQrToken.create({
+    data: { sessionId: session.id, tokenHash, issuedByAdminId: adminId },
+  });
+  return { session: updated, token };
+}
+
+async function addSessionQrToken(session: { id: string; endsAt: Date }, adminId: string) {
+  await assertQrTokenCapacity(session.id);
+  const token = newAttendanceToken();
+  await prisma.attendanceQrToken.create({
+    data: { sessionId: session.id, tokenHash: hashToken(token), issuedByAdminId: adminId },
+  });
+  const updated = await prisma.attendanceSession.update({
+    where: { id: session.id },
+    data: { active: true, qrExpiresAt: session.endsAt },
+    include: liveSessionInclude,
+  });
+  return { session: updated, token };
+}
+
+export async function issueAttendanceQrDisplay(input: {
+  sessionId: string;
+  adminId: string;
+  rotate: boolean;
+}) {
+  const session = await loadAdminAttendanceSession(input.sessionId);
+  assertSessionIsToday(session.date, 'activated');
+  await makeSoleActiveSession(session.id);
+  if (input.rotate || !session.active) return replaceSessionQrToken(session, input.adminId);
+  return addSessionQrToken(session, input.adminId);
+}
+
+export async function deactivateAttendanceSession(sessionId: string) {
+  await prisma.attendanceQrToken.deleteMany({ where: { sessionId } });
+  return prisma.attendanceSession.update({
+    where: { id: sessionId },
+    data: { active: false },
+    include: liveSessionInclude,
+  });
+}
+
 export function pickLiveOrLatestSession<T extends { active: boolean; startsAt: Date; endsAt: Date }>(
   sessions: T[],
   now = new Date(),
@@ -432,9 +525,7 @@ export async function validateAndMark(
 ) {
   const { token, latitude, longitude, accuracy } = input;
   const settings = await getSettings();
-  const session = await prisma.attendanceSession.findUnique({
-    where: { qrTokenHash: hashToken(token) },
-  });
+  const session = await findSessionByQrToken(token);
   if (!session) throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
   assertQrPayloadMatchesSession(session, input);
 

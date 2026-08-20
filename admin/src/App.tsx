@@ -50,6 +50,9 @@ const AttendanceQrPage = lazy(() =>
 const AttendanceQrDisplayPage = lazy(() =>
   import('@/pages/admin/attendance-qr-display').then((m) => ({ default: m.AttendanceQrDisplayPage })),
 );
+const LeaderboardDisplayPage = lazy(() =>
+  import('@/pages/admin/leaderboard-display').then((m) => ({ default: m.LeaderboardDisplayPage })),
+);
 const QuizzesPage = lazy(() =>
   import('@/pages/admin/quizzes').then((m) => ({ default: m.QuizzesPage })),
 );
@@ -120,6 +123,14 @@ export default function App() {
                 element={
                   <RequireAdmin>
                     <AttendanceQrDisplayPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/admin/leaderboards/display"
+                element={
+                  <RequireAdmin>
+                    <LeaderboardDisplayPage />
                   </RequireAdmin>
                 }
               />

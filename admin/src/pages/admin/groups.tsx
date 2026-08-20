@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Pencil, Plus, Users } from 'lucide-react';
+import { Loader2, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -55,6 +56,8 @@ export function GroupsPage() {
   const [editActive, setEditActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Group | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Group | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [membersGroupId, setMembersGroupId] = useState<string | null>(null);
   const [movingStudentId, setMovingStudentId] = useState<string | null>(null);
   const [moveReset, setMoveReset] = useState(0);
@@ -128,6 +131,35 @@ export function GroupsPage() {
     setEditErrors({});
   }
 
+  async function invalidateGroups() {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['groups-all'] }),
+      qc.invalidateQueries({ queryKey: ['groups'] }),
+      qc.invalidateQueries({ queryKey: ['students'] }),
+      qc.invalidateQueries({ queryKey: ['admins'] }),
+    ]);
+  }
+
+  async function deleteGroup(password: string) {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/groups/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      await invalidateGroups();
+      toast.success('Group deleted');
+      if (membersGroupId === deleteTarget.id) setMembersGroupId(null);
+      setDeleteTarget(null);
+      setEditTarget(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   async function moveStudent(studentId: string, targetGroupId: string) {
     setMovingStudentId(studentId);
     try {
@@ -152,7 +184,7 @@ export function GroupsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Groups"
-        description="Create groups, view members, and move students between groups."
+        description="Create groups, view members, and move students between groups. Deleting a group unassigns its students and mentor."
         actions={
           <FormatExportButtons onExport={(format) => downloadReportExport('groups', format, 'group-roster')} />
         }
@@ -197,16 +229,29 @@ export function GroupsPage() {
                   {g.memberCount} / {g.capacity}
                 </p>
                 <Progress value={pct} />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openEdit(g);
-                  }}
-                >
-                  <Pencil /> Edit
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEdit(g);
+                    }}
+                  >
+                    <Pencil /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteTarget(g);
+                    }}
+                  >
+                    <Trash2 /> Delete
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           );
@@ -320,23 +365,36 @@ export function GroupsPage() {
             </label>
           </div>
           </fieldset>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
-              Cancel
-            </Button>
+          <DialogFooter className="sm:justify-between">
             <Button
-              disabled={saving}
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={saving || !editTarget}
               onClick={() => {
-                if (editTarget?.active && !editActive) {
-                  setDeactivateTarget(editTarget);
-                  return;
-                }
-                void saveEdit();
+                if (editTarget) setDeleteTarget(editTarget);
               }}
             >
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              {saving ? 'Saving changes…' : 'Save changes'}
+              <Trash2 className="size-4" />
+              Delete permanently
             </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
+                Cancel
+              </Button>
+              <Button
+                disabled={saving}
+                onClick={() => {
+                  if (editTarget?.active && !editActive) {
+                    setDeactivateTarget(editTarget);
+                    return;
+                  }
+                  void saveEdit();
+                }}
+              >
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                {saving ? 'Saving changes…' : 'Save changes'}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -351,6 +409,17 @@ export function GroupsPage() {
         confirmLabel="Deactivate"
         variant="destructive"
         onConfirm={() => void saveEdit(false)}
+      />
+
+      <DeleteUserDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        kind="group"
+        name={deleteTarget ? `${deleteTarget.name} (${deleteTarget.code})` : ''}
+        loading={deleting}
+        onConfirm={(password) => void deleteGroup(password)}
       />
     </div>
   );

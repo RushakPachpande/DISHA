@@ -75,10 +75,10 @@ export function TableSelectBar({
         {selection.selectedCount.toLocaleString()} selected
         {hint ? <span className="font-normal text-muted-foreground"> · {hint}</span> : null}
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*:last-child:nth-child(odd)]:col-span-2">
         <Button size="sm" variant="outline" onClick={() => selection.clear()}>
           <X className="size-4" />
-          <span className="hidden sm:inline">Clear</span>
+          Clear
         </Button>
         {children}
       </div>

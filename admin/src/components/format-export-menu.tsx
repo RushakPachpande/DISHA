@@ -87,11 +87,11 @@ export function FormatExportButtons({
 
   return (
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" disabled={disabled || exporting !== null} onClick={() => void download('xlsx')}>
+      <Button variant="outline" disabled={disabled || exporting !== null} onClick={() => void download('xlsx')}>
         {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : null}
         Excel
       </Button>
-      <Button size="sm" variant="outline" disabled={disabled || exporting !== null} onClick={() => void download('csv')}>
+      <Button variant="outline" disabled={disabled || exporting !== null} onClick={() => void download('csv')}>
         {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : null}
         CSV
       </Button>

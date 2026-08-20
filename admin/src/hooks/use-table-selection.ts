@@ -22,7 +22,6 @@ export function useTableSelection({
   const [selectingAll, setSelectingAll] = useState(false);
 
   useEffect(() => {
-    setSelectedIds(new Set());
     setSelectScope('none');
   }, [filterKey]);
 

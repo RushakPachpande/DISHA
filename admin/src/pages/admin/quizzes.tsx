@@ -546,11 +546,11 @@ export function QuizzesPage() {
       <TableSelectBar selection={selection}>
         <Button size="sm" variant="secondary" onClick={() => setBulkStatus('publish')}>
           <Power className="size-4" />
-          <span className="hidden sm:inline">Publish</span>
+          Publish
         </Button>
         <Button size="sm" variant="outline" onClick={() => setBulkStatus('close')}>
           <PowerOff className="size-4" />
-          <span className="hidden sm:inline">Close</span>
+          Close
         </Button>
       </TableSelectBar>
 

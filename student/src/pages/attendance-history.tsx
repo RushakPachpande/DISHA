@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck } from 'lucide-react';
-import { PageEmpty, PageError } from '@/components/page-state';
+import { CalendarCheck, QrCode } from 'lucide-react';
+import { Link } from 'react-router';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageEmpty, PageError } from '@/components/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import {
@@ -23,6 +26,14 @@ type HistoryRow = {
   scannedAt: string | null;
 };
 
+type AttendanceContext = {
+  status: 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
+  canScan: boolean;
+  message: string;
+  session: { id: string; name: string; startsAt: string; endsAt: string; active: boolean } | null;
+  record: { scannedAt: string } | null;
+};
+
 function formatDay(value: string) {
   return formatDisplayDateLong(value);
 }
@@ -31,24 +42,52 @@ function formatWindow(startsAt: string, endsAt: string) {
   return formatDisplayTimeRange(startsAt, endsAt);
 }
 
+function LiveSessionBanner({ session }: { session: NonNullable<AttendanceContext['session']> }) {
+  return (
+    <Alert variant="warning" className="flex items-start justify-between gap-3">
+      <div>
+        <AlertTitle>Attendance is open</AlertTitle>
+        <AlertDescription>
+          {session.name} is active now. Mark your attendance before the window closes.
+        </AlertDescription>
+      </div>
+      <Button size="sm" variant="warning" asChild>
+        <Link to="/attendance">
+          <QrCode data-icon="inline-start" /> Mark attendance
+        </Link>
+      </Button>
+    </Alert>
+  );
+}
+
 export function AttendanceHistoryPage() {
-  const q = useQuery({
+  const historyQ = useQuery({
     queryKey: ['attendance-history'],
     queryFn: () => api<{ sessions: HistoryRow[] }>('/api/attendance/history'),
+  });
+  const contextQ = useQuery({
+    queryKey: ['attendance-context'],
+    queryFn: () => api<AttendanceContext>('/api/attendance/context'),
   });
 
   const grouped = useMemo(() => {
     const map = new Map<string, HistoryRow[]>();
-    for (const session of q.data?.sessions ?? []) {
+    for (const session of historyQ.data?.sessions ?? []) {
       const day = formatDay(session.date);
       const rows = map.get(day) ?? [];
       rows.push(session);
       map.set(day, rows);
     }
     return [...map.entries()];
-  }, [q.data?.sessions]);
+  }, [historyQ.data?.sessions]);
 
-  if (q.isPending) {
+  const activeSessionId =
+    contextQ.data?.status === 'pending' && contextQ.data.canScan ? contextQ.data.session?.id : null;
+
+  const isLoading = historyQ.isPending || contextQ.isPending;
+  const error = historyQ.isError ? historyQ.error : contextQ.isError ? contextQ.error : null;
+
+  if (isLoading) {
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-16" />
@@ -58,10 +97,8 @@ export function AttendanceHistoryPage() {
     );
   }
 
-  if (q.isError) {
-    return (
-      <PageError message={q.error instanceof Error ? q.error.message : 'Could not load attendance.'} />
-    );
+  if (error) {
+    return <PageError message={error instanceof Error ? error.message : 'Could not load attendance.'} />;
   }
 
   if (grouped.length === 0) {
@@ -69,8 +106,11 @@ export function AttendanceHistoryPage() {
       <div className="enter-up flex flex-col gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold">My attendance</h1>
-          <p className="text-sm text-muted-foreground">Sessions that have already started, and whether you were present.</p>
+          <p className="text-sm text-muted-foreground">
+            Sessions that have already started, and whether you were present.
+          </p>
         </div>
+        {activeSessionId && contextQ.data?.session ? <LiveSessionBanner session={contextQ.data.session} /> : null}
         <PageEmpty
           icon={CalendarCheck}
           title="No sessions yet"
@@ -84,34 +124,48 @@ export function AttendanceHistoryPage() {
     <div className="enter-up flex flex-col gap-4">
       <div>
         <h1 className="font-display text-2xl font-bold">My attendance</h1>
-        <p className="text-sm text-muted-foreground">Sessions that have already started, and whether you were present.</p>
+        <p className="text-sm text-muted-foreground">
+          Sessions that have already started, and whether you were present.
+        </p>
       </div>
+      {activeSessionId && contextQ.data?.session ? <LiveSessionBanner session={contextQ.data.session} /> : null}
       {grouped.map(([day, sessions]) => (
         <Card key={day}>
           <CardHeader>
             <CardTitle>{day}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {sessions.map((session) => (
-              <div key={session.id} className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium">{session.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatWindow(session.startsAt, session.endsAt)}</p>
-                  {session.present && session.scannedAt ? (
-                    <p className="text-xs text-muted-foreground">Marked at {formatDisplayTime(session.scannedAt)}</p>
-                  ) : null}
-                  {session.source === 'admin' ? (
-                    <p className="text-xs text-muted-foreground">Set by an administrator</p>
-                  ) : null}
+            {sessions.map((session) => {
+              const isActive = session.id === activeSessionId;
+              return (
+                <div key={session.id} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{session.name}</p>
+                    <p className="text-xs text-muted-foreground">{formatWindow(session.startsAt, session.endsAt)}</p>
+                    {session.present && session.scannedAt ? (
+                      <p className="text-xs text-muted-foreground">Marked at {formatDisplayTime(session.scannedAt)}</p>
+                    ) : null}
+                    {session.source === 'admin' ? (
+                      <p className="text-xs text-muted-foreground">Set by an administrator</p>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {isActive ? (
+                      <Button size="sm" variant="warning" asChild>
+                        <Link to="/attendance">
+                          <QrCode data-icon="inline-start" /> Mark now
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Badge variant={session.present ? 'success' : 'outline'}>
+                        {session.present ? 'Present' : 'Absent'}
+                      </Badge>
+                    )}
+                    {session.source === 'admin' ? <Badge variant="outline">Admin</Badge> : null}
+                  </div>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <Badge variant={session.present ? 'success' : 'outline'}>
-                    {session.present ? 'Present' : 'Absent'}
-                  </Badge>
-                  {session.source === 'admin' ? <Badge variant="outline">Admin</Badge> : null}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
       ))}

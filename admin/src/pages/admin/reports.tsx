@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Layers, Trophy, UserCheck, Users } from 'lucide-react';
 import { KpiCard } from '@/components/kpi-card';
@@ -15,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
+import { leaderboardDisplayPath } from '@/lib/leaderboard-display-window';
 import { sortRecords } from '@/lib/sort-records';
 
 type Overview = {
@@ -189,6 +191,7 @@ function Donut({ present, absent }: { present: number; absent: number }) {
 }
 
 export function ReportsPage() {
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('all');
   const summarySort = useTableSort<SummarySort>();
@@ -200,6 +203,16 @@ export function ReportsPage() {
     queryFn: () => api<Overview>('/api/reports/overview'),
   });
   const d = overview.data;
+
+  function openQuizHall(quizId: string) {
+    navigate(
+      leaderboardDisplayPath({
+        period: 'daily',
+        kind: 'individual',
+        quizId,
+      }),
+    );
+  }
 
   const groupNames = useMemo(() => {
     const set = new Set((d?.students ?? []).map((s) => s.group).filter(Boolean));
@@ -674,7 +687,9 @@ export function ReportsPage() {
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle>All quiz attempts</CardTitle>
-                <p className="text-xs text-muted-foreground">One row per student per quiz: status, score, times, re-attempt notes.</p>
+                <p className="text-xs text-muted-foreground">
+                  Click a quiz to open Top 5 and Bottom 5 on the hall display.
+                </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <TableSortSelect
@@ -706,7 +721,19 @@ export function ReportsPage() {
                 </TableHeader>
                 <TableBody>
                   {quizRows.map((s) => (
-                    <TableRow key={s.id}>
+                    <TableRow
+                      key={s.id}
+                      className="cursor-pointer"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => openQuizHall(s.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          openQuizHall(s.id);
+                        }
+                      }}
+                    >
                       <TableCell>{s.name}</TableCell>
                       <TableCell>{formatDisplayDate(s.date)}</TableCell>
                       <TableCell>{s.attempts}</TableCell>

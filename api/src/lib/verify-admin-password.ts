@@ -1,6 +1,11 @@
 import bcrypt from 'bcryptjs';
+import { z } from 'zod';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
+
+export const confirmAdminPasswordSchema = z.object({
+  password: z.string().min(1),
+});
 
 export async function verifyActingAdminPassword(adminId: string, password: string) {
   const actor = await prisma.adminUser.findUnique({ where: { id: adminId } });

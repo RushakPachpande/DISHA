@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { writeAudit } from '../../lib/audit.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const schema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -53,14 +55,43 @@ specializationsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(sche
   }
 });
 
-specializationsRouter.delete('/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    await prisma.specialization.update({
-      where: { id: req.params.id },
-      data: { active: false },
-    });
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+specializationsRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Specialization id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const existing = await prisma.specialization.findUnique({
+        where: { id },
+        include: { _count: { select: { students: true } } },
+      });
+      if (!existing) throw new AppError(404, 'Specialization not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'specialization.delete',
+        entityType: 'Specialization',
+        entityId: existing.id,
+        metadata: {
+          name: existing.name,
+          active: existing.active,
+          studentCount: existing._count.students,
+        },
+      });
+      await prisma.$transaction(async (tx) => {
+        await tx.student.updateMany({
+          where: { specializationId: existing.id },
+          data: { specializationId: null },
+        });
+        await tx.specialization.delete({ where: { id: existing.id } });
+      });
+      res.json({ ok: true, unassignedStudentCount: existing._count.students });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
