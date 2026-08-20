@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
+import { isStudentUser } from '@/lib/types';
 
 type GroupMember = { id: string; fullName: string };
 
@@ -45,6 +46,7 @@ type Dashboard = {
 
 export function HomePage() {
   const { user, features } = useAuth();
+  const student = isStudentUser(user) ? user : null;
   const navigate = useNavigate();
   const [attendanceBlock, setAttendanceBlock] = useState(false);
   const q = useQuery({
@@ -71,7 +73,7 @@ export function HomePage() {
   return (
     <div className="enter-up flex flex-col gap-4">
       <ProgramHero
-        name={user?.fullName ?? 'student'}
+        name={student?.fullName ?? 'student'}
         groupName={d?.group?.name}
         individualRank={d?.ranks.individualRank}
         groupRank={d?.ranks.groupRank}

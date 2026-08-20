@@ -265,11 +265,6 @@ activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema)
 activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const activity = await loadActivity(req.params.id);
-    const evaluations = await prisma.activityEvaluation.findMany({
-      where: { activityId: activity.id },
-      include: { group: { select: { id: true, name: true, code: true } }, mentor: { select: { id: true, name: true } } },
-      orderBy: { updatedAt: 'desc' },
-    });
     let eligibleCount = 0;
     if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
       const [students, groups] = await Promise.all([
@@ -286,16 +281,6 @@ activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) =
       activity: serializeActivity(activity),
       eligibleCount,
       scoredCount: scoreCount(activity),
-      evaluations: evaluations.map((e) => ({
-        id: e.id,
-        groupId: e.groupId,
-        groupName: e.group.name,
-        groupCode: e.group.code,
-        mentorName: e.mentor.name,
-        status: e.status,
-        submittedAt: e.submittedAt,
-        unlockedAt: e.unlockedAt,
-      })),
     });
   } catch (err) {
     next(err);
@@ -463,7 +448,6 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
       include: {
         _count: { select: { students: { where: realActiveStudentWhere } } },
         groupActivityScores: { where: { activityId: activity.id }, take: 1 },
-        activityEvaluations: { where: { activityId: activity.id }, take: 1 },
       },
       orderBy: { code: 'asc' },
     });
@@ -478,7 +462,6 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
         remarks: score?.remarks ?? null,
         scored: Boolean(score),
         scoreId: score?.id ?? null,
-        evaluationStatus: g.activityEvaluations[0]?.status ?? null,
       };
     });
     if (q) {

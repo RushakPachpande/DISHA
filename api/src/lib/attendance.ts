@@ -6,7 +6,7 @@ import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
 import { combineIstDateTime, istDateOnly, istDayBounds, istDateTime, istDisplayDate, istHm, istYmd } from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
-import { realAttendanceRecordWhere, realStudentWhere } from './real-student.js';
+import { realPresentAttendanceWhere, realStudentWhere } from './real-student.js';
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
 export type StudentAttendanceStatus = 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
@@ -159,6 +159,9 @@ const studentRosterSelect = {
 export function serializeAttendanceMark(record: {
   id: string;
   scannedAt: Date;
+  status?: 'present' | 'absent';
+  source?: 'qr' | 'admin';
+  markedByAdmin?: { name: string } | null;
   student: {
     id: string;
     fullName: string | null;
@@ -175,6 +178,9 @@ export function serializeAttendanceMark(record: {
     studentName: studentDisplayName(record.student),
     groupName: record.student.group?.name ?? '',
     groupCode: record.student.group?.code ?? '',
+    status: record.status ?? 'present',
+    source: record.source ?? 'qr',
+    markedByAdminName: record.markedByAdmin?.name ?? null,
   };
 }
 
@@ -186,13 +192,16 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
     include: {
-      _count: { select: { records: { where: realAttendanceRecordWhere } } },
+      _count: { select: { records: { where: realPresentAttendanceWhere } } },
       records: {
-        where: realAttendanceRecordWhere,
+        where: realPresentAttendanceWhere,
         orderBy: { scannedAt: 'desc' },
         select: {
           id: true,
           scannedAt: true,
+          status: true,
+          source: true,
+          markedByAdmin: { select: { name: true } },
           student: { select: studentRosterSelect },
         },
       },
@@ -204,6 +213,7 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   const presentCount = session._count.records;
   const absentStudents = opts?.roster
     ? await loadAbsentStudents(
+        session.id,
         session.records.map((record) => record.student.id),
       )
     : [];
@@ -219,20 +229,38 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   };
 }
 
-async function loadAbsentStudents(presentIds: string[]) {
+async function loadAbsentStudents(sessionId: string, presentIds: string[]) {
   const present = new Set(presentIds);
-  const students = await prisma.student.findMany({
-    where: realStudentWhere,
-    select: studentRosterSelect,
-  });
+  const [students, absentRecords] = await Promise.all([
+    prisma.student.findMany({
+      where: realStudentWhere,
+      select: studentRosterSelect,
+    }),
+    prisma.attendanceRecord.findMany({
+      where: { sessionId, status: 'absent', student: realStudentWhere },
+      select: {
+        studentId: true,
+        scannedAt: true,
+        source: true,
+        markedByAdmin: { select: { name: true } },
+      },
+    }),
+  ]);
+  const absentByStudent = new Map(absentRecords.map((record) => [record.studentId, record]));
   return students
     .filter((student) => !present.has(student.id))
-    .map((student) => ({
-      id: student.id,
-      studentName: studentDisplayName(student),
-      groupName: student.group?.name ?? '',
-      groupCode: student.group?.code ?? '',
-    }))
+    .map((student) => {
+      const record = absentByStudent.get(student.id);
+      return {
+        id: student.id,
+        studentName: studentDisplayName(student),
+        groupName: student.group?.name ?? '',
+        groupCode: student.group?.code ?? '',
+        source: record?.source ?? null,
+        scannedAt: record?.scannedAt ?? null,
+        markedByAdminName: record?.markedByAdmin?.name ?? null,
+      };
+    })
     .sort((a, b) => compareStudentName(a.studentName, b.studentName));
 }
 
@@ -258,14 +286,21 @@ function pickTodayStudentSession<T extends { active: boolean; startsAt: Date; en
 
 function contextStatusForSession(
   session: { active: boolean; startsAt: Date; endsAt: Date },
-  hasRecord: boolean,
+  record: { status: 'present' | 'absent'; source: 'qr' | 'admin' } | null,
   now: Date,
 ) {
-  if (hasRecord) {
+  if (record?.status === 'present') {
     return {
       status: 'present' as const satisfies StudentAttendanceStatus,
       canScan: false,
       message: 'Your attendance has already been recorded for this session.',
+    };
+  }
+  if (record?.source === 'admin') {
+    return {
+      status: 'closed' as const satisfies StudentAttendanceStatus,
+      canScan: false,
+      message: 'An administrator has set your attendance for this session.',
     };
   }
   if (now < session.startsAt) {
@@ -293,7 +328,7 @@ export async function studentAttendanceHistory(studentId: string) {
   const now = new Date();
   const sessions = await prisma.attendanceSession.findMany({
     where: { startsAt: { lte: now } },
-    include: { records: { where: { studentId }, select: { scannedAt: true }, take: 1 } },
+    include: { records: { where: { studentId }, select: { scannedAt: true, status: true, source: true }, take: 1 } },
     orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
   });
   return {
@@ -305,8 +340,9 @@ export async function studentAttendanceHistory(studentId: string) {
         date: istYmd(session.date),
         startsAt: session.startsAt,
         endsAt: session.endsAt,
-        present: Boolean(record),
-        scannedAt: record?.scannedAt ?? null,
+        present: record?.status === 'present',
+        source: record?.source ?? null,
+        scannedAt: record?.status === 'present' ? record.scannedAt : null,
       };
     }),
   };
@@ -320,14 +356,11 @@ export function sessionExportFilename(session: { date: Date; name: string }) {
 export async function sessionAttendanceExport(sessionId: string) {
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
-    include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
+    include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
   });
   if (!session) throw new AppError(404, 'Session not found');
   if (session.active) {
     throw new AppError(409, 'Deactivate the session before exporting', 'SESSION_ACTIVE');
-  }
-  if (session._count.records < 1) {
-    throw new AppError(400, 'No attendance marked for this session', 'NO_MARKS');
   }
 
   const students = await prisma.student.findMany({
@@ -338,13 +371,15 @@ export async function sessionAttendanceExport(sessionId: string) {
   const sessionLabel = `${istDisplayDate(session.date)} - ${session.name}`;
   const rows = students.map((student) => {
     const record = student.attendanceRecords[0];
+    const present = record?.status === 'present';
     return {
       name: student.fullName ?? '',
       email: student.email,
       group: student.group?.name ?? '',
       session: sessionLabel,
-      status: record ? 'Present' : 'Absent',
-      markedAt: record ? istDateTime(record.scannedAt) : '',
+      status: present ? 'Present' : 'Absent',
+      source: present ? (record?.source === 'admin' ? 'Admin' : 'QR') : record?.source === 'admin' ? 'Admin' : '',
+      markedAt: present && record ? istDateTime(record.scannedAt) : '',
     };
   });
   return { rows, filename: sessionExportFilename(session) };
@@ -362,7 +397,11 @@ export async function studentAttendanceContext(studentId: string) {
   if (!session) return unavailableContext();
 
   const record = session.records[0] ?? null;
-  const { status, canScan, message } = contextStatusForSession(session, Boolean(record), now);
+  const { status, canScan, message } = contextStatusForSession(
+    session,
+    record ? { status: record.status, source: record.source } : null,
+    now,
+  );
   return {
     status,
     canScan,
@@ -417,6 +456,13 @@ export async function validateAndMark(
     where: { studentId_sessionId: { studentId, sessionId: session.id } },
   });
   if (existing) {
+    if (existing.source === 'admin') {
+      throw new AppError(
+        403,
+        'An administrator has set your attendance for this session.',
+        'ATTENDANCE_LOCKED_BY_ADMIN',
+      );
+    }
     throw new AppError(409, 'Your attendance has already been recorded.', 'DUPLICATE_ATTENDANCE');
   }
 
@@ -449,6 +495,7 @@ export async function validateAndMark(
       accuracy: accuracy ?? null,
       distanceMeters,
       status: 'present',
+      source: 'qr',
     },
   });
   return {
@@ -470,6 +517,55 @@ export async function assertTodayAttendanceMarked(studentId: string) {
   if (!(await hasTodayAttendanceMarked(studentId))) {
     throw new AppError(403, "Mark today's attendance before starting the quiz.", 'ATTENDANCE_REQUIRED');
   }
+}
+
+export async function adminMarkAttendance(input: {
+  sessionId: string;
+  studentId: string;
+  adminId: string;
+  status: 'present' | 'absent';
+}) {
+  const session = await prisma.attendanceSession.findUnique({ where: { id: input.sessionId } });
+  if (!session) throw new AppError(404, 'Session not found');
+  const student = await prisma.student.findFirst({
+    where: { id: input.studentId, ...realStudentWhere },
+  });
+  if (!student) throw new AppError(404, 'Student not found');
+
+  const existing = await prisma.attendanceRecord.findUnique({
+    where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },
+  });
+
+  await prisma.attendanceRecord.upsert({
+    where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },
+    create: {
+      studentId: input.studentId,
+      sessionId: input.sessionId,
+      status: input.status,
+      source: 'admin',
+      markedByAdminId: input.adminId,
+      scannedAt: new Date(),
+      latitude: null,
+      longitude: null,
+      distanceMeters: null,
+      accuracy: null,
+    },
+    update: {
+      status: input.status,
+      source: 'admin',
+      markedByAdminId: input.adminId,
+      scannedAt: new Date(),
+      latitude: null,
+      longitude: null,
+      distanceMeters: null,
+      accuracy: null,
+    },
+  });
+
+  return {
+    previous: existing ? { status: existing.status, source: existing.source } : null,
+    roster: await attendanceAdminStatus(input.sessionId, { roster: true }),
+  };
 }
 
 export function studentAttendanceDeepLink() {

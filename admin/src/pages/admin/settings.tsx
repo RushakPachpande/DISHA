@@ -279,7 +279,7 @@ export function SettingsPage() {
         <Card className="md:col-span-2 xl:col-span-1">
           <CardHeader>
             <CardTitle>Student portal leaderboard</CardTitle>
-            <CardDescription>Controls the Ranks page and Group board in the student app. Admin and mentor leaderboards are unchanged.</CardDescription>
+            <CardDescription>Controls the Ranks page and Group board in the student app. Admin leaderboards are unchanged.</CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup className="gap-4">

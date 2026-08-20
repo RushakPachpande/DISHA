@@ -19,6 +19,7 @@ type HistoryRow = {
   startsAt: string;
   endsAt: string;
   present: boolean;
+  source?: 'qr' | 'admin' | null;
   scannedAt: string | null;
 };
 
@@ -99,10 +100,16 @@ export function AttendanceHistoryPage() {
                   {session.present && session.scannedAt ? (
                     <p className="text-xs text-muted-foreground">Marked at {formatDisplayTime(session.scannedAt)}</p>
                   ) : null}
+                  {session.source === 'admin' ? (
+                    <p className="text-xs text-muted-foreground">Set by an administrator</p>
+                  ) : null}
                 </div>
-                <Badge variant={session.present ? 'success' : 'outline'}>
-                  {session.present ? 'Present' : 'Absent'}
-                </Badge>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge variant={session.present ? 'success' : 'outline'}>
+                    {session.present ? 'Present' : 'Absent'}
+                  </Badge>
+                  {session.source === 'admin' ? <Badge variant="outline">Admin</Badge> : null}
+                </div>
               </div>
             ))}
           </CardContent>

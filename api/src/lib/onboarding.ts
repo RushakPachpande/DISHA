@@ -25,14 +25,34 @@ export async function onboardingState(student: Student) {
   };
 }
 
+export const studentPublicInclude = {
+  specialization: true,
+  college: true,
+  group: {
+    include: {
+      mentor: { select: { name: true, email: true, role: true } },
+    },
+  },
+} as const;
+
 export function publicStudent(student: Student & {
   specialization?: { id: string; name: string } | null;
   college?: { id: string; name: string } | null;
-  group?: { id: string; name: string; code: string } | null;
+  group?: {
+    id: string;
+    name: string;
+    code: string;
+    mentor?: { name: string; email: string; role: string } | null;
+  } | null;
 }) {
+  const mentor =
+    student.group?.mentor?.role === 'mentor'
+      ? { name: student.group.mentor.name, email: student.group.mentor.email }
+      : null;
   return {
     id: student.id,
     email: student.email,
+    collegeEmail: student.collegeEmail,
     phone: student.phone,
     firstName: student.firstName,
     lastName: student.lastName,
@@ -42,7 +62,10 @@ export function publicStudent(student: Student & {
     collegeId: student.collegeId,
     college: student.college ?? null,
     groupId: student.groupId,
-    group: student.group ?? null,
+    group: student.group
+      ? { id: student.group.id, name: student.group.name, code: student.group.code }
+      : null,
+    mentor,
     groupSelectionLocked: student.groupSelectionLocked,
     chairmanVideoViewed: student.chairmanVideoViewed,
     chairmanVideoFilename: student.chairmanVideoFilename,
@@ -55,6 +78,7 @@ export function publicStudent(student: Student & {
     },
     isActive: student.isActive,
     isGhost: student.isGhost,
+    mustChangePassword: student.mustChangePassword,
     role: 'student' as const,
   };
 }

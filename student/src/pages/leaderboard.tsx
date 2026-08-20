@@ -134,6 +134,7 @@ function formatUpdated(iso?: string | null) {
 const ARENA_ICONS = [Trophy, Swords, Flame] as const;
 
 function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind }) {
+  const { user } = useAuth();
   const daily = period === 'daily';
   const group = kind === 'group';
   const title = group
@@ -172,7 +173,7 @@ function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind })
           Stay on top
         </span>
       </div>
-      {daily ? (
+      {daily && user?.role === 'student' ? (
         <Button asChild className="mt-1">
           <Link to="/quiz">
             <Zap className="size-4" />
@@ -394,7 +395,7 @@ export function LeaderboardPage() {
   const scoreHistory = useQuery({
     queryKey: ['student-score-history'],
     queryFn: () => api<ScoreHistory>('/api/students/me/history'),
-    enabled: breakdownOpen,
+    enabled: breakdownOpen && user?.role === 'student',
   });
 
   const overallVisible = !isForbidden(overall.error);

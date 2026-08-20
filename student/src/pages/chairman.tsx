@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isStudentUser } from '@/lib/types';
 
 type Playback = {
   mode: 'file' | 'embed' | 'direct';
@@ -100,6 +101,7 @@ function nativeSrcFor(
 
 export function ChairmanPage() {
   const { user, refreshMe, token } = useAuth();
+  const student = isStudentUser(user) ? user : null;
   const navigate = useNavigate();
   const [playError, setPlayError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -223,7 +225,7 @@ export function ChairmanPage() {
       <BrandMark className="hidden md:block" variant="hero" subtitle="A welcome from the Chairman" />
       <Card className="mt-4 md:mt-6">
         <CardHeader>
-          <CardTitle className="font-display text-2xl">Welcome, {user?.fullName ?? 'student'}</CardTitle>
+          <CardTitle className="font-display text-2xl">Welcome, {student?.fullName ?? 'student'}</CardTitle>
           <CardDescription>Welcome to the DISHA Program.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">

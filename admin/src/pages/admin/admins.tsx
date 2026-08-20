@@ -1,20 +1,22 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Plus, UserCog, UserX } from 'lucide-react';
+import { KeyRound, Loader2, Pencil, Plus, Trash2, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
@@ -45,39 +47,47 @@ export function AdminsPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState<'admin' | 'mentor'>('admin');
-  const [groupId, setGroupId] = useState('');
-  const [tab, setTab] = useState<'admin' | 'mentor'>('admin');
+  const [mustChangePassword, setMustChangePassword] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [statusTarget, setStatusTarget] = useState<AdminRow | null>(null);
+  const [resetTarget, setResetTarget] = useState<AdminRow | null>(null);
+  const [editTarget, setEditTarget] = useState<AdminRow | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editActive, setEditActive] = useState(true);
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<AdminRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const list = useQuery({
     queryKey: ['admins'],
     queryFn: () => api<{ admins: AdminRow[] }>('/api/admin/admins'),
   });
-  const groups = useQuery({
-    queryKey: ['groups-all'],
-    queryFn: () => api<{ groups: { id: string; name: string; code: string }[] }>('/api/groups/all'),
-  });
 
-  const rows = (list.data?.admins ?? []).filter((a) => a.role === tab);
+  const rows = (list.data?.admins ?? []).filter((a) => a.role === 'admin');
+  const adminCount = rows.length;
   const activeAdminCount = useMemo(
     () => (list.data?.admins ?? []).filter((a) => a.role === 'admin' && a.isActive).length,
     [list.data?.admins],
   );
-  const assignedGroupIds = new Set(
-    (list.data?.admins ?? []).filter((a) => a.role === 'mentor' && a.groupId).map((a) => a.groupId as string),
-  );
-  const freeGroups = (groups.data?.groups ?? []).filter((g) => !assignedGroupIds.has(g.id));
+
+  function openEdit(admin: AdminRow) {
+    setEditTarget(admin);
+    setEditName(admin.name);
+    setEditEmail(admin.email);
+    setEditActive(admin.isActive);
+    setEditErrors({});
+  }
 
   function resetCreateForm() {
     setName('');
     setEmail('');
     setPassword('');
     setConfirmPassword('');
-    setRole('admin');
-    setGroupId('');
+    setMustChangePassword(true);
     setErrors({});
   }
 
@@ -88,8 +98,7 @@ export function AdminsPage() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
-    if (role === 'mentor' && !groupId) nextErrors.groupId = 'Assign a group.';
-    else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setCreating(true);
@@ -101,12 +110,12 @@ export function AdminsPage() {
           email: email.trim(),
           password,
           confirmPassword,
-          role,
-          groupId: role === 'mentor' ? groupId : undefined,
+          role: 'admin',
+          mustChangePassword,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success(role === 'mentor' ? 'Mentor created' : 'Admin created');
+      toast.success('Admin created');
       resetCreateForm();
       setCreateOpen(false);
     } catch (err) {
@@ -116,16 +125,49 @@ export function AdminsPage() {
     }
   }
 
-  async function assignGroup(admin: AdminRow, nextGroupId: string) {
+  async function saveEdit() {
+    if (!editTarget) return;
+    const nextErrors: Record<string, string> = {};
+    if (!editName.trim()) nextErrors.name = 'Name is required.';
+    if (!editEmail.trim()) nextErrors.email = 'Email is required.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) nextErrors.email = 'Enter a valid email address.';
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+    setSaving(true);
     try {
-      await api(`/api/admin/admins/${admin.id}`, {
+      await api(`/api/admin/admins/${editTarget.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ groupId: nextGroupId }),
+        body: JSON.stringify({
+          name: editName.trim(),
+          email: editEmail.trim(),
+          isActive: editActive,
+        }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success('Group reassigned');
+      toast.success('Admin updated');
+      setEditTarget(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteAdmin(password: string) {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/admin/admins/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      await qc.invalidateQueries({ queryKey: ['admins'] });
+      toast.success('Admin deleted');
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -146,22 +188,15 @@ export function AdminsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Staff accounts"
-        description="Create administrators and mentors. Mentors are assigned to one group."
+        title="Administrators"
+        description="Create and manage administrator accounts."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" />
-            Create account
+            Create admin
           </Button>
         }
       />
-
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'admin' | 'mentor')}>
-        <TabsList>
-          <TabsTrigger value="admin">Administrators</TabsTrigger>
-          <TabsTrigger value="mentor">Mentors</TabsTrigger>
-        </TabsList>
-      </Tabs>
 
       <ResponsiveRecordList
         table={
@@ -171,16 +206,16 @@ export function AdminsPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
-                  {tab === 'mentor' ? <TableHead>Group</TableHead> : null}
                   <TableHead>Status</TableHead>
                   <TableHead>Last login</TableHead>
-                  <TableHead className="w-40" />
+                  <TableHead className="w-48" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((a) => {
                   const isSelf = a.id === user?.id;
-                  const cannotDeactivate = isSelf || (a.role === 'admin' && a.isActive && activeAdminCount <= 1);
+                  const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
+                  const cannotDelete = isSelf || adminCount <= 1;
                   return (
                     <TableRow key={a.id}>
                       <TableCell className="font-medium">
@@ -188,28 +223,6 @@ export function AdminsPage() {
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
                       </TableCell>
                       <TableCell>{a.email}</TableCell>
-                      {tab === 'mentor' ? (
-                        <TableCell>
-                          <Select
-                            value={a.groupId ?? ''}
-                            onValueChange={(value) => void assignGroup(a, value)}
-                          >
-                            <SelectTrigger className="h-8 w-44">
-                              <SelectValue placeholder="Assign group" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {a.groupId ? (
-                                <SelectItem value={a.groupId}>{a.groupName}</SelectItem>
-                              ) : null}
-                              {freeGroups.map((g) => (
-                                <SelectItem key={g.id} value={g.id}>
-                                  {g.code} · {g.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </TableCell>
-                      ) : null}
                       <TableCell>
                         <Badge variant={a.isActive ? 'success' : 'outline'}>
                           {a.isActive ? 'Active' : 'Inactive'}
@@ -217,7 +230,20 @@ export function AdminsPage() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
                       <TableCell>
-                        <div className="flex justify-end">
+                        <div className="flex justify-end gap-1">
+                          <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
+                            <Pencil />
+                          </Button>
+                          {isSelf ? null : (
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Reset password"
+                              onClick={() => setResetTarget(a)}
+                            >
+                              <KeyRound />
+                            </Button>
+                          )}
                           {a.isActive ? (
                             <Button
                               size="sm"
@@ -234,6 +260,15 @@ export function AdminsPage() {
                               Activate
                             </Button>
                           )}
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            aria-label="Delete admin"
+                            disabled={cannotDelete}
+                            onClick={() => setDeleteTarget(a)}
+                          >
+                            <Trash2 />
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -247,7 +282,8 @@ export function AdminsPage() {
           <div className="flex flex-col gap-3">
             {rows.map((a) => {
               const isSelf = a.id === user?.id;
-              const cannotDeactivate = isSelf || (a.role === 'admin' && a.isActive && activeAdminCount <= 1);
+              const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
+              const cannotDelete = isSelf || adminCount <= 1;
               return (
                 <RecordCard key={a.id}>
                   <div className="flex items-start justify-between gap-2">
@@ -257,16 +293,26 @@ export function AdminsPage() {
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
                       </p>
                       <p className="text-sm text-muted-foreground">{a.email}</p>
-                      {a.role === 'mentor' ? (
-                        <p className="text-xs text-muted-foreground">{a.groupName ?? 'No group'}</p>
-                      ) : null}
                     </div>
                     <Badge variant={a.isActive ? 'success' : 'outline'}>
                       {a.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-                  <div className="flex justify-end">
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
+                      <Pencil />
+                    </Button>
+                    {isSelf ? null : (
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        aria-label="Reset password"
+                        onClick={() => setResetTarget(a)}
+                      >
+                        <KeyRound />
+                      </Button>
+                    )}
                     {a.isActive ? (
                       <Button
                         size="sm"
@@ -283,6 +329,15 @@ export function AdminsPage() {
                         Activate
                       </Button>
                     )}
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Delete admin"
+                      disabled={cannotDelete}
+                      onClick={() => setDeleteTarget(a)}
+                    >
+                      <Trash2 />
+                    </Button>
                   </div>
                 </RecordCard>
               );
@@ -301,7 +356,7 @@ export function AdminsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create {role === 'mentor' ? 'mentor' : 'admin'}</DialogTitle>
+            <DialogTitle>Create admin</DialogTitle>
           </DialogHeader>
           <fieldset disabled={creating} className="contents">
           <div className="flex flex-col gap-3">
@@ -310,36 +365,6 @@ export function AdminsPage() {
               <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!errors.name} />
               {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Role</Label>
-              <Select value={role} onValueChange={(v) => setRole(v as 'admin' | 'mentor')}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="admin">Administrator</SelectItem>
-                  <SelectItem value="mentor">Mentor</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {role === 'mentor' ? (
-              <div className="flex flex-col gap-1.5">
-                <Label>Group</Label>
-                <Select value={groupId} onValueChange={setGroupId}>
-                  <SelectTrigger aria-invalid={!!errors.groupId}>
-                    <SelectValue placeholder="Select group" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {freeGroups.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
-                        {g.code} · {g.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {errors.groupId ? <p className="text-sm text-destructive">{errors.groupId}</p> : null}
-              </div>
-            ) : null}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admin-email">Email</Label>
               <Input
@@ -378,6 +403,13 @@ export function AdminsPage() {
               {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
             </div>
             <PasswordRequirements password={password} confirmPassword={confirmPassword} />
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={mustChangePassword}
+                onCheckedChange={(checked) => setMustChangePassword(checked === true)}
+              />
+              Require password change at next login
+            </label>
           </div>
           </fieldset>
           <DialogFooter>
@@ -391,6 +423,109 @@ export function AdminsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog
+        open={Boolean(editTarget)}
+        onOpenChange={(open) => {
+          if (saving) return;
+          if (!open) setEditTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit admin</DialogTitle>
+          </DialogHeader>
+          <fieldset disabled={saving} className="contents">
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-admin-name">Name</Label>
+                <Input
+                  id="edit-admin-name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  aria-invalid={!!editErrors.name}
+                />
+                {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-admin-email">Email</Label>
+                <Input
+                  id="edit-admin-email"
+                  type="email"
+                  autoComplete="off"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  aria-invalid={!!editErrors.email}
+                />
+                {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Status</Label>
+                <Select
+                  value={editActive ? 'active' : 'inactive'}
+                  onValueChange={(value) => setEditActive(value === 'active')}
+                  disabled={editTarget?.id === user?.id}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </fieldset>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button disabled={saving} onClick={() => void saveEdit()}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <DeleteUserDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        kind="admin"
+        name={deleteTarget?.name ?? ''}
+        email={deleteTarget?.email ?? ''}
+        loading={deleting}
+        onConfirm={(password) => void deleteAdmin(password)}
+      />
+
+      <ResetPasswordDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+        title={resetTarget ? `Reset password for ${resetTarget.name}` : 'Reset password'}
+        description="They will be signed out of existing sessions."
+        saving={resetting}
+        onSubmit={async (payload) => {
+          if (!resetTarget) return;
+          setResetting(true);
+          try {
+            await api(`/api/admin/admins/${resetTarget.id}/password`, {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+            toast.success('Password reset');
+            setResetTarget(null);
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Reset failed');
+          } finally {
+            setResetting(false);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(statusTarget)}

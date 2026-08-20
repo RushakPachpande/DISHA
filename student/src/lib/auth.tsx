@@ -11,15 +11,21 @@ import {
 import { toast } from 'sonner';
 import { api, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
 import { clearQueryCache } from './query-client';
-import { DEFAULT_STUDENT_FEATURES, type Onboarding, type StudentFeatures, type StudentUser } from './types';
+import {
+  DEFAULT_STUDENT_FEATURES,
+  type Onboarding,
+  type PortalUser,
+  type StudentFeatures,
+  type StudentUser,
+} from './types';
 
 type AuthState = {
   token: string | null;
-  user: StudentUser | null;
+  user: PortalUser | null;
   onboarding: Onboarding | null;
   features: StudentFeatures;
   ready: boolean;
-  login: (email: string, password: string) => Promise<Onboarding>;
+  login: (email: string, password: string) => Promise<{ user: PortalUser; onboarding: Onboarding | null }>;
   register: (payload: {
     firstName: string;
     lastName: string;
@@ -34,6 +40,11 @@ type AuthState = {
     medicalCondition?: string;
     emergencyContact: { name: string; phone: string; relationship: string };
   }) => Promise<Onboarding>;
+  changePassword: (payload: {
+    currentPassword?: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => Promise<PortalUser>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 };
@@ -41,12 +52,18 @@ type AuthState = {
 const AuthContext = createContext<AuthState | null>(null);
 const STORAGE_KEY = 'induction.auth.student';
 
-function load(): { token: string; user: StudentUser } | null {
+function isPortalUser(user: unknown): user is PortalUser {
+  if (!user || typeof user !== 'object') return false;
+  const role = (user as { role?: string }).role;
+  return role === 'student' || role === 'mentor';
+}
+
+function load(): { token: string; user: PortalUser } | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { token: string; user: StudentUser };
-    if (!parsed?.token || parsed.user?.role !== 'student') {
+    const parsed = JSON.parse(raw) as { token: string; user: PortalUser };
+    if (!parsed?.token || !isPortalUser(parsed.user)) {
       sessionStorage.removeItem(STORAGE_KEY);
       return null;
     }
@@ -59,14 +76,14 @@ function load(): { token: string; user: StudentUser } | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const initial = load();
   const [token, setToken] = useState<string | null>(initial?.token ?? null);
-  const [user, setUser] = useState<StudentUser | null>(initial?.user ?? null);
+  const [user, setUser] = useState<PortalUser | null>(initial?.user ?? null);
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
   const [features, setFeatures] = useState<StudentFeatures>(DEFAULT_STUDENT_FEATURES);
   const [ready, setReady] = useState(false);
   const tokenRef = useRef(token);
   tokenRef.current = token;
 
-  const persist = useCallback((nextToken: string, nextUser: StudentUser) => {
+  const persist = useCallback((nextToken: string, nextUser: PortalUser) => {
     setToken(nextToken);
     setUser(nextUser);
     tokenRef.current = nextToken;
@@ -82,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const raw = sessionStorage.getItem(STORAGE_KEY);
         if (next && raw) {
           try {
-            const parsed = JSON.parse(raw) as { user: StudentUser };
+            const parsed = JSON.parse(raw) as { user: PortalUser };
             sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: next, user: parsed.user }));
           } catch {
             /* ignore */
@@ -116,17 +133,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!accessTokenIsFresh(tokenRef.current)) {
         const boot = await tryBootstrapSession();
         if (cancelled) return;
-        if (boot) persist(boot.token, boot.user as StudentUser);
+        if (boot && isPortalUser(boot.user)) persist(boot.token, boot.user);
         else if (tokenRef.current) clear();
       }
       if (tokenRef.current && !cancelled) {
         try {
-          const me = await api<{ user: StudentUser; onboarding: Onboarding; features?: StudentFeatures }>(
+          const me = await api<{ user: PortalUser; onboarding?: Onboarding; features?: StudentFeatures }>(
             '/api/auth/me',
           );
           if (!cancelled && tokenRef.current) {
             persist(tokenRef.current, me.user);
-            setOnboarding(me.onboarding);
+            setOnboarding(me.onboarding ?? null);
             setFeatures(me.features ?? DEFAULT_STUDENT_FEATURES);
           }
         } catch {
@@ -144,8 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const data = await api<{
         token: string;
-        user: StudentUser;
-        onboarding: Onboarding;
+        user: PortalUser;
+        onboarding?: Onboarding;
         features?: StudentFeatures;
       }>('/api/auth/login', {
         method: 'POST',
@@ -154,9 +171,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       clearQueryCache();
       persist(data.token, data.user);
-      setOnboarding(data.onboarding);
+      setOnboarding(data.onboarding ?? null);
       setFeatures(data.features ?? DEFAULT_STUDENT_FEATURES);
-      return data.onboarding;
+      return { user: data.user, onboarding: data.onboarding ?? null };
     },
     [persist],
   );
@@ -195,6 +212,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  const changePassword = useCallback(
+    async (payload: { currentPassword?: string; newPassword: string; confirmPassword: string }) => {
+      const data = await api<{
+        token: string;
+        user: PortalUser;
+        onboarding?: Onboarding;
+        features?: StudentFeatures;
+      }>('/api/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      persist(data.token, data.user);
+      setOnboarding(data.onboarding ?? null);
+      if (data.features) setFeatures(data.features);
+      return data.user;
+    },
+    [persist],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api('/api/auth/logout', { method: 'POST' });
@@ -205,11 +241,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const refreshMe = useCallback(async () => {
-    const me = await api<{ user: StudentUser; onboarding: Onboarding; features?: StudentFeatures }>(
+    const me = await api<{ user: PortalUser; onboarding?: Onboarding; features?: StudentFeatures }>(
       '/api/auth/me',
     );
     if (tokenRef.current) persist(tokenRef.current, me.user);
-    setOnboarding(me.onboarding);
+    setOnboarding(me.onboarding ?? null);
     setFeatures(me.features ?? DEFAULT_STUDENT_FEATURES);
   }, [persist]);
 
@@ -225,8 +261,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshMe]);
 
   const value = useMemo(
-    () => ({ token, user, onboarding, features, ready, login, register, logout, refreshMe }),
-    [token, user, onboarding, features, ready, login, register, logout, refreshMe],
+    () => ({ token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe }),
+    [token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

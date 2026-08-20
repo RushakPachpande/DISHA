@@ -10,7 +10,9 @@ export type PortalActor = {
   role: AdminRole;
   groupId: string | null;
   groupName: string | null;
+  groupCode: string | null;
   isActive: boolean;
+  mustChangePassword: boolean;
 };
 
 export function publicPortalUser(actor: PortalActor) {
@@ -21,6 +23,10 @@ export function publicPortalUser(actor: PortalActor) {
     role: actor.role,
     groupId: actor.groupId,
     groupName: actor.groupName,
+    group: actor.groupId
+      ? { id: actor.groupId, name: actor.groupName ?? '', code: actor.groupCode ?? '' }
+      : null,
+    mustChangePassword: actor.mustChangePassword,
   };
 }
 
@@ -36,7 +42,8 @@ export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> 
       role: true,
       groupId: true,
       isActive: true,
-      group: { select: { name: true } },
+      mustChangePassword: true,
+      group: { select: { name: true, code: true } },
     },
   });
   if (!user || !user.isActive) throw new AppError(401, 'Unauthorized');
@@ -47,7 +54,9 @@ export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> 
     role: user.role,
     groupId: user.groupId,
     groupName: user.group?.name ?? null,
+    groupCode: user.group?.code ?? null,
     isActive: user.isActive,
+    mustChangePassword: user.mustChangePassword,
   };
 }
 

@@ -19,12 +19,8 @@ function canSee(isAdmin: boolean, visible: boolean) {
   return isAdmin || visible;
 }
 
-function isStaff(role: string | undefined) {
-  return role === 'admin' || role === 'mentor';
-}
-
 async function assertStudentPortalBoard(role: string | undefined, kind: 'individual' | 'group') {
-  if (isStaff(role)) return;
+  if (role === 'admin') return;
   const settings = await getSettings();
   if (!settings.studentLeaderboardEnabled) {
     throw new AppError(403, 'This leaderboard is not visible yet');

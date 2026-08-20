@@ -1,20 +1,32 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilterX, Loader2, Pencil, Search, UserCog, UserX, Eye } from 'lucide-react';
+import { Download, FilterX, KeyRound, Loader2, Pencil, Search, Trash2, Upload, UserCog, UserX, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -26,13 +38,13 @@ import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
 import { downloadReportExport } from '@/lib/reports-export';
 
 type Student = {
   id: string;
   fullName: string | null;
   email: string;
+  collegeEmail: string | null;
   phone: string;
   isActive: boolean;
   isGhost?: boolean;
@@ -105,6 +117,7 @@ function hasDeclaredMedicalCondition(condition: string | null | undefined) {
 type EditForm = {
   fullName: string;
   email: string;
+  collegeEmail: string;
   phone: string;
   specializationId: string;
   collegeId: string;
@@ -120,6 +133,7 @@ function toEditForm(s: Student, mappings: Mapping[]): EditForm {
   return {
     fullName: s.fullName ?? '',
     email: s.email,
+    collegeEmail: s.collegeEmail ?? '',
     phone: s.phone,
     specializationId: s.specializationId ?? UNASSIGNED,
     collegeId: s.collegeId ?? UNASSIGNED,
@@ -146,8 +160,6 @@ const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
 ];
 
 export function StudentsPage() {
-  const { user } = useAuth();
-  const isMentor = user?.role === 'mentor';
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -159,6 +171,8 @@ export function StudentsPage() {
   const [form, setForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Student | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
   const [bulkGroupId, setBulkGroupId] = useState(NO_CHANGE);
@@ -170,6 +184,15 @@ export function StudentsPage() {
   const [bulkSaving, setBulkSaving] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+  const [resetTarget, setResetTarget] = useState<Student | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    updated: number;
+    skipped: number;
+    errors: string[];
+  } | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -178,27 +201,22 @@ export function StudentsPage() {
   const groups = useQuery({
     queryKey: ['groups-all'],
     queryFn: () => api<{ groups: Group[] }>('/api/groups/all'),
-    enabled: !isMentor,
   });
   const specs = useQuery({
     queryKey: ['specs-all'],
     queryFn: () => api<{ specializations: Spec[] }>('/api/specializations/all'),
-    enabled: !isMentor,
   });
   const colleges = useQuery({
     queryKey: ['colleges-all'],
     queryFn: () => api<{ colleges: Spec[] }>('/api/colleges/all'),
-    enabled: !isMentor,
   });
   const files = useQuery({
     queryKey: ['chairman-files'],
     queryFn: () => api<{ files: string[] }>('/api/chairman/files'),
-    enabled: !isMentor,
   });
   const mappings = useQuery({
     queryKey: ['chairman-videos'],
     queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
-    enabled: !isMentor,
   });
   const list = useQuery({
     queryKey: ['students', searchQ, groupFilter, page, pageSize, sortBy, sortDir],
@@ -257,6 +275,7 @@ export function StudentsPage() {
     try {
       const body: Record<string, unknown> = {
         email: form.email.trim(),
+        collegeEmail: form.collegeEmail.trim() || null,
         phone: form.phone.trim(),
         specializationId: form.specializationId === UNASSIGNED ? null : form.specializationId,
         collegeId: form.collegeId === UNASSIGNED ? null : form.collegeId,
@@ -286,6 +305,9 @@ export function StudentsPage() {
     if (form.fullName.trim().length < 2) nextErrors.fullName = 'Full name must be at least 2 characters.';
     if (!form.email.trim()) nextErrors.email = 'Email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) nextErrors.email = 'Enter a valid email address.';
+    if (form.collegeEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.collegeEmail.trim())) {
+      nextErrors.collegeEmail = 'Enter a valid college email address.';
+    }
     if (form.phone.trim() && !/^\+?[0-9\s()-]{7,20}$/.test(form.phone.trim())) nextErrors.phone = 'Enter a valid phone number.';
     const nextPassword = form.password.trim();
     if (nextPassword && nextPassword.length < 8) nextErrors.password = 'New password must be at least 8 characters.';
@@ -329,6 +351,24 @@ export function StudentsPage() {
       setDeactivateTarget(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    }
+  }
+
+  async function deleteStudent(password: string) {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/students/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Student deleted');
+      setDeleteTarget(null);
+      await qc.invalidateQueries({ queryKey: ['students'] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -391,21 +431,75 @@ export function StudentsPage() {
 
   const filtersActive = Boolean(q) || groupFilter !== 'all';
 
+  async function importCollegeEmails(mode: 'overwrite' | 'unassigned') {
+    if (!pendingImportFile) return;
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', pendingImportFile);
+      fd.append('mode', mode);
+      const result = await api<{ updated: number; skipped: number; errors: string[] }>(
+        '/api/students/college-email/import',
+        { method: 'POST', body: fd },
+      );
+      await qc.invalidateQueries({ queryKey: ['students'] });
+      setPendingImportFile(null);
+      setImportResult(result);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Import failed');
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Students"
-        description={
-          isMentor
-            ? 'Students in your assigned group.'
-            : 'Search, edit, and bulk-update enrolled students.'
-        }
+        description="Search, edit, and bulk-update enrolled students."
         actions={
-          isMentor ? undefined : (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                void (async () => {
+                  try {
+                    const blob = await api<Blob>('/api/students/college-email/sample.xlsx');
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'college-email-sample.xlsx';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  } catch (err) {
+                    toast.error(err instanceof ApiError ? err.message : 'Could not download sample');
+                  }
+                })()
+              }
+            >
+              <Download className="size-4" />
+              College email sample
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+                input.onchange = () => {
+                  const file = input.files?.[0];
+                  if (file) setPendingImportFile(file);
+                };
+                input.click();
+              }}
+            >
+              <Upload className="size-4" />
+              Import college emails
+            </Button>
             <FormatExportButtons
               onExport={(format) => downloadReportExport('students', format, 'student-roster')}
             />
-          )
+          </div>
         }
       />
 
@@ -415,11 +509,14 @@ export function StudentsPage() {
           <Input
             className="pl-9"
             placeholder="Search name, email, phone"
+            name="student-directory-filter"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        {isMentor ? null : (
         <Select
           value={groupFilter}
           onValueChange={(value) => {
@@ -441,7 +538,6 @@ export function StudentsPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        )}
         <TableSortSelect
           sortBy={sortBy}
           sortDir={sortDir}
@@ -468,7 +564,6 @@ export function StudentsPage() {
         </Button>
       </div>
 
-      {isMentor ? null : (
       <TableSelectBar selection={selection}>
             <Button
               size="sm"
@@ -491,7 +586,6 @@ export function StudentsPage() {
               <span className="hidden sm:inline">Deactivate</span>
             </Button>
       </TableSelectBar>
-      )}
 
       <ResponsiveRecordList
         table={
@@ -499,13 +593,12 @@ export function StudentsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  {isMentor ? null : (
-                    <TableHead className="w-10">
-                      <TableSelectCheckbox selection={selection} entityLabel="students" />
-                    </TableHead>
-                  )}
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={selection} entityLabel="students" />
+                  </TableHead>
                   <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <TableHead className="hidden lg:table-cell">College email</TableHead>
                   <SortableHead
                     label="Phone"
                     column="phone"
@@ -548,14 +641,13 @@ export function StudentsPage() {
                 {list.isPending
                   ? Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={11}>
+                        <TableCell colSpan={12}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
                     ))
                   : students.map((s) => (
                       <TableRow key={s.id}>
-                        {isMentor ? null : (
                           <TableCell>
                             <Checkbox
                               checked={selectedIds.has(s.id)}
@@ -563,9 +655,9 @@ export function StudentsPage() {
                               aria-label={`Select ${s.fullName ?? s.email}`}
                             />
                           </TableCell>
-                        )}
                         <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell>
                         <TableCell>{s.email}</TableCell>
+                        <TableCell className="hidden lg:table-cell">{s.collegeEmail ?? '—'}</TableCell>
                         <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
                         <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
                         <TableCell className="hidden xl:table-cell">{s.college?.name ?? '—'}</TableCell>
@@ -587,8 +679,14 @@ export function StudentsPage() {
                                 <Eye />
                               </Link>
                             </Button>
-                            {isMentor ? null : (
-                              <>
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Reset password"
+                              onClick={() => setResetTarget(s)}
+                            >
+                              <KeyRound />
+                            </Button>
                             <Button
                               size="icon"
                               variant="outline"
@@ -626,8 +724,14 @@ export function StudentsPage() {
                                 <UserCog />
                               </Button>
                             )}
-                              </>
-                            )}
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Delete student"
+                              onClick={() => setDeleteTarget(s)}
+                            >
+                              <Trash2 />
+                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -638,7 +742,7 @@ export function StudentsPage() {
         }
         cards={
           <>
-            {!isMentor && pageIds.length > 0 ? (
+            {pageIds.length > 0 ? (
               <TableSelectPageLabel selection={selection} entityLabel="students" />
             ) : null}
             {list.isPending
@@ -647,16 +751,17 @@ export function StudentsPage() {
                 <RecordCard key={s.id}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      {isMentor ? null : (
                         <Checkbox
                           checked={selectedIds.has(s.id)}
                           onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
                           aria-label={`Select ${s.fullName ?? s.email}`}
                         />
-                      )}
                       <div>
                         <p className="font-medium">{s.fullName ?? '—'}</p>
                         <p className="text-xs text-muted-foreground">{s.email}</p>
+                        {s.collegeEmail ? (
+                          <p className="text-xs text-muted-foreground">College: {s.collegeEmail}</p>
+                        ) : null}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-1">
@@ -675,20 +780,34 @@ export function StudentsPage() {
                         <Eye />
                       </Link>
                     </Button>
-                    {isMentor ? null : (
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        aria-label="Edit student"
-                        onClick={() => {
-                          setEditTarget(s);
-                          setForm(toEditForm(s, videos));
-                          setEditErrors({});
-                        }}
-                      >
-                        <Pencil />
-                      </Button>
-                    )}
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Reset password"
+                      onClick={() => setResetTarget(s)}
+                    >
+                      <KeyRound />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Edit student"
+                      onClick={() => {
+                        setEditTarget(s);
+                        setForm(toEditForm(s, videos));
+                        setEditErrors({});
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Delete student"
+                      onClick={() => setDeleteTarget(s)}
+                    >
+                      <Trash2 />
+                    </Button>
                   </div>
                 </RecordCard>
               ))
@@ -754,6 +873,20 @@ export function StudentsPage() {
                     aria-invalid={!!editErrors.email}
                   />
                   {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-college-email">College email</Label>
+                  <Input
+                    id="edit-college-email"
+                    type="email"
+                    value={form.collegeEmail}
+                    onChange={(e) => setForm({ ...form, collegeEmail: e.target.value })}
+                    disabled={saving}
+                    aria-invalid={!!editErrors.collegeEmail}
+                  />
+                  {editErrors.collegeEmail ? (
+                    <p className="text-sm text-destructive">{editErrors.collegeEmail}</p>
+                  ) : null}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="edit-phone">Phone</Label>
@@ -1086,6 +1219,18 @@ export function StudentsPage() {
         onConfirm={() => void onDeactivate()}
       />
 
+      <DeleteUserDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        kind="student"
+        name={deleteTarget?.fullName ?? deleteTarget?.email ?? ''}
+        email={deleteTarget?.email ?? ''}
+        loading={deleting}
+        onConfirm={(password) => void deleteStudent(password)}
+      />
+
       <ConfirmDialog
         open={bulkDeactivateOpen}
         onOpenChange={setBulkDeactivateOpen}
@@ -1095,6 +1240,97 @@ export function StudentsPage() {
         variant="destructive"
         onConfirm={() => void onBulkDeactivate()}
       />
+
+      <ResetPasswordDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+        title={resetTarget ? `Reset password for ${resetTarget.fullName ?? resetTarget.email}` : 'Reset password'}
+        description="They will be signed out of existing sessions."
+        saving={resetting}
+        onSubmit={async (payload) => {
+          if (!resetTarget) return;
+          setResetting(true);
+          try {
+            await api(`/api/students/${resetTarget.id}/password`, {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+            toast.success('Password reset');
+            setResetTarget(null);
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Reset failed');
+          } finally {
+            setResetting(false);
+          }
+        }}
+      />
+
+      <AlertDialog
+        open={!!pendingImportFile}
+        onOpenChange={(open) => {
+          if (importing) return;
+          if (!open) setPendingImportFile(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Import college emails</AlertDialogTitle>
+            <AlertDialogDescription>
+              Match rows on login email from {pendingImportFile?.name ?? 'the spreadsheet'}. Overwrite
+              updates college email even when it is already filled. Pass only fills empty college emails.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-wrap">
+            <AlertDialogCancel disabled={importing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="outline"
+              disabled={importing}
+              onClick={(e) => {
+                e.preventDefault();
+                void importCollegeEmails('unassigned');
+              }}
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : null}
+              Pass
+            </AlertDialogAction>
+            <AlertDialogAction
+              disabled={importing}
+              onClick={(e) => {
+                e.preventDefault();
+                void importCollegeEmails('overwrite');
+              }}
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : null}
+              Overwrite
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!importResult} onOpenChange={(open) => !open && setImportResult(null)}>
+        <DialogContent>
+          {importResult ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>College email import</DialogTitle>
+                <DialogDescription>
+                  Updated {importResult.updated}, skipped {importResult.skipped}
+                  {importResult.errors.length ? `, ${importResult.errors.length} issue${importResult.errors.length === 1 ? '' : 's'}` : ''}.
+                </DialogDescription>
+              </DialogHeader>
+              {importResult.errors.length > 0 ? (
+                <ul className="max-h-60 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
+                  {importResult.errors.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import { Readable } from 'stream';
+import ExcelJS from 'exceljs';
+import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
@@ -22,11 +25,12 @@ const reflectionSchema = z.object({
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   status: z.enum(['draft', 'published', 'closed']).optional(),
+  evaluationEnabled: z.boolean().optional(),
 });
 
 const questionSchema = z.object({
   text: z.string().trim().min(1).max(1000),
-  expectedAnswer: z.string().trim().min(1).max(EXPECTED_MAX),
+  expectedAnswer: z.string().trim().max(EXPECTED_MAX).optional(),
   orderIndex: z.number().int().optional(),
   required: z.boolean().optional(),
 });
@@ -40,6 +44,25 @@ const reviewSchema = z.object({
   reviewNotes: z.string().trim().max(1000).optional(),
 });
 const bulkReviewSchema = reviewSchema.pick({ decision: true });
+
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const name = file.originalname.toLowerCase();
+    const ok =
+      name.endsWith('.xlsx') ||
+      name.endsWith('.csv') ||
+      file.mimetype.includes('spreadsheet') ||
+      file.mimetype === 'text/csv' ||
+      file.mimetype === 'application/vnd.ms-excel';
+    if (!ok) {
+      cb(new Error('Only Excel or CSV files are allowed'));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 function assertWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
@@ -150,6 +173,7 @@ reflectionsRouter.post('/', requireAuth, requireAdmin, validateBody(reflectionSc
         startsAt,
         endsAt,
         status: body.status ?? 'draft',
+        evaluationEnabled: body.evaluationEnabled ?? true,
       },
     });
     res.status(201).json({ reflection: withIstWindow(reflection) });
@@ -407,9 +431,12 @@ reflectionsRouter.patch(
         if (existing._count.questions < 1) {
           throw new AppError(400, 'Add at least one question before publishing');
         }
-        const missingExpected = existing.questions.some((q) => !q.expectedAnswer.trim());
-        if (missingExpected) {
-          throw new AppError(400, 'Add an expected answer for every question before publishing');
+        const evaluationOn = body.evaluationEnabled ?? existing.evaluationEnabled;
+        if (evaluationOn) {
+          const missingExpected = existing.questions.some((q) => !q.expectedAnswer.trim());
+          if (missingExpected) {
+            throw new AppError(400, 'Add an expected answer for every question before publishing');
+          }
         }
       }
       const reflection = await prisma.reflection.update({
@@ -447,7 +474,7 @@ reflectionsRouter.post(
         data: {
           reflectionId: reflection.id,
           text: body.text,
-          expectedAnswer: body.expectedAnswer,
+          expectedAnswer: body.expectedAnswer ?? '',
           required: body.required ?? true,
           orderIndex: body.orderIndex ?? count,
         },
@@ -505,6 +532,129 @@ reflectionsRouter.delete(
   },
 );
 
+function cellText(value: ExcelJS.CellValue): string {
+  if (value == null) return '';
+  if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+  if (typeof value === 'object' && 'text' in value && typeof value.text === 'string') return value.text.trim();
+  return String(value).trim();
+}
+
+function headerKey(raw: string) {
+  return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+}
+
+async function parseReflectionImportFile(file: Express.Multer.File) {
+  const workbook = new ExcelJS.Workbook();
+  const name = file.originalname.toLowerCase();
+  const buffer = Buffer.from(file.buffer);
+  if (name.endsWith('.csv') || file.mimetype === 'text/csv') {
+    await workbook.csv.read(Readable.from(buffer));
+  } else {
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+  }
+  const sheet = workbook.worksheets[0];
+  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+  const headers: string[] = [];
+  sheet.getRow(1).eachCell((cell, col) => {
+    headers[col] = headerKey(cellText(cell.value));
+  });
+  const alias: Record<string, 'text' | 'expectedAnswer'> = {
+    text: 'text',
+    question: 'text',
+    expectedanswer: 'expectedAnswer',
+    expected: 'expectedAnswer',
+    answer: 'expectedAnswer',
+  };
+  const rows: { text: string; expectedAnswer: string }[] = [];
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    let text = '';
+    let expectedAnswer = '';
+    row.eachCell((cell, col) => {
+      const key = alias[headers[col] ?? ''];
+      if (key === 'text') text = cellText(cell.value);
+      if (key === 'expectedAnswer') expectedAnswer = cellText(cell.value);
+    });
+    if (!text) return;
+    rows.push({ text, expectedAnswer });
+  });
+  return rows;
+}
+
+reflectionsRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
+    if (!reflection) throw new AppError(404, 'Reflection not found');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Questions');
+    sheet.columns = [
+      { header: 'text', key: 'text', width: 48 },
+      { header: 'expectedAnswer', key: 'expectedAnswer', width: 48 },
+    ];
+    sheet.addRow({
+      text: 'What did you learn from today\'s session?',
+      expectedAnswer: 'A specific takeaway tied to the session topic',
+    });
+    sheet.getRow(1).font = { bold: true };
+    const safeName = reflection.title.replace(/[^\w.\-]+/g, '_').slice(0, 40) || 'reflection';
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeName}-questions-sample.xlsx"`,
+    );
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.post(
+  '/:id/import',
+  requireAuth,
+  requireAdmin,
+  importUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      if (!req.file) throw new AppError(400, 'Excel or CSV file is required');
+      const rows = await parseReflectionImportFile(req.file);
+      if (rows.length === 0) throw new AppError(400, 'No questions found in the import');
+      let order = await prisma.reflectionQuestion.count({ where: { reflectionId: reflection.id } });
+      let created = 0;
+      const issues: string[] = [];
+      for (const [index, row] of rows.entries()) {
+        const parsed = questionSchema.safeParse({
+          text: row.text,
+          expectedAnswer: row.expectedAnswer,
+        });
+        if (!parsed.success) {
+          issues.push(`Row ${index + 2}: ${parsed.error.issues[0]?.message ?? 'invalid row'}`);
+          continue;
+        }
+        await prisma.reflectionQuestion.create({
+          data: {
+            reflectionId: reflection.id,
+            text: parsed.data.text,
+            expectedAnswer: parsed.data.expectedAnswer ?? '',
+            required: true,
+            orderIndex: order,
+          },
+        });
+        order += 1;
+        created += 1;
+      }
+      res.json({ created, issues });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 reflectionsRouter.post(
   '/:id/questions/:questionId/answer',
   requireAuth,
@@ -547,11 +697,13 @@ reflectionsRouter.post(
         });
       }
 
-      const grade = await gradeReflectionAnswer({
-        question: question.text,
-        expectedAnswer: question.expectedAnswer,
-        studentAnswer: text,
-      });
+      const grade = reflection.evaluationEnabled
+        ? await gradeReflectionAnswer({
+            question: question.text,
+            expectedAnswer: question.expectedAnswer,
+            studentAnswer: text,
+          })
+        : { matchScore: null, reviewStatus: 'auto_passed' as const, gradedAt: null };
       const answer = await prisma.reflectionAnswer.create({
         data: {
           submissionId: submission.id,
