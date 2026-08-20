@@ -5,15 +5,7 @@ import { LEADERBOARD_ATTEMPT_STATUSES } from './resolve-quiz.js';
 type Ranked = { rank: number; score: number; [k: string]: unknown };
 
 export function assignRanks<T extends { score: number }>(rows: T[]): (T & { rank: number })[] {
-  let lastScore: number | null = null;
-  let lastRank = 0;
-  return rows.map((row) => {
-    if (lastScore === null || row.score !== lastScore) {
-      lastRank += 1;
-      lastScore = row.score;
-    }
-    return { ...row, rank: lastRank };
-  });
+  return rows.map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
 function displayName(fullName: string | null, email: string) {

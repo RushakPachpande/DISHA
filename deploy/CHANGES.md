@@ -365,3 +365,17 @@
 
 ### Notes
 - No API restart, dependencies, environment variables, or Prisma migration
+
+---
+
+## 2026-08-20 — Assign unique sequential leaderboard ranks
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new environment variables, dependencies, Prisma migration, or frontend rebuild
+- Leaderboards recalculate as sequential ranks on the next request

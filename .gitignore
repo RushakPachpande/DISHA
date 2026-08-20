@@ -31,3 +31,5 @@ docker-api-build.log
 # Leftover copies (not part of this product)
 reference-apps
 reference-images
+prod-postgres
+api/scripts/reset-student-passwords.ts
