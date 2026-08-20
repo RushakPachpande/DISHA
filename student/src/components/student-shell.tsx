@@ -8,24 +8,28 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 
-const tabs = [
+const ALL_TABS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/quiz', label: 'BrainPulses', icon: ClipboardList },
   { to: '/reflection', label: 'Reflection', icon: PenLine },
   { to: '/leaderboard', label: 'Ranks', icon: Trophy },
   { to: '/profile', label: 'Profile', icon: UserRound },
-];
+] as const;
 
-function TabLinks({ className }: { className?: string }) {
+function visibleTabs(leaderboardEnabled: boolean) {
+  return ALL_TABS.filter((t) => t.to !== '/leaderboard' || leaderboardEnabled);
+}
+
+function TabLinks({ className, leaderboardEnabled }: { className?: string; leaderboardEnabled: boolean }) {
   return (
     <nav className={className}>
-      {tabs.map((t) => {
+      {visibleTabs(leaderboardEnabled).map((t) => {
         const Icon = t.icon;
         return (
           <NavLink
             key={t.to}
             to={t.to}
-            end={t.end}
+            end={t.to === '/'}
             className={({ isActive }) =>
               cn(
                 'relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150',
@@ -50,16 +54,20 @@ function TabLinks({ className }: { className?: string }) {
 }
 
 export function StudentShell() {
-  const { logout } = useAuth();
+  const { logout, features } = useAuth();
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const tabs = visibleTabs(features.leaderboardEnabled);
 
   return (
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-20 border-b-[3px] border-b-brand-green bg-card/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-3 md:px-6">
           <BrandMark className="min-w-0 flex-1 text-left md:flex-none" />
-          <TabLinks className="hidden flex-1 items-center justify-center gap-1 md:flex" />
+          <TabLinks
+            className="hidden flex-1 items-center justify-center gap-1 md:flex"
+            leaderboardEnabled={features.leaderboardEnabled}
+          />
           <div className="ml-auto flex shrink-0 items-center">
             <ThemeToggle />
             <Button
@@ -84,7 +92,7 @@ export function StudentShell() {
             <NavLink
               key={t.to}
               to={t.to}
-              end={t.end}
+              end={t.to === '/'}
               className={({ isActive }) =>
                 cn(
                   'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2.5 text-[0.65rem] font-medium transition-colors duration-150',

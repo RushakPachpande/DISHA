@@ -27,12 +27,22 @@ export interface AttendanceMark {
   id: string;
   studentId?: string;
   studentName: string;
+  groupName?: string;
+  groupCode?: string;
   scannedAt: string;
+  status?: 'present' | 'absent';
+  source?: 'qr' | 'admin';
+  markedByAdminName?: string | null;
 }
 
 export interface AbsentStudent {
   id: string;
   studentName: string;
+  groupName?: string;
+  groupCode?: string;
+  source?: 'qr' | 'admin' | null;
+  scannedAt?: string | null;
+  markedByAdminName?: string | null;
 }
 
 export interface AttendanceStatusResponse {

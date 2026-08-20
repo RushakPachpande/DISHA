@@ -1,10 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -37,6 +39,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
+import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
 
 type Reflection = {
@@ -48,6 +51,7 @@ type Reflection = {
   endsAt: string;
   startTime?: string;
   endTime?: string;
+  evaluationEnabled: boolean;
   _count: { questions: number; submissions: number };
 };
 
@@ -56,6 +60,7 @@ type FormState = {
   scheduledDate: string;
   startTime: string;
   endTime: string;
+  evaluationEnabled: boolean;
 };
 
 type SortKey = 'title' | 'status' | 'window' | 'questions' | 'responses';
@@ -89,6 +94,7 @@ function emptyForm(): FormState {
     scheduledDate: todayYmd(),
     startTime: '16:00',
     endTime: '18:00',
+    evaluationEnabled: true,
   };
 }
 
@@ -105,6 +111,7 @@ function formPayload(form: FormState) {
     endTime: form.endTime,
     startsAt,
     endsAt,
+    evaluationEnabled: form.evaluationEnabled,
   };
 }
 
@@ -115,6 +122,7 @@ function statusBadge(status: Reflection['status']) {
 }
 
 export function ReflectionsPage() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 250).trim();
@@ -186,6 +194,17 @@ export function ReflectionsPage() {
         <Button className="min-w-24" size="sm" variant="outline" asChild>
           <Link to={`/admin/reflections/${row.id}`}>Manage</Link>
         </Button>
+        <FormatExportMenu
+          ariaLabel={`Export ${row.title}`}
+          disabled={row._count.submissions < 1}
+          disabledHint="Export after at least one student has submitted."
+          onExport={(format) =>
+            downloadApiBlob(
+              `/api/reflections/admin/${row.id}/export?format=${format}`,
+              `reflection-${exportFilenameSlug(row.title, 'reflection')}.${format}`,
+            )
+          }
+        />
       </div>
     );
   }
@@ -348,7 +367,11 @@ export function ReflectionsPage() {
                     </TableRow>
                   ) : (
                     rows.map((row) => (
-                      <TableRow key={row.id}>
+                      <TableRow
+                        key={row.id}
+                        className="cursor-pointer"
+                        onClick={() => navigate(`/admin/reflections/${row.id}`)}
+                      >
                         <TableCell className="font-medium">{row.title}</TableCell>
                         <TableCell>{statusBadge(row.status)}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
@@ -356,7 +379,7 @@ export function ReflectionsPage() {
                         </TableCell>
                         <TableCell>{row._count.questions}</TableCell>
                         <TableCell>{row._count.submissions}</TableCell>
-                        <TableCell>{rowActions(row)}</TableCell>
+                        <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                       </TableRow>
                     ))
                   )}
@@ -371,7 +394,7 @@ export function ReflectionsPage() {
               </p>
             ) : (
               rows.map((row) => (
-                <RecordCard key={row.id}>
+                <RecordCard key={row.id} onClick={() => navigate(`/admin/reflections/${row.id}`)}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-medium leading-snug">{row.title}</p>
@@ -391,7 +414,7 @@ export function ReflectionsPage() {
                       <span className="font-medium tabular-nums">{row._count.submissions}</span>
                     </span>
                   </div>
-                  {rowActions(row)}
+                  <div onClick={(e) => e.stopPropagation()}>{rowActions(row)}</div>
                 </RecordCard>
               ))
             )
@@ -454,6 +477,21 @@ export function ReflectionsPage() {
                   {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
                 </div>
               </div>
+              <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <span>
+                  <span className="font-medium">Evaluate answers</span>
+                  <span className="mt-0.5 block text-muted-foreground">
+                    When off, expected answers are optional and submissions are accepted without AI review.
+                  </span>
+                </span>
+                <Switch
+                  checked={form.evaluationEnabled}
+                  onCheckedChange={(checked) =>
+                    setForm((prev) => ({ ...prev, evaluationEnabled: checked }))
+                  }
+                  disabled={saving}
+                />
+              </label>
             </SheetBody>
             </fieldset>
             <SheetFooter>

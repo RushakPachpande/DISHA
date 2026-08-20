@@ -1,6 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Mail } from 'lucide-react';
+
+declare global {
+  interface Window {
+    PasswordCredential?: new (init: { id: string; password: string; name?: string }) => Credential;
+  }
+}
 import { toast } from 'sonner';
 import { AuthShell } from '@/components/auth-shell';
 import { BrandMark } from '@/components/brand';
@@ -10,8 +16,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
-import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { onboardingPath } from '@/lib/onboarding-path';
+
+async function offerSavePassword(email: string, password: string) {
+  try {
+    if (!window.isSecureContext || typeof window.PasswordCredential !== 'function') return;
+    await navigator.credentials.store(
+      new window.PasswordCredential({ id: email, password, name: email }),
+    );
+  } catch {
+    // Browser declined or this origin is still untrusted.
+  }
+}
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -33,8 +51,17 @@ export function LoginPage() {
     if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
-      await login(email, password);
-      navigate('/');
+      const { user, onboarding } = await login(email, password);
+      void offerSavePassword(email.trim(), password);
+      if (user.mustChangePassword) {
+        navigate(user.role === 'mentor' ? '/mentor/change-password' : '/change-password');
+        return;
+      }
+      if (user.role === 'mentor') {
+        navigate('/mentor');
+        return;
+      }
+      navigate(onboardingPath(onboarding?.nextStep ?? 'dashboard'));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Login failed');
     } finally {
@@ -51,7 +78,7 @@ export function LoginPage() {
           <CardDescription>Sign in to continue your induction journey.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+          <form className="flex flex-col gap-4" method="post" action="/login" onSubmit={onSubmit}>
             <FieldGroup>
               <Field data-invalid={Boolean(errors.email) || undefined}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -61,13 +88,14 @@ export function LoginPage() {
                   </InputGroupAddon>
                   <InputGroupInput
                     id="email"
+                    name="username"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     aria-invalid={Boolean(errors.email)}
                     disabled={busy}
                     required
-                    autoComplete="email"
+                    autoComplete="username"
                   />
                 </InputGroup>
                 {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
@@ -76,6 +104,7 @@ export function LoginPage() {
                 <FieldLabel htmlFor="password">Password</FieldLabel>
                 <PasswordInput
                   id="password"
+                  name="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={Boolean(errors.password)}

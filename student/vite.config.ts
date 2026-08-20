@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import basicSsl from '@vitejs/plugin-basic-ssl';
+import mkcert from 'vite-plugin-mkcert';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'path';
@@ -25,8 +25,8 @@ const apiProxy = {
   agent: new http.Agent({ keepAlive: false }),
 };
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), basicSsl()],
+export default defineConfig(({ command }) => ({
+  plugins: [react(), tailwindcss(), ...(command === 'serve' ? [mkcert()] : [])],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url)), './src'),
@@ -43,4 +43,4 @@ export default defineConfig({
       '/media': apiProxy,
     },
   },
-});
+}));

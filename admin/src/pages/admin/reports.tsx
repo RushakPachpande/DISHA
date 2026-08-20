@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Layers, Trophy, UserCheck, Users } from 'lucide-react';
 import { KpiCard } from '@/components/kpi-card';
@@ -15,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
+import { leaderboardDisplayPath } from '@/lib/leaderboard-display-window';
 import { sortRecords } from '@/lib/sort-records';
 
 type Overview = {
@@ -60,16 +62,56 @@ type Overview = {
 };
 
 const exportTypes = [
-  ['students', 'Student report'],
-  ['groups', 'Group report'],
-  ['attendance', 'Attendance report'],
-  ['quizzes', 'Quiz report'],
-  ['reattempts', 'Re-attempt grants'],
-  ['activity-marks', 'Activity marks'],
-  ['student-performance', 'Student performance'],
-  ['group-performance', 'Group performance'],
-  ['activity-performance', 'Activity performance'],
-  ['reflection-grading', 'Reflection grading'],
+  [
+    'students',
+    'Student roster',
+    'Every student: contact, college, group, attendance count, quiz count, total score, rank, re-attempt notes, active.',
+  ],
+  [
+    'groups',
+    'Group roster',
+    'Each group: code, members, capacity, overall group score and rank.',
+  ],
+  [
+    'attendance',
+    'Attendance matrix',
+    'One row per student and one column per session (Present/Absent) — all sessions, not only today.',
+  ],
+  [
+    'quizzes',
+    'All quiz attempts',
+    'One row per student per quiz: status, correct/wrong, score, times, re-attempt notes.',
+  ],
+  [
+    'reattempts',
+    'Re-attempt grant log',
+    'Who was granted a re-attempt, which quiz, note, granted and consumed times.',
+  ],
+  [
+    'activity-marks',
+    'Activity marks list',
+    'Flat list of every individual and group mark entered.',
+  ],
+  [
+    'student-performance',
+    'Individual leaderboard totals',
+    'Quiz points + individual activity points + total + rank (same math as overall individual).',
+  ],
+  [
+    'group-performance',
+    'Group leaderboard totals',
+    'Member points + quiz slice + group activity points + total + rank (same math as overall group).',
+  ],
+  [
+    'activity-performance',
+    'Ranked activity results',
+    'Per activity, ranked students or groups with marks and percentage.',
+  ],
+  [
+    'reflection-grading',
+    'Reflection answers (long)',
+    'One row per student per question: expected answer, student answer, match %, status, review notes.',
+  ],
 ] as const;
 
 type SummarySort = 'name' | 'group' | 'attendance' | 'quizzes' | 'score' | 'rank';
@@ -149,6 +191,7 @@ function Donut({ present, absent }: { present: number; absent: number }) {
 }
 
 export function ReportsPage() {
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('all');
   const summarySort = useTableSort<SummarySort>();
@@ -160,6 +203,16 @@ export function ReportsPage() {
     queryFn: () => api<Overview>('/api/reports/overview'),
   });
   const d = overview.data;
+
+  function openQuizHall(quizId: string) {
+    navigate(
+      leaderboardDisplayPath({
+        period: 'daily',
+        kind: 'individual',
+        quizId,
+      }),
+    );
+  }
 
   const groupNames = useMemo(() => {
     const set = new Set((d?.students ?? []).map((s) => s.group).filter(Boolean));
@@ -438,10 +491,13 @@ export function ReportsPage() {
               <CardTitle>Export reports</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-2 sm:grid-cols-2">
-              {exportTypes.map(([type, label]) => (
-                <div key={type} className="flex items-center justify-between rounded-lg border px-3 py-2">
-                  <span className="text-sm">{label}</span>
-                  <div className="flex gap-2">
+              {exportTypes.map(([type, label, description]) => (
+                <div key={type} className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{label}</p>
+                    <p className="text-xs text-muted-foreground">{description}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
                     <Button size="sm" variant="outline" onClick={() => void download(type, 'xlsx')}>
                       Excel
                     </Button>
@@ -458,7 +514,10 @@ export function ReportsPage() {
         <TabsContent value="students">
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle>Students</CardTitle>
+              <div>
+                <CardTitle>Student roster</CardTitle>
+                <p className="text-xs text-muted-foreground">Contact, college, group, attendance and quiz counts, total score, rank.</p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <TableSortSelect
                   sortBy={studentsSort.sortBy}
@@ -526,7 +585,10 @@ export function ReportsPage() {
         <TabsContent value="groups">
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle>Groups</CardTitle>
+              <div>
+                <CardTitle>Group roster</CardTitle>
+                <p className="text-xs text-muted-foreground">Code, members, capacity, overall group score and rank.</p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <TableSortSelect
                   sortBy={groupsSort.sortBy}
@@ -596,7 +658,10 @@ export function ReportsPage() {
         <TabsContent value="attendance">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2">
-              <CardTitle>Attendance</CardTitle>
+              <div>
+                <CardTitle>Attendance matrix</CardTitle>
+                <p className="text-xs text-muted-foreground">All sessions (Present/Absent), not only today.</p>
+              </div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => void download('attendance', 'xlsx')}>
                   Excel
@@ -620,7 +685,12 @@ export function ReportsPage() {
         <TabsContent value="quizzes">
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle>Quizzes</CardTitle>
+              <div>
+                <CardTitle>All quiz attempts</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Click a quiz to open Top 5 and Bottom 5 on the hall display.
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <TableSortSelect
                   sortBy={quizzesSort.sortBy}
@@ -651,7 +721,19 @@ export function ReportsPage() {
                 </TableHeader>
                 <TableBody>
                   {quizRows.map((s) => (
-                    <TableRow key={s.id}>
+                    <TableRow
+                      key={s.id}
+                      className="cursor-pointer"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => openQuizHall(s.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          openQuizHall(s.id);
+                        }
+                      }}
+                    >
                       <TableCell>{s.name}</TableCell>
                       <TableCell>{formatDisplayDate(s.date)}</TableCell>
                       <TableCell>{s.attempts}</TableCell>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Download, Layers, Search, Trophy, Users } from 'lucide-react';
+import { ClipboardList, Download, Layers, Presentation, Search, Trophy, Users } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
+import { RankHighlights } from '@/components/rank-highlights';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
@@ -18,6 +19,8 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
+import { openLeaderboardDisplayWindow } from '@/lib/leaderboard-display-window';
+import { groupHighlight, individualHighlight, pickHighlights } from '@/lib/leaderboard-highlights';
 import { cn } from '@/lib/utils';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { sortRecords } from '@/lib/sort-records';
@@ -459,11 +462,13 @@ export function LeaderboardsPage() {
     queryKey: ['admin-lb', 'daily', kind, selectedQuizId],
     queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
   const overall = useQuery({
     queryKey: ['admin-lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
 
   const overallVisible = !isForbidden(overall.error);
@@ -567,6 +572,13 @@ export function LeaderboardsPage() {
   const periodHint =
     period === 'daily' ? (board?.quizName ?? 'Today’s quiz') : `${board?.quizCount ?? 0} quizzes`;
 
+  const highlights = useMemo(() => {
+    if (kind === 'individual') {
+      return pickHighlights(rows as IndividualRow[], individualHighlight);
+    }
+    return pickHighlights(rows as GroupRow[], groupHighlight);
+  }, [kind, rows]);
+
   async function download(format: 'xlsx' | 'csv') {
     const type =
       kind === 'individual'
@@ -596,6 +608,20 @@ export function LeaderboardsPage() {
         description="View and analyze performance rankings. Overall boards separate quiz and activity points."
         actions={
           <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              openLeaderboardDisplayWindow({
+                kind,
+                period,
+                quizId: period === 'daily' && selectedQuizId !== 'auto' ? selectedQuizId : undefined,
+              })
+            }
+          >
+            <Presentation className="size-4" />
+            Present on projector
+          </Button>
           <Button size="sm" variant="outline" disabled={!canExport} onClick={() => void download('xlsx')}>
             <Download className="size-4" />
             Excel
@@ -750,6 +776,18 @@ export function LeaderboardsPage() {
               </>
             )}
           </div>
+
+          {!board?.pending ? (
+            <RankHighlights
+              kind={kind}
+              top={highlights.top}
+              bottom={highlights.bottom}
+              size="admin"
+              emptyLabel={
+                period === 'daily' ? 'No attempts yet for this quiz.' : 'No rankings yet.'
+              }
+            />
+          ) : null}
 
           <Card>
             <CardContent className="flex flex-col gap-3 pt-4">

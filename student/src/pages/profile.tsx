@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isStudentUser } from '@/lib/types';
 
 type AttendanceRow = {
   id: string;
@@ -19,7 +20,8 @@ type AttendanceRow = {
 };
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, features } = useAuth();
+  const student = isStudentUser(user) ? user : null;
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const dash = useQuery({
@@ -63,18 +65,23 @@ export function ProfilePage() {
     <div className="enter-up flex flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle className="font-display text-2xl">{user?.fullName}</CardTitle>
-          <p className="text-sm text-muted-foreground">{user?.specialization?.name ?? 'Specialization pending'}</p>
+          <CardTitle className="font-display text-2xl">{student?.fullName}</CardTitle>
+          <p className="text-sm text-muted-foreground">{student?.specialization?.name ?? 'Specialization pending'}</p>
+          <p className="text-sm text-muted-foreground">{student?.college?.name ?? 'College pending'}</p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-4 text-sm">
             <span className="flex items-center gap-1.5">
-              <Users /> {user?.group?.name ?? 'No group'}
+              <Users /> {student?.group?.name ?? 'No group'}
             </span>
-            <span className="flex items-center gap-1.5">
-              <Trophy /> Individual {ranks?.individualRank ? `#${ranks.individualRank}` : '—'}
-            </span>
-            <span>Group {ranks?.groupRank ? `#${ranks.groupRank}` : '—'}</span>
+            {features.leaderboardEnabled ? (
+              <span className="flex items-center gap-1.5">
+                <Trophy /> Individual {ranks?.individualRank ? `#${ranks.individualRank}` : '—'}
+              </span>
+            ) : null}
+            {features.leaderboardEnabled && features.groupLeaderboardEnabled ? (
+              <span>Group {ranks?.groupRank ? `#${ranks.groupRank}` : '—'}</span>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -148,8 +155,16 @@ export function ProfilePage() {
           <CardTitle>Account</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-2 text-sm">
-          <p>{user?.email}</p>
-          <p>{user?.phone}</p>
+          <p>{student?.email}</p>
+          {student?.collegeEmail ? <p>College email: {student.collegeEmail}</p> : null}
+          {student?.mentor ? (
+            <p>
+              Mentor: {student.mentor.name} ({student.mentor.email})
+            </p>
+          ) : (
+            <p>Mentor: Not assigned</p>
+          )}
+          <p>{student?.phone}</p>
           <Separator />
           <Button variant="outline" onClick={() => setLogoutOpen(true)}>
             <LogOut data-icon="inline-start" />

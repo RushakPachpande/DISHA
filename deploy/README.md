@@ -4,6 +4,11 @@ This document is a short overview. For a **full VPS API runbook** — including 
 
 **[`VPS_API_DEPLOYMENT.md`](../VPS_API_DEPLOYMENT.md)** (Phases A–G)
 
+For **database backup and restore** — what to run before a destructive command, and how to
+get data back afterwards — use:
+
+**[`DATABASE_BACKUP_RESTORE.md`](DATABASE_BACKUP_RESTORE.md)**
+
 Target environment:
 
 - Ubuntu 22.04 LTS

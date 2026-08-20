@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -22,6 +22,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
@@ -135,6 +136,7 @@ type Quiz = {
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
+  countsForGroupLeaderboard: boolean;
   questions: Question[];
   _count: { attempts: number };
 };
@@ -164,6 +166,7 @@ type QuizForm = {
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
+  countsForGroupLeaderboard: boolean;
 };
 
 type ImportResult = {
@@ -245,6 +248,7 @@ function toQuizForm(quiz: Quiz): QuizForm {
     overallLeaderboardVisible: quiz.overallLeaderboardVisible,
     dailyGroupLeaderboardVisible: quiz.dailyGroupLeaderboardVisible,
     overallGroupLeaderboardVisible: quiz.overallGroupLeaderboardVisible,
+    countsForGroupLeaderboard: quiz.countsForGroupLeaderboard ?? true,
   };
 }
 
@@ -282,6 +286,7 @@ function quizPayload(form: QuizForm) {
     overallLeaderboardVisible: form.overallLeaderboardVisible,
     dailyGroupLeaderboardVisible: form.dailyGroupLeaderboardVisible,
     overallGroupLeaderboardVisible: form.overallGroupLeaderboardVisible,
+    countsForGroupLeaderboard: form.countsForGroupLeaderboard,
   };
 }
 
@@ -297,6 +302,7 @@ function pickFile(accept: string): Promise<File | null> {
 
 export function QuizDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -321,6 +327,8 @@ export function QuizDetailPage() {
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
+  const [deleteQuizOpen, setDeleteQuizOpen] = useState(false);
+  const [deletingQuiz, setDeletingQuiz] = useState(false);
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
   const [quizErrors, setQuizErrors] = useState<Record<string, string>>({});
 
@@ -660,6 +668,25 @@ export function QuizDetailPage() {
     }
   }
 
+  async function deleteQuiz(password: string) {
+    if (!id || !quiz) return;
+    setDeletingQuiz(true);
+    try {
+      await api(`/api/quizzes/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Quiz deleted');
+      setDeleteQuizOpen(false);
+      await qc.invalidateQueries({ queryKey: ['quizzes'] });
+      navigate('/admin/quizzes');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeletingQuiz(false);
+    }
+  }
+
   if (quizQuery.isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -743,6 +770,14 @@ export function QuizDetailPage() {
                 <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
               </Tooltip>
             )}
+            <Button
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setDeleteQuizOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
+            </Button>
           </div>
         }
       />
@@ -843,11 +878,11 @@ export function QuizDetailPage() {
       <TableSelectBar selection={selection}>
         <Button size="sm" variant="secondary" onClick={() => setBulkActiveOpen(true)}>
           <Power className="size-4" />
-          <span className="hidden sm:inline">Activate</span>
+          Activate
         </Button>
         <Button size="sm" variant="outline" onClick={() => setBulkInactiveOpen(true)}>
           <PowerOff className="size-4" />
-          <span className="hidden sm:inline">Deactivate</span>
+          Deactivate
         </Button>
       </TableSelectBar>
 
@@ -1250,6 +1285,23 @@ export function QuizDetailPage() {
                   />
                   Show answers after submit
                 </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={quizForm.countsForGroupLeaderboard}
+                    onCheckedChange={(v) =>
+                      setQuizForm({ ...quizForm, countsForGroupLeaderboard: v === true })
+                    }
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span>Count toward group scores</span>
+                    <span className="text-xs text-muted-foreground">
+                      When off, this quiz still ranks students individually. Marks are not added to
+                      daily or overall group totals. You can change this later; group boards update
+                      on the next refresh.
+                    </span>
+                  </span>
+                </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={quizForm.dailyLeaderboardVisible}
@@ -1370,6 +1422,17 @@ export function QuizDetailPage() {
         variant="destructive"
         loading={deleting}
         onConfirm={() => void onDeleteQuestion()}
+      />
+
+      <DeleteUserDialog
+        open={deleteQuizOpen}
+        onOpenChange={(open) => {
+          if (!open && !deletingQuiz) setDeleteQuizOpen(false);
+        }}
+        kind="quiz"
+        name={quiz.name}
+        loading={deletingQuiz}
+        onConfirm={(password) => void deleteQuiz(password)}
       />
 
       <ConfirmDialog

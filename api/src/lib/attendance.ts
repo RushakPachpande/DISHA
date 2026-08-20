@@ -6,6 +6,7 @@ import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
 import { combineIstDateTime, istDateOnly, istDayBounds, istDateTime, istDisplayDate, istHm, istYmd } from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
+import { realPresentAttendanceWhere, realStudentWhere } from './real-student.js';
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
 export type StudentAttendanceStatus = 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
@@ -92,6 +93,99 @@ export function assertSessionIsToday(date: Date, action: 'marked' | 'activated')
   throw new AppError(400, message, 'NOT_TODAY');
 }
 
+export const MAX_LIVE_QR_TOKENS = 50;
+
+const liveSessionInclude = {
+  _count: { select: { records: { where: realPresentAttendanceWhere } } },
+} as const;
+
+export async function findSessionByQrToken(rawToken: string) {
+  const tokenHash = hashToken(rawToken);
+  const issued = await prisma.attendanceQrToken.findUnique({
+    where: { tokenHash },
+    select: { session: true },
+  });
+  if (issued) return issued.session;
+  return prisma.attendanceSession.findUnique({ where: { qrTokenHash: tokenHash } });
+}
+
+async function loadAdminAttendanceSession(sessionId: string) {
+  const session = await prisma.attendanceSession.findUnique({
+    where: { id: sessionId },
+    include: liveSessionInclude,
+  });
+  if (!session) throw new AppError(404, 'Session not found');
+  return session;
+}
+
+async function makeSoleActiveSession(sessionId: string) {
+  await prisma.attendanceSession.updateMany({
+    where: { id: { not: sessionId }, active: true },
+    data: { active: false },
+  });
+  await prisma.attendanceQrToken.deleteMany({ where: { session: { active: false } } });
+}
+
+async function assertQrTokenCapacity(sessionId: string) {
+  const liveCount = await prisma.attendanceQrToken.count({ where: { sessionId } });
+  if (liveCount < MAX_LIVE_QR_TOKENS) return;
+  throw new AppError(
+    400,
+    'Too many live QR codes for this session. Rotate all QRs or deactivate first.',
+    'QR_TOKEN_LIMIT',
+  );
+}
+
+async function replaceSessionQrToken(session: { id: string; endsAt: Date }, adminId: string) {
+  await prisma.attendanceQrToken.deleteMany({ where: { sessionId: session.id } });
+  const token = newAttendanceToken();
+  const tokenHash = hashToken(token);
+  const updated = await prisma.attendanceSession.update({
+    where: { id: session.id },
+    data: { active: true, qrTokenHash: tokenHash, qrExpiresAt: session.endsAt },
+    include: liveSessionInclude,
+  });
+  await prisma.attendanceQrToken.create({
+    data: { sessionId: session.id, tokenHash, issuedByAdminId: adminId },
+  });
+  return { session: updated, token };
+}
+
+async function addSessionQrToken(session: { id: string; endsAt: Date }, adminId: string) {
+  await assertQrTokenCapacity(session.id);
+  const token = newAttendanceToken();
+  await prisma.attendanceQrToken.create({
+    data: { sessionId: session.id, tokenHash: hashToken(token), issuedByAdminId: adminId },
+  });
+  const updated = await prisma.attendanceSession.update({
+    where: { id: session.id },
+    data: { active: true, qrExpiresAt: session.endsAt },
+    include: liveSessionInclude,
+  });
+  return { session: updated, token };
+}
+
+export async function issueAttendanceQrDisplay(input: {
+  sessionId: string;
+  adminId: string;
+  rotate: boolean;
+}) {
+  const session = await loadAdminAttendanceSession(input.sessionId);
+  assertSessionIsToday(session.date, 'activated');
+  await makeSoleActiveSession(session.id);
+  if (input.rotate || !session.active) return replaceSessionQrToken(session, input.adminId);
+  return addSessionQrToken(session, input.adminId);
+}
+
+export async function deactivateAttendanceSession(sessionId: string) {
+  await prisma.attendanceQrToken.deleteMany({ where: { sessionId } });
+  return prisma.attendanceSession.update({
+    where: { id: sessionId },
+    data: { active: false },
+    include: liveSessionInclude,
+  });
+}
+
 export function pickLiveOrLatestSession<T extends { active: boolean; startsAt: Date; endsAt: Date }>(
   sessions: T[],
   now = new Date(),
@@ -146,15 +240,28 @@ export function studentDisplayName(student: {
   return composed || student.email;
 }
 
+const studentRosterSelect = {
+  id: true,
+  fullName: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  group: { select: { name: true, code: true } },
+} as const;
+
 export function serializeAttendanceMark(record: {
   id: string;
   scannedAt: Date;
+  status?: 'present' | 'absent';
+  source?: 'qr' | 'admin';
+  markedByAdmin?: { name: string } | null;
   student: {
     id: string;
     fullName: string | null;
     firstName: string | null;
     lastName: string | null;
     email: string;
+    group?: { name: string; code: string } | null;
   };
 }) {
   return {
@@ -162,6 +269,11 @@ export function serializeAttendanceMark(record: {
     studentId: record.student.id,
     scannedAt: record.scannedAt,
     studentName: studentDisplayName(record.student),
+    groupName: record.student.group?.name ?? '',
+    groupCode: record.student.group?.code ?? '',
+    status: record.status ?? 'present',
+    source: record.source ?? 'qr',
+    markedByAdminName: record.markedByAdmin?.name ?? null,
   };
 }
 
@@ -173,23 +285,28 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
     include: {
-      _count: { select: { records: true } },
+      _count: { select: { records: { where: realPresentAttendanceWhere } } },
       records: {
+        where: realPresentAttendanceWhere,
         orderBy: { scannedAt: 'desc' },
         select: {
           id: true,
           scannedAt: true,
-          student: { select: { id: true, fullName: true, firstName: true, lastName: true, email: true } },
+          status: true,
+          source: true,
+          markedByAdmin: { select: { name: true } },
+          student: { select: studentRosterSelect },
         },
       },
     },
   });
   if (!session) throw new AppError(404, 'Session not found');
 
-  const registeredCount = await prisma.student.count();
+  const registeredCount = await prisma.student.count({ where: realStudentWhere });
   const presentCount = session._count.records;
   const absentStudents = opts?.roster
     ? await loadAbsentStudents(
+        session.id,
         session.records.map((record) => record.student.id),
       )
     : [];
@@ -205,14 +322,38 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   };
 }
 
-async function loadAbsentStudents(presentIds: string[]) {
+async function loadAbsentStudents(sessionId: string, presentIds: string[]) {
   const present = new Set(presentIds);
-  const students = await prisma.student.findMany({
-    select: { id: true, fullName: true, firstName: true, lastName: true, email: true },
-  });
+  const [students, absentRecords] = await Promise.all([
+    prisma.student.findMany({
+      where: realStudentWhere,
+      select: studentRosterSelect,
+    }),
+    prisma.attendanceRecord.findMany({
+      where: { sessionId, status: 'absent', student: realStudentWhere },
+      select: {
+        studentId: true,
+        scannedAt: true,
+        source: true,
+        markedByAdmin: { select: { name: true } },
+      },
+    }),
+  ]);
+  const absentByStudent = new Map(absentRecords.map((record) => [record.studentId, record]));
   return students
     .filter((student) => !present.has(student.id))
-    .map((student) => ({ id: student.id, studentName: studentDisplayName(student) }))
+    .map((student) => {
+      const record = absentByStudent.get(student.id);
+      return {
+        id: student.id,
+        studentName: studentDisplayName(student),
+        groupName: student.group?.name ?? '',
+        groupCode: student.group?.code ?? '',
+        source: record?.source ?? null,
+        scannedAt: record?.scannedAt ?? null,
+        markedByAdminName: record?.markedByAdmin?.name ?? null,
+      };
+    })
     .sort((a, b) => compareStudentName(a.studentName, b.studentName));
 }
 
@@ -238,14 +379,21 @@ function pickTodayStudentSession<T extends { active: boolean; startsAt: Date; en
 
 function contextStatusForSession(
   session: { active: boolean; startsAt: Date; endsAt: Date },
-  hasRecord: boolean,
+  record: { status: 'present' | 'absent'; source: 'qr' | 'admin' } | null,
   now: Date,
 ) {
-  if (hasRecord) {
+  if (record?.status === 'present') {
     return {
       status: 'present' as const satisfies StudentAttendanceStatus,
       canScan: false,
       message: 'Your attendance has already been recorded for this session.',
+    };
+  }
+  if (record?.source === 'admin') {
+    return {
+      status: 'closed' as const satisfies StudentAttendanceStatus,
+      canScan: false,
+      message: 'An administrator has set your attendance for this session.',
     };
   }
   if (now < session.startsAt) {
@@ -273,7 +421,7 @@ export async function studentAttendanceHistory(studentId: string) {
   const now = new Date();
   const sessions = await prisma.attendanceSession.findMany({
     where: { startsAt: { lte: now } },
-    include: { records: { where: { studentId }, select: { scannedAt: true }, take: 1 } },
+    include: { records: { where: { studentId }, select: { scannedAt: true, status: true, source: true }, take: 1 } },
     orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
   });
   return {
@@ -285,8 +433,9 @@ export async function studentAttendanceHistory(studentId: string) {
         date: istYmd(session.date),
         startsAt: session.startsAt,
         endsAt: session.endsAt,
-        present: Boolean(record),
-        scannedAt: record?.scannedAt ?? null,
+        present: record?.status === 'present',
+        source: record?.source ?? null,
+        scannedAt: record?.status === 'present' ? record.scannedAt : null,
       };
     }),
   };
@@ -300,30 +449,30 @@ export function sessionExportFilename(session: { date: Date; name: string }) {
 export async function sessionAttendanceExport(sessionId: string) {
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
-    include: { _count: { select: { records: true } } },
+    include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
   });
   if (!session) throw new AppError(404, 'Session not found');
   if (session.active) {
     throw new AppError(409, 'Deactivate the session before exporting', 'SESSION_ACTIVE');
   }
-  if (session._count.records < 1) {
-    throw new AppError(400, 'No attendance marked for this session', 'NO_MARKS');
-  }
 
   const students = await prisma.student.findMany({
+    where: realStudentWhere,
     include: { attendanceRecords: { where: { sessionId: session.id } }, group: true },
     orderBy: { fullName: 'asc' },
   });
   const sessionLabel = `${istDisplayDate(session.date)} - ${session.name}`;
   const rows = students.map((student) => {
     const record = student.attendanceRecords[0];
+    const present = record?.status === 'present';
     return {
       name: student.fullName ?? '',
       email: student.email,
       group: student.group?.name ?? '',
       session: sessionLabel,
-      status: record ? 'Present' : 'Absent',
-      markedAt: record ? istDateTime(record.scannedAt) : '',
+      status: present ? 'Present' : 'Absent',
+      source: present ? (record?.source === 'admin' ? 'Admin' : 'QR') : record?.source === 'admin' ? 'Admin' : '',
+      markedAt: present && record ? istDateTime(record.scannedAt) : '',
     };
   });
   return { rows, filename: sessionExportFilename(session) };
@@ -341,7 +490,11 @@ export async function studentAttendanceContext(studentId: string) {
   if (!session) return unavailableContext();
 
   const record = session.records[0] ?? null;
-  const { status, canScan, message } = contextStatusForSession(session, Boolean(record), now);
+  const { status, canScan, message } = contextStatusForSession(
+    session,
+    record ? { status: record.status, source: record.source } : null,
+    now,
+  );
   return {
     status,
     canScan,
@@ -372,9 +525,7 @@ export async function validateAndMark(
 ) {
   const { token, latitude, longitude, accuracy } = input;
   const settings = await getSettings();
-  const session = await prisma.attendanceSession.findUnique({
-    where: { qrTokenHash: hashToken(token) },
-  });
+  const session = await findSessionByQrToken(token);
   if (!session) throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
   assertQrPayloadMatchesSession(session, input);
 
@@ -396,6 +547,13 @@ export async function validateAndMark(
     where: { studentId_sessionId: { studentId, sessionId: session.id } },
   });
   if (existing) {
+    if (existing.source === 'admin') {
+      throw new AppError(
+        403,
+        'An administrator has set your attendance for this session.',
+        'ATTENDANCE_LOCKED_BY_ADMIN',
+      );
+    }
     throw new AppError(409, 'Your attendance has already been recorded.', 'DUPLICATE_ATTENDANCE');
   }
 
@@ -428,6 +586,7 @@ export async function validateAndMark(
       accuracy: accuracy ?? null,
       distanceMeters,
       status: 'present',
+      source: 'qr',
     },
   });
   return {
@@ -449,6 +608,55 @@ export async function assertTodayAttendanceMarked(studentId: string) {
   if (!(await hasTodayAttendanceMarked(studentId))) {
     throw new AppError(403, "Mark today's attendance before starting the quiz.", 'ATTENDANCE_REQUIRED');
   }
+}
+
+export async function adminMarkAttendance(input: {
+  sessionId: string;
+  studentId: string;
+  adminId: string;
+  status: 'present' | 'absent';
+}) {
+  const session = await prisma.attendanceSession.findUnique({ where: { id: input.sessionId } });
+  if (!session) throw new AppError(404, 'Session not found');
+  const student = await prisma.student.findFirst({
+    where: { id: input.studentId, ...realStudentWhere },
+  });
+  if (!student) throw new AppError(404, 'Student not found');
+
+  const existing = await prisma.attendanceRecord.findUnique({
+    where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },
+  });
+
+  await prisma.attendanceRecord.upsert({
+    where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },
+    create: {
+      studentId: input.studentId,
+      sessionId: input.sessionId,
+      status: input.status,
+      source: 'admin',
+      markedByAdminId: input.adminId,
+      scannedAt: new Date(),
+      latitude: null,
+      longitude: null,
+      distanceMeters: null,
+      accuracy: null,
+    },
+    update: {
+      status: input.status,
+      source: 'admin',
+      markedByAdminId: input.adminId,
+      scannedAt: new Date(),
+      latitude: null,
+      longitude: null,
+      distanceMeters: null,
+      accuracy: null,
+    },
+  });
+
+  return {
+    previous: existing ? { status: existing.status, source: existing.source } : null,
+    roster: await attendanceAdminStatus(input.sessionId, { roster: true }),
+  };
 }
 
 export function studentAttendanceDeepLink() {

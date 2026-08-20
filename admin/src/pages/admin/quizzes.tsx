@@ -79,6 +79,7 @@ type Quiz = {
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
+  countsForGroupLeaderboard: boolean;
   _count: { questions: number; attempts: number };
 };
 
@@ -97,6 +98,7 @@ type FormState = {
   overallLeaderboardVisible: boolean;
   dailyGroupLeaderboardVisible: boolean;
   overallGroupLeaderboardVisible: boolean;
+  countsForGroupLeaderboard: boolean;
 };
 
 type SortKey = 'name' | 'status' | 'config' | 'window';
@@ -139,6 +141,7 @@ function emptyForm(): FormState {
     overallLeaderboardVisible: true,
     dailyGroupLeaderboardVisible: true,
     overallGroupLeaderboardVisible: true,
+    countsForGroupLeaderboard: true,
   };
 }
 
@@ -158,6 +161,7 @@ function toForm(quiz: Quiz): FormState {
     overallLeaderboardVisible: quiz.overallLeaderboardVisible,
     dailyGroupLeaderboardVisible: quiz.dailyGroupLeaderboardVisible,
     overallGroupLeaderboardVisible: quiz.overallGroupLeaderboardVisible,
+    countsForGroupLeaderboard: quiz.countsForGroupLeaderboard ?? true,
   };
 }
 
@@ -195,6 +199,7 @@ function formPayload(form: FormState) {
     overallLeaderboardVisible: form.overallLeaderboardVisible,
     dailyGroupLeaderboardVisible: form.dailyGroupLeaderboardVisible,
     overallGroupLeaderboardVisible: form.overallGroupLeaderboardVisible,
+    countsForGroupLeaderboard: form.countsForGroupLeaderboard,
   };
 }
 
@@ -541,11 +546,11 @@ export function QuizzesPage() {
       <TableSelectBar selection={selection}>
         <Button size="sm" variant="secondary" onClick={() => setBulkStatus('publish')}>
           <Power className="size-4" />
-          <span className="hidden sm:inline">Publish</span>
+          Publish
         </Button>
         <Button size="sm" variant="outline" onClick={() => setBulkStatus('close')}>
           <PowerOff className="size-4" />
-          <span className="hidden sm:inline">Close</span>
+          Close
         </Button>
       </TableSelectBar>
 
@@ -779,6 +784,13 @@ export function QuizzesPage() {
                     disabled={saving}
                   />
                   <SwitchRow
+                    label="Count toward group scores"
+                    description="When off, this quiz still ranks students individually. Marks are not added to daily or overall group totals. You can change this later; group boards update on the next refresh."
+                    checked={form.countsForGroupLeaderboard}
+                    onCheckedChange={(v) => setForm({ ...form, countsForGroupLeaderboard: v })}
+                    disabled={saving}
+                  />
+                  <SwitchRow
                     label="Daily leaderboard"
                     checked={form.dailyLeaderboardVisible}
                     onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v })}
@@ -833,6 +845,7 @@ export function QuizzesPage() {
                       form.answersVisible ? 'answers' : null,
                       form.dailyLeaderboardVisible ? 'daily LB' : null,
                       form.overallLeaderboardVisible ? 'overall LB' : null,
+                      form.countsForGroupLeaderboard ? 'counts for groups' : null,
                     ]
                       .filter(Boolean)
                       .join(', ') || 'hidden'}

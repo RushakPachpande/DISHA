@@ -38,7 +38,16 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
     throw new AppError(401, 'Session expired. Please sign in again.', 'SESSION_EXPIRED');
   }
 
-  if (payload.typ === 'student') {
+  if (payload.typ === 'student' && payload.role === 'mentor') {
+    const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
+    if (!admin || !admin.isActive || admin.role !== 'mentor') throw new AppError(401, 'Unauthorized');
+    if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
+      throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
+    }
+    if (session.adminUserId !== admin.id) {
+      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+    }
+  } else if (payload.typ === 'student') {
     const student = await prisma.student.findUnique({ where: { id: payload.sub } });
     if (!student || !student.isActive) throw new AppError(401, 'Unauthorized');
     if (payload.sessionVersion != null && student.sessionVersion !== payload.sessionVersion) {
@@ -49,7 +58,7 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
     }
   } else {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive) throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || admin.role !== 'admin') throw new AppError(401, 'Unauthorized');
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
@@ -102,4 +111,5 @@ export function requireRoles(...roles: JwtRole[]) {
 
 export const requireAdmin = requireRoles('admin');
 export const requireStaff = requireRoles('admin', 'mentor');
+export const requireMentor = requireRoles('mentor');
 export const requireStudent = requireRoles('student');

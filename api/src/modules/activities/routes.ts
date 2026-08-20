@@ -22,6 +22,8 @@ import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { normalizeEmail } from '../../lib/normalize.js';
 import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import { writeAudit } from '../../lib/audit.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import { realActiveStudentWhere } from '../../lib/real-student.js';
 import {
   activityHasGroup,
   activityHasIndividual,
@@ -264,20 +266,15 @@ activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema)
 activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const activity = await loadActivity(req.params.id);
-    const evaluations = await prisma.activityEvaluation.findMany({
-      where: { activityId: activity.id },
-      include: { group: { select: { id: true, name: true, code: true } }, mentor: { select: { id: true, name: true } } },
-      orderBy: { updatedAt: 'desc' },
-    });
     let eligibleCount = 0;
     if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
       const [students, groups] = await Promise.all([
-        prisma.student.count({ where: { isActive: true } }),
+        prisma.student.count({ where: realActiveStudentWhere }),
         prisma.group.count({ where: { active: true } }),
       ]);
       eligibleCount = students + groups;
     } else if (activityHasIndividual(activity.type)) {
-      eligibleCount = await prisma.student.count({ where: { isActive: true } });
+      eligibleCount = await prisma.student.count({ where: realActiveStudentWhere });
     } else {
       eligibleCount = await prisma.group.count({ where: { active: true } });
     }
@@ -285,16 +282,6 @@ activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) =
       activity: serializeActivity(activity),
       eligibleCount,
       scoredCount: scoreCount(activity),
-      evaluations: evaluations.map((e) => ({
-        id: e.id,
-        groupId: e.groupId,
-        groupName: e.group.name,
-        groupCode: e.group.code,
-        mentorName: e.mentor.name,
-        status: e.status,
-        submittedAt: e.submittedAt,
-        unlockedAt: e.unlockedAt,
-      })),
     });
   } catch (err) {
     next(err);
@@ -388,22 +375,38 @@ activitiesRouter.put('/:id', requireAuth, requireAdmin, validateBody(updateSchem
   }
 });
 
-activitiesRouter.delete('/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const existing = await loadActivity(req.params.id);
-    if (scoreCount(existing) > 0) {
-      throw new AppError(
-        409,
-        'Activity has scores and cannot be deleted. Mark it completed instead to archive it.',
-        'HAS_SCORES',
-      );
+activitiesRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Activity id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const existing = await loadActivity(id);
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'activity.delete',
+        entityType: 'Activity',
+        entityId: existing.id,
+        metadata: {
+          name: existing.name,
+          type: existing.type,
+          status: existing.status,
+          scoreCount: scoreCount(existing),
+        },
+      });
+      await prisma.activity.delete({ where: { id: existing.id } });
+      invalidateOverallIndividualCache();
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
     }
-    await prisma.activity.delete({ where: { id: existing.id } });
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, next) => {
   try {
@@ -413,7 +416,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
 
     if (activityHasIndividual(activity.type) && !activityHasGroup(activity.type)) {
       const students = await prisma.student.findMany({
-        where: { isActive: true },
+        where: realActiveStudentWhere,
         include: {
           group: { select: { id: true, code: true, name: true } },
           individualActivityScores: {
@@ -460,9 +463,8 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
     const groups = await prisma.group.findMany({
       where: { active: true },
       include: {
-        _count: { select: { students: { where: { isActive: true } } } },
+        _count: { select: { students: { where: realActiveStudentWhere } } },
         groupActivityScores: { where: { activityId: activity.id }, take: 1 },
-        activityEvaluations: { where: { activityId: activity.id }, take: 1 },
       },
       orderBy: { code: 'asc' },
     });
@@ -477,7 +479,6 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
         remarks: score?.remarks ?? null,
         scored: Boolean(score),
         scoreId: score?.id ?? null,
-        evaluationStatus: g.activityEvaluations[0]?.status ?? null,
       };
     });
     if (q) {
@@ -491,7 +492,7 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, 
 
     if (activity.type === 'both') {
       const students = await prisma.student.findMany({
-        where: { isActive: true },
+        where: realActiveStudentWhere,
         include: {
           group: { select: { id: true, code: true, name: true } },
           individualActivityScores: { where: { activityId: activity.id }, take: 1 },
@@ -557,7 +558,7 @@ activitiesRouter.put(
 
       const student =
         activityHasIndividual(activity.type) && target !== 'group'
-          ? await prisma.student.findFirst({ where: { id: req.params.entityId, isActive: true } })
+          ? await prisma.student.findFirst({ where: { id: req.params.entityId, ...realActiveStudentWhere } })
           : null;
       if (student) {
         assertScoreTypeMatch(activity.type, 'individual');
@@ -720,7 +721,7 @@ async function validateImportRows(
   if (activity.type === 'individual') {
     const emails = [...new Set(parsed.map((p) => p.identifier).filter(Boolean))];
     const students = await prisma.student.findMany({
-      where: { email: { in: emails }, isActive: true },
+      where: { email: { in: emails }, ...realActiveStudentWhere },
       select: { id: true, email: true, fullName: true },
     });
     const byEmail = new Map(students.map((s) => [normalizeEmail(s.email), s]));
@@ -839,7 +840,7 @@ async function writeTemplate(activity: Awaited<ReturnType<typeof loadActivity>>,
       { header: 'Remarks', key: 'remarks', width: 28 },
     ];
     const students = await prisma.student.findMany({
-      where: { isActive: true },
+      where: realActiveStudentWhere,
       include: { group: { select: { code: true } } },
       orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
     });
@@ -959,7 +960,7 @@ activitiesRouter.post(
       await prisma.$transaction(async (tx) => {
         if (activity.type === 'individual') {
           const students = await tx.student.findMany({
-            where: { id: { in: entityIds }, isActive: true },
+            where: { id: { in: entityIds }, ...realActiveStudentWhere },
             select: { id: true },
           });
           if (students.length !== entityIds.length) {

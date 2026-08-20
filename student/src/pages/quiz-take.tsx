@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 
 type Question = {
   id: string;
@@ -34,6 +35,7 @@ type Attempt = {
 export function QuizTakePage() {
   const { attemptId } = useParams();
   const navigate = useNavigate();
+  const { features } = useAuth();
   const queryClient = useQueryClient();
   const [index, setIndex] = useState(0);
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
@@ -216,9 +218,11 @@ export function QuizTakePage() {
             <Button size="lg" variant="outline" onClick={() => navigate('/')}>
               Back to Home
             </Button>
-            <Button size="lg" onClick={() => navigate('/leaderboard')}>
-              View leaderboard
-            </Button>
+            {features.leaderboardEnabled ? (
+              <Button size="lg" onClick={() => navigate('/leaderboard')}>
+                View leaderboard
+              </Button>
+            ) : null}
           </div>
         </CardContent>
       </Card>

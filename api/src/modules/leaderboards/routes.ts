@@ -11,11 +11,23 @@ import {
   publishedQuizCount,
 } from '../../lib/leaderboard.js';
 import { resolveDailyQuizId } from '../../lib/resolve-quiz.js';
+import { getSettings } from '../../lib/settings.js';
 
 export const leaderboardsRouter = Router();
 
 function canSee(isAdmin: boolean, visible: boolean) {
   return isAdmin || visible;
+}
+
+async function assertStudentPortalBoard(role: string | undefined, kind: 'individual' | 'group') {
+  if (role === 'admin') return;
+  const settings = await getSettings();
+  if (!settings.studentLeaderboardEnabled) {
+    throw new AppError(403, 'This leaderboard is not visible yet');
+  }
+  if (kind === 'group' && !settings.studentGroupLeaderboardEnabled) {
+    throw new AppError(403, 'This leaderboard is not visible yet');
+  }
 }
 
 leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedRequest, res, next) => {
@@ -24,6 +36,7 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
     const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
+    await assertStudentPortalBoard(req.auth?.role, 'individual');
     const isAdmin = req.auth?.role === 'admin';
     if (!canSee(isAdmin, quiz.dailyLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
@@ -49,6 +62,7 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
     const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
+    await assertStudentPortalBoard(req.auth?.role, 'group');
     const isAdmin = req.auth?.role === 'admin';
     if (!canSee(isAdmin, quiz.dailyGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
@@ -72,6 +86,7 @@ leaderboardsRouter.get('/overall/individual', requireAuth, async (req: AuthedReq
   try {
     const quizId = await resolveDailyQuizId(typeof req.query.quizId === 'string' ? req.query.quizId : undefined);
     const quiz = quizId ? await prisma.quiz.findUnique({ where: { id: quizId } }) : null;
+    await assertStudentPortalBoard(req.auth?.role, 'individual');
     const isAdmin = req.auth?.role === 'admin';
     if (quiz && !canSee(isAdmin, quiz.overallLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
@@ -87,6 +102,7 @@ leaderboardsRouter.get('/overall/group', requireAuth, async (req: AuthedRequest,
   try {
     const quizId = await resolveDailyQuizId(typeof req.query.quizId === 'string' ? req.query.quizId : undefined);
     const quiz = quizId ? await prisma.quiz.findUnique({ where: { id: quizId } }) : null;
+    await assertStudentPortalBoard(req.auth?.role, 'group');
     const isAdmin = req.auth?.role === 'admin';
     if (quiz && !canSee(isAdmin, quiz.overallGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');

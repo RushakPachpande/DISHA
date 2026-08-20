@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isStudentUser } from '@/lib/types';
 import { useQuery } from '@tanstack/react-query';
 
 function splitLegacyFullName(fullName: string | null | undefined) {
@@ -22,20 +23,27 @@ function splitLegacyFullName(fullName: string | null | undefined) {
 
 export function ProfileSetupPage() {
   const { user, refreshMe } = useAuth();
+  const student = isStudentUser(user) ? user : null;
   const navigate = useNavigate();
-  const legacy = splitLegacyFullName(user?.fullName);
-  const [firstName, setFirstName] = useState(user?.firstName ?? legacy.firstName);
-  const [lastName, setLastName] = useState(user?.lastName ?? legacy.lastName);
-  const [specializationId, setSpecializationId] = useState(user?.specializationId ?? '');
+  const legacy = splitLegacyFullName(student?.fullName);
+  const [firstName, setFirstName] = useState(student?.firstName ?? legacy.firstName);
+  const [lastName, setLastName] = useState(student?.lastName ?? legacy.lastName);
+  const [specializationId, setSpecializationId] = useState(student?.specializationId ?? '');
+  const [collegeId, setCollegeId] = useState(student?.collegeId ?? '');
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{
     firstName?: string;
     lastName?: string;
     specializationId?: string;
+    collegeId?: string;
   }>({});
   const specs = useQuery({
     queryKey: ['specializations'],
     queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
+  });
+  const colleges = useQuery({
+    queryKey: ['colleges'],
+    queryFn: () => api<{ colleges: { id: string; name: string }[] }>('/api/colleges'),
   });
 
   async function onSubmit(e: FormEvent) {
@@ -44,13 +52,14 @@ export function ProfileSetupPage() {
     if (!firstName.trim()) nextErrors.firstName = 'First name is required.';
     if (!lastName.trim()) nextErrors.lastName = 'Last name is required.';
     if (!specializationId) nextErrors.specializationId = 'Select your specialization.';
+    if (!collegeId) nextErrors.collegeId = 'Select your college.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
       await api('/api/students/me', {
         method: 'PUT',
-        body: JSON.stringify({ firstName, lastName, specializationId }),
+        body: JSON.stringify({ firstName, lastName, specializationId, collegeId }),
       });
       await refreshMe();
       toast.success('Your profile has been completed successfully.');
@@ -76,11 +85,11 @@ export function ProfileSetupPage() {
             <FieldGroup>
               <Field data-invalid={Boolean(errors.firstName) || undefined}>
                 <FieldLabel>Email</FieldLabel>
-                <Input value={user?.email ?? ''} disabled />
+                <Input value={student?.email ?? ''} disabled />
               </Field>
               <Field>
                 <FieldLabel>Phone</FieldLabel>
-                <Input value={user?.phone ?? ''} disabled />
+                <Input value={student?.phone ?? ''} disabled />
               </Field>
               <Field>
                 <FieldLabel htmlFor="firstName">First name</FieldLabel>
@@ -127,6 +136,33 @@ export function ProfileSetupPage() {
                 {errors.specializationId ? (
                   <p className="text-sm text-destructive">{errors.specializationId}</p>
                 ) : null}
+              </Field>
+              <Field data-invalid={Boolean(errors.collegeId) || undefined}>
+                <FieldLabel htmlFor="college">College</FieldLabel>
+                <Select
+                  value={collegeId || undefined}
+                  onValueChange={setCollegeId}
+                  disabled={busy || (colleges.data?.colleges ?? []).length === 0}
+                >
+                  <SelectTrigger id="college" aria-invalid={Boolean(errors.collegeId)}>
+                    <SelectValue placeholder="Select college" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {(colleges.data?.colleges ?? []).map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {(colleges.data?.colleges ?? []).length === 0 && !colleges.isPending ? (
+                  <p className="text-sm text-muted-foreground">
+                    Colleges are not available yet. Please try again after they have been added.
+                  </p>
+                ) : null}
+                {errors.collegeId ? <p className="text-sm text-destructive">{errors.collegeId}</p> : null}
               </Field>
             </FieldGroup>
             <Button variant="success" size="lg" type="submit" disabled={busy}>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Html5Qrcode } from 'html5-qrcode';
-import { CheckCircle2, MapPin, QrCode, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, QrCode, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
+import { AttendancePermissionGate } from '@/components/attendance-permission-gate';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageError } from '@/components/page-state';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -10,9 +11,16 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import {
+  classifyCameraError,
+  enableAttendanceAccess,
+  probeAttendanceHardware,
+  rearCameraStartTargets,
+  requestLocationFix,
+  type GeoPosition,
+  type HardwareProbe,
+} from '@/lib/attendance-permissions';
 import { formatDisplayTime } from '@/lib/format-datetime';
-
-type GeoPosition = { latitude: number; longitude: number; accuracy: number };
 
 type AttendanceContext = {
   status: 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
@@ -27,23 +35,6 @@ type FailureState = {
   message: string;
   canRetry: boolean;
 };
-
-function locationErrorMessage(err: GeolocationPositionError): string {
-  if (err.code === err.PERMISSION_DENIED) {
-    return 'Location was blocked. Tap the lock icon in the address bar → Site settings → Location → Allow, then tap Allow location again.';
-  }
-  if (err.code === err.TIMEOUT) {
-    return 'Location timed out. Move to an open area and try again.';
-  }
-  return 'Could not determine your location. Try again.';
-}
-
-const CAMERA_ATTEMPTS: MediaTrackConstraints[] = [
-  { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-  { facingMode: 'environment' },
-  { facingMode: { ideal: 'user' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-  { facingMode: 'user' },
-];
 
 function scanQrbox(viewfinderWidth: number, viewfinderHeight: number) {
   const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
@@ -73,23 +64,6 @@ function parseAttendanceQr(raw: string): AttendanceQrPayload | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) return null;
   if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) return null;
   return { token, name, scheduledDate, startTime, endTime };
-}
-
-function cameraErrorMessage(err: unknown): string {
-  const name = err instanceof DOMException ? err.name : '';
-  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-    return 'Camera was blocked. Tap the lock icon in the address bar → Site settings → Camera → Allow, then tap Start camera again.';
-  }
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-    return 'No camera was found on this device.';
-  }
-  if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return 'The camera is in use by another app. Close it and try again.';
-  }
-  if (name === 'SecurityError' || !navigator.mediaDevices?.getUserMedia) {
-    return 'Camera needs HTTPS. Open the student app at the https:// Network URL (not http://).';
-  }
-  return err instanceof Error ? err.message : 'Could not start the camera.';
 }
 
 function failureFromError(err: unknown): FailureState {
@@ -124,21 +98,33 @@ function failureFromError(err: unknown): FailureState {
   return { title: 'Attendance failed', message: 'Something went wrong. Please try again.', canRetry: true };
 }
 
+function cameraIssueProbe(issue: ReturnType<typeof classifyCameraError>, position?: GeoPosition): HardwareProbe {
+  if (issue === 'permission-denied') return { kind: 'blocked', locationDenied: false, cameraDenied: true };
+  if (issue === 'insecure') return { kind: 'insecure' };
+  return { kind: 'camera', issue, position };
+}
+
 export function AttendancePage() {
   const [ctx, setCtx] = useState<AttendanceContext | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [location, setLocation] = useState<GeoPosition | null>(null);
-  const [locationBusy, setLocationBusy] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<HardwareProbe | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [enabling, setEnabling] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [validating, setValidating] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const locationRef = useRef<GeoPosition | null>(null);
+  const cameraIdRef = useRef<string | null>(null);
   const scanningRef = useRef(false);
+  const shouldAutoStartRef = useRef(true);
+  const gateOpenRef = useRef(false);
+  const markingRef = useRef(false);
+  const startCameraRef = useRef<() => Promise<void>>(async () => undefined);
 
-  const insecure = typeof window !== 'undefined' && (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia);
+  const canScan = ctx?.status === 'pending' && ctx.canScan;
+  const hardwareReady = probe?.kind === 'ready';
+  gateOpenRef.current = Boolean(canScan && probe && probe.kind !== 'ready');
 
   const loadContext = useCallback(async () => {
     setLoadError(null);
@@ -153,6 +139,43 @@ export function AttendancePage() {
   useEffect(() => {
     void loadContext();
   }, [loadContext]);
+
+  const applyProbe = useCallback((result: HardwareProbe) => {
+    setProbe(result);
+    if (result.kind !== 'ready') return;
+    locationRef.current = result.position;
+    cameraIdRef.current = result.cameraId;
+  }, []);
+
+  const runSilentCheck = useCallback(async () => {
+    setChecking(true);
+    try {
+      applyProbe(await probeAttendanceHardware());
+    } catch {
+      applyProbe({ kind: 'needs-prompt' });
+    } finally {
+      setChecking(false);
+    }
+  }, [applyProbe]);
+
+  useEffect(() => {
+    if (!canScan) return;
+    let cancelled = false;
+    setChecking(true);
+    void probeAttendanceHardware()
+      .then((result) => {
+        if (!cancelled) applyProbe(result);
+      })
+      .catch(() => {
+        if (!cancelled) applyProbe({ kind: 'needs-prompt' });
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canScan, applyProbe]);
 
   const stopScan = useCallback(async () => {
     scanningRef.current = false;
@@ -174,123 +197,160 @@ export function AttendancePage() {
     };
   }, [stopScan]);
 
-  function onAllowLocation() {
-    if (!navigator.geolocation) {
-      setLocationError('Geolocation is not supported on this device.');
-      return;
-    }
-    setLocationBusy(true);
-    setLocationError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const next = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-        };
-        locationRef.current = next;
-        setLocation(next);
-        setLocationBusy(false);
-      },
-      (err) => {
-        setLocationBusy(false);
-        setLocationError(locationErrorMessage(err));
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
-  }
+  const submitMark = useCallback(
+    async (payload: AttendanceQrPayload) => {
+      setValidating(true);
+      try {
+        const loc = await requestLocationFix();
+        if (loc.status !== 'granted') {
+          markingRef.current = false;
+          if (loc.status === 'permission-denied') {
+            applyProbe({ kind: 'blocked', locationDenied: true, cameraDenied: false });
+          } else {
+            applyProbe({ kind: 'location', issue: loc.status });
+          }
+          return;
+        }
+        locationRef.current = loc.position;
+        await api('/api/attendance/mark', {
+          method: 'POST',
+          body: JSON.stringify({
+            token: payload.token,
+            name: payload.name,
+            scheduledDate: payload.scheduledDate,
+            startTime: payload.startTime,
+            endTime: payload.endTime,
+            latitude: loc.position.latitude,
+            longitude: loc.position.longitude,
+            accuracy: loc.position.accuracy,
+          }),
+        });
+        toast.success('Attendance marked successfully.');
+        await loadContext();
+      } catch (err) {
+        markingRef.current = false;
+        if (
+          err instanceof ApiError &&
+          (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
+        ) {
+          await loadContext();
+          return;
+        }
+        setFailure(failureFromError(err));
+      } finally {
+        setValidating(false);
+      }
+    },
+    [applyProbe, loadContext],
+  );
 
-  function onStartCamera() {
-    if (scanningRef.current || !locationRef.current) return;
-    if (insecure) {
-      setCameraError('Camera needs HTTPS. Open the student app at the https:// Network URL (not http://).');
-      return;
-    }
-
-    const el = document.getElementById('qr-reader');
-    if (!el) {
-      setCameraError('Scanner is not ready. Try again.');
-      return;
-    }
+  const startCamera = useCallback(async () => {
+    if (scanningRef.current) return;
+    if (!document.getElementById('qr-reader')) return;
 
     scanningRef.current = true;
-    setCameraError(null);
     setScanning(true);
 
     const onDecoded = (decoded: string) => {
-      void stopScan();
-      const payload = parseAttendanceQr(decoded.trim());
-      if (!payload) {
-        setFailure({
-          title: 'Invalid QR code',
-          message: 'This is not a valid attendance QR. Scan the code displayed for the current session.',
-          canRetry: true,
-        });
-        return;
-      }
-      void submitMark(payload);
+      if (markingRef.current) return;
+      markingRef.current = true;
+      shouldAutoStartRef.current = false;
+      void (async () => {
+        await stopScan();
+        const payload = parseAttendanceQr(decoded.trim());
+        if (!payload) {
+          markingRef.current = false;
+          setFailure({
+            title: 'Invalid QR code',
+            message: 'This is not a valid attendance QR. Scan the code displayed for the current session.',
+            canRetry: true,
+          });
+          return;
+        }
+        await submitMark(payload);
+      })();
     };
 
-    void (async () => {
-      let lastError: unknown;
-      for (const constraints of CAMERA_ATTEMPTS) {
-        const scanner = new Html5Qrcode('qr-reader');
-        scannerRef.current = scanner;
+    const targets = await rearCameraStartTargets(cameraIdRef.current);
+    let lastError: unknown;
+    for (const target of targets) {
+      const scanner = new Html5Qrcode('qr-reader');
+      scannerRef.current = scanner;
+      try {
+        await scanner.start(target, SCAN_CONFIG, onDecoded, () => undefined);
+        return;
+      } catch (err) {
+        lastError = err;
         try {
-          await scanner.start(constraints, SCAN_CONFIG, onDecoded, () => undefined);
-          return;
-        } catch (err) {
-          lastError = err;
-          try {
-            if (scanner.isScanning) await scanner.stop();
-            scanner.clear();
-          } catch {
-            /* try next camera config */
-          }
-          scannerRef.current = null;
+          if (scanner.isScanning) await scanner.stop();
+          scanner.clear();
+        } catch {
+          /* try next rear-camera config */
         }
+        scannerRef.current = null;
       }
-      scanningRef.current = false;
-      setScanning(false);
-      setCameraError(cameraErrorMessage(lastError));
-    })();
+    }
+
+    scanningRef.current = false;
+    setScanning(false);
+    applyProbe(cameraIssueProbe(classifyCameraError(lastError), locationRef.current ?? undefined));
+  }, [applyProbe, stopScan, submitMark]);
+
+  startCameraRef.current = startCamera;
+
+  useEffect(() => {
+    if (probe?.kind !== 'ready' || !shouldAutoStartRef.current) return;
+    const timer = window.setTimeout(() => {
+      void startCameraRef.current();
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [probe]);
+
+  useEffect(() => {
+    let timer = 0;
+    function onResume() {
+      if (document.visibilityState === 'hidden') return;
+      if (!gateOpenRef.current || checking || enabling) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void runSilentCheck(), 300);
+    }
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    window.addEventListener('pageshow', onResume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+      window.removeEventListener('pageshow', onResume);
+    };
+  }, [checking, enabling, runSilentCheck]);
+
+  async function onEnableAccess() {
+    shouldAutoStartRef.current = true;
+    setEnabling(true);
+    try {
+      applyProbe(await enableAttendanceAccess());
+    } catch {
+      applyProbe({ kind: 'needs-prompt' });
+    } finally {
+      setEnabling(false);
+    }
   }
 
-  async function submitMark(payload: AttendanceQrPayload) {
-    const pos = locationRef.current;
-    if (!pos) {
-      setLocationError('Allow location before scanning.');
+  function onRetryHardware() {
+    shouldAutoStartRef.current = true;
+    void runSilentCheck();
+  }
+
+  function onFailureRetry() {
+    setFailure(null);
+    markingRef.current = false;
+    shouldAutoStartRef.current = true;
+    if (hardwareReady) {
+      void startCamera();
       return;
     }
-    setValidating(true);
-    try {
-      await api('/api/attendance/mark', {
-        method: 'POST',
-        body: JSON.stringify({
-          token: payload.token,
-          name: payload.name,
-          scheduledDate: payload.scheduledDate,
-          startTime: payload.startTime,
-          endTime: payload.endTime,
-          latitude: pos.latitude,
-          longitude: pos.longitude,
-          accuracy: pos.accuracy,
-        }),
-      });
-      toast.success('Attendance marked successfully.');
-      await loadContext();
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
-      ) {
-        await loadContext();
-        return;
-      }
-      setFailure(failureFromError(err));
-    } finally {
-      setValidating(false);
-    }
+    void runSilentCheck();
   }
 
   if (loadError) return <PageError message={loadError} />;
@@ -359,49 +419,37 @@ export function AttendancePage() {
           <CardDescription>{ctx.message}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {insecure ? (
-            <Alert variant="destructive">
-              <AlertTitle>HTTPS required</AlertTitle>
+          {!hardwareReady ? (
+            <AttendancePermissionGate
+              probe={probe}
+              checking={checking}
+              enabling={enabling}
+              onEnableAccess={() => void onEnableAccess()}
+              onRetry={onRetryHardware}
+            />
+          ) : null}
+
+          {probe?.kind === 'ready' && probe.usedFront ? (
+            <Alert variant="warning">
+              <AlertTitle>Front camera in use</AlertTitle>
               <AlertDescription>
-                Camera and location prompts only work on a secure origin. Open the student app at the{' '}
-                <span className="font-mono">https://</span> Network URL (not http://), accept the certificate warning
-                once, then return here.
+                This phone has no rear camera available. Hold the QR in front of you to scan.
               </AlertDescription>
             </Alert>
           ) : null}
 
-          <div className="flex flex-col gap-2">
-            <p className="flex items-center gap-2 text-sm">
-              <MapPin className="size-4" />
-              Location:{' '}
-              <span className={location ? 'text-brand-green' : 'text-muted-foreground'}>
-                {location ? 'Allowed' : 'Not granted'}
-              </span>
-            </p>
-            {locationError ? <p className="text-sm text-destructive">{locationError}</p> : null}
-            <Button size="lg" disabled={locationBusy || !!location} onClick={onAllowLocation}>
-              {locationBusy ? <Spinner data-icon="inline-start" /> : <MapPin data-icon="inline-start" />}
-              {location ? 'Location allowed' : locationBusy ? 'Waiting for location…' : 'Allow location'}
+          <div className={hardwareReady ? 'flex flex-col gap-4' : 'hidden'}>
+            <div className="relative mx-auto w-full max-w-[min(70dvh,100%)] overflow-hidden rounded-xl border bg-tech-navy">
+              <div id="qr-reader" className="aspect-square w-full max-h-[70dvh]" />
+            </div>
+            <Button size="lg" variant="success" disabled={scanning} onClick={() => void startCamera()}>
+              {scanning ? <Spinner data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
+              {scanning ? 'Scanning…' : 'Start camera'}
             </Button>
+            <p className="text-xs text-muted-foreground">
+              Hold the phone still and fill the box with the projected QR. Move closer if it does not lock.
+            </p>
           </div>
-
-          <div className="relative mx-auto w-full max-w-[min(70dvh,100%)] overflow-hidden rounded-xl border bg-tech-navy">
-            <div id="qr-reader" className="aspect-square w-full max-h-[70dvh]" />
-          </div>
-
-          {cameraError ? <p className="text-sm text-destructive">{cameraError}</p> : null}
-
-          <Button size="lg" variant="success" disabled={!location || scanning} onClick={onStartCamera}>
-            {scanning ? <Spinner data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
-            {scanning ? 'Scanning…' : 'Start camera'}
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Hold the phone still and fill the box with the projected QR. Move closer if it does not lock.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            The browser will ask for location, then camera, when you tap each button. If a prompt does not appear, this
-            origin was blocked earlier — reset Camera/Location in site settings.
-          </p>
         </CardContent>
       </Card>
 
@@ -415,7 +463,7 @@ export function AttendancePage() {
         confirmLabel={failure?.canRetry ? 'Try again' : 'OK'}
         cancelLabel={failure?.canRetry ? 'Cancel' : undefined}
         variant="warning"
-        onConfirm={() => setFailure(null)}
+        onConfirm={onFailureRetry}
       />
     </>
   );

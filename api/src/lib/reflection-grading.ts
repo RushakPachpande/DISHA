@@ -11,6 +11,8 @@ export type GradeResult = {
 };
 
 const GRADE_TIMEOUT_MS = 15_000;
+const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_APP_TITLE = 'ASM PGDM Induction';
 
 function clampScore(value: number) {
   if (!Number.isFinite(value)) return 0;
@@ -33,15 +35,17 @@ async function requestMatchScore(input: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRADE_TIMEOUT_MS);
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
       method: 'POST',
       signal: controller.signal,
       headers: {
-        Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+        'HTTP-Referer': env.STUDENT_APP_URL,
+        'X-OpenRouter-Title': OPENROUTER_APP_TITLE,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: env.OPENAI_MODEL,
+        model: env.OPENROUTER_MODEL,
         temperature: 0,
         response_format: { type: 'json_object' },
         messages: [
@@ -62,13 +66,13 @@ async function requestMatchScore(input: {
       }),
     });
     if (!response.ok) {
-      throw new Error(`OpenAI HTTP ${response.status}`);
+      throw new Error(`OpenRouter HTTP ${response.status}`);
     }
     const body = (await response.json()) as {
       choices?: { message?: { content?: string } }[];
     };
     const content = body.choices?.[0]?.message?.content;
-    if (!content) throw new Error('OpenAI returned empty content');
+    if (!content) throw new Error('OpenRouter returned empty content');
     return parseMatchScore(JSON.parse(content));
   } finally {
     clearTimeout(timer);
@@ -80,14 +84,14 @@ export async function gradeReflectionAnswer(input: {
   expectedAnswer: string;
   studentAnswer: string;
 }): Promise<GradeResult> {
-  if (!env.OPENAI_API_KEY?.trim()) {
-    console.warn('OPENAI_API_KEY missing; reflection sent for manual review');
+  if (!env.OPENROUTER_API_KEY?.trim()) {
+    console.warn('OPENROUTER_API_KEY missing; reflection sent for manual review');
     return { matchScore: null, reviewStatus: 'pending_review', gradedAt: null };
   }
   try {
     const matchScore = await requestMatchScore(input);
     if (matchScore == null) {
-      throw new Error('OpenAI matchScore missing');
+      throw new Error('OpenRouter matchScore missing');
     }
     return {
       matchScore,

@@ -26,6 +26,12 @@ enum AttemptStatus {
 
 enum AttendanceRecordStatus {
   present
+  absent
+}
+
+enum AttendanceMarkSource {
+  qr
+  admin
 }
 
 enum ChairmanVideoSource {
@@ -63,35 +69,24 @@ enum AdminRole {
   mentor
 }
 
-enum EvaluationStatus {
-  draft
-  submitted
-}
-
-enum MentorDashboardFieldType {
-  text
-  rating
-  number
-  dropdown
-}
-
 model AdminUser {
-  id             String    @id @default(uuid())
-  email          String    @unique
-  passwordHash   String    @map("password_hash")
-  name           String
-  role           AdminRole @default(admin)
-  groupId        String?   @unique @map("group_id")
-  isActive       Boolean   @default(true) @map("is_active")
-  sessionVersion Int       @default(0) @map("session_version")
-  lastLoginAt    DateTime? @map("last_login_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String    @map("password_hash")
+  name                String
+  role                AdminRole @default(admin)
+  groupId             String?   @unique @map("group_id")
+  isActive            Boolean   @default(true) @map("is_active")
+  mustChangePassword  Boolean   @default(false) @map("must_change_password")
+  sessionVersion      Int       @default(0) @map("session_version")
+  lastLoginAt         DateTime? @map("last_login_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  group                   Group?                       @relation(fields: [groupId], references: [id])
-  authSessions            AuthSession[]
-  activityEvaluations     ActivityEvaluation[]
-  dashboardSubmissions    MentorDashboardSubmission[]
+  group        Group?        @relation(fields: [groupId], references: [id])
+  authSessions AuthSession[]
+  attendanceOverrides AttendanceRecord[]
+  issuedAttendanceQrTokens AttendanceQrToken[]
 
   @@map("admin_users")
 }
@@ -105,6 +100,7 @@ model Student {
   lastName               String?   @map("last_name")
   fullName               String?   @map("full_name")
   specializationId       String?   @map("specialization_id")
+  collegeId              String?   @map("college_id")
   groupId                String?   @map("group_id")
   groupSelectionLocked   Boolean   @default(false) @map("group_selection_locked")
   groupSelectedAt        DateTime? @map("group_selected_at")
@@ -116,13 +112,17 @@ model Student {
   emergencyContactName         String?   @map("emergency_contact_name")
   emergencyContactPhone        String?   @map("emergency_contact_phone")
   emergencyContactRelationship String?   @map("emergency_contact_relationship")
+  collegeEmail           String?   @unique @map("college_email")
   isActive               Boolean   @default(true) @map("is_active")
+  isGhost                Boolean   @default(false) @map("is_ghost")
+  mustChangePassword     Boolean   @default(false) @map("must_change_password")
   sessionVersion         Int       @default(0) @map("session_version")
   lastLoginAt            DateTime? @map("last_login_at")
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")
 
   specialization   Specialization?    @relation(fields: [specializationId], references: [id])
+  college          College?           @relation(fields: [collegeId], references: [id])
   group            Group?             @relation(fields: [groupId], references: [id])
   authSessions     AuthSession[]
   attendanceRecords AttendanceRecord[]
@@ -130,10 +130,11 @@ model Student {
   reattemptGrants  ReattemptGrant[]
   individualActivityScores IndividualActivityScore[]
   reflectionSubmissions    ReflectionSubmission[]
-  evaluationLines          ActivityEvaluationIndividual[]
 
   @@index([groupId])
   @@index([specializationId])
+  @@index([collegeId])
+  @@index([isGhost])
   @@map("students")
 }
 
@@ -176,6 +177,18 @@ model Specialization {
   @@map("specializations")
 }
 
+model College {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  students Student[]
+
+  @@map("colleges")
+}
+
 model Group {
   id        String   @id @default(uuid())
   code      String   @unique
@@ -189,8 +202,6 @@ model Group {
   groupActivityScores GroupActivityScore[]
   mentor AdminUser?
   activityGroups ActivityGroup[]
-  activityEvaluations ActivityEvaluation[]
-  dashboardSubmissions MentorDashboardSubmission[]
 
   @@map("groups")
 }
@@ -232,28 +243,48 @@ model AttendanceSession {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   records AttendanceRecord[]
+  qrTokens AttendanceQrToken[]
 
   @@unique([date, name])
   @@index([date])
   @@map("attendance_sessions")
 }
 
-model AttendanceRecord {
-  id             String                  @id @default(uuid())
-  studentId      String                  @map("student_id")
-  sessionId      String                  @map("session_id")
-  scannedAt      DateTime                @default(now()) @map("scanned_at")
-  latitude       Float
-  longitude      Float
-  accuracy       Float?
-  distanceMeters Float                   @map("distance_meters")
-  status         AttendanceRecordStatus  @default(present)
+model AttendanceQrToken {
+  id              String   @id @default(uuid())
+  sessionId       String   @map("session_id")
+  tokenHash       String   @unique @map("token_hash")
+  issuedByAdminId String?  @map("issued_by_admin_id")
+  createdAt       DateTime @default(now()) @map("created_at")
 
-  student Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session  AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  issuedBy AdminUser?        @relation(fields: [issuedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+  @@index([issuedByAdminId])
+  @@map("attendance_qr_tokens")
+}
+
+model AttendanceRecord {
+  id               String                  @id @default(uuid())
+  studentId        String                  @map("student_id")
+  sessionId        String                  @map("session_id")
+  scannedAt        DateTime                @default(now()) @map("scanned_at")
+  latitude         Float?
+  longitude        Float?
+  accuracy         Float?
+  distanceMeters   Float?                  @map("distance_meters")
+  status           AttendanceRecordStatus  @default(present)
+  source           AttendanceMarkSource    @default(qr)
+  markedByAdminId  String?                 @map("marked_by_admin_id")
+
+  student       Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session       AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  markedByAdmin AdminUser?        @relation(fields: [markedByAdminId], references: [id], onDelete: SetNull)
 
   @@unique([studentId, sessionId])
   @@index([sessionId])
+  @@index([markedByAdminId])
   @@map("attendance_records")
 }
 
@@ -274,6 +305,7 @@ model Quiz {
   overallLeaderboardVisible    Boolean    @default(true) @map("overall_leaderboard_visible")
   dailyGroupLeaderboardVisible Boolean    @default(true) @map("daily_group_leaderboard_visible")
   overallGroupLeaderboardVisible Boolean  @default(true) @map("overall_group_leaderboard_visible")
+  countsForGroupLeaderboard    Boolean    @default(true) @map("counts_for_group_leaderboard")
   leaderboardReleasedAt        DateTime?  @map("leaderboard_released_at")
   createdAt                    DateTime   @default(now()) @map("created_at")
   updatedAt                    DateTime   @updatedAt @map("updated_at")
@@ -395,7 +427,6 @@ model Activity {
   individualScores IndividualActivityScore[]
   groupScores      GroupActivityScore[]
   applicableGroups ActivityGroup[]
-  evaluations      ActivityEvaluation[]
 
   @@index([type, status])
   @@index([activityDate])
@@ -412,108 +443,6 @@ model ActivityGroup {
   @@id([activityId, groupId])
   @@index([groupId])
   @@map("activity_groups")
-}
-
-model ActivityEvaluation {
-  id          String           @id @default(uuid())
-  activityId  String           @map("activity_id")
-  groupId     String           @map("group_id")
-  mentorId    String           @map("mentor_id")
-  status      EvaluationStatus @default(draft)
-  submittedAt DateTime?        @map("submitted_at")
-  unlockedAt  DateTime?        @map("unlocked_at")
-  unlockedBy  String?          @map("unlocked_by")
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
-
-  activity         Activity                         @relation(fields: [activityId], references: [id], onDelete: Cascade)
-  group            Group                            @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  mentor           AdminUser                        @relation(fields: [mentorId], references: [id], onDelete: Cascade)
-  individualLines  ActivityEvaluationIndividual[]
-  groupLine        ActivityEvaluationGroup?
-
-  @@unique([activityId, groupId])
-  @@index([mentorId])
-  @@index([groupId, status])
-  @@map("activity_evaluations")
-}
-
-model ActivityEvaluationIndividual {
-  id           String @id @default(uuid())
-  evaluationId String @map("evaluation_id")
-  studentId    String @map("student_id")
-  marks        Int
-  remarks      String?
-
-  evaluation ActivityEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
-  student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@unique([evaluationId, studentId])
-  @@index([studentId])
-  @@map("activity_evaluation_individuals")
-}
-
-model ActivityEvaluationGroup {
-  id           String @id @default(uuid())
-  evaluationId String @unique @map("evaluation_id")
-  marks        Int
-  remarks      String?
-
-  evaluation ActivityEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
-
-  @@map("activity_evaluation_groups")
-}
-
-model MentorDashboardField {
-  id         String                   @id @default(uuid())
-  label      String
-  type       MentorDashboardFieldType
-  required   Boolean                  @default(true)
-  options    Json?
-  orderIndex Int                      @map("order_index")
-  active     Boolean                  @default(true)
-  createdAt  DateTime                 @default(now()) @map("created_at")
-  updatedAt  DateTime                 @updatedAt @map("updated_at")
-
-  responses MentorDashboardResponse[]
-
-  @@index([active, orderIndex])
-  @@map("mentor_dashboard_fields")
-}
-
-model MentorDashboardSubmission {
-  id            String           @id @default(uuid())
-  mentorId      String           @map("mentor_id")
-  groupId       String           @map("group_id")
-  submissionDate DateTime        @map("submission_date") @db.Date
-  status        EvaluationStatus @default(draft)
-  submittedAt   DateTime?        @map("submitted_at")
-  reopenedAt    DateTime?        @map("reopened_at")
-  reopenedBy    String?          @map("reopened_by")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
-
-  mentor    AdminUser                  @relation(fields: [mentorId], references: [id], onDelete: Cascade)
-  group     Group                      @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  responses MentorDashboardResponse[]
-
-  @@unique([groupId, submissionDate])
-  @@index([mentorId, submissionDate])
-  @@map("mentor_dashboard_submissions")
-}
-
-model MentorDashboardResponse {
-  id           String @id @default(uuid())
-  submissionId String @map("submission_id")
-  fieldId      String @map("field_id")
-  value        String
-
-  submission MentorDashboardSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-  field      MentorDashboardField      @relation(fields: [fieldId], references: [id], onDelete: Cascade)
-
-  @@unique([submissionId, fieldId])
-  @@index([fieldId])
-  @@map("mentor_dashboard_responses")
 }
 
 model AuditEvent {
@@ -566,14 +495,15 @@ model GroupActivityScore {
 }
 
 model Reflection {
-  id            String           @id @default(uuid())
-  title         String
-  scheduledDate DateTime         @map("scheduled_date") @db.Date
-  startsAt      DateTime         @map("starts_at")
-  endsAt        DateTime         @map("ends_at")
-  status        ReflectionStatus @default(draft)
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
+  id                 String           @id @default(uuid())
+  title              String
+  scheduledDate      DateTime         @map("scheduled_date") @db.Date
+  startsAt           DateTime         @map("starts_at")
+  endsAt             DateTime         @map("ends_at")
+  status             ReflectionStatus @default(draft)
+  evaluationEnabled  Boolean          @default(true) @map("evaluation_enabled")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
 
   questions   ReflectionQuestion[]
   submissions ReflectionSubmission[]
@@ -586,7 +516,7 @@ model ReflectionQuestion {
   id             String   @id @default(uuid())
   reflectionId   String   @map("reflection_id")
   text           String
-  expectedAnswer String   @map("expected_answer")
+  expectedAnswer String   @default("") @map("expected_answer")
   orderIndex     Int      @map("order_index")
   required       Boolean  @default(true)
   createdAt      DateTime @default(now()) @map("created_at")

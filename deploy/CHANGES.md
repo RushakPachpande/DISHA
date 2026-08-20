@@ -1,4 +1,567 @@
-## 2026-08-19 — Present-mode scan popups, multi-device admin login, API capacity
+## 2026-08-21 — Student leaderboard group column
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Hall rankings display (Top 5 / Bottom 5)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Chrome-free hall page: `/admin/leaderboards/display` (admin login required)
+- Reports quiz rows and Leaderboards “Present on projector” open this page
+- API unchanged
+
+---
+
+## 2026-08-21 — Roster count tiles switch tabs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Attendance session page layout
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Excel/CSV sit in the session header; deactivate is on its own row with a confirm dialog; delete is below the card
+
+---
+
+## 2026-08-21 — Multi-display attendance QR
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `POST /api/attendance/admin/:id/activate` now issues an extra QR token by default; the hall/projector code stays valid
+- Send `{ "rotate": true }` only to invalidate every live QR (including the projector)
+- Volunteers must open the same live session and tap Show QR
+
+---
+
+## 2026-08-21 — Bulk set video on chairman mappings
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Add search on chairman name mappings
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Keep table row selection across search and filters
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Allow deleting groups
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `DELETE /api/groups/:id` permanently deletes (admin password required)
+- Students are unassigned (group lock cleared); the assigned mentor loses the group
+- Group activity scores for that group are removed
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `DELETE /api/specializations/:id` now permanently deletes (admin password required)
+- Deactivate uses `PATCH` with `{ active: false }` instead of DELETE
+- Assigned students keep their accounts; their specialization is cleared
+
+---
+
+
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — List granted re-attempts on the Re-attempt page
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New `GET /api/attempts/reattempts` lists grants for the admin Re-attempt page
+
+---
+
+## 2026-08-21 — Password-gated attendance session delete
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Deleting an attendance session (single or bulk) now requires the signed-in admin password
+- Clearing an individual roster mark is unchanged
+
+---
+
+## 2026-08-21 — Show roster group as its own column
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Search attendance roster by student name
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Show student status badges beside name
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Add Edit on student detail
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Match Excel/CSV export button height to page actions
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Show TableSelectBar action labels on mobile
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Clickable reflection and attendance rows
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Clicking a reflection row/card opens Manage; clicking an attendance row/card opens the session
+- Checkboxes, export, edit, and delete still stop the row click
+
+---
+
+## 2026-08-21 — Password-gated delete for quizzes, reflections, and activities
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Manage pages for quizzes, reflections, and activities now have Delete permanently (password confirmation)
+- Deleting an activity also removes its scores; previously scored activities could not be deleted
+- No migration
+
+---
+
+## 2026-08-21 — Clickable user rows; delete moved into edit dialogs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Trash icons are no longer in student/admin/mentor table or card action bars
+- Permanent delete is on the left of each Edit dialog footer (and on student detail header)
+- Clicking a student row/card opens the detail page; clicking an admin or mentor row/card opens Edit
+
+---
+
+## 2026-08-21 — Student attendance camera and location permission resolver
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Working phones skip the permission gate; native Camera/Location prompts appear only when the site has not been granted access yet (first visit or after clearing site data)
+- Attendance scanning uses the rear camera; GPS is re-read immediately before marking
+- Attendance history page now shows an active-session alert and a "Mark now" button while the session is open and unmarked
+- No API restart or migration
+
+---
+
+## 2026-08-20 — Disable autofill on admin delete password dialogs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Delete and prune password fields no longer use `current-password` autocomplete, so saved logins are not filled into the dialog or the page search box
+
+---
+
+
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Migration adds attendance `absent` status, `source` (qr/admin), optional geo fields, and `marked_by_admin_id`
+- Admin roster can mark present/absent after the window; students cannot re-scan a session once an admin has set it
+- Permanent delete requires the acting admin's password; deactivate remains available
+- No new environment variables
+
+---
+
+
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Mentors now sign in on the student portal at `/mentor` (view-only). Admin login rejects mentor accounts.
+- Migration adds `college_email` and `must_change_password`, and drops mentor daily-dashboard and activity-evaluation tables
+- No new environment variables
+
+---
+
+
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Replace `OPENAI_API_KEY` with `OPENROUTER_API_KEY=<value>` in the API environment
+3. Replace `OPENAI_MODEL` with `OPENROUTER_MODEL=openai/gpt-oss-20b:free`
+4. In `api/`: `npm ci`
+5. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Remove the obsolete `OPENAI_API_KEY` and `OPENAI_MODEL` entries after adding the OpenRouter values
+- If the OpenRouter key is missing or grading fails, reflection answers remain pending for manual review
+
+---
+
+## 2026-08-20 — Bulk review pending reflection answers
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No Prisma migration or new env vars
+- Bulk approve and reject only affect answers still pending manual review
+
+---
+
+## 2026-08-19 — Postgres backup script and additive restore
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. No migration, no env variable, no restart — these are operator tools, not runtime code
+3. Create the backup root once: `sudo mkdir -p /var/backups/pgdm-induction && sudo chown "$USER":"$USER" /var/backups/pgdm-induction`
+4. Take a backup **before** any seed, prune, or risky migration: `bash deploy/scripts/backup-induction-postgres.sh`
+5. Confirm it worked: `ls -lh /var/backups/pgdm-induction/<timestamp>` and `cat /var/backups/pgdm-induction/<timestamp>/MANIFEST.txt`
+6. If `induction.dump` is empty or `MANIFEST.txt` row counts look wrong, **stop** — do not run the hazardous command
+
+### Restore (only when data is missing)
+1. Preview, reads only: `cd api && npx tsx prisma/restore-from-backup.ts --dry-run /var/backups/pgdm-induction/<timestamp>`
+2. Apply, needs a typed `RESTORE` confirmation: `npx tsx prisma/restore-from-backup.ts /var/backups/pgdm-induction/<timestamp>`
+3. CloudBeaver alternative, ids already resolved: add `--emit-sql`, then run the generated `restore_remapped.sql`
+4. Same-ids alternative (empty tables only): run `induction_data_additive.sql` from the backup folder
+5. Exact snapshot, **destroys anything created after the backup**: `docker exec -i induction-postgres pg_restore -U induction -d induction --clean --if-exists < /var/backups/pgdm-induction/<timestamp>/induction.dump`
+6. After step 5 only: `npx prisma migrate deploy`
+7. Restart the API so it sees a consistent database: `pm2 restart induction-api`
+
+### Notes
+- Backup is read-only against Postgres (`pg_dump` and `SELECT`); it never seeds, migrates, or deletes
+- `restore-from-backup.ts` only inserts missing rows — it never deletes or overwrites, so a fresh admin, the ghost student, and seeded groups all survive
+- Deleted rows come back with their original ids, so quizzes, attempts and responses reattach correctly
+- **A row that was deleted and then recreated under the same natural key keeps the new values.** `prisma:wipe:seed` deletes all `system_settings` and recreates the keys with defaults, so customised settings are *not* restored — compare `tables/system_settings.json` by hand if settings mattered
+- `prisma:wipe:seed` also recreates groups and specializations with new uuids; the restore matches them on name/code/email and rewrites child ids, which the plain SQL file cannot do
+- **Uploaded media is not in Postgres.** Back it up separately: `tar -C <app>/api -czf /var/backups/pgdm-induction/<timestamp>/media.tgz media`
+- If the dry run lists ambiguous rows, resolve them before restoring; an ambiguous group or student can abort the whole restore on a foreign key (nothing is written — it runs in one transaction)
+- Backups hold student PII and password hashes: keep them under `/var/backups`, never in the repo
+- New npm script: `npm run prisma:restore-backup -- <backup-dir>`
+
+---
+
+## 2026-08-19 — Rename wipe seed npm script
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. No migrate, env, or restart required for this rename
+
+### Notes
+- Destructive local/reset seed is now `npm run prisma:wipe:seed` (was `npm run prisma:seed`)
+- Additive scripts are unchanged (`prisma:seed:production`, `prisma:seed:ghost`, etc.)
+- Do not run `prisma:wipe:seed` on production
+
+---
+
+## 2026-08-19 — Ghost student email and password from env
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Set both in the API env file:
+   - `GHOST_STUDENT_EMAIL=<login-email>`
+   - `GHOST_STUDENT_PASSWORD=<login-password>`
+4. Apply (does **not** wipe data): `NODE_ENV=production npm run prisma:seed:ghost`
+   - Or re-run `NODE_ENV=production npm run prisma:seed:production` if catalog seed is still needed
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No migration
+- Changing these values and re-running the ghost seed updates the existing ghost account and invalidates its old sessions
+- Do not run `npm run prisma:wipe:seed` on production (that wipe script)
+
+---
+
+## 2026-08-19 — Additive production seed and ghost student
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Add `GHOST_STUDENT_EMAIL=<value>` and `GHOST_STUDENT_PASSWORD=<value>` to the API env on the VPS (required for production ghost seed)
+5. Additive catalog + ghost student (does **not** wipe data): `npm run prisma:seed:production`
+6. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Ghost login comes from `GHOST_STUDENT_EMAIL` and `GHOST_STUDENT_PASSWORD` (both required in production)
+- The ghost student can use the student app but is omitted from reports, attendance admin stats/exports, leaderboards, occupancy, and mentor rosters
+- Admins see the account in Students with a Test badge
+- Individual additive scripts: `prisma:seed:specializations`, `prisma:seed:groups`, `prisma:seed:settings`, `prisma:seed:quiz`, `prisma:seed:ghost`
+
+---
+
+## 2026-08-19 — Group score toggle, in-place exports, attendance roster group
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New quiz field `countsForGroupLeaderboard` defaults to on for existing quizzes
+- Turning it off excludes that quiz from daily and overall group totals without deleting attempts
+- Student and admin leaderboard pages refresh about every 15 seconds
+- No new env vars
+
+---
+
+## 2026-08-19 — Admin toggles for student leaderboard visibility
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+6. In `admin/`: `npm ci && npm run build`
+7. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No Prisma migration and no new env vars
+- New settings keys `studentLeaderboardEnabled` and `studentGroupLeaderboardEnabled` default to on until saved in Admin → Settings
+- Admin/mentor leaderboards are not affected
+- Changing a student's group invalidates overall leaderboard cache so group ranks update immediately
+
+---
+
+## 2026-08-19 — Student college field and admin college catalog
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Add colleges in Admin → Management → Colleges before new students can register
+- Existing students without a college are sent to profile setup after login and cannot use the student portal until they select one
+- Seed/reset does not create colleges
+
+---
+
+
 
 **Apps affected:** api, admin
 
@@ -147,3 +710,45 @@
 - Mentors sign in on the same admin login page; role comes from the account
 - Migration seeds one Daily Mentor Dashboard field: “Daily group observation”
 - After migrate, existing activities keep `maxMarks`; split caps are backfilled from type (`individual` / `group`)
+
+---
+
+## 2026-08-20 — Break leaderboard score ties by submission time
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new environment variables, dependencies, or Prisma migration
+- Existing quiz submission timestamps apply automatically when leaderboards are next requested
+
+---
+
+## 2026-08-20 — Display shared ranks on the student podium
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, dependencies, environment variables, or Prisma migration
+
+---
+
+## 2026-08-20 — Assign unique sequential leaderboard ranks
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new environment variables, dependencies, Prisma migration, or frontend rebuild
+- Leaderboards recalculate as sequential ranks on the next request

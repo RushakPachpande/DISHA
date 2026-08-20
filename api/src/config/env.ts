@@ -18,8 +18,8 @@ const envSchema = z.object({
   CORS_ALLOW_PRIVATE_NETWORK: z.coerce.boolean().default(true),
   DEV_PRUNE_PASSWORD: z.string().optional(),
   CLOUDBEAVER_UPSTREAM: z.string().url().default('http://127.0.0.1:8978'),
-  OPENAI_API_KEY: z.string().optional(),
-  OPENAI_MODEL: z.string().min(1).default('gpt-4o-mini'),
+  OPENROUTER_API_KEY: z.string().optional(),
+  OPENROUTER_MODEL: z.string().min(1).default('openai/gpt-oss-20b:free'),
   REFLECTION_MATCH_THRESHOLD: z.coerce.number().min(0).max(100).default(70),
 });
 

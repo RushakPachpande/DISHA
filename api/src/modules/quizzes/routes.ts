@@ -10,6 +10,9 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { quizResultsExport } from '../../lib/quiz-export.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
+import { writeAudit } from '../../lib/audit.js';
+import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import {
   ensureQuestionsMediaDir,
@@ -71,6 +74,7 @@ const quizSchema = z.object({
   overallLeaderboardVisible: z.boolean().optional(),
   dailyGroupLeaderboardVisible: z.boolean().optional(),
   overallGroupLeaderboardVisible: z.boolean().optional(),
+  countsForGroupLeaderboard: z.boolean().optional(),
   status: z.enum(['draft', 'published', 'closed']).optional(),
 });
 
@@ -390,6 +394,7 @@ quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), asy
         overallLeaderboardVisible: body.overallLeaderboardVisible ?? true,
         dailyGroupLeaderboardVisible: body.dailyGroupLeaderboardVisible ?? true,
         overallGroupLeaderboardVisible: body.overallGroupLeaderboardVisible ?? true,
+        countsForGroupLeaderboard: body.countsForGroupLeaderboard ?? true,
         status: body.status ?? 'draft',
       },
     });
@@ -467,11 +472,52 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.p
         ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
       },
     });
+    invalidateOverallIndividualCache();
     res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }
 });
+
+quizzesRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Quiz id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const quiz = await prisma.quiz.findUnique({
+        where: { id },
+        include: { _count: { select: { questions: true, attempts: true } } },
+      });
+      if (!quiz) throw new AppError(404, 'Quiz not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'quiz.delete',
+        entityType: 'Quiz',
+        entityId: id,
+        metadata: {
+          name: quiz.name,
+          status: quiz.status,
+          questionCount: quiz._count.questions,
+          attemptCount: quiz._count.attempts,
+        },
+      });
+      await prisma.$transaction(async (tx) => {
+        await tx.studentResponse.deleteMany({ where: { question: { quizId: id } } });
+        await tx.quiz.delete({ where: { id } });
+      });
+      invalidateOverallIndividualCache();
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, validateBody(questionSchema), async (req, res, next) => {
   try {

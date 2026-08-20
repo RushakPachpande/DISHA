@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Pencil, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -43,6 +44,7 @@ import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 import { calendarYmd, formatDisplayDate, todayYmd } from '@/lib/format-datetime';
+import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
 
 type Activity = {
@@ -351,9 +353,20 @@ export function ActivitiesPage() {
                       <TableCell>{a.scoreCount ?? 0}</TableCell>
                       <TableCell>{statusBadge(a.status)}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
-                          <Pencil className="size-4" />
-                        </Button>
+                        <div className="flex items-center">
+                          <FormatExportMenu
+                            ariaLabel={`Export ${a.name}`}
+                            onExport={(format) =>
+                              downloadApiBlob(
+                                `/api/activities/${a.id}/export?format=${format}`,
+                                `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
+                              )
+                            }
+                          />
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
+                            <Pencil className="size-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -390,9 +403,20 @@ export function ActivitiesPage() {
               </button>
               <div className="mt-2 flex items-center justify-between text-sm">
                 <span>{a.scoreCount ?? 0} scored</span>
-                <Button size="sm" variant="outline" onClick={() => openEdit(a)}>
-                  Edit
-                </Button>
+                <div className="flex items-center gap-1">
+                  <FormatExportMenu
+                    ariaLabel={`Export ${a.name}`}
+                    onExport={(format) =>
+                      downloadApiBlob(
+                        `/api/activities/${a.id}/export?format=${format}`,
+                        `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
+                      )
+                    }
+                  />
+                  <Button size="sm" variant="outline" onClick={() => openEdit(a)}>
+                    Edit
+                  </Button>
+                </div>
               </div>
             </RecordCard>
           ))]}

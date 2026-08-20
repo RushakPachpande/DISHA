@@ -535,7 +535,7 @@ If you wiped the DB and need seed data (admins, etc.), run the project’s docum
 
 ```bash
 # Only if you intentionally want seed data on a fresh DB:
-# npm run prisma:seed
+# npm run prisma:wipe:seed
 ```
 
 Local smoke before Nginx (optional):

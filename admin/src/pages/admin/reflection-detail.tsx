@@ -1,10 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Download, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
+import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,6 +48,7 @@ type Reflection = {
   endsAt: string;
   startTime?: string;
   endTime?: string;
+  evaluationEnabled: boolean;
   questions: Question[];
   _count: { questions: number; submissions: number };
 };
@@ -81,6 +91,16 @@ function parseTime(value: string): Date | null {
   return d;
 }
 
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.click();
+  });
+}
+
 async function downloadExport(id: string, title: string, formatType: 'xlsx' | 'csv') {
   const blob = await api<Blob>(`/api/reflections/admin/${id}/export?format=${formatType}`);
   const url = URL.createObjectURL(blob);
@@ -93,6 +113,7 @@ async function downloadExport(id: string, title: string, formatType: 'xlsx' | 'c
 
 export function ReflectionDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['reflection', id],
@@ -112,6 +133,7 @@ export function ReflectionDetailPage() {
   const [scheduledDate, setScheduledDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [evaluationEnabled, setEvaluationEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
   const [questionText, setQuestionText] = useState('');
   const [expectedAnswer, setExpectedAnswer] = useState('');
@@ -119,10 +141,21 @@ export function ReflectionDetailPage() {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [bulkDecision, setBulkDecision] = useState<'approved' | 'rejected' | null>(null);
+  const [bulkReviewing, setBulkReviewing] = useState(false);
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    kind: 'success' | 'warning' | 'error';
+    title: string;
+    summary: string;
+    created?: number;
+    issues: string[];
+  } | null>(null);
 
   useEffect(() => {
     if (!reflection) return;
@@ -130,6 +163,7 @@ export function ReflectionDetailPage() {
     setScheduledDate(calendarYmd(reflection.scheduledDate));
     setStartTime(reflection.startTime || formatTimeHm(reflection.startsAt));
     setEndTime(reflection.endTime || formatTimeHm(reflection.endsAt));
+    setEvaluationEnabled(reflection.evaluationEnabled !== false);
   }, [reflection]);
 
   async function saveDetails(e: FormEvent) {
@@ -160,6 +194,7 @@ export function ReflectionDetailPage() {
           endTime,
           startsAt,
           endsAt,
+          evaluationEnabled,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
@@ -176,7 +211,7 @@ export function ReflectionDetailPage() {
     if (!id) return;
     const nextErrors: Record<string, string> = {};
     if (!questionText.trim()) nextErrors.questionText = 'Question text is required.';
-    if (!expectedAnswer.trim()) nextErrors.expectedAnswer = 'Expected answer is required.';
+    if (evaluationEnabled && !expectedAnswer.trim()) nextErrors.expectedAnswer = 'Expected answer is required.';
     setQuestionErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setAdding(true);
@@ -211,6 +246,55 @@ export function ReflectionDetailPage() {
     }
   }
 
+  async function importQuestions(file: File) {
+    if (!id) return;
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api<{ created: number; issues: string[] }>(`/api/reflections/${id}/import`, {
+        method: 'POST',
+        body: fd,
+      });
+      await qc.invalidateQueries({ queryKey: ['reflection', id] });
+      const kind = res.created === 0 ? 'error' : res.issues.length ? 'warning' : 'success';
+      setImportResult({
+        kind,
+        title: kind === 'success' ? 'Import complete' : kind === 'warning' ? 'Imported with issues' : 'Import failed',
+        summary:
+          res.created === 0
+            ? 'No questions were created for this reflection.'
+            : `Added ${res.created} question${res.created === 1 ? '' : 's'}.`,
+        created: res.created,
+        issues: res.issues,
+      });
+    } catch (err) {
+      setImportResult({
+        kind: 'error',
+        title: 'Import failed',
+        summary: err instanceof ApiError ? err.message : 'Could not import questions',
+        issues: [],
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function onSampleDownload() {
+    if (!id) return;
+    try {
+      const blob = await api<Blob>(`/api/reflections/${id}/questions/sample.xlsx`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'reflection-questions-sample.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not download sample');
+    }
+  }
+
   async function reviewAnswer(answerId: string, decision: 'approved' | 'rejected') {
     if (!id) return;
     setReviewingId(answerId);
@@ -228,6 +312,28 @@ export function ReflectionDetailPage() {
     }
   }
 
+  async function reviewAllAnswers() {
+    if (!id || !bulkDecision) return;
+    setBulkReviewing(true);
+    try {
+      const result = await api<{ updated: number }>(`/api/reflections/admin/${id}/reviews/bulk`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: bulkDecision }),
+      });
+      toast.success(
+        `${result.updated} pending ${result.updated === 1 ? 'answer' : 'answers'} ${
+          bulkDecision === 'approved' ? 'approved' : 'rejected'
+        }`,
+      );
+      setBulkDecision(null);
+      await qc.invalidateQueries({ queryKey: ['reflection-responses', id] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Bulk review failed');
+    } finally {
+      setBulkReviewing(false);
+    }
+  }
+
   async function removeQuestion() {
     if (!id || !deleteId) return;
     try {
@@ -237,6 +343,25 @@ export function ReflectionDetailPage() {
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    }
+  }
+
+  async function deleteReflection(password: string) {
+    if (!id || !reflection) return;
+    setDeleting(true);
+    try {
+      await api(`/api/reflections/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Reflection deleted');
+      setDeleteOpen(false);
+      await qc.invalidateQueries({ queryKey: ['reflections'] });
+      navigate('/admin/reflections');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -261,29 +386,24 @@ export function ReflectionDetailPage() {
         title={reflection.title}
         description={formatDisplayDateTimeRange(reflection.startsAt, reflection.endsAt)}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>
               <Link to="/admin/reflections">
                 <ArrowLeft />
                 Back
               </Link>
             </Button>
+            <FormatExportButtons
+              disabled={submissions.length === 0}
+              onExport={(formatType) => downloadExport(reflection.id, reflection.title, formatType)}
+            />
             <Button
               variant="outline"
-              disabled={exporting || submissions.length === 0}
-              onClick={async () => {
-                setExporting(true);
-                try {
-                  await downloadExport(reflection.id, reflection.title, 'xlsx');
-                } catch (err) {
-                  toast.error(err instanceof ApiError ? err.message : 'Export failed');
-                } finally {
-                  setExporting(false);
-                }
-              }}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
             >
-              {exporting ? <Spinner data-icon="inline-start" /> : <Download />}
-              Export
+              <Trash2 className="size-4" />
+              Delete permanently
             </Button>
           </div>
         }
@@ -345,13 +465,47 @@ export function ReflectionDetailPage() {
               {saving ? <Spinner data-icon="inline-start" /> : null}
               {saving ? 'Saving schedule…' : 'Save schedule'}
             </Button>
+            <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+              <span>
+                <span className="font-medium">Evaluate answers</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  When off, expected answers are optional and submissions are accepted without AI review.
+                </span>
+              </span>
+              <Switch
+                checked={evaluationEnabled}
+                onCheckedChange={setEvaluationEnabled}
+                disabled={saving}
+              />
+            </label>
           </form>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Questions</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={importing}
+              onClick={() =>
+                void pickFile(
+                  '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+                ).then((file) => {
+                  if (file) void importQuestions(file);
+                })
+              }
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+              Import
+            </Button>
+            <Button type="button" variant="outline" onClick={() => void onSampleDownload()}>
+              <Download className="size-4" />
+              Sample Excel
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <form className="flex flex-col gap-3" onSubmit={addQuestion}>
@@ -369,7 +523,9 @@ export function ReflectionDetailPage() {
               {questionErrors.questionText ? <p className="text-sm text-destructive">{questionErrors.questionText}</p> : null}
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="expected-answer">Expected answer</Label>
+              <Label htmlFor="expected-answer">
+                Expected answer{evaluationEnabled ? '' : ' (optional)'}
+              </Label>
               <Textarea
                 id="expected-answer"
                 value={expectedAnswer}
@@ -438,10 +594,27 @@ export function ReflectionDetailPage() {
         </CardContent>
       </Card>
 
-      {pendingReviews.length > 0 ? (
+      {evaluationEnabled && pendingReviews.length > 0 ? (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
             <CardTitle>Pending review</CardTitle>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={bulkReviewing || reviewingId !== null}
+                onClick={() => setBulkDecision('approved')}
+              >
+                Approve all
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={bulkReviewing || reviewingId !== null}
+                onClick={() => setBulkDecision('rejected')}
+              >
+                Reject all
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {pendingReviews.map((item) => (
@@ -461,7 +634,7 @@ export function ReflectionDetailPage() {
                 <div className="flex gap-2">
                   <Button
                     size="sm"
-                    disabled={reviewingId === item.answer.id}
+                    disabled={bulkReviewing || reviewingId === item.answer.id}
                     onClick={() => void reviewAnswer(item.answer.id, 'approved')}
                   >
                     {reviewingId === item.answer.id ? <Spinner data-icon="inline-start" /> : null}
@@ -470,7 +643,7 @@ export function ReflectionDetailPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={reviewingId === item.answer.id}
+                    disabled={bulkReviewing || reviewingId === item.answer.id}
                     onClick={() => void reviewAnswer(item.answer.id, 'rejected')}
                   >
                     Reject
@@ -558,6 +731,52 @@ export function ReflectionDetailPage() {
         variant="destructive"
         onConfirm={() => void removeQuestion()}
       />
+      <DeleteUserDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        kind="reflection"
+        name={reflection.title}
+        loading={deleting}
+        onConfirm={(password) => void deleteReflection(password)}
+      />
+      <ConfirmDialog
+        open={bulkDecision !== null}
+        onOpenChange={(open) => {
+          if (!open && !bulkReviewing) setBulkDecision(null);
+        }}
+        title={`${bulkDecision === 'approved' ? 'Approve' : 'Reject'} all pending answers?`}
+        description={`${pendingReviews.length} pending ${
+          pendingReviews.length === 1 ? 'answer' : 'answers'
+        } will be ${bulkDecision === 'approved' ? 'approved' : 'rejected'}. Auto-passed and already reviewed answers will not change.`}
+        confirmLabel={bulkDecision === 'approved' ? 'Approve all' : 'Reject all'}
+        variant={bulkDecision === 'rejected' ? 'destructive' : 'default'}
+        loading={bulkReviewing}
+        onConfirm={() => void reviewAllAnswers()}
+      />
+      <Dialog open={!!importResult} onOpenChange={(open) => !open && setImportResult(null)}>
+        <DialogContent>
+          {importResult ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{importResult.title}</DialogTitle>
+                <DialogDescription>{importResult.summary}</DialogDescription>
+              </DialogHeader>
+              {importResult.created != null ? (
+                <p className="text-sm text-muted-foreground">{importResult.created} created</p>
+              ) : null}
+              {importResult.issues.length > 0 ? (
+                <ul className="max-h-60 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
+                  {importResult.issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

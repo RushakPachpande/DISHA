@@ -1,10 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Download, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -214,6 +214,7 @@ function formatSessionDate(value: string) {
 }
 
 export function AttendancePage() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -284,11 +285,14 @@ export function AttendancePage() {
     }
   }
 
-  async function onDeleteConfirm() {
+  async function onDeleteConfirm(password: string) {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await api(`/api/attendance/admin/${deleteTarget.id}`, { method: 'DELETE' });
+      await api(`/api/attendance/admin/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       toast.success('Attendance session deleted');
       setDeleteTarget(null);
@@ -299,11 +303,15 @@ export function AttendancePage() {
     }
   }
 
-  async function onBulkDeleteConfirm() {
+  async function onBulkDeleteConfirm(password: string) {
     const ids = [...selection.selectedIds];
     setDeleting(true);
     try {
-      await Promise.all(ids.map((id) => api(`/api/attendance/admin/${id}`, { method: 'DELETE' })));
+      await Promise.all(
+        ids.map((id) =>
+          api(`/api/attendance/admin/${id}`, { method: 'DELETE', body: JSON.stringify({ password }) }),
+        ),
+      );
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       toast.success(`Deleted ${ids.length} session${ids.length === 1 ? '' : 's'}`);
       selection.clear();
@@ -378,7 +386,7 @@ export function AttendancePage() {
         <TableSelectBar selection={selection}>
           <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
             <Trash2 className="size-4" />
-            <span className="hidden sm:inline">Delete</span>
+            Delete
           </Button>
         </TableSelectBar>
         <ResponsiveRecordList
@@ -395,13 +403,17 @@ export function AttendancePage() {
                     <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <TableHead></TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {rows.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell>
+                    <TableRow
+                      key={s.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/admin/attendance/${s.id}`)}
+                    >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <Checkbox
                           checked={selection.selectedIds.has(s.id)}
                           onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
@@ -417,7 +429,7 @@ export function AttendancePage() {
                         <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
                       </TableCell>
                       <TableCell>{s.presentCount}</TableCell>
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end gap-1">
                           <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
                             <Pencil />
@@ -446,14 +458,16 @@ export function AttendancePage() {
             <>
               <TableSelectPageLabel selection={selection} entityLabel="sessions" />
               {rows.map((s) => (
-            <RecordCard key={s.id}>
+            <RecordCard key={s.id} onClick={() => navigate(`/admin/attendance/${s.id}`)}>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Checkbox
-                    checked={selection.selectedIds.has(s.id)}
-                    onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                    aria-label={`Select ${s.name}`}
-                  />
+                  <span onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selection.selectedIds.has(s.id)}
+                      onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                      aria-label={`Select ${s.name}`}
+                    />
+                  </span>
                   <p className="font-medium">{s.name}</p>
                 </div>
                 <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
@@ -463,7 +477,7 @@ export function AttendancePage() {
                 {formatDisplayTimeRange(s.startsAt, s.endsAt)}
               </p>
               <p className="text-xs text-muted-foreground">{s.presentCount} present</p>
-              <div className="flex gap-2">
+              <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                 <Button size="sm" asChild>
                   <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
                 </Button>
@@ -559,36 +573,26 @@ export function AttendancePage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
+      <DeleteUserDialog
         open={!!deleteTarget}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open && !deleting) setDeleteTarget(null);
         }}
-        title="Delete attendance session?"
-        description={
-          deleteTarget ? (
-            <>
-              Permanently delete <span className="font-medium">{deleteTarget.name}</span>? This removes the session
-              and all {deleteTarget.presentCount} present record{deleteTarget.presentCount === 1 ? '' : 's'} for it.
-              Reports and Excel/CSV exports will no longer include these records. This cannot be undone.
-            </>
-          ) : null
-        }
-        confirmLabel="Delete session"
-        variant="destructive"
+        kind="attendance"
+        name={deleteTarget?.name ?? ''}
         loading={deleting}
-        onConfirm={() => void onDeleteConfirm()}
+        onConfirm={(password) => void onDeleteConfirm(password)}
       />
 
-      <ConfirmDialog
+      <DeleteUserDialog
         open={bulkDeleteOpen}
-        onOpenChange={setBulkDeleteOpen}
-        title="Delete selected sessions?"
-        description={`${selection.selectedCount} attendance session${selection.selectedCount === 1 ? '' : 's'} and every present record for them will be permanently deleted. Reports and Excel/CSV exports will no longer include those records. This cannot be undone.`}
-        confirmLabel="Delete sessions"
-        variant="destructive"
+        onOpenChange={(open) => {
+          if (!open && !deleting) setBulkDeleteOpen(false);
+        }}
+        kind="attendance"
+        name={`${selection.selectedCount} selected session${selection.selectedCount === 1 ? '' : 's'}`}
         loading={deleting}
-        onConfirm={() => void onBulkDeleteConfirm()}
+        onConfirm={(password) => void onBulkDeleteConfirm(password)}
       />
     </div>
   );

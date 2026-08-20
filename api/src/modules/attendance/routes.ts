@@ -11,6 +11,7 @@ import { assertDevMode } from '../../lib/dev-prune.js';
 import {
   encodeAttendanceQrPayload,
   newAttendanceToken,
+  adminMarkAttendance,
   attendanceAdminStatus,
   serializeAdminSession,
   sessionIsToday,
@@ -20,9 +21,13 @@ import {
   studentAttendanceDeepLink,
   studentAttendanceHistory,
   validateAndMark,
-  assertSessionIsToday,
+  issueAttendanceQrDisplay,
+  deactivateAttendanceSession,
 } from '../../lib/attendance.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
+import { realPresentAttendanceWhere } from '../../lib/real-student.js';
+import { writeAudit } from '../../lib/audit.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
@@ -44,6 +49,11 @@ const markSchema = z.object({
   longitude: z.number(),
   accuracy: z.number().optional(),
 });
+
+const activateSchema = z.preprocess(
+  (value) => (value && typeof value === 'object' ? value : {}),
+  z.object({ rotate: z.boolean().optional() }),
+);
 
 export const attendanceRouter = Router();
 
@@ -82,7 +92,7 @@ attendanceRouter.post(
 attendanceRouter.get('/admin', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const sessions = await prisma.attendanceSession.findMany({
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
       orderBy: [{ date: 'desc' }, { startsAt: 'asc' }],
     });
     res.json({ sessions: sessions.map((s) => serializeAdminSession(s)) });
@@ -121,11 +131,15 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, validateBody(ses
   try {
     const existing = await prisma.attendanceSession.findUnique({
       where: { id: req.params.id },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
     });
     if (!existing) throw new AppError(404, 'Session not found');
     const body = req.body as z.infer<typeof sessionSchema>;
     const { date, startsAt, endsAt } = sessionTimesFromInput(body);
+    const deactivateOffDay = !sessionIsToday(date) && existing.active;
+    if (deactivateOffDay) {
+      await prisma.attendanceQrToken.deleteMany({ where: { sessionId: existing.id } });
+    }
     const updated = await prisma.attendanceSession.update({
       where: { id: existing.id },
       data: {
@@ -134,9 +148,9 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, validateBody(ses
         startsAt,
         endsAt,
         qrExpiresAt: endsAt,
-        ...(!sessionIsToday(date) && existing.active ? { active: false } : {}),
+        ...(deactivateOffDay ? { active: false } : {}),
       },
-      include: { _count: { select: { records: true } } },
+      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
     });
     res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
@@ -144,70 +158,89 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, validateBody(ses
   }
 });
 
-attendanceRouter.post('/admin/:id/activate', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const session = await prisma.attendanceSession.findUnique({
-      where: { id: req.params.id },
-      include: { _count: { select: { records: true } } },
-    });
-    if (!session) throw new AppError(404, 'Session not found');
-    assertSessionIsToday(session.date, 'activated');
-    await prisma.attendanceSession.updateMany({
-      where: { id: { not: session.id }, active: true },
-      data: { active: false },
-    });
-    const token = newAttendanceToken();
-    const updated = await prisma.attendanceSession.update({
-      where: { id: session.id },
-      data: {
-        active: true,
-        qrTokenHash: hashToken(token),
-        qrExpiresAt: session.endsAt,
-      },
-      include: { _count: { select: { records: true } } },
-    });
-    const qrDataUrl = await QRCode.toDataURL(encodeAttendanceQrPayload(updated, token), {
-      margin: 1,
-      width: 1024,
-      errorCorrectionLevel: 'M',
-    });
-    res.json({
-      session: serializeAdminSession(updated),
-      token,
-      qrDataUrl,
-      deepLink: studentAttendanceDeepLink(),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+async function qrDisplayResponse(
+  session: Parameters<typeof encodeAttendanceQrPayload>[0] & { id: string; active: boolean; _count?: { records: number } },
+  token: string,
+) {
+  const qrDataUrl = await QRCode.toDataURL(encodeAttendanceQrPayload(session, token), {
+    margin: 1,
+    width: 1024,
+    errorCorrectionLevel: 'M',
+  });
+  return {
+    session: serializeAdminSession(session),
+    token,
+    qrDataUrl,
+    deepLink: studentAttendanceDeepLink(),
+  };
+}
+
+attendanceRouter.post(
+  '/admin/:id/activate',
+  requireAuth,
+  requireAdmin,
+  validateBody(activateSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const sessionId = req.params.id;
+      if (!sessionId) throw new AppError(400, 'Session id is required');
+      const rotate = Boolean((req.body as { rotate?: boolean }).rotate);
+      const issued = await issueAttendanceQrDisplay({
+        sessionId,
+        adminId: req.auth!.sub,
+        rotate,
+      });
+      res.json(await qrDisplayResponse(issued.session, issued.token));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 attendanceRouter.post('/admin/:id/deactivate', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const updated = await prisma.attendanceSession.update({
-      where: { id: req.params.id },
-      data: { active: false },
-      include: { _count: { select: { records: true } } },
-    });
+    const sessionId = req.params.id;
+    if (!sessionId) throw new AppError(400, 'Session id is required');
+    const updated = await deactivateAttendanceSession(sessionId);
     res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
     next(err);
   }
 });
 
-attendanceRouter.delete('/admin/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const session = await prisma.attendanceSession.findUnique({
-      where: { id: req.params.id },
-      include: { _count: { select: { records: true } } },
-    });
-    if (!session) throw new AppError(404, 'Session not found');
-    await prisma.attendanceSession.delete({ where: { id: session.id } });
-    res.json({ ok: true, deletedPresentCount: session._count.records });
-  } catch (err) {
-    next(err);
-  }
-});
+attendanceRouter.delete(
+  '/admin/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Session id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const session = await prisma.attendanceSession.findUnique({
+        where: { id },
+        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+      });
+      if (!session) throw new AppError(404, 'Session not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'attendance.session.delete',
+        entityType: 'AttendanceSession',
+        entityId: session.id,
+        metadata: {
+          name: session.name,
+          presentCount: session._count.records,
+        },
+      });
+      await prisma.attendanceSession.delete({ where: { id: session.id } });
+      res.json({ ok: true, deletedPresentCount: session._count.records });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req, res, next) => {
   try {
@@ -221,7 +254,7 @@ attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req,
 attendanceRouter.get('/admin/:id/records', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const records = await prisma.attendanceRecord.findMany({
-      where: { sessionId: req.params.id },
+      where: { sessionId: req.params.id, ...realPresentAttendanceWhere },
       include: { student: { select: { id: true, fullName: true, email: true, phone: true, group: true } } },
       orderBy: { scannedAt: 'asc' },
     });
@@ -243,6 +276,44 @@ attendanceRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req,
     next(err);
   }
 });
+
+attendanceRouter.put(
+  '/admin/:id/records/:studentId',
+  requireAuth,
+  requireAdmin,
+  validateBody(z.object({ status: z.enum(['present', 'absent']) })),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const sessionId = req.params.id;
+      const studentId = req.params.studentId;
+      if (!sessionId || !studentId) throw new AppError(400, 'Session and student are required');
+      const status = (req.body as { status: 'present' | 'absent' }).status;
+      const result = await adminMarkAttendance({
+        sessionId,
+        studentId,
+        adminId: req.auth!.sub,
+        status,
+      });
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'attendance.admin.mark',
+        entityType: 'AttendanceRecord',
+        entityId: `${sessionId}:${studentId}`,
+        metadata: {
+          sessionId,
+          studentId,
+          previous: result.previous,
+          status,
+          source: 'admin',
+        },
+      });
+      res.json(result.roster);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 attendanceRouter.delete(
   '/admin/:id/records/:recordId',

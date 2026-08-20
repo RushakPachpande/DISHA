@@ -2,11 +2,12 @@ import '../src/config/load-env.js';
 import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
 import bcrypt from 'bcryptjs';
-import type { QuestionType } from '../src/generated/prisma/client.js';
 import { z } from 'zod';
 import { prisma } from '../src/lib/prisma.js';
 import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
 import { combineIstDateTime, istDateOnly, istYmd } from '../src/lib/ist-date.js';
+import { SAMPLE_QUESTIONS } from './seeds/constants.js';
+import { seedGhostStudent } from './seeds/ghost-student.js';
 
 const GROUP_NAMES = [
   ['G01', 'Phoenix'],
@@ -28,82 +29,6 @@ const SPECIALIZATIONS = [
   'Marketing',
   'OSCM',
 ] as const;
-
-const SAMPLE_QUESTIONS: {
-  text: string;
-  options: string[];
-  correct: number | number[];
-  type?: QuestionType;
-}[] = [
-  {
-    text: 'Which of the following is a core function of marketing?',
-    options: ['Recruitment', 'Market research', 'Payroll', 'Auditing'],
-    correct: 1,
-  },
-  {
-    text: 'SWOT analysis includes which pair of internal factors?',
-    options: ['Strengths and Weaknesses', 'Opportunities and Threats', 'Price and Place', 'Vision and Mission'],
-    correct: 0,
-  },
-  {
-    text: 'Which statements about leadership are true? (Select all that apply)',
-    options: [
-      'Leadership can be situational',
-      'Leaders never delegate',
-      'Emotional intelligence matters',
-      'Authority equals leadership',
-    ],
-    correct: [0, 2],
-    type: 'multiple_mcq',
-  },
-  {
-    text: 'GDP stands for:',
-    options: ['Gross Domestic Product', 'General Development Plan', 'Global Debt Position', 'Gross Departmental Profit'],
-    correct: 0,
-  },
-  {
-    text: 'A break-even point is where:',
-    options: ['Profit is maximized', 'Total revenue equals total cost', 'Fixed cost is zero', 'Demand is infinite'],
-    correct: 1,
-  },
-  {
-    text: 'Which of these are elements of the marketing mix? (Select all that apply)',
-    options: ['Product', 'Price', 'Payroll', 'Promotion'],
-    correct: [0, 1, 3],
-    type: 'multiple_mcq',
-  },
-  {
-    text: 'Maslow’s hierarchy places which need at the base?',
-    options: ['Esteem', 'Self-actualization', 'Physiological', 'Belonging'],
-    correct: 2,
-  },
-  {
-    text: 'In operations, JIT stands for:',
-    options: ['Just In Time', 'Job In Transit', 'Joint Inventory Track', 'Junior Internal Transfer'],
-    correct: 0,
-  },
-  {
-    text: 'Which financial statement shows assets and liabilities?',
-    options: ['Income statement', 'Balance sheet', 'Cash budget', 'Sales forecast'],
-    correct: 1,
-  },
-  {
-    text: 'Porter’s Five Forces is used to analyse:',
-    options: ['Employee morale', 'Industry competition', 'Tax compliance', 'Warehouse layout'],
-    correct: 1,
-  },
-  {
-    text: 'Which of these are typical HR functions? (Select all that apply)',
-    options: ['Recruitment', 'Training', 'Hedging', 'Performance appraisal'],
-    correct: [0, 1, 3],
-    type: 'multiple_mcq',
-  },
-  {
-    text: 'A KPI is best described as a:',
-    options: ['Legal clause', 'Performance metric', 'Vendor contract', 'Warehouse bin'],
-    correct: 1,
-  },
-];
 
 const nameSchema = z.string().trim().min(1, 'Name is required').max(120, 'Name must be at most 120 characters');
 const emailSchema = z
@@ -241,6 +166,7 @@ async function promptAdminDetails() {
   console.log('  • one admin account (you will enter details)');
   console.log('  • 10 groups, 5 specializations, default settings');
   console.log('  • one draft Practice Quiz with sample questions');
+  console.log('  • one ghost/test student (excluded from reports)');
   console.log('');
 
   const confirm = (await promptLine('Continue and wipe the database? [y/N]: ')).trim().toLowerCase();
@@ -282,6 +208,7 @@ async function seedCatalog(admin: { name: string; email: string; password: strin
   await prisma.chairmanVideo.deleteMany();
   await prisma.group.deleteMany();
   await prisma.specialization.deleteMany();
+  await prisma.college.deleteMany();
   await prisma.adminUser.deleteMany();
   await prisma.systemSetting.deleteMany();
 
@@ -324,6 +251,7 @@ async function seedCatalog(admin: { name: string; email: string; password: strin
       overallLeaderboardVisible: true,
       dailyGroupLeaderboardVisible: true,
       overallGroupLeaderboardVisible: true,
+      countsForGroupLeaderboard: true,
       leaderboardReleasedAt: null,
     },
   });
@@ -356,12 +284,14 @@ async function main() {
   console.log('');
   console.log('Seeding…');
   const quizId = await seedCatalog(admin);
+  await seedGhostStudent();
   console.log('');
   console.log('Seed complete.');
   console.log(`Admin: ${admin.email} (${admin.name})`);
   console.log(`Groups: ${GROUP_NAMES.length}`);
   console.log(`Specializations: ${SPECIALIZATIONS.join(', ')}`);
   console.log(`Practice Quiz: ${quizId} (draft, ${SAMPLE_QUESTIONS.length} questions)`);
+  console.log('Ghost student seeded (excluded from reports; credentials from GHOST_STUDENT_EMAIL / GHOST_STUDENT_PASSWORD)');
 }
 
 main()

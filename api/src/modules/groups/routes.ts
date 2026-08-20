@@ -7,6 +7,10 @@ import { AuthedRequest, requireAdmin, requireAuth, requireStaff } from '../../mi
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { getSettings } from '../../lib/settings.js';
 import { buildGroupScoreHistory } from '../../lib/score-history.js';
+import { realStudentWhere } from '../../lib/real-student.js';
+import { writeAudit } from '../../lib/audit.js';
+import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -21,7 +25,7 @@ groupsRouter.get('/', requireAuth, async (_req, res, next) => {
   try {
     const groups = await prisma.group.findMany({
       where: { active: true },
-      include: { _count: { select: { students: true } } },
+      include: { _count: { select: { students: { where: realStudentWhere } } } },
       orderBy: { code: 'asc' },
     });
     res.json({
@@ -43,7 +47,10 @@ groupsRouter.get('/', requireAuth, async (_req, res, next) => {
 groupsRouter.get('/all', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const groups = await prisma.group.findMany({
-      include: { _count: { select: { students: true } }, students: { select: { id: true, fullName: true, email: true } } },
+      include: {
+        _count: { select: { students: { where: realStudentWhere } } },
+        students: { where: realStudentWhere, select: { id: true, fullName: true, email: true } },
+      },
       orderBy: { code: 'asc' },
     });
     res.json({
@@ -100,7 +107,7 @@ groupsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(schema.partia
     const existing = await prisma.group.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError(404, 'Group not found');
     if (req.body.capacity != null) {
-      const memberCount = await prisma.student.count({ where: { groupId: existing.id } });
+      const memberCount = await prisma.student.count({ where: { groupId: existing.id, ...realStudentWhere } });
       if (req.body.capacity < memberCount) {
         throw new AppError(400, `Capacity cannot be below current occupancy (${memberCount})`);
       }
@@ -111,3 +118,58 @@ groupsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(schema.partia
     next(err);
   }
 });
+
+groupsRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Group id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const existing = await prisma.group.findUnique({
+        where: { id },
+        include: {
+          _count: { select: { students: true } },
+          mentor: { select: { id: true, name: true, email: true } },
+        },
+      });
+      if (!existing) throw new AppError(404, 'Group not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'group.delete',
+        entityType: 'Group',
+        entityId: existing.id,
+        metadata: {
+          name: existing.name,
+          code: existing.code,
+          studentCount: existing._count.students,
+          mentorId: existing.mentor?.id ?? null,
+          mentorEmail: existing.mentor?.email ?? null,
+        },
+      });
+      await prisma.$transaction(async (tx) => {
+        await tx.student.updateMany({
+          where: { groupId: existing.id },
+          data: { groupId: null, groupSelectionLocked: false, groupSelectedAt: null },
+        });
+        await tx.adminUser.updateMany({
+          where: { groupId: existing.id },
+          data: { groupId: null },
+        });
+        await tx.group.delete({ where: { id: existing.id } });
+      });
+      invalidateOverallIndividualCache();
+      res.json({
+        ok: true,
+        unassignedStudentCount: existing._count.students,
+        unassignedMentor: Boolean(existing.mentor),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

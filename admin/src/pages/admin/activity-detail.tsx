@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import {
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
@@ -54,16 +55,6 @@ type Activity = {
   countsForLeaderboard: boolean;
   visibleToStudents: boolean;
   scoreCount?: number;
-};
-
-type EvaluationRow = {
-  id: string;
-  groupId: string;
-  groupName: string;
-  groupCode: string;
-  mentorName: string;
-  status: string;
-  submittedAt: string | null;
 };
 
 type ScoreRow = {
@@ -122,6 +113,7 @@ async function downloadBlob(path: string, filename: string) {
 
 export function ActivityDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const debouncedQ = useDebounce(q, 250);
@@ -133,6 +125,8 @@ export function ActivityDetailPage() {
   const [savingScore, setSavingScore] = useState(false);
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScoreRow | null>(null);
+  const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
+  const [deletingActivity, setDeletingActivity] = useState(false);
   const [scoreKind, setScoreKind] = useState<'individual' | 'group'>('individual');
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importing, setImporting] = useState(false);
@@ -157,7 +151,7 @@ export function ActivityDetailPage() {
     queryKey: ['activity', id],
     enabled: Boolean(id),
     queryFn: () =>
-      api<{ activity: Activity; eligibleCount: number; scoredCount: number; evaluations?: EvaluationRow[] }>(
+      api<{ activity: Activity; eligibleCount: number; scoredCount: number }>(
         `/api/activities/${id}`,
       ),
   });
@@ -300,6 +294,25 @@ export function ActivityDetailPage() {
     }
   }
 
+  async function deleteActivity(password: string) {
+    if (!id || !activity) return;
+    setDeletingActivity(true);
+    try {
+      await api(`/api/activities/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Activity deleted');
+      setDeleteActivityOpen(false);
+      await qc.invalidateQueries({ queryKey: ['activities'] });
+      navigate('/admin/activities');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeletingActivity(false);
+    }
+  }
+
   async function onImportFile() {
     if (!id) return;
     const file = await pickFile(
@@ -415,57 +428,33 @@ export function ActivityDetailPage() {
               }
             >
               <Download className="size-4" />
-              Export
+              Excel
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                void downloadBlob(
+                  `/api/activities/${id}/export?format=csv`,
+                  `${activity.name}-scores.csv`,
+                ).catch((err) =>
+                  toast.error(err instanceof ApiError ? err.message : 'Export failed'),
+                )
+              }
+            >
+              <Download className="size-4" />
+              CSV
+            </Button>
+            <Button
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setDeleteActivityOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
             </Button>
           </div>
         }
       />
-
-      {(detail.data?.evaluations ?? []).length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Group</TableHead>
-                <TableHead>Mentor</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-28" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(detail.data?.evaluations ?? []).map((ev) => (
-                <TableRow key={ev.id}>
-                  <TableCell>
-                    {ev.groupName} ({ev.groupCode})
-                  </TableCell>
-                  <TableCell>{ev.mentorName}</TableCell>
-                  <TableCell className="capitalize">{ev.status}</TableCell>
-                  <TableCell>
-                    {ev.status === 'submitted' ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          void api(`/api/mentor/activities/${id}/unlock/${ev.groupId}`, { method: 'POST' })
-                            .then(() => {
-                              toast.success(`Unlocked evaluation for ${ev.groupName}`);
-                              void qc.invalidateQueries({ queryKey: ['activity', id] });
-                            })
-                            .catch((err) =>
-                              toast.error(err instanceof ApiError ? err.message : 'Unlock failed'),
-                            )
-                        }
-                      >
-                        Unlock
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ) : null}
 
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline" className="capitalize">
@@ -936,6 +925,16 @@ export function ActivityDetailPage() {
         confirmLabel="Remove"
         variant="destructive"
         onConfirm={() => void confirmDeleteScore()}
+      />
+      <DeleteUserDialog
+        open={deleteActivityOpen}
+        onOpenChange={(open) => {
+          if (!open && !deletingActivity) setDeleteActivityOpen(false);
+        }}
+        kind="activity"
+        name={activity.name}
+        loading={deletingActivity}
+        onConfirm={(password) => void deleteActivity(password)}
       />
     </div>
   );

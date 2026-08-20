@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
+import { isStudentUser } from '@/lib/types';
 
 type GroupMember = { id: string; fullName: string };
 
@@ -44,7 +45,8 @@ type Dashboard = {
 };
 
 export function HomePage() {
-  const { user } = useAuth();
+  const { user, features } = useAuth();
+  const student = isStudentUser(user) ? user : null;
   const navigate = useNavigate();
   const [attendanceBlock, setAttendanceBlock] = useState(false);
   const q = useQuery({
@@ -52,6 +54,8 @@ export function HomePage() {
     queryFn: () => api<Dashboard>('/api/students/me/dashboard'),
   });
   const d = q.data;
+  const showRanks = features.leaderboardEnabled;
+  const showGroupRank = showRanks && features.groupLeaderboardEnabled;
 
   if (q.isPending) return <HomeSkeleton />;
   if (q.isError) {
@@ -69,10 +73,12 @@ export function HomePage() {
   return (
     <div className="enter-up flex flex-col gap-4">
       <ProgramHero
-        name={user?.fullName ?? 'student'}
+        name={student?.fullName ?? 'student'}
         groupName={d?.group?.name}
         individualRank={d?.ranks.individualRank}
         groupRank={d?.ranks.groupRank}
+        showRanks={showRanks}
+        showGroupRank={showGroupRank}
       />
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -141,7 +147,7 @@ export function HomePage() {
               <p className="font-display text-xl font-bold">{d.group.name}</p>
               <p className="text-sm text-muted-foreground">
                 {d.group.memberCount} / {d.group.capacity} members
-                {d.ranks.groupRank ? ` · Rank #${d.ranks.groupRank}` : ''}
+                {showGroupRank && d.ranks.groupRank ? ` · Rank #${d.ranks.groupRank}` : ''}
               </p>
               {d.group.members.length > 0 ? (
                 <ul className="flex flex-col gap-1.5 border-t pt-3">
@@ -170,20 +176,22 @@ export function HomePage() {
             <p className="text-sm text-muted-foreground">Choose your group to unlock group competition.</p>
           )}
         </ActionCard>
-        <ActionCard
-          icon={<Trophy />}
-          title="Your ranking"
-          footer={
-            <Button className="w-full sm:w-auto" variant="outline" asChild>
-              <Link to="/leaderboard">View leaderboard</Link>
-            </Button>
-          }
-        >
-          <p className="font-display text-2xl font-extrabold tabular-nums">
-            {d?.ranks.individualRank ? `#${d.ranks.individualRank}` : '—'}
-          </p>
-          <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
-        </ActionCard>
+        {showRanks ? (
+          <ActionCard
+            icon={<Trophy />}
+            title="Your ranking"
+            footer={
+              <Button className="w-full sm:w-auto" variant="outline" asChild>
+                <Link to="/leaderboard">View leaderboard</Link>
+              </Button>
+            }
+          >
+            <p className="font-display text-2xl font-extrabold tabular-nums">
+              {d?.ranks.individualRank ? `#${d.ranks.individualRank}` : '—'}
+            </p>
+            <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
+          </ActionCard>
+        ) : null}
       </div>
 
       {d?.performance ? (

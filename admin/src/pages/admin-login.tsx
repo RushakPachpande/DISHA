@@ -30,8 +30,8 @@ export function AdminLoginPage() {
     if (Object.keys(nextErrors).length) return;
     setBusy(true);
     try {
-      await login(email, password);
-      navigate('/admin');
+      const next = await login(email, password);
+      navigate(next.mustChangePassword ? '/admin/change-password' : '/admin');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Login failed');
     } finally {
@@ -56,7 +56,7 @@ export function AdminLoginPage() {
             <span className="text-primary">Learn</span>
           </p>
           <p className="mt-3 text-base text-muted-foreground">
-            Operational control for administrators and mentors.
+            Operational control for administrators.
           </p>
         </div>
       </div>
@@ -69,7 +69,7 @@ export function AdminLoginPage() {
           <Card>
             <CardHeader>
               <CardTitle className="font-display text-2xl">Sign in</CardTitle>
-              <CardDescription>Use your administrator or mentor credentials.</CardDescription>
+              <CardDescription>Use your administrator credentials.</CardDescription>
             </CardHeader>
             <CardContent>
               <form className="flex flex-col gap-4" onSubmit={onSubmit}>

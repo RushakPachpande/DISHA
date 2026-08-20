@@ -10,7 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/password-input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
@@ -68,25 +68,27 @@ export function ConfirmDialog({
         </div>
         <AlertDialogFooter className={cn('px-6 pb-6', requirePassword && 'flex-col items-stretch sm:flex-col')}>
           {requirePassword ? (
-            <div className="flex w-full flex-col gap-2">
+            <form className="flex w-full flex-col gap-2" autoComplete="off" onSubmit={(e) => e.preventDefault()}>
+              <input
+                type="text"
+                tabIndex={-1}
+                aria-hidden="true"
+                autoComplete="off"
+                name="prevent-username-autofill"
+                defaultValue=""
+                className="pointer-events-none absolute h-0 w-0 opacity-0"
+              />
               <Label htmlFor="induction-prune-confirm">Prune password</Label>
-              <Input
+              <PasswordInput
                 id="induction-prune-confirm"
-                name="induction-prune-confirm"
-                type="password"
+                name="admin-prune-reauth"
                 value={password}
                 onChange={(e) => onPasswordChange?.(e.target.value)}
-                autoComplete="new-password"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                data-1p-ignore=""
-                data-lpignore="true"
-                data-form-type="other"
+                disableAutofill
                 placeholder="Enter prune password"
                 disabled={loading}
               />
-            </div>
+            </form>
           ) : null}
           <div className="flex justify-end gap-2">
             <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>

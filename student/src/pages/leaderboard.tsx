@@ -134,6 +134,7 @@ function formatUpdated(iso?: string | null) {
 const ARENA_ICONS = [Trophy, Swords, Flame] as const;
 
 function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind }) {
+  const { user } = useAuth();
   const daily = period === 'daily';
   const group = kind === 'group';
   const title = group
@@ -172,7 +173,7 @@ function EmptyLeaderboardArena({ period, kind }: { period: Period; kind: Kind })
           Stay on top
         </span>
       </div>
-      {daily ? (
+      {daily && user?.role === 'student' ? (
         <Button asChild className="mt-1">
           <Link to="/quiz">
             <Zap className="size-4" />
@@ -190,10 +191,9 @@ function pendingCopy(reason?: string) {
 }
 
 function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
-  const top = rows.filter((r) => r.rank >= 1 && r.rank <= 3 && r.attempted !== false);
+  const top = rows.filter((r) => r.attempted !== false).slice(0, 3);
   if (top.length === 0) return null;
-  const byRank = (rank: number) => top.find((r) => r.rank === rank);
-  const order = [byRank(2), byRank(1), byRank(3)].filter(Boolean) as (IndividualRow | GroupRow)[];
+  const order = [top[1], top[0], top[2]].filter((row): row is IndividualRow | GroupRow => row !== undefined);
 
   return (
     <div className="mb-2 flex items-end justify-center gap-3 px-2 pt-4">
@@ -250,6 +250,86 @@ function scoreBreakdown(row: IndividualRow | GroupRow, period: Period) {
   return `Students ${row.memberPoints ?? row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
 }
 
+function rankMeta(row: IndividualRow | GroupRow, individual: boolean) {
+  if (individual) return 'studentId' in row ? (row.groupName ?? '—') : '—';
+  return 'memberCount' in row ? `${row.memberCount}` : '—';
+}
+
+function rowStatusNote(row: IndividualRow | GroupRow, period: Period) {
+  return (
+    scoreBreakdown(row, period) ??
+    ('studentId' in row && row.status === 'in_progress' ? 'In progress' : null)
+  );
+}
+
+function leaderboardColgroup(individual: boolean) {
+  return (
+    <colgroup>
+      <col className="w-12" />
+      <col />
+      <col className={individual ? 'w-28 sm:w-36' : 'w-24 sm:w-28'} />
+      <col className="w-20" />
+    </colgroup>
+  );
+}
+
+function LeaderboardRowCells({
+  row,
+  period,
+  mine,
+  individual,
+}: {
+  row: IndividualRow | GroupRow;
+  period: Period;
+  mine: boolean;
+  individual: boolean;
+}) {
+  const name = rowName(row);
+  const statusNote = rowStatusNote(row, period);
+  return (
+    <>
+      <TableCell className="px-2 text-center align-middle">
+        <span
+          className={cn(
+            'mx-auto flex size-7 items-center justify-center rounded-full text-xs font-bold',
+            row.rank <= 3 ? rankChipClass(row.rank) : 'text-sm font-semibold text-muted-foreground',
+            mine && row.rank > 3 && 'bg-primary text-primary-foreground',
+          )}
+        >
+          {row.rank}
+        </span>
+      </TableCell>
+      <TableCell className="align-middle">
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              'flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold',
+              mine && 'bg-primary/15 text-primary',
+            )}
+          >
+            {initials(name)}
+          </div>
+          <div className="min-w-0">
+            <p className={cn('font-medium wrap-break-word', mine && 'font-semibold text-foreground')}>{name}</p>
+            {statusNote ? <p className="text-xs text-muted-foreground wrap-break-word">{statusNote}</p> : null}
+          </div>
+        </div>
+      </TableCell>
+      <TableCell className="align-middle text-muted-foreground wrap-break-word">
+        {rankMeta(row, individual)}
+      </TableCell>
+      <TableCell
+        className={cn(
+          'whitespace-nowrap text-right align-middle font-semibold tabular-nums',
+          mine ? 'text-primary' : 'text-foreground',
+        )}
+      >
+        {row.score} pts
+      </TableCell>
+    </>
+  );
+}
+
 function YouBar({
   row,
   period,
@@ -259,29 +339,30 @@ function YouBar({
   period: Period;
   onOpen: () => void;
 }) {
-  const name = rowName(row);
-  const breakdown = scoreBreakdown(row, period);
+  const individual = 'studentId' in row;
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onOpen}
-      className="sticky top-0 z-10 w-full rounded-xl border border-primary/25 bg-primary/8 px-3 py-2.5 text-left shadow-xs backdrop-blur-sm transition hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      className="sticky top-0 z-10 w-full cursor-pointer overflow-hidden rounded-xl border border-primary/25 bg-primary/8 shadow-xs backdrop-blur-sm transition hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label="View your score breakdown"
     >
-      <div className="flex items-center gap-3">
-        <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold', rankChipClass(row.rank))}>
-          {row.rank}
-        </span>
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
-          {initials(name)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{name}</p>
-          <p className="text-xs text-muted-foreground">{breakdown ?? 'You'}</p>
-        </div>
-        <p className="shrink-0 text-sm font-semibold text-primary">{row.score} pts</p>
-      </div>
-    </button>
+      <Table className="table-fixed">
+        {leaderboardColgroup(individual)}
+        <TableBody>
+          <TableRow className="border-0 bg-transparent shadow-[inset_3px_0_0_0_var(--primary)] hover:bg-transparent">
+            <LeaderboardRowCells row={row} period={period} mine individual={individual} />
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 
@@ -298,77 +379,58 @@ function RankList({
   period: Period;
   onOpenSelf: () => void;
 }) {
+  const individual = rows.some((r) => 'studentId' in r);
+
   return (
-    <ul className="flex flex-col">
-      {rows.map((r) => {
-        const mine = isSelf(r, userId, groupId);
-        const name = rowName(r);
-        const breakdown = scoreBreakdown(r, period);
-        return (
-          <li
-            key={rowKey(r)}
-            className={cn(
-              'flex items-center gap-3 border-b px-1 py-3 last:border-0 max-sm:gap-2 max-sm:py-2.5',
-              mine &&
-                'cursor-pointer rounded-lg border border-primary/25 bg-primary/8 px-2 shadow-[inset_3px_0_0_0_var(--primary)] hover:bg-primary/12',
-            )}
-            onClick={mine ? onOpenSelf : undefined}
-            onKeyDown={
-              mine
-                ? (event) => {
-                    if (event.key === 'Enter' || event.key === ' ') onOpenSelf();
-                  }
-                : undefined
-            }
-            tabIndex={mine ? 0 : undefined}
-            role={mine ? 'button' : undefined}
-          >
-            <span
+    <Table className="table-fixed">
+      {leaderboardColgroup(individual)}
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="w-12 px-2 text-center">#</TableHead>
+          <TableHead>{individual ? 'Student' : 'Group'}</TableHead>
+          <TableHead>{individual ? 'Group' : 'Members'}</TableHead>
+          <TableHead className="text-right">Score</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => {
+          const mine = isSelf(r, userId, groupId);
+          return (
+            <TableRow
+              key={rowKey(r)}
               className={cn(
-                'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-                r.rank <= 3 ? rankChipClass(r.rank) : 'text-sm font-semibold text-muted-foreground',
-                mine && r.rank > 3 && 'bg-primary text-primary-foreground',
+                mine &&
+                  'cursor-pointer bg-primary/8 shadow-[inset_3px_0_0_0_var(--primary)] hover:bg-primary/12',
               )}
+              onClick={mine ? onOpenSelf : undefined}
+              onKeyDown={
+                mine
+                  ? (event) => {
+                      if (event.key === 'Enter' || event.key === ' ') onOpenSelf();
+                    }
+                  : undefined
+              }
+              tabIndex={mine ? 0 : undefined}
             >
-              {r.rank}
-            </span>
-            <div
-              className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold',
-                mine && 'bg-primary/15 text-primary',
-              )}
-            >
-              {initials(name)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className={cn('truncate text-sm font-medium', mine && 'font-semibold text-foreground')}>{name}</p>
-              {breakdown ? (
-                <p className="truncate text-xs text-muted-foreground">{breakdown}</p>
-              ) : 'groupName' in r && 'studentId' in r && r.groupName ? (
-                <p className="truncate text-xs text-muted-foreground">{r.groupName}</p>
-              ) : 'studentId' in r && r.status === 'in_progress' ? (
-                <p className="text-xs text-muted-foreground">In progress</p>
-              ) : 'memberCount' in r ? (
-                <p className="text-xs text-muted-foreground">
-                  {r.memberCount} member{r.memberCount === 1 ? '' : 's'}
-                </p>
-              ) : null}
-            </div>
-            <p className={cn('shrink-0 text-sm font-semibold', mine ? 'text-primary' : 'text-foreground')}>
-              {r.score} pts
-            </p>
-          </li>
-        );
-      })}
-    </ul>
+              <LeaderboardRowCells row={r} period={period} mine={mine} individual={individual} />
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 
 export function LeaderboardPage() {
-  const { user } = useAuth();
-  const [kind, setKind] = useState<Kind>('group');
+  const { user, features } = useAuth();
+  const groupVisible = features.groupLeaderboardEnabled;
+  const [kind, setKind] = useState<Kind>(groupVisible ? 'group' : 'individual');
   const [period, setPeriod] = useState<Period>('daily');
   const [breakdownOpen, setBreakdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!groupVisible && kind === 'group') setKind('individual');
+  }, [groupVisible, kind]);
 
   const dailyPath =
     kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
@@ -379,16 +441,18 @@ export function LeaderboardPage() {
     queryKey: ['lb', 'daily', kind],
     queryFn: () => api<Board>(dailyPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
   const overall = useQuery({
     queryKey: ['lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
+    refetchInterval: 15_000,
   });
   const scoreHistory = useQuery({
     queryKey: ['student-score-history'],
     queryFn: () => api<ScoreHistory>('/api/students/me/history'),
-    enabled: breakdownOpen,
+    enabled: breakdownOpen && user?.role === 'student',
   });
 
   const overallVisible = !isForbidden(overall.error);
@@ -413,12 +477,14 @@ export function LeaderboardPage() {
       <BrandBanner kicker="The arena" title="Compete. Climb. Conquer." icons={ARENA_ICONS} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
-          <TabsList>
-            <TabsTrigger value="individual">Individual</TabsTrigger>
-            <TabsTrigger value="group">Group</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {groupVisible ? (
+          <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
+            <TabsList>
+              <TabsTrigger value="individual">Individual</TabsTrigger>
+              <TabsTrigger value="group">Group</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
         <ToggleGroup
           type="single"
           value={period}
