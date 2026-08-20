@@ -39,6 +39,7 @@ const reviewSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
   reviewNotes: z.string().trim().max(1000).optional(),
 });
+const bulkReviewSchema = reviewSchema.pick({ decision: true });
 
 function assertWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
@@ -222,6 +223,36 @@ reflectionsRouter.patch(
         },
       });
       res.json({ answer: updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.post(
+  '/admin/:id/reviews/bulk',
+  requireAuth,
+  requireAdmin,
+  validateBody(bulkReviewSchema),
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        select: { id: true },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const body = req.body as z.infer<typeof bulkReviewSchema>;
+      const result = await prisma.reflectionAnswer.updateMany({
+        where: {
+          reviewStatus: 'pending_review',
+          submission: { reflectionId: reflection.id },
+        },
+        data: {
+          reviewStatus: body.decision,
+          reviewedAt: new Date(),
+        },
+      });
+      res.json({ updated: result.count });
     } catch (err) {
       next(err);
     }

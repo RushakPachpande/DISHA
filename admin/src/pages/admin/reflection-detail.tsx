@@ -2,9 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Download, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -119,8 +120,9 @@ export function ReflectionDetailPage() {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [bulkDecision, setBulkDecision] = useState<'approved' | 'rejected' | null>(null);
+  const [bulkReviewing, setBulkReviewing] = useState(false);
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
 
@@ -228,6 +230,28 @@ export function ReflectionDetailPage() {
     }
   }
 
+  async function reviewAllAnswers() {
+    if (!id || !bulkDecision) return;
+    setBulkReviewing(true);
+    try {
+      const result = await api<{ updated: number }>(`/api/reflections/admin/${id}/reviews/bulk`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: bulkDecision }),
+      });
+      toast.success(
+        `${result.updated} pending ${result.updated === 1 ? 'answer' : 'answers'} ${
+          bulkDecision === 'approved' ? 'approved' : 'rejected'
+        }`,
+      );
+      setBulkDecision(null);
+      await qc.invalidateQueries({ queryKey: ['reflection-responses', id] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Bulk review failed');
+    } finally {
+      setBulkReviewing(false);
+    }
+  }
+
   async function removeQuestion() {
     if (!id || !deleteId) return;
     try {
@@ -261,46 +285,17 @@ export function ReflectionDetailPage() {
         title={reflection.title}
         description={formatDisplayDateTimeRange(reflection.startsAt, reflection.endsAt)}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>
               <Link to="/admin/reflections">
                 <ArrowLeft />
                 Back
               </Link>
             </Button>
-            <Button
-              variant="outline"
-              disabled={exporting || submissions.length === 0}
-              onClick={async () => {
-                setExporting(true);
-                try {
-                  await downloadExport(reflection.id, reflection.title, 'xlsx');
-                } catch (err) {
-                  toast.error(err instanceof ApiError ? err.message : 'Export failed');
-                } finally {
-                  setExporting(false);
-                }
-              }}
-            >
-              {exporting ? <Spinner data-icon="inline-start" /> : <Download />}
-              Export submissions
-            </Button>
-            <Button
-              variant="outline"
-              disabled={exporting || submissions.length === 0}
-              onClick={async () => {
-                setExporting(true);
-                try {
-                  await downloadExport(reflection.id, reflection.title, 'csv');
-                } catch (err) {
-                  toast.error(err instanceof ApiError ? err.message : 'Export failed');
-                } finally {
-                  setExporting(false);
-                }
-              }}
-            >
-              CSV
-            </Button>
+            <FormatExportButtons
+              disabled={submissions.length === 0}
+              onExport={(formatType) => downloadExport(reflection.id, reflection.title, formatType)}
+            />
           </div>
         }
       />
@@ -456,8 +451,25 @@ export function ReflectionDetailPage() {
 
       {pendingReviews.length > 0 ? (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
             <CardTitle>Pending review</CardTitle>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={bulkReviewing || reviewingId !== null}
+                onClick={() => setBulkDecision('approved')}
+              >
+                Approve all
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={bulkReviewing || reviewingId !== null}
+                onClick={() => setBulkDecision('rejected')}
+              >
+                Reject all
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {pendingReviews.map((item) => (
@@ -477,7 +489,7 @@ export function ReflectionDetailPage() {
                 <div className="flex gap-2">
                   <Button
                     size="sm"
-                    disabled={reviewingId === item.answer.id}
+                    disabled={bulkReviewing || reviewingId === item.answer.id}
                     onClick={() => void reviewAnswer(item.answer.id, 'approved')}
                   >
                     {reviewingId === item.answer.id ? <Spinner data-icon="inline-start" /> : null}
@@ -486,7 +498,7 @@ export function ReflectionDetailPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={reviewingId === item.answer.id}
+                    disabled={bulkReviewing || reviewingId === item.answer.id}
                     onClick={() => void reviewAnswer(item.answer.id, 'rejected')}
                   >
                     Reject
@@ -573,6 +585,20 @@ export function ReflectionDetailPage() {
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => void removeQuestion()}
+      />
+      <ConfirmDialog
+        open={bulkDecision !== null}
+        onOpenChange={(open) => {
+          if (!open && !bulkReviewing) setBulkDecision(null);
+        }}
+        title={`${bulkDecision === 'approved' ? 'Approve' : 'Reject'} all pending answers?`}
+        description={`${pendingReviews.length} pending ${
+          pendingReviews.length === 1 ? 'answer' : 'answers'
+        } will be ${bulkDecision === 'approved' ? 'approved' : 'rejected'}. Auto-passed and already reviewed answers will not change.`}
+        confirmLabel={bulkDecision === 'approved' ? 'Approve all' : 'Reject all'}
+        variant={bulkDecision === 'rejected' ? 'destructive' : 'default'}
+        loading={bulkReviewing}
+        onConfirm={() => void reviewAllAnswers()}
       />
     </div>
   );

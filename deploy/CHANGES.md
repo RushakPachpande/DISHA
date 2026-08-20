@@ -1,3 +1,37 @@
+## 2026-08-20 — Migrate reflection grading to OpenRouter
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Replace `OPENAI_API_KEY` with `OPENROUTER_API_KEY=<value>` in the API environment
+3. Replace `OPENAI_MODEL` with `OPENROUTER_MODEL=openai/gpt-oss-20b:free`
+4. In `api/`: `npm ci`
+5. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Remove the obsolete `OPENAI_API_KEY` and `OPENAI_MODEL` entries after adding the OpenRouter values
+- If the OpenRouter key is missing or grading fails, reflection answers remain pending for manual review
+
+---
+
+## 2026-08-20 — Bulk review pending reflection answers
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No Prisma migration or new env vars
+- Bulk approve and reject only affect answers still pending manual review
+
+---
+
 ## 2026-08-19 — Postgres backup script and additive restore
 
 **Apps affected:** api
