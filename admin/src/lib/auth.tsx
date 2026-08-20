@@ -17,17 +17,23 @@ export type AdminUser = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor';
+  role: 'admin';
   groupId?: string | null;
   groupName?: string | null;
+  mustChangePassword?: boolean;
 };
 
 type AuthState = {
   token: string | null;
   user: AdminUser | null;
   ready: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<AdminUser>;
   logout: () => Promise<void>;
+  changePassword: (payload: {
+    currentPassword?: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => Promise<AdminUser>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -38,7 +44,7 @@ function load(): { token: string; user: AdminUser } | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { token: string; user: AdminUser };
-    if (!parsed?.token || (parsed.user?.role !== 'admin' && parsed.user?.role !== 'mentor')) {
+    if (!parsed?.token || parsed.user?.role !== 'admin') {
       sessionStorage.removeItem(STORAGE_KEY);
       return null;
     }
@@ -111,7 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (tokenRef.current && !cancelled) {
         try {
           const me = await api<{ user: AdminUser }>('/api/auth/me');
-          if (!cancelled && tokenRef.current) persist(tokenRef.current, me.user);
+          if (!cancelled && tokenRef.current) {
+            if (me.user.role !== 'admin') clear();
+            else persist(tokenRef.current, me.user);
+          }
         } catch {
           if (!cancelled) clear();
         }
@@ -132,6 +141,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       clearQueryCache();
       persist(data.token, data.user);
+      return data.user;
+    },
+    [persist],
+  );
+
+  const changePassword = useCallback(
+    async (payload: { currentPassword?: string; newPassword: string; confirmPassword: string }) => {
+      const data = await api<{ token: string; user: AdminUser }>('/api/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      persist(data.token, data.user);
+      return data.user;
     },
     [persist],
   );
@@ -145,7 +167,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clear();
   }, [clear]);
 
-  const value = useMemo(() => ({ token, user, ready, login, logout }), [token, user, ready, login, logout]);
+  const value = useMemo(
+    () => ({ token, user, ready, login, logout, changePassword }),
+    [token, user, ready, login, logout, changePassword],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

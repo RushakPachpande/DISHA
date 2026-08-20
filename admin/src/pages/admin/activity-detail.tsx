@@ -56,16 +56,6 @@ type Activity = {
   scoreCount?: number;
 };
 
-type EvaluationRow = {
-  id: string;
-  groupId: string;
-  groupName: string;
-  groupCode: string;
-  mentorName: string;
-  status: string;
-  submittedAt: string | null;
-};
-
 type ScoreRow = {
   entityId: string;
   identifier: string;
@@ -157,7 +147,7 @@ export function ActivityDetailPage() {
     queryKey: ['activity', id],
     enabled: Boolean(id),
     queryFn: () =>
-      api<{ activity: Activity; eligibleCount: number; scoredCount: number; evaluations?: EvaluationRow[] }>(
+      api<{ activity: Activity; eligibleCount: number; scoredCount: number }>(
         `/api/activities/${id}`,
       ),
   });
@@ -434,52 +424,6 @@ export function ActivityDetailPage() {
           </div>
         }
       />
-
-      {(detail.data?.evaluations ?? []).length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Group</TableHead>
-                <TableHead>Mentor</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-28" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(detail.data?.evaluations ?? []).map((ev) => (
-                <TableRow key={ev.id}>
-                  <TableCell>
-                    {ev.groupName} ({ev.groupCode})
-                  </TableCell>
-                  <TableCell>{ev.mentorName}</TableCell>
-                  <TableCell className="capitalize">{ev.status}</TableCell>
-                  <TableCell>
-                    {ev.status === 'submitted' ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          void api(`/api/mentor/activities/${id}/unlock/${ev.groupId}`, { method: 'POST' })
-                            .then(() => {
-                              toast.success(`Unlocked evaluation for ${ev.groupName}`);
-                              void qc.invalidateQueries({ queryKey: ['activity', id] });
-                            })
-                            .catch((err) =>
-                              toast.error(err instanceof ApiError ? err.message : 'Unlock failed'),
-                            )
-                        }
-                      >
-                        Unlock
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ) : null}
 
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline" className="capitalize">

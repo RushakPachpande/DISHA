@@ -7,7 +7,7 @@ import { istDayBounds, istYmd, istDisplayDate, istDisplayDateTime } from '../../
 import { pickLiveOrLatestSession } from '../../lib/attendance.js';
 import { attemptCorrectWrong } from '../../lib/quiz-export.js';
 import { reviewStatusLabel } from '../../lib/reflection-grading.js';
-import { realActiveStudentWhere, realAttendanceRecordWhere, realStudentWhere } from '../../lib/real-student.js';
+import { realActiveStudentWhere, realPresentAttendanceWhere, realStudentWhere } from '../../lib/real-student.js';
 
 export const reportsRouter = Router();
 
@@ -56,7 +56,7 @@ async function studentRows() {
     college: s.college?.name ?? '',
     group: s.group?.name ?? '',
     groupSelectedAt: s.groupSelectedAt ? istDisplayDateTime(s.groupSelectedAt) : '',
-    attendanceCount: s.attendanceRecords.length,
+    attendanceCount: s.attendanceRecords.filter((r) => r.status === 'present').length,
     quizCount: s.attempts.filter((a) => a.isAuthoritative).length,
     totalScore: rankById.get(s.id)?.score ?? 0,
     individualRank: rankById.get(s.id)?.rank ?? '',
@@ -82,9 +82,11 @@ async function attendanceRows() {
       group: s.group?.name ?? '',
     };
     for (const session of sessions) {
-      const present = s.attendanceRecords.some((r) => r.sessionId === session.id);
+      const record = s.attendanceRecords.find((r) => r.sessionId === session.id);
+      const present = record?.status === 'present';
       const day = istDisplayDate(session.date);
       row[`${day} - ${session.name}`] = present ? 'Present' : 'Absent';
+      row[`${day} - ${session.name} source`] = record?.source === 'admin' ? 'Admin' : present ? 'QR' : '';
     }
     return row;
   });
@@ -405,7 +407,7 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (_req, res, nex
       }),
       prisma.attendanceSession.findMany({
         where: { date: { gte: start, lt: end } },
-        include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
+        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
         orderBy: { startsAt: 'asc' },
       }),
       prisma.quiz.findMany({
@@ -468,7 +470,7 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next
         prisma.attendanceSession.count(),
         prisma.attendanceSession.findMany({
           where: { date: { gte: start, lt: end } },
-          include: { _count: { select: { records: { where: realAttendanceRecordWhere } } } },
+          include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
           orderBy: { startsAt: 'asc' },
         }),
         studentRows(),

@@ -1,4 +1,61 @@
-## 2026-08-20 — Migrate reflection grading to OpenRouter
+## 2026-08-20 — Disable autofill on admin delete password dialogs
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Delete and prune password fields no longer use `current-password` autocomplete, so saved logins are not filled into the dialog or the page search box
+
+---
+
+
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Migration adds attendance `absent` status, `source` (qr/admin), optional geo fields, and `marked_by_admin_id`
+- Admin roster can mark present/absent after the window; students cannot re-scan a session once an admin has set it
+- Permanent delete requires the acting admin's password; deactivate remains available
+- No new environment variables
+
+---
+
+
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Mentors now sign in on the student portal at `/mentor` (view-only). Admin login rejects mentor accounts.
+- Migration adds `college_email` and `must_change_password`, and drops mentor daily-dashboard and activity-evaluation tables
+- No new environment variables
+
+---
+
+
 
 **Apps affected:** api
 

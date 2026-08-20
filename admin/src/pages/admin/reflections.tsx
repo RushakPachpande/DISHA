@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -50,6 +51,7 @@ type Reflection = {
   endsAt: string;
   startTime?: string;
   endTime?: string;
+  evaluationEnabled: boolean;
   _count: { questions: number; submissions: number };
 };
 
@@ -58,6 +60,7 @@ type FormState = {
   scheduledDate: string;
   startTime: string;
   endTime: string;
+  evaluationEnabled: boolean;
 };
 
 type SortKey = 'title' | 'status' | 'window' | 'questions' | 'responses';
@@ -91,6 +94,7 @@ function emptyForm(): FormState {
     scheduledDate: todayYmd(),
     startTime: '16:00',
     endTime: '18:00',
+    evaluationEnabled: true,
   };
 }
 
@@ -107,6 +111,7 @@ function formPayload(form: FormState) {
     endTime: form.endTime,
     startsAt,
     endsAt,
+    evaluationEnabled: form.evaluationEnabled,
   };
 }
 
@@ -467,6 +472,21 @@ export function ReflectionsPage() {
                   {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
                 </div>
               </div>
+              <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <span>
+                  <span className="font-medium">Evaluate answers</span>
+                  <span className="mt-0.5 block text-muted-foreground">
+                    When off, expected answers are optional and submissions are accepted without AI review.
+                  </span>
+                </span>
+                <Switch
+                  checked={form.evaluationEnabled}
+                  onCheckedChange={(checked) =>
+                    setForm((prev) => ({ ...prev, evaluationEnabled: checked }))
+                  }
+                  disabled={saving}
+                />
+              </label>
             </SheetBody>
             </fieldset>
             <SheetFooter>

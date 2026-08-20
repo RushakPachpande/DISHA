@@ -1,12 +1,16 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
+import ExcelJS from 'exceljs';
+import multer from 'multer';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStudent } from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
-import { onboardingState, publicStudent } from '../../lib/onboarding.js';
+import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
+import { revokeStudentSessions } from '../../lib/auth-sessions.js';
+import { importCollegeEmails, parseCollegeEmailImportFile } from '../../lib/college-email-import.js';
 import {
   assertChairmanFilename,
   assertChairmanVideoUrl,
@@ -24,6 +28,8 @@ import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { buildStudentScoreHistory } from '../../lib/score-history.js';
 import { realStudentWhere } from '../../lib/real-student.js';
+import { writeAudit } from '../../lib/audit.js';
+import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const profileSchema = z
   .object({
@@ -42,6 +48,31 @@ const groupSchema = z.object({
 });
 
 const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'college', 'group', 'video', 'status'] as const;
+
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const name = file.originalname.toLowerCase();
+    const ok =
+      name.endsWith('.xlsx') ||
+      name.endsWith('.csv') ||
+      file.mimetype.includes('spreadsheet') ||
+      file.mimetype === 'text/csv' ||
+      file.mimetype === 'application/vnd.ms-excel';
+    if (!ok) {
+      cb(new Error('Only Excel or CSV files are allowed'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const resetPasswordSchema = z.object({
+  password: z.string().min(8),
+  confirmPassword: z.string().min(8),
+  mustChangePassword: z.boolean().optional().default(true),
+});
 
 function studentListWhere(req: Request) {
   const q = String(req.query.q ?? '').trim();
@@ -110,7 +141,7 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
   try {
     const student = await prisma.student.findUnique({
       where: { id: req.auth!.sub },
-      include: { specialization: true, college: true, group: true },
+      include: studentPublicInclude,
     });
     if (!student) throw new AppError(404, 'Student not found');
     const assigned = await ensureStudentChairmanAssignment(student);
@@ -149,7 +180,7 @@ studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchem
         collegeId,
         ...chairmanAssignment(resolved),
       },
-      include: { specialization: true, college: true, group: true },
+      include: studentPublicInclude,
     });
     res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
   } catch (err) {
@@ -365,7 +396,7 @@ studentsRouter.post(
 
       const updated = await prisma.student.findUnique({
         where: { id: student.id },
-        include: { specialization: true, college: true, group: true },
+        include: studentPublicInclude,
       });
       res.json({
         user: publicStudent(updated!),
@@ -413,7 +444,7 @@ studentsRouter.post(
       const student = await prisma.student.update({
         where: { id: req.auth!.sub },
         data: { chairmanVideoPlaybackEnded: true },
-        include: { specialization: true, college: true, group: true },
+        include: studentPublicInclude,
       });
       res.json({
         playbackEnded: student.chairmanVideoPlaybackEnded,
@@ -441,7 +472,7 @@ studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, 
     const student = await prisma.student.update({
       where: { id: assigned.id },
       data: { chairmanVideoViewed: true },
-      include: { specialization: true, college: true, group: true },
+      include: studentPublicInclude,
     });
     res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
   } catch (err) {
@@ -463,7 +494,7 @@ studentsRouter.get('/', requireAuth, requireStaff, async (req: AuthedRequest, re
       prisma.student.count({ where }),
       prisma.student.findMany({
         where,
-        include: { specialization: true, college: true, group: true },
+        include: studentPublicInclude,
         orderBy: studentListOrderBy(sortBy, sortDir),
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -489,6 +520,109 @@ studentsRouter.get('/ids', requireAuth, requireStaff, async (req: AuthedRequest,
     next(err);
   }
 });
+
+studentsRouter.get('/college-email/sample.xlsx', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('College emails');
+    sheet.columns = [
+      { header: 'email', key: 'email', width: 32 },
+      { header: 'collegeEmail', key: 'collegeEmail', width: 36 },
+    ];
+    sheet.addRow({ email: 'student@example.com', collegeEmail: 'student@college.edu' });
+    sheet.getRow(1).font = { bold: true };
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="college-email-sample.xlsx"');
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.post(
+  '/college-email/import',
+  requireAuth,
+  requireAdmin,
+  importUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) throw new AppError(400, 'Excel or CSV file is required');
+      const parsedMode = z.enum(['overwrite', 'unassigned']).safeParse(req.body?.mode);
+      if (!parsedMode.success) throw new AppError(400, 'Choose Overwrite or Pass');
+      const rows = await parseCollegeEmailImportFile(req.file);
+      if (rows.length === 0) throw new AppError(400, 'No rows found in the import');
+      const result = await importCollegeEmails({ mode: parsedMode.data, rows });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.post(
+  '/:id/password',
+  requireAuth,
+  requireAdmin,
+  validateBody(resetPasswordSchema),
+  async (req, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof resetPasswordSchema>;
+      if (body.password !== body.confirmPassword) {
+        throw new AppError(400, 'Passwords do not match');
+      }
+      const student = await prisma.student.findUnique({ where: { id: req.params.id } });
+      if (!student) throw new AppError(404, 'Student not found');
+      await prisma.student.update({
+        where: { id: student.id },
+        data: {
+          passwordHash: await bcrypt.hash(body.password, 10),
+          mustChangePassword: body.mustChangePassword ?? true,
+          sessionVersion: { increment: 1 },
+        },
+      });
+      await revokeStudentSessions(student.id);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(z.object({ password: z.string().min(1) })),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Student id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const student = await prisma.student.findUnique({ where: { id } });
+      if (!student) throw new AppError(404, 'Student not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'student.delete',
+        entityType: 'Student',
+        entityId: id,
+        metadata: {
+          email: student.email,
+          fullName: student.fullName,
+          groupId: student.groupId,
+        },
+      });
+      await prisma.student.delete({ where: { id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 studentsRouter.get('/:id/history', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
@@ -517,7 +651,27 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
       },
     });
     if (!student) throw new AppError(404, 'Student not found');
-    res.json({ student: { ...publicStudent(student), attendanceRecords: student.attendanceRecords, attempts: student.attempts } });
+    const sessions = await prisma.attendanceSession.findMany({
+      orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
+      select: { id: true, name: true, date: true, startsAt: true, endsAt: true },
+    });
+    const recordBySession = new Map(student.attendanceRecords.map((record) => [record.sessionId, record]));
+    res.json({
+      student: { ...publicStudent(student), attendanceRecords: student.attendanceRecords, attempts: student.attempts },
+      attendanceSessions: sessions.map((session) => {
+        const record = recordBySession.get(session.id);
+        return {
+          id: session.id,
+          name: session.name,
+          date: session.date,
+          startsAt: session.startsAt,
+          endsAt: session.endsAt,
+          status: record?.status ?? null,
+          source: record?.source ?? null,
+          scannedAt: record?.scannedAt ?? null,
+        };
+      }),
+    });
   } catch (err) {
     next(err);
   }
@@ -537,6 +691,7 @@ const adminPatchSchema = z
     chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     chairmanVideoViewed: z.boolean().optional(),
     medicalCondition: z.string().trim().max(2000).nullable().optional(),
+    collegeEmail: z.union([z.string().email(), z.literal(''), z.null()]).optional(),
     reResolveVideo: z.boolean().optional(),
   })
   .refine(
@@ -553,6 +708,7 @@ const adminPatchSchema = z
       v.chairmanVideoUrl !== undefined ||
       v.chairmanVideoViewed !== undefined ||
       v.medicalCondition !== undefined ||
+      v.collegeEmail !== undefined ||
       v.reResolveVideo === true,
     { message: 'No fields to update' },
   );
@@ -613,6 +769,7 @@ type AdminStudentPatch = {
   chairmanVideoViewed?: boolean;
   chairmanVideoPlaybackEnded?: boolean;
   medicalCondition?: string | null;
+  collegeEmail?: string | null;
   passwordHash?: string;
   sessionVersion?: { increment: number };
   groupId?: string | null;
@@ -686,6 +843,17 @@ async function buildAdminStudentPatch(
   if (body.medicalCondition !== undefined) {
     const trimmed = body.medicalCondition?.trim() ?? '';
     data.medicalCondition = trimmed.length > 0 ? trimmed : null;
+  }
+  if (body.collegeEmail !== undefined) {
+    const raw = body.collegeEmail?.trim() ?? '';
+    const collegeEmail = raw ? normalizeEmail(raw) : null;
+    if (collegeEmail) {
+      const clash = await prisma.student.findFirst({
+        where: { collegeEmail, id: { not: student.id } },
+      });
+      if (clash) throw new AppError(409, 'College email is already assigned to another student');
+    }
+    data.collegeEmail = collegeEmail;
   }
   if (body.password) {
     data.passwordHash = await bcrypt.hash(body.password, 10);
@@ -821,7 +989,7 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
 
     const updated = await prisma.student.findUnique({
       where: { id: student.id },
-      include: { specialization: true, college: true, group: true },
+      include: studentPublicInclude,
     });
     res.json({ student: publicStudent(updated!) });
   } catch (err) {

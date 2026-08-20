@@ -9,6 +9,7 @@ import { revokeAdminSessions } from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAdmin, requireAuth, requireStaff, type AuthedRequest } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
+import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { getSettings, upsertSettings } from '../../lib/settings.js';
 import {
@@ -88,6 +89,7 @@ const createAdminSchema = z
     confirmPassword: z.string().min(8),
     role: z.enum(['admin', 'mentor']).optional().default('admin'),
     groupId: z.string().uuid().optional().nullable(),
+    mustChangePassword: z.boolean().optional().default(false),
   })
   .superRefine((value, ctx) => {
     if (value.role === 'mentor' && !value.groupId) {
@@ -107,8 +109,20 @@ const createAdminSchema = z
   });
 
 const patchAdminSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  email: z.string().trim().email().max(200).optional(),
   isActive: z.boolean().optional(),
   groupId: z.string().uuid().nullable().optional(),
+});
+
+const confirmPasswordSchema = z.object({
+  password: z.string().min(1),
+});
+
+const resetPasswordSchema = z.object({
+  password: z.string().min(8),
+  confirmPassword: z.string().min(8),
+  mustChangePassword: z.boolean().optional().default(true),
 });
 
 const adminSelect = {
@@ -251,6 +265,7 @@ adminRouter.post(
         where: { id: adminId },
         data: {
           passwordHash: await bcrypt.hash(body.newPassword, 10),
+          mustChangePassword: false,
           sessionVersion: { increment: 1 },
         },
       });
@@ -304,6 +319,7 @@ adminRouter.post(
           role,
           groupId,
           isActive: true,
+          mustChangePassword: body.mustChangePassword ?? false,
         },
         select: adminSelect,
       });
@@ -346,6 +362,15 @@ adminRouter.patch(
         if (body.groupId) await assertGroupAvailable(body.groupId, id);
       }
 
+      let nextEmail: string | undefined;
+      if (body.email !== undefined) {
+        nextEmail = normalizeEmail(body.email);
+        if (nextEmail !== target.email) {
+          const taken = await prisma.adminUser.findUnique({ where: { email: nextEmail } });
+          if (taken) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+        }
+      }
+
       if (body.isActive === false) {
         if (target.id === selfId) {
           throw new AppError(400, 'You cannot deactivate your own account');
@@ -364,6 +389,8 @@ adminRouter.patch(
       const admin = await prisma.adminUser.update({
         where: { id },
         data: {
+          ...(body.name != null ? { name: body.name.trim() } : {}),
+          ...(nextEmail != null ? { email: nextEmail } : {}),
           ...(body.isActive != null ? { isActive: body.isActive } : {}),
           ...(body.groupId !== undefined ? { groupId: body.groupId } : {}),
           ...(body.isActive === false ? { sessionVersion: { increment: 1 } } : {}),
@@ -386,6 +413,78 @@ adminRouter.patch(
       }
 
       res.json({ admin: publicAdmin(admin) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.post(
+  '/admins/:id/password',
+  requireAuth,
+  requireAdmin,
+  validateBody(resetPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof resetPasswordSchema>;
+      if (body.password !== body.confirmPassword) {
+        throw new AppError(400, 'Passwords do not match');
+      }
+      const id = req.params.id;
+      if (id === req.auth!.sub) {
+        throw new AppError(400, 'Change your own password from Profile');
+      }
+      const target = await prisma.adminUser.findUnique({ where: { id } });
+      if (!target) throw new AppError(404, 'Account not found');
+      await prisma.adminUser.update({
+        where: { id },
+        data: {
+          passwordHash: await bcrypt.hash(body.password, 10),
+          mustChangePassword: body.mustChangePassword ?? true,
+          sessionVersion: { increment: 1 },
+        },
+      });
+      await revokeAdminSessions(id);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.delete(
+  '/admins/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Admin id is required');
+      const selfId = req.auth!.sub;
+      await verifyActingAdminPassword(selfId, (req.body as z.infer<typeof confirmPasswordSchema>).password);
+      if (id === selfId) throw new AppError(400, 'You cannot delete your own account');
+
+      const target = await prisma.adminUser.findUnique({ where: { id } });
+      if (!target) throw new AppError(404, 'Account not found');
+
+      if (target.role === 'admin') {
+        const adminCount = await prisma.adminUser.count({ where: { role: 'admin' } });
+        if (adminCount <= 1) {
+          throw new AppError(400, 'Cannot delete the last administrator');
+        }
+      }
+
+      await writeAudit({
+        actorId: selfId,
+        actorRole: 'admin',
+        action: target.role === 'mentor' ? 'mentor.delete' : 'admin.delete',
+        entityType: 'AdminUser',
+        entityId: id,
+        metadata: { email: target.email, name: target.name, role: target.role, groupId: target.groupId },
+      });
+      await prisma.adminUser.delete({ where: { id } });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }

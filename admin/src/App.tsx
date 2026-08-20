@@ -17,26 +17,17 @@ const RequireAdmin = lazy(() =>
 const AdminLayout = lazy(() =>
   import('@/pages/admin/layout').then((m) => ({ default: m.AdminLayout })),
 );
-const RoleHomePage = lazy(() =>
-  import('@/pages/admin/role-pages').then((m) => ({ default: m.RoleHomePage })),
+const AdminDashboardPage = lazy(() =>
+  import('@/pages/admin/dashboard').then((m) => ({ default: m.AdminDashboardPage })),
 );
-const RoleActivitiesPage = lazy(() =>
-  import('@/pages/admin/role-pages').then((m) => ({ default: m.RoleActivitiesPage })),
+const ActivitiesPage = lazy(() =>
+  import('@/pages/admin/activities').then((m) => ({ default: m.ActivitiesPage })),
 );
-const RoleActivityDetailPage = lazy(() =>
-  import('@/pages/admin/role-pages').then((m) => ({ default: m.RoleActivityDetailPage })),
+const ActivityDetailPage = lazy(() =>
+  import('@/pages/admin/activity-detail').then((m) => ({ default: m.ActivityDetailPage })),
 );
-const RoleLeaderboardsPage = lazy(() =>
-  import('@/pages/admin/role-pages').then((m) => ({ default: m.RoleLeaderboardsPage })),
-);
-const MentorDailyPage = lazy(() =>
-  import('@/pages/admin/mentor-daily').then((m) => ({ default: m.MentorDailyPage })),
-);
-const DailyDashboardFieldsPage = lazy(() =>
-  import('@/pages/admin/daily-dashboard-fields').then((m) => ({ default: m.DailyDashboardFieldsPage })),
-);
-const DailyDashboardSubmissionsPage = lazy(() =>
-  import('@/pages/admin/daily-dashboard-submissions').then((m) => ({ default: m.DailyDashboardSubmissionsPage })),
+const LeaderboardsPage = lazy(() =>
+  import('@/pages/admin/leaderboards').then((m) => ({ default: m.LeaderboardsPage })),
 );
 const StudentsPage = lazy(() =>
   import('@/pages/admin/students').then((m) => ({ default: m.StudentsPage })),
@@ -83,8 +74,14 @@ const SettingsPage = lazy(() =>
 const AdminsPage = lazy(() =>
   import('@/pages/admin/admins').then((m) => ({ default: m.AdminsPage })),
 );
+const MentorsPage = lazy(() =>
+  import('@/pages/admin/mentors').then((m) => ({ default: m.MentorsPage })),
+);
 const ProfilePage = lazy(() =>
   import('@/pages/admin/profile').then((m) => ({ default: m.ProfilePage })),
+);
+const ChangePasswordPage = lazy(() =>
+  import('@/pages/admin-change-password').then((m) => ({ default: m.AdminChangePasswordPage })),
 );
 const ReattemptPage = lazy(() =>
   import('@/pages/admin/reattempt').then((m) => ({ default: m.ReattemptPage })),
@@ -111,6 +108,14 @@ export default function App() {
             <Routes>
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route
+                path="/admin/change-password"
+                element={
+                  <RequireAdmin allowPasswordChange>
+                    <ChangePasswordPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
                 path="/admin/attendance/:id/display"
                 element={
                   <RequireAdmin>
@@ -118,32 +123,37 @@ export default function App() {
                   </RequireAdmin>
                 }
               />
-              <Route path="/admin" element={<AdminLayout />}>
-                <Route index element={<RoleHomePage />} />
+              <Route
+                path="/admin"
+                element={
+                  <RequireAdmin>
+                    <AdminLayout />
+                  </RequireAdmin>
+                }
+              >
+                <Route index element={<AdminDashboardPage />} />
                 <Route path="students" element={<StudentsPage />} />
                 <Route path="students/:id" element={<StudentDetailPage />} />
-                <Route path="groups" element={<RequireAdmin><GroupsPage /></RequireAdmin>} />
-                <Route path="specializations" element={<RequireAdmin><SpecializationsPage /></RequireAdmin>} />
-                <Route path="colleges" element={<RequireAdmin><CollegesPage /></RequireAdmin>} />
-                <Route path="attendance" element={<RequireAdmin><AttendancePage /></RequireAdmin>} />
-                <Route path="attendance/:id" element={<RequireAdmin><AttendanceQrPage /></RequireAdmin>} />
-                <Route path="quizzes" element={<RequireAdmin><QuizzesPage /></RequireAdmin>} />
-                <Route path="quizzes/:id" element={<RequireAdmin><QuizDetailPage /></RequireAdmin>} />
-                <Route path="reflections" element={<RequireAdmin><ReflectionsPage /></RequireAdmin>} />
-                <Route path="reflections/:id" element={<RequireAdmin><ReflectionDetailPage /></RequireAdmin>} />
-                <Route path="activities" element={<RoleActivitiesPage />} />
-                <Route path="activities/:id" element={<RoleActivityDetailPage />} />
-                <Route path="daily-dashboard" element={<MentorDailyPage />} />
-                <Route path="daily-dashboard/fields" element={<RequireAdmin><DailyDashboardFieldsPage /></RequireAdmin>} />
-                <Route path="daily-dashboard/submissions" element={<RequireAdmin><DailyDashboardSubmissionsPage /></RequireAdmin>} />
-                <Route path="chairman" element={<RequireAdmin><ChairmanPage /></RequireAdmin>} />
-                <Route path="leaderboards" element={<RoleLeaderboardsPage />} />
-                <Route path="reports" element={<RequireAdmin><ReportsPage /></RequireAdmin>} />
-                <Route path="settings" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
-                <Route path="admins" element={<RequireAdmin><AdminsPage /></RequireAdmin>} />
+                <Route path="groups" element={<GroupsPage />} />
+                <Route path="specializations" element={<SpecializationsPage />} />
+                <Route path="colleges" element={<CollegesPage />} />
+                <Route path="attendance" element={<AttendancePage />} />
+                <Route path="attendance/:id" element={<AttendanceQrPage />} />
+                <Route path="quizzes" element={<QuizzesPage />} />
+                <Route path="quizzes/:id" element={<QuizDetailPage />} />
+                <Route path="reflections" element={<ReflectionsPage />} />
+                <Route path="reflections/:id" element={<ReflectionDetailPage />} />
+                <Route path="activities" element={<ActivitiesPage />} />
+                <Route path="activities/:id" element={<ActivityDetailPage />} />
+                <Route path="chairman" element={<ChairmanPage />} />
+                <Route path="leaderboards" element={<LeaderboardsPage />} />
+                <Route path="reports" element={<ReportsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="admins" element={<AdminsPage />} />
+                <Route path="mentors" element={<MentorsPage />} />
                 <Route path="profile" element={<ProfilePage />} />
-                <Route path="reattempt" element={<RequireAdmin><ReattemptPage /></RequireAdmin>} />
-                {DevToolsPage ? <Route path="dev-tools" element={<RequireAdmin><DevToolsPage /></RequireAdmin>} /> : null}
+                <Route path="reattempt" element={<ReattemptPage />} />
+                {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}
               </Route>
               <Route path="/" element={<Navigate to="/admin" replace />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />

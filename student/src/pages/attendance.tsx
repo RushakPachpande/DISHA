@@ -364,8 +364,7 @@ export function AttendancePage() {
               <AlertTitle>HTTPS required</AlertTitle>
               <AlertDescription>
                 Camera and location prompts only work on a secure origin. Open the student app at the{' '}
-                <span className="font-mono">https://</span> Network URL (not http://), accept the certificate warning
-                once, then return here.
+                <span className="font-mono">https://</span> Network URL (not http://), then return here.
               </AlertDescription>
             </Alert>
           ) : null}

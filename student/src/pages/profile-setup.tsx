@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isStudentUser } from '@/lib/types';
 import { useQuery } from '@tanstack/react-query';
 
 function splitLegacyFullName(fullName: string | null | undefined) {
@@ -22,12 +23,13 @@ function splitLegacyFullName(fullName: string | null | undefined) {
 
 export function ProfileSetupPage() {
   const { user, refreshMe } = useAuth();
+  const student = isStudentUser(user) ? user : null;
   const navigate = useNavigate();
-  const legacy = splitLegacyFullName(user?.fullName);
-  const [firstName, setFirstName] = useState(user?.firstName ?? legacy.firstName);
-  const [lastName, setLastName] = useState(user?.lastName ?? legacy.lastName);
-  const [specializationId, setSpecializationId] = useState(user?.specializationId ?? '');
-  const [collegeId, setCollegeId] = useState(user?.collegeId ?? '');
+  const legacy = splitLegacyFullName(student?.fullName);
+  const [firstName, setFirstName] = useState(student?.firstName ?? legacy.firstName);
+  const [lastName, setLastName] = useState(student?.lastName ?? legacy.lastName);
+  const [specializationId, setSpecializationId] = useState(student?.specializationId ?? '');
+  const [collegeId, setCollegeId] = useState(student?.collegeId ?? '');
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{
     firstName?: string;
@@ -83,11 +85,11 @@ export function ProfileSetupPage() {
             <FieldGroup>
               <Field data-invalid={Boolean(errors.firstName) || undefined}>
                 <FieldLabel>Email</FieldLabel>
-                <Input value={user?.email ?? ''} disabled />
+                <Input value={student?.email ?? ''} disabled />
               </Field>
               <Field>
                 <FieldLabel>Phone</FieldLabel>
-                <Input value={user?.phone ?? ''} disabled />
+                <Input value={student?.phone ?? ''} disabled />
               </Field>
               <Field>
                 <FieldLabel htmlFor="firstName">First name</FieldLabel>

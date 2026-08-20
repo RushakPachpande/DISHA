@@ -14,6 +14,7 @@ import {
   Target,
   Trophy,
   UserCircle,
+  UserRound,
   Users,
   Video,
   Wrench,
@@ -78,8 +79,6 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
       { to: '/admin/chairman', label: 'Chairman', icon: Video },
       { to: '/admin/reports', label: 'Reports', icon: ClipboardList },
       { to: '/admin/reattempt', label: 'Re-attempt', icon: RotateCcw },
-      { to: '/admin/daily-dashboard/fields', label: 'Mentor dashboard fields', icon: PenLine },
-      { to: '/admin/daily-dashboard/submissions', label: 'Mentor daily logs', icon: ClipboardList },
     ],
   },
   {
@@ -87,28 +86,12 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin/settings', label: 'Settings', icon: Settings },
       { to: '/admin/admins', label: 'Admins', icon: Shield },
+      { to: '/admin/mentors', label: 'Mentors', icon: UserRound },
       { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       ...(import.meta.env.DEV
         ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true }]
         : []),
     ],
-  },
-];
-
-const mentorGroups: { label: string; items: NavItem[] }[] = [
-  {
-    label: 'Main',
-    items: [
-      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/admin/students', label: 'Students', icon: Users },
-      { to: '/admin/activities', label: 'Activity evaluation', icon: Target },
-      { to: '/admin/daily-dashboard', label: 'Daily dashboard', icon: PenLine },
-      { to: '/admin/leaderboards', label: 'Leaderboard', icon: Trophy },
-    ],
-  },
-  {
-    label: 'Account',
-    items: [{ to: '/admin/profile', label: 'Profile', icon: UserCircle }],
   },
 ];
 
@@ -168,11 +151,11 @@ export function AdminLayout() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   if (!ready) return <BrandLoading />;
   if (!user) return <Navigate to="/admin/login" replace />;
+  if (user.role !== 'admin') return <Navigate to="/admin/login" replace />;
 
-  const navGroups = user.role === 'mentor' ? mentorGroups : adminGroups;
   const crumb =
-    navGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
-    (user.role === 'mentor' ? 'Mentor' : 'Admin');
+    adminGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
+    'Admin';
 
   async function onLogout() {
     await logout();
@@ -186,7 +169,7 @@ export function AdminLayout() {
           <BrandMark subtitle={user.name} />
         </SidebarHeader>
         <SidebarContent>
-          <Nav groups={navGroups} />
+          <Nav groups={adminGroups} />
         </SidebarContent>
         <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -210,7 +193,7 @@ export function AdminLayout() {
             </BreadcrumbList>
           </Breadcrumb>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            {user.role === 'admin' ? <LiveAttendanceQrChip /> : null}
+            <LiveAttendanceQrChip />
             <div className="md:hidden">
               <ThemeToggle />
             </div>

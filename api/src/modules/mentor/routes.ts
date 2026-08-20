@@ -1,234 +1,47 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
-import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStaff } from '../../middleware/auth.js';
-import { writeAudit } from '../../lib/audit.js';
-import { requireMentorGroup, loadPortalActor } from '../../lib/portal-actor.js';
-import {
-  activityHasGroup,
-  activityHasIndividual,
-  groupMax,
-  individualMax,
-} from '../../lib/activity-caps.js';
-import { assertMarksInRange } from '../../lib/activity-scores.js';
-import { calendarYmd, istDateOnly, istDayBounds, istYmd } from '../../lib/ist-date.js';
-import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
-import { realActiveStudentWhere } from '../../lib/real-student.js';
+import { AuthedRequest, requireAuth, requireMentor } from '../../middleware/auth.js';
+import { requireMentorGroup } from '../../lib/portal-actor.js';
+import { activityHasGroup, activityHasIndividual, groupMax, individualMax } from '../../lib/activity-caps.js';
+import { calendarYmd, istDateOnly, istDayBounds, istYmd, serializeIstWindow } from '../../lib/ist-date.js';
+import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 
 export const mentorRouter = Router();
 
-const draftSchema = z.object({
-  individual: z
-    .array(
-      z.object({
-        studentId: z.string().uuid(),
-        marks: z.number().int(),
-        remarks: z.string().trim().max(500).optional().nullable(),
-      }),
-    )
-    .optional(),
-  group: z
-    .object({
-      marks: z.number().int(),
-      remarks: z.string().trim().max(500).optional().nullable(),
-    })
-    .optional()
-    .nullable(),
-});
-
-const dailyDraftSchema = z.object({
-  date: z.string().optional(),
-  responses: z.array(
-    z.object({
-      fieldId: z.string().uuid(),
-      value: z.string().max(8000),
-    }),
-  ),
-});
-
-function appliesToGroup(
-  activity: { applicableGroups: { groupId: string }[] },
-  groupId: string,
-) {
+function appliesToGroup(activity: { applicableGroups: { groupId: string }[] }, groupId: string) {
   if (activity.applicableGroups.length === 0) return true;
-  return activity.applicableGroups.some((g) => g.groupId === groupId);
+  return activity.applicableGroups.some((row) => row.groupId === groupId);
 }
 
-async function loadApplicableActivity(activityId: string, groupId: string) {
-  const activity = await prisma.activity.findUnique({
-    where: { id: activityId },
-    include: { applicableGroups: true },
-  });
-  if (!activity) throw new AppError(404, 'Activity not found');
-  if (activity.status === 'draft') throw new AppError(404, 'Activity not found');
-  if (!appliesToGroup(activity, groupId)) {
-    throw new AppError(403, 'This activity is not assigned to your group');
-  }
-  return activity;
-}
-
-async function upsertEvaluation(input: {
-  activityId: string;
-  groupId: string;
-  mentorId: string;
-}) {
-  return prisma.activityEvaluation.upsert({
-    where: {
-      activityId_groupId: { activityId: input.activityId, groupId: input.groupId },
-    },
-    create: {
-      activityId: input.activityId,
-      groupId: input.groupId,
-      mentorId: input.mentorId,
-      status: 'draft',
-    },
-    update: { mentorId: input.mentorId },
-    include: { individualLines: true, groupLine: true },
+async function groupStudents(groupId: string) {
+  return prisma.student.findMany({
+    where: { ...realActiveStudentWhere, groupId },
+    select: { id: true, fullName: true, email: true, phone: true },
+    orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
   });
 }
 
-async function writeDraftLines(
-  evaluationId: string,
-  activity: { type: 'individual' | 'group' | 'both'; maxMarks: number; maxIndividualMarks: number | null; maxGroupMarks: number | null },
-  groupId: string,
-  body: z.infer<typeof draftSchema>,
-) {
-  if (activityHasIndividual(activity.type) && body.individual) {
-    const members = await prisma.student.findMany({
-      where: { groupId, ...realActiveStudentWhere },
-      select: { id: true },
-    });
-    const allowed = new Set(members.map((m) => m.id));
-    const max = individualMax(activity);
-    for (const line of body.individual) {
-      if (!allowed.has(line.studentId)) {
-        throw new AppError(403, 'You can only score students in your assigned group');
-      }
-      assertMarksInRange(line.marks, max);
-    }
-    await prisma.activityEvaluationIndividual.deleteMany({ where: { evaluationId } });
-    if (body.individual.length) {
-      await prisma.activityEvaluationIndividual.createMany({
-        data: body.individual.map((line) => ({
-          evaluationId,
-          studentId: line.studentId,
-          marks: line.marks,
-          remarks: line.remarks?.trim() || null,
-        })),
-      });
-    }
-  }
+mentorRouter.use(requireAuth, requireMentor);
 
-  if (activityHasGroup(activity.type) && body.group) {
-    assertMarksInRange(body.group.marks, groupMax(activity));
-    await prisma.activityEvaluationGroup.upsert({
-      where: { evaluationId },
-      create: {
-        evaluationId,
-        marks: body.group.marks,
-        remarks: body.group.remarks?.trim() || null,
-      },
-      update: {
-        marks: body.group.marks,
-        remarks: body.group.remarks?.trim() || null,
-      },
-    });
-  } else if (activityHasGroup(activity.type) && body.group === null) {
-    await prisma.activityEvaluationGroup.deleteMany({ where: { evaluationId } });
-  }
-}
-
-async function publishEvaluationToLedger(evaluationId: string, activityId: string, groupId: string) {
-  const evaluation = await prisma.activityEvaluation.findUnique({
-    where: { id: evaluationId },
-    include: { individualLines: true, groupLine: true, activity: true },
-  });
-  if (!evaluation) throw new AppError(404, 'Evaluation not found');
-
-  if (activityHasIndividual(evaluation.activity.type)) {
-    for (const line of evaluation.individualLines) {
-      await prisma.individualActivityScore.upsert({
-        where: {
-          activityId_studentId: { activityId, studentId: line.studentId },
-        },
-        create: {
-          activityId,
-          studentId: line.studentId,
-          marks: line.marks,
-          remarks: line.remarks,
-        },
-        update: { marks: line.marks, remarks: line.remarks },
-      });
-    }
-  }
-
-  if (activityHasGroup(evaluation.activity.type) && evaluation.groupLine) {
-    await prisma.groupActivityScore.upsert({
-      where: { activityId_groupId: { activityId, groupId } },
-      create: {
-        activityId,
-        groupId,
-        marks: evaluation.groupLine.marks,
-        remarks: evaluation.groupLine.remarks,
-      },
-      update: { marks: evaluation.groupLine.marks, remarks: evaluation.groupLine.remarks },
-    });
-  }
-
-  invalidateOverallIndividualCache();
-}
-
-function serializeField(field: {
-  id: string;
-  label: string;
-  type: string;
-  required: boolean;
-  options: Prisma.JsonValue | null;
-  orderIndex: number;
-  active: boolean;
-}) {
-  return {
-    id: field.id,
-    label: field.label,
-    type: field.type,
-    required: field.required,
-    options: field.options,
-    orderIndex: field.orderIndex,
-    active: field.active,
-  };
-}
-
-mentorRouter.get('/home', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+mentorRouter.get('/home', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
-    if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-    const today = istDayBounds();
-    const [memberCount, activities, todayDash] = await Promise.all([
-      prisma.student.count({ where: { groupId: actor.groupId, ...realActiveStudentWhere } }),
-      prisma.activity.findMany({
-        where: { status: { in: ['active', 'completed'] } },
+    const { start, end, ymd } = istDayBounds();
+    const [memberCount, sessions] = await Promise.all([
+      prisma.student.count({ where: { ...realActiveStudentWhere, groupId: actor.groupId } }),
+      prisma.attendanceSession.findMany({
+        where: { date: { gte: start, lt: end } },
         include: {
-          applicableGroups: true,
-          evaluations: { where: { groupId: actor.groupId } },
-        },
-        orderBy: [{ activityDate: 'asc' }, { createdAt: 'asc' }],
-      }),
-      prisma.mentorDashboardSubmission.findUnique({
-        where: {
-          groupId_submissionDate: {
-            groupId: actor.groupId,
-            submissionDate: today.start,
+          records: {
+            where: { student: { groupId: actor.groupId, ...realStudentWhere } },
+            select: { studentId: true },
           },
         },
+        orderBy: { startsAt: 'asc' },
       }),
     ]);
-    const mine = activities.filter((a) => appliesToGroup(a, actor.groupId));
-    const pending = mine.filter((a) => a.evaluations[0]?.status !== 'submitted');
-    const completed = mine.filter((a) => a.evaluations[0]?.status === 'submitted');
-    const upcoming = mine.filter((a) => calendarYmd(a.activityDate) >= today.ymd);
+    const presentIds = new Set(sessions.flatMap((session) => session.records.map((row) => row.studentId)));
     res.json({
       mentor: {
         id: actor.id,
@@ -237,22 +50,11 @@ mentorRouter.get('/home', requireAuth, requireStaff, async (req: AuthedRequest, 
         groupName: actor.groupName,
         memberCount,
       },
-      evaluations: {
-        pending: pending.length,
-        completed: completed.length,
-        upcoming: upcoming.length,
-      },
-      activities: mine.slice(0, 8).map((a) => ({
-        id: a.id,
-        name: a.name,
-        type: a.type,
-        activityDate: calendarYmd(a.activityDate),
-        status: a.status,
-        evaluationStatus: a.evaluations[0]?.status ?? 'pending',
-      })),
-      dailyDashboard: {
-        date: today.ymd,
-        status: todayDash?.status ?? 'missing',
+      attendance: {
+        date: ymd,
+        sessionCount: sessions.length,
+        present: presentIds.size,
+        absent: Math.max(0, memberCount - presentIds.size),
       },
     });
   } catch (err) {
@@ -260,528 +62,220 @@ mentorRouter.get('/home', requireAuth, requireStaff, async (req: AuthedRequest, 
   }
 });
 
-mentorRouter.get('/activities', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+mentorRouter.get('/students', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
-    if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-    const activities = await prisma.activity.findMany({
-      where: { status: { in: ['active', 'completed'] } },
-      include: {
-        applicableGroups: true,
-        evaluations: { where: { groupId: actor.groupId } },
-      },
-      orderBy: [{ activityDate: 'desc' }, { createdAt: 'desc' }],
+    const students = await prisma.student.findMany({
+      where: { ...realActiveStudentWhere, groupId: actor.groupId },
+      include: { specialization: true, college: true },
+      orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
     });
     res.json({
-      activities: activities.filter((a) => appliesToGroup(a, actor.groupId)).map((a) => ({
-        id: a.id,
-        name: a.name,
-        description: a.description,
-        type: a.type,
-        maxIndividualMarks: a.maxIndividualMarks,
-        maxGroupMarks: a.maxGroupMarks,
-        activityDate: calendarYmd(a.activityDate),
-        status: a.status,
-        evaluationStatus: a.evaluations[0]?.status ?? 'pending',
-        submittedAt: a.evaluations[0]?.submittedAt ?? null,
-      })),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-mentorRouter.get('/activities/:id', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
-  try {
-    const actor = await requireMentorGroup(req);
-    if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-    const activity = await loadApplicableActivity(req.params.id, actor.groupId);
-    const [students, evaluation] = await Promise.all([
-      prisma.student.findMany({
-        where: { groupId: actor.groupId, ...realActiveStudentWhere },
-        select: { id: true, fullName: true, email: true },
-        orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
-      }),
-      prisma.activityEvaluation.findUnique({
-        where: { activityId_groupId: { activityId: activity.id, groupId: actor.groupId } },
-        include: { individualLines: true, groupLine: true },
-      }),
-    ]);
-    const lineByStudent = new Map((evaluation?.individualLines ?? []).map((l) => [l.studentId, l]));
-    res.json({
-      activity: {
-        id: activity.id,
-        name: activity.name,
-        description: activity.description,
-        type: activity.type,
-        maxIndividualMarks: activityHasIndividual(activity.type) ? individualMax(activity) : null,
-        maxGroupMarks: activityHasGroup(activity.type) ? groupMax(activity) : null,
-        activityDate: calendarYmd(activity.activityDate),
-        status: activity.status,
-      },
       group: { id: actor.groupId, name: actor.groupName },
-      evaluation: {
-        status: evaluation?.status ?? 'pending',
-        submittedAt: evaluation?.submittedAt ?? null,
-        locked: evaluation?.status === 'submitted',
-        individual: activityHasIndividual(activity.type)
-          ? students.map((s) => {
-              const line = lineByStudent.get(s.id);
-              return {
-                studentId: s.id,
-                fullName: s.fullName?.trim() || s.email,
-                email: s.email,
-                marks: line?.marks ?? null,
-                remarks: line?.remarks ?? null,
-              };
-            })
-          : [],
-        group: activityHasGroup(activity.type)
-          ? {
-              marks: evaluation?.groupLine?.marks ?? null,
-              remarks: evaluation?.groupLine?.remarks ?? null,
-            }
-          : null,
-      },
+      students: students.map((student) => ({
+        id: student.id,
+        fullName: student.fullName,
+        email: student.email,
+        collegeEmail: student.collegeEmail,
+        phone: student.phone,
+        specialization: student.specialization,
+        college: student.college,
+      })),
     });
   } catch (err) {
     next(err);
   }
 });
 
-mentorRouter.put(
-  '/activities/:id/draft',
-  requireAuth,
-  requireStaff,
-  validateBody(draftSchema),
-  async (req: AuthedRequest, res, next) => {
-    try {
-      const actor = await requireMentorGroup(req);
-      if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-      const activity = await loadApplicableActivity(req.params.id, actor.groupId);
-      const existing = await prisma.activityEvaluation.findUnique({
-        where: { activityId_groupId: { activityId: activity.id, groupId: actor.groupId } },
-      });
-      if (existing?.status === 'submitted') {
-        throw new AppError(403, 'This evaluation is locked. Ask an administrator to unlock it.');
-      }
-      const evaluation = await upsertEvaluation({
-        activityId: activity.id,
-        groupId: actor.groupId,
-        mentorId: actor.id,
-      });
-      await writeDraftLines(evaluation.id, activity, actor.groupId, req.body as z.infer<typeof draftSchema>);
-      const saved = await prisma.activityEvaluation.findUnique({
-        where: { id: evaluation.id },
-        include: { individualLines: true, groupLine: true },
-      });
-      res.json({ evaluation: saved });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-mentorRouter.post(
-  '/activities/:id/submit',
-  requireAuth,
-  requireStaff,
-  validateBody(draftSchema),
-  async (req: AuthedRequest, res, next) => {
-    try {
-      const actor = await requireMentorGroup(req);
-      if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-      const activity = await loadApplicableActivity(req.params.id, actor.groupId);
-      const existing = await prisma.activityEvaluation.findUnique({
-        where: { activityId_groupId: { activityId: activity.id, groupId: actor.groupId } },
-      });
-      if (existing?.status === 'submitted') {
-        throw new AppError(403, 'This evaluation is locked. Ask an administrator to unlock it.');
-      }
-      const evaluation = await upsertEvaluation({
-        activityId: activity.id,
-        groupId: actor.groupId,
-        mentorId: actor.id,
-      });
-      await writeDraftLines(evaluation.id, activity, actor.groupId, req.body as z.infer<typeof draftSchema>);
-
-      const filled = await prisma.activityEvaluation.findUnique({
-        where: { id: evaluation.id },
-        include: { individualLines: true, groupLine: true },
-      });
-      if (activityHasIndividual(activity.type)) {
-        const members = await prisma.student.count({
-          where: { groupId: actor.groupId, ...realActiveStudentWhere },
-        });
-        if ((filled?.individualLines.length ?? 0) < members) {
-          throw new AppError(400, 'Enter marks for every student in your group before submitting');
-        }
-      }
-      if (activityHasGroup(activity.type) && !filled?.groupLine) {
-        throw new AppError(400, 'Enter group marks before submitting');
-      }
-
-      await publishEvaluationToLedger(evaluation.id, activity.id, actor.groupId);
-      const submitted = await prisma.activityEvaluation.update({
-        where: { id: evaluation.id },
-        data: { status: 'submitted', submittedAt: new Date(), unlockedAt: null, unlockedBy: null },
-        include: { individualLines: true, groupLine: true },
-      });
-      await writeAudit({
-        actorId: actor.id,
-        actorRole: 'mentor',
-        action: 'evaluation.submit',
-        entityType: 'ActivityEvaluation',
-        entityId: submitted.id,
-        metadata: { activityId: activity.id, groupId: actor.groupId },
-      });
-      res.json({ evaluation: submitted });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-mentorRouter.post(
-  '/activities/:id/unlock/:groupId',
-  requireAuth,
-  requireAdmin,
-  async (req: AuthedRequest, res, next) => {
-    try {
-      const evaluation = await prisma.activityEvaluation.findUnique({
-        where: {
-          activityId_groupId: { activityId: req.params.id, groupId: req.params.groupId },
-        },
-      });
-      if (!evaluation) throw new AppError(404, 'Evaluation not found');
-      const unlocked = await prisma.activityEvaluation.update({
-        where: { id: evaluation.id },
-        data: { status: 'draft', unlockedAt: new Date(), unlockedBy: req.auth!.sub },
-      });
-      await writeAudit({
-        actorId: req.auth!.sub,
-        actorRole: 'admin',
-        action: 'evaluation.unlock',
-        entityType: 'ActivityEvaluation',
-        entityId: unlocked.id,
-        metadata: { activityId: req.params.id, groupId: req.params.groupId },
-      });
-      res.json({ evaluation: unlocked });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-mentorRouter.get('/dashboard/fields', requireAuth, requireStaff, async (_req, res, next) => {
-  try {
-    const fields = await prisma.mentorDashboardField.findMany({
-      where: { active: true },
-      orderBy: { orderIndex: 'asc' },
-    });
-    res.json({ fields: fields.map(serializeField) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-mentorRouter.get('/dashboard', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+mentorRouter.get('/attendance', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
-    if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-    const ymd = typeof req.query.date === 'string' && req.query.date ? calendarYmd(req.query.date) : istYmd();
-    const date = istDateOnly(ymd);
-    const [fields, submission] = await Promise.all([
-      prisma.mentorDashboardField.findMany({ where: { active: true }, orderBy: { orderIndex: 'asc' } }),
-      prisma.mentorDashboardSubmission.findUnique({
-        where: { groupId_submissionDate: { groupId: actor.groupId, submissionDate: date } },
-        include: { responses: true },
+    const dateRaw = typeof req.query.date === 'string' ? req.query.date : istYmd();
+    const ymd = calendarYmd(dateRaw);
+    if (!ymd) throw new AppError(400, 'Enter a valid date');
+    const day = istDateOnly(ymd);
+    const nextDay = new Date(day);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const [students, sessions] = await Promise.all([
+      groupStudents(actor.groupId),
+      prisma.attendanceSession.findMany({
+        where: { date: { gte: day, lt: nextDay } },
+        include: {
+          records: {
+            where: { student: { groupId: actor.groupId, ...realStudentWhere } },
+            select: { studentId: true, status: true, source: true },
+          },
+        },
+        orderBy: { startsAt: 'asc' },
       }),
     ]);
     res.json({
       date: ymd,
-      group: { id: actor.groupId, name: actor.groupName },
-      fields: fields.map(serializeField),
-      submission: submission
-        ? {
-            id: submission.id,
-            status: submission.status,
-            submittedAt: submission.submittedAt,
-            locked: submission.status === 'submitted',
-            responses: submission.responses.map((r) => ({ fieldId: r.fieldId, value: r.value })),
-          }
-        : null,
+      sessions: sessions.map((session) => ({
+        id: session.id,
+        name: session.name,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        active: session.active,
+      })),
+      students: students.map((student) => ({
+        id: student.id,
+        fullName: student.fullName,
+        email: student.email,
+        marks: Object.fromEntries(
+          sessions.map((session) => {
+            const record = session.records.find((row) => row.studentId === student.id);
+            return [
+              session.id,
+              {
+                present: record?.status === 'present',
+                status: record?.status ?? null,
+                source: record?.source ?? null,
+              },
+            ];
+          }),
+        ),
+      })),
     });
   } catch (err) {
     next(err);
   }
 });
 
-mentorRouter.get('/dashboard/history', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
-    if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-    const rows = await prisma.mentorDashboardSubmission.findMany({
-      where: { groupId: actor.groupId },
-      orderBy: { submissionDate: 'desc' },
-      take: 60,
-    });
-    res.json({
-      submissions: rows.map((s) => ({
-        id: s.id,
-        date: calendarYmd(s.submissionDate),
-        status: s.status,
-        submittedAt: s.submittedAt,
-      })),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-async function saveDailyResponses(
-  submissionId: string,
-  responses: { fieldId: string; value: string }[],
-  requireComplete: boolean,
-) {
-  const fields = await prisma.mentorDashboardField.findMany({ where: { active: true } });
-  const fieldById = new Map(fields.map((f) => [f.id, f]));
-  for (const row of responses) {
-    const field = fieldById.get(row.fieldId);
-    if (!field) throw new AppError(400, 'Unknown dashboard field');
-    if (field.required && requireComplete && !row.value.trim()) {
-      throw new AppError(400, `“${field.label}” is required`);
-    }
-  }
-  if (requireComplete) {
-    for (const field of fields) {
-      if (!field.required) continue;
-      const row = responses.find((r) => r.fieldId === field.id);
-      if (!row || !row.value.trim()) {
-        throw new AppError(400, `“${field.label}” is required`);
-      }
-    }
-  }
-  await prisma.mentorDashboardResponse.deleteMany({ where: { submissionId } });
-  const filled = responses.filter((r) => r.value.trim());
-  if (filled.length) {
-    await prisma.mentorDashboardResponse.createMany({
-      data: filled.map((r) => ({
-        submissionId,
-        fieldId: r.fieldId,
-        value: r.value.trim(),
-      })),
-    });
-  }
-}
-
-mentorRouter.put(
-  '/dashboard/draft',
-  requireAuth,
-  requireStaff,
-  validateBody(dailyDraftSchema),
-  async (req: AuthedRequest, res, next) => {
-    try {
-      const actor = await requireMentorGroup(req);
-      if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-      const body = req.body as z.infer<typeof dailyDraftSchema>;
-      const ymd = body.date ? calendarYmd(body.date) : istYmd();
-      if (ymd !== istYmd()) {
-        throw new AppError(400, 'You can only edit today’s daily dashboard');
-      }
-      const date = istDateOnly(ymd);
-      const existing = await prisma.mentorDashboardSubmission.findUnique({
-        where: { groupId_submissionDate: { groupId: actor.groupId, submissionDate: date } },
-      });
-      if (existing?.status === 'submitted') {
-        throw new AppError(403, 'Today’s dashboard is locked');
-      }
-      const submission = existing
-        ? existing
-        : await prisma.mentorDashboardSubmission.create({
-            data: { mentorId: actor.id, groupId: actor.groupId, submissionDate: date, status: 'draft' },
-          });
-      await saveDailyResponses(submission.id, body.responses, false);
-      const saved = await prisma.mentorDashboardSubmission.findUnique({
-        where: { id: submission.id },
-        include: { responses: true },
-      });
-      res.json({ submission: saved });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-mentorRouter.post(
-  '/dashboard/submit',
-  requireAuth,
-  requireStaff,
-  validateBody(dailyDraftSchema),
-  async (req: AuthedRequest, res, next) => {
-    try {
-      const actor = await requireMentorGroup(req);
-      if (actor.role !== 'mentor') throw new AppError(403, 'Forbidden');
-      const body = req.body as z.infer<typeof dailyDraftSchema>;
-      const ymd = body.date ? calendarYmd(body.date) : istYmd();
-      if (ymd !== istYmd()) {
-        throw new AppError(400, 'You can only submit today’s daily dashboard');
-      }
-      const date = istDateOnly(ymd);
-      const existing = await prisma.mentorDashboardSubmission.findUnique({
-        where: { groupId_submissionDate: { groupId: actor.groupId, submissionDate: date } },
-      });
-      if (existing?.status === 'submitted') {
-        throw new AppError(403, 'Today’s dashboard is locked');
-      }
-      const submission = existing
-        ? existing
-        : await prisma.mentorDashboardSubmission.create({
-            data: { mentorId: actor.id, groupId: actor.groupId, submissionDate: date, status: 'draft' },
-          });
-      await saveDailyResponses(submission.id, body.responses, true);
-      const submitted = await prisma.mentorDashboardSubmission.update({
-        where: { id: submission.id },
-        data: { status: 'submitted', submittedAt: new Date(), reopenedAt: null, reopenedBy: null },
-        include: { responses: true },
-      });
-      await writeAudit({
-        actorId: actor.id,
-        actorRole: 'mentor',
-        action: 'daily.submit',
-        entityType: 'MentorDashboardSubmission',
-        entityId: submitted.id,
-        metadata: { date: ymd, groupId: actor.groupId },
-      });
-      res.json({ submission: submitted });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-const fieldSchema = z.object({
-  label: z.string().trim().min(1).max(160),
-  type: z.enum(['text', 'rating', 'number', 'dropdown']),
-  required: z.boolean().optional(),
-  options: z.array(z.string().trim().min(1).max(80)).optional().nullable(),
-  orderIndex: z.number().int().min(0).optional(),
-  active: z.boolean().optional(),
-});
-
-mentorRouter.get('/admin/fields', requireAuth, requireAdmin, async (_req, res, next) => {
-  try {
-    const fields = await prisma.mentorDashboardField.findMany({ orderBy: { orderIndex: 'asc' } });
-    res.json({ fields: fields.map(serializeField) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-mentorRouter.post(
-  '/admin/fields',
-  requireAuth,
-  requireAdmin,
-  validateBody(fieldSchema),
-  async (req, res, next) => {
-    try {
-      const body = req.body as z.infer<typeof fieldSchema>;
-      const last = await prisma.mentorDashboardField.aggregate({ _max: { orderIndex: true } });
-      const field = await prisma.mentorDashboardField.create({
-        data: {
-          label: body.label,
-          type: body.type,
-          required: body.required ?? true,
-          options: body.options ?? undefined,
-          orderIndex: body.orderIndex ?? (last._max.orderIndex ?? -1) + 1,
-          active: body.active ?? true,
+    const [students, quizzes] = await Promise.all([
+      groupStudents(actor.groupId),
+      prisma.quiz.findMany({
+        where: { status: { in: ['published', 'closed'] } },
+        include: {
+          attempts: {
+            where: { student: { groupId: actor.groupId, ...realStudentWhere }, isAuthoritative: true },
+            select: { studentId: true, score: true, maxScore: true, status: true, submittedAt: true },
+          },
         },
-      });
-      res.status(201).json({ field: serializeField(field) });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-mentorRouter.patch(
-  '/admin/fields/:id',
-  requireAuth,
-  requireAdmin,
-  validateBody(fieldSchema.partial()),
-  async (req, res, next) => {
-    try {
-      const existing = await prisma.mentorDashboardField.findUnique({ where: { id: req.params.id } });
-      if (!existing) throw new AppError(404, 'Field not found');
-      const body = req.body as z.infer<typeof fieldSchema>;
-      const field = await prisma.mentorDashboardField.update({
-        where: { id: existing.id },
-        data: {
-          ...(body.label != null ? { label: body.label } : {}),
-          ...(body.type != null ? { type: body.type } : {}),
-          ...(body.required != null ? { required: body.required } : {}),
-          ...(body.options !== undefined ? { options: body.options ?? Prisma.JsonNull } : {}),
-          ...(body.orderIndex != null ? { orderIndex: body.orderIndex } : {}),
-          ...(body.active != null ? { active: body.active } : {}),
-        },
-      });
-      res.json({ field: serializeField(field) });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-mentorRouter.get('/admin/submissions', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const groupId = typeof req.query.groupId === 'string' ? req.query.groupId : undefined;
-    const rows = await prisma.mentorDashboardSubmission.findMany({
-      where: groupId ? { groupId } : undefined,
-      include: {
-        group: { select: { id: true, name: true, code: true } },
-        mentor: { select: { id: true, name: true, email: true } },
-        responses: { include: { field: true } },
-      },
-      orderBy: [{ submissionDate: 'desc' }, { createdAt: 'desc' }],
-      take: 200,
-    });
+        orderBy: [{ scheduledDate: 'desc' }, { startsAt: 'desc' }],
+      }),
+    ]);
     res.json({
-      submissions: rows.map((s) => ({
-        id: s.id,
-        date: calendarYmd(s.submissionDate),
-        status: s.status,
-        submittedAt: s.submittedAt,
-        group: s.group,
-        mentor: s.mentor,
-        responses: s.responses.map((r) => ({
-          fieldId: r.fieldId,
-          label: r.field.label,
-          type: r.field.type,
-          value: r.value,
-        })),
-      })),
+      quizzes: quizzes.map((quiz) => {
+        const byStudent = new Map(quiz.attempts.map((attempt) => [attempt.studentId, attempt]));
+        return {
+          id: quiz.id,
+          name: quiz.name,
+          status: quiz.status,
+          ...serializeIstWindow(quiz),
+          students: students.map((student) => {
+            const attempt = byStudent.get(student.id);
+            return {
+              id: student.id,
+              fullName: student.fullName,
+              email: student.email,
+              attempted: Boolean(attempt),
+              status: attempt?.status ?? null,
+              score: attempt?.score ?? null,
+              maxScore: attempt?.maxScore ?? null,
+            };
+          }),
+        };
+      }),
     });
   } catch (err) {
     next(err);
   }
 });
 
-mentorRouter.post('/admin/submissions/:id/reopen', requireAuth, requireAdmin, async (req: AuthedRequest, res, next) => {
+mentorRouter.get('/reflections', async (req: AuthedRequest, res, next) => {
   try {
-    const existing = await prisma.mentorDashboardSubmission.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw new AppError(404, 'Submission not found');
-    const updated = await prisma.mentorDashboardSubmission.update({
-      where: { id: existing.id },
-      data: { status: 'draft', reopenedAt: new Date(), reopenedBy: req.auth!.sub },
+    const actor = await requireMentorGroup(req);
+    const [students, reflections] = await Promise.all([
+      groupStudents(actor.groupId),
+      prisma.reflection.findMany({
+        where: { status: { in: ['published', 'closed'] } },
+        include: {
+          _count: { select: { questions: true } },
+          submissions: {
+            where: { student: { groupId: actor.groupId, ...realStudentWhere } },
+            select: { studentId: true, completedAt: true, submittedAt: true },
+          },
+        },
+        orderBy: [{ scheduledDate: 'desc' }, { startsAt: 'desc' }],
+      }),
+    ]);
+    res.json({
+      reflections: reflections.map((reflection) => {
+        const byStudent = new Map(reflection.submissions.map((row) => [row.studentId, row]));
+        return {
+          id: reflection.id,
+          title: reflection.title,
+          status: reflection.status,
+          questionCount: reflection._count.questions,
+          ...serializeIstWindow(reflection),
+          students: students.map((student) => {
+            const submission = byStudent.get(student.id);
+            return {
+              id: student.id,
+              fullName: student.fullName,
+              email: student.email,
+              started: Boolean(submission),
+              completed: Boolean(submission?.completedAt),
+            };
+          }),
+        };
+      }),
     });
-    await writeAudit({
-      actorId: req.auth!.sub,
-      actorRole: 'admin',
-      action: 'daily.reopen',
-      entityType: 'MentorDashboardSubmission',
-      entityId: updated.id,
+  } catch (err) {
+    next(err);
+  }
+});
+
+mentorRouter.get('/activities', async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = await requireMentorGroup(req);
+    const [students, activities] = await Promise.all([
+      groupStudents(actor.groupId),
+      prisma.activity.findMany({
+        where: { status: { not: 'draft' } },
+        include: {
+          applicableGroups: true,
+          groupScores: { where: { groupId: actor.groupId } },
+          individualScores: { where: { student: { groupId: actor.groupId, ...realStudentWhere } } },
+        },
+        orderBy: [{ activityDate: 'desc' }, { createdAt: 'desc' }],
+      }),
+    ]);
+    res.json({
+      activities: activities.filter((activity) => appliesToGroup(activity, actor.groupId)).map((activity) => {
+        const groupScore = activity.groupScores[0] ?? null;
+        const byStudent = new Map(activity.individualScores.map((row) => [row.studentId, row]));
+        return {
+          id: activity.id,
+          name: activity.name,
+          type: activity.type,
+          activityDate: activity.activityDate,
+          status: activity.status,
+          group: activityHasGroup(activity.type)
+            ? {
+                marks: groupScore?.marks ?? null,
+                maxMarks: groupMax(activity),
+              }
+            : null,
+          students: activityHasIndividual(activity.type)
+            ? students.map((student) => {
+                const score = byStudent.get(student.id);
+                return {
+                  id: student.id,
+                  fullName: student.fullName,
+                  email: student.email,
+                  marks: score?.marks ?? null,
+                  maxMarks: individualMax(activity),
+                };
+              })
+            : [],
+        };
+      }),
     });
-    res.json({ submission: updated });
   } catch (err) {
     next(err);
   }

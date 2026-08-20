@@ -19,6 +19,7 @@ export type Onboarding = {
 export type StudentUser = {
   id: string;
   email: string;
+  collegeEmail: string | null;
   phone: string;
   firstName: string | null;
   lastName: string | null;
@@ -29,6 +30,7 @@ export type StudentUser = {
   college?: { id: string; name: string } | null;
   groupId: string | null;
   group?: { id: string; name: string; code: string } | null;
+  mentor: { name: string; email: string } | null;
   groupSelectionLocked: boolean;
   chairmanVideoViewed: boolean;
   chairmanVideoFilename: string | null;
@@ -40,4 +42,26 @@ export type StudentUser = {
     relationship: string | null;
   };
   role: 'student';
+  mustChangePassword: boolean;
 };
+
+export type MentorUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: 'mentor';
+  groupId: string | null;
+  groupName: string | null;
+  group?: { id: string; name: string; code: string } | null;
+  mustChangePassword: boolean;
+};
+
+export type PortalUser = StudentUser | MentorUser;
+
+export function isStudentUser(user: PortalUser | null | undefined): user is StudentUser {
+  return user?.role === 'student';
+}
+
+export function isMentorUser(user: PortalUser | null | undefined): user is MentorUser {
+  return user?.role === 'mentor';
+}

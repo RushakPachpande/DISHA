@@ -5,9 +5,10 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
-import { GuestOnly, RequireAuth, RequireLeaderboard, RequireOnboarding } from '@/components/guards';
+import { GuestOnly, RequireAuth, RequireLeaderboard, RequireMentor, RequireOnboarding, RequireStudent } from '@/components/guards';
 import { BrandLoading } from '@/components/brand';
 import { StudentShell } from '@/components/student-shell';
+import { MentorShell } from '@/components/mentor-shell';
 
 const LoginPage = lazy(() => import('@/pages/login').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() =>
@@ -48,6 +49,21 @@ const ReflectionTakePage = lazy(() =>
   import('@/pages/reflection-take').then((m) => ({ default: m.ReflectionTakePage })),
 );
 const ProfilePage = lazy(() => import('@/pages/profile').then((m) => ({ default: m.ProfilePage })));
+const ChangePasswordPage = lazy(() =>
+  import('@/pages/change-password').then((m) => ({ default: m.ChangePasswordPage })),
+);
+const MentorHomePage = lazy(() =>
+  import('@/pages/mentor-home').then((m) => ({ default: m.MentorHomePage })),
+);
+const MentorStudentsPage = lazy(() =>
+  import('@/pages/mentor-students').then((m) => ({ default: m.MentorStudentsPage })),
+);
+const MentorProgressPage = lazy(() =>
+  import('@/pages/mentor-progress').then((m) => ({ default: m.MentorProgressPage })),
+);
+const MentorProfilePage = lazy(() =>
+  import('@/pages/mentor-profile').then((m) => ({ default: m.MentorProfilePage })),
+);
 
 function Fallback() {
   return <BrandLoading />;
@@ -81,7 +97,9 @@ export default function App() {
                 path="/onboarding/profile"
                 element={
                   <RequireAuth>
-                    <ProfileSetupPage />
+                    <RequireStudent>
+                      <ProfileSetupPage />
+                    </RequireStudent>
                   </RequireAuth>
                 }
               />
@@ -89,7 +107,9 @@ export default function App() {
                 path="/onboarding/chairman"
                 element={
                   <RequireAuth>
-                    <ChairmanPage />
+                    <RequireStudent>
+                      <ChairmanPage />
+                    </RequireStudent>
                   </RequireAuth>
                 }
               />
@@ -97,16 +117,28 @@ export default function App() {
                 path="/onboarding/group"
                 element={
                   <RequireAuth>
-                    <GroupSelectPage />
+                    <RequireStudent>
+                      <GroupSelectPage />
+                    </RequireStudent>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/change-password"
+                element={
+                  <RequireAuth>
+                    <ChangePasswordPage />
                   </RequireAuth>
                 }
               />
               <Route
                 element={
                   <RequireAuth>
-                    <RequireOnboarding>
-                      <StudentShell />
-                    </RequireOnboarding>
+                    <RequireStudent>
+                      <RequireOnboarding>
+                        <StudentShell />
+                      </RequireOnboarding>
+                    </RequireStudent>
                   </RequireAuth>
                 }
               >
@@ -127,6 +159,38 @@ export default function App() {
                   }
                 />
                 <Route path="/profile" element={<ProfilePage />} />
+              </Route>
+              <Route
+                path="/mentor/change-password"
+                element={
+                  <RequireAuth>
+                    <RequireMentor>
+                      <ChangePasswordPage />
+                    </RequireMentor>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                element={
+                  <RequireAuth>
+                    <RequireMentor>
+                      <MentorShell />
+                    </RequireMentor>
+                  </RequireAuth>
+                }
+              >
+                <Route path="/mentor" element={<MentorHomePage />} />
+                <Route path="/mentor/students" element={<MentorStudentsPage />} />
+                <Route path="/mentor/progress" element={<MentorProgressPage />} />
+                <Route
+                  path="/mentor/leaderboard"
+                  element={
+                    <RequireLeaderboard>
+                      <LeaderboardPage />
+                    </RequireLeaderboard>
+                  }
+                />
+                <Route path="/mentor/profile" element={<MentorProfilePage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

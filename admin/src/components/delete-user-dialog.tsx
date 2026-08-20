@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+import { Loader2, TriangleAlert } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/password-input';
+
+export type DeleteUserKind = 'student' | 'admin' | 'mentor';
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  kind: DeleteUserKind;
+  name: string;
+  email: string;
+  loading?: boolean;
+  onConfirm: (password: string) => void | Promise<void>;
+};
+
+function consequences(kind: DeleteUserKind) {
+  if (kind === 'student') {
+    return 'This removes their sign-in sessions, attendance records, quiz attempts and answers, reflections, and individual activity scores.';
+  }
+  if (kind === 'mentor') {
+    return 'This removes their sign-in sessions and unassigns their group. Attendance overrides they set stay on the roster.';
+  }
+  return 'This removes their sign-in sessions. Attendance overrides they set stay on the roster.';
+}
+
+export function DeleteUserDialog({
+  open,
+  onOpenChange,
+  kind,
+  name,
+  email,
+  loading = false,
+  onConfirm,
+}: Props) {
+  const [password, setPassword] = useState('');
+
+  useEffect(() => {
+    if (!open) setPassword('');
+  }, [open]);
+
+  const label = kind === 'student' ? 'student' : kind === 'mentor' ? 'mentor' : 'admin';
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="p-0">
+        <div className="flex items-start gap-3 bg-warning-muted px-6 pt-6 text-warning-muted-foreground">
+          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-card/80">
+            <TriangleAlert className="size-5" />
+          </span>
+          <AlertDialogHeader className="flex-1 pb-4">
+            <AlertDialogTitle>Delete {label} permanently?</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-current">
+              This cannot be undone. {name} ({email}) will be permanently deleted.{' '}
+              {consequences(kind)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+        </div>
+        <form
+          className="flex flex-col gap-2 px-6 pt-4"
+          autoComplete="off"
+          onSubmit={(e) => e.preventDefault()}
+        >
+          <input
+            type="text"
+            tabIndex={-1}
+            aria-hidden="true"
+            autoComplete="off"
+            name="prevent-username-autofill"
+            defaultValue=""
+            className="pointer-events-none absolute h-0 w-0 opacity-0"
+          />
+          <Label htmlFor="delete-user-admin-reauth">Your admin password</Label>
+          <PasswordInput
+            id="delete-user-admin-reauth"
+            name="admin-delete-reauth"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            disableAutofill
+            disabled={loading}
+          />
+        </form>
+        <AlertDialogFooter className="flex justify-between gap-2 px-6 pb-6 sm:justify-between">
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={loading || !password.trim()}
+            onClick={() => void Promise.resolve(onConfirm(password))}
+          >
+            {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+            Delete permanently
+          </Button>
+          <AlertDialogCancel autoFocus disabled={loading}>
+            Cancel
+          </AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

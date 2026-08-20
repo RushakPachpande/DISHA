@@ -30,6 +30,9 @@ export interface AttendanceMark {
   groupName?: string;
   groupCode?: string;
   scannedAt: string;
+  status?: 'present' | 'absent';
+  source?: 'qr' | 'admin';
+  markedByAdminName?: string | null;
 }
 
 export interface AbsentStudent {
@@ -37,6 +40,9 @@ export interface AbsentStudent {
   studentName: string;
   groupName?: string;
   groupCode?: string;
+  source?: 'qr' | 'admin' | null;
+  scannedAt?: string | null;
+  markedByAdminName?: string | null;
 }
 
 export interface AttendanceStatusResponse {

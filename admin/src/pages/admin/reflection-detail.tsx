@@ -2,8 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
@@ -40,6 +47,7 @@ type Reflection = {
   endsAt: string;
   startTime?: string;
   endTime?: string;
+  evaluationEnabled: boolean;
   questions: Question[];
   _count: { questions: number; submissions: number };
 };
@@ -82,6 +90,16 @@ function parseTime(value: string): Date | null {
   return d;
 }
 
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.click();
+  });
+}
+
 async function downloadExport(id: string, title: string, formatType: 'xlsx' | 'csv') {
   const blob = await api<Blob>(`/api/reflections/admin/${id}/export?format=${formatType}`);
   const url = URL.createObjectURL(blob);
@@ -113,6 +131,7 @@ export function ReflectionDetailPage() {
   const [scheduledDate, setScheduledDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [evaluationEnabled, setEvaluationEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
   const [questionText, setQuestionText] = useState('');
   const [expectedAnswer, setExpectedAnswer] = useState('');
@@ -125,6 +144,14 @@ export function ReflectionDetailPage() {
   const [bulkReviewing, setBulkReviewing] = useState(false);
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    kind: 'success' | 'warning' | 'error';
+    title: string;
+    summary: string;
+    created?: number;
+    issues: string[];
+  } | null>(null);
 
   useEffect(() => {
     if (!reflection) return;
@@ -132,6 +159,7 @@ export function ReflectionDetailPage() {
     setScheduledDate(calendarYmd(reflection.scheduledDate));
     setStartTime(reflection.startTime || formatTimeHm(reflection.startsAt));
     setEndTime(reflection.endTime || formatTimeHm(reflection.endsAt));
+    setEvaluationEnabled(reflection.evaluationEnabled !== false);
   }, [reflection]);
 
   async function saveDetails(e: FormEvent) {
@@ -162,6 +190,7 @@ export function ReflectionDetailPage() {
           endTime,
           startsAt,
           endsAt,
+          evaluationEnabled,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
@@ -178,7 +207,7 @@ export function ReflectionDetailPage() {
     if (!id) return;
     const nextErrors: Record<string, string> = {};
     if (!questionText.trim()) nextErrors.questionText = 'Question text is required.';
-    if (!expectedAnswer.trim()) nextErrors.expectedAnswer = 'Expected answer is required.';
+    if (evaluationEnabled && !expectedAnswer.trim()) nextErrors.expectedAnswer = 'Expected answer is required.';
     setQuestionErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setAdding(true);
@@ -210,6 +239,55 @@ export function ReflectionDetailPage() {
       toast.error(err instanceof ApiError ? err.message : 'Could not save question');
     } finally {
       setAdding(false);
+    }
+  }
+
+  async function importQuestions(file: File) {
+    if (!id) return;
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api<{ created: number; issues: string[] }>(`/api/reflections/${id}/import`, {
+        method: 'POST',
+        body: fd,
+      });
+      await qc.invalidateQueries({ queryKey: ['reflection', id] });
+      const kind = res.created === 0 ? 'error' : res.issues.length ? 'warning' : 'success';
+      setImportResult({
+        kind,
+        title: kind === 'success' ? 'Import complete' : kind === 'warning' ? 'Imported with issues' : 'Import failed',
+        summary:
+          res.created === 0
+            ? 'No questions were created for this reflection.'
+            : `Added ${res.created} question${res.created === 1 ? '' : 's'}.`,
+        created: res.created,
+        issues: res.issues,
+      });
+    } catch (err) {
+      setImportResult({
+        kind: 'error',
+        title: 'Import failed',
+        summary: err instanceof ApiError ? err.message : 'Could not import questions',
+        issues: [],
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function onSampleDownload() {
+    if (!id) return;
+    try {
+      const blob = await api<Blob>(`/api/reflections/${id}/questions/sample.xlsx`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'reflection-questions-sample.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not download sample');
     }
   }
 
@@ -356,13 +434,47 @@ export function ReflectionDetailPage() {
               {saving ? <Spinner data-icon="inline-start" /> : null}
               {saving ? 'Saving schedule…' : 'Save schedule'}
             </Button>
+            <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+              <span>
+                <span className="font-medium">Evaluate answers</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  When off, expected answers are optional and submissions are accepted without AI review.
+                </span>
+              </span>
+              <Switch
+                checked={evaluationEnabled}
+                onCheckedChange={setEvaluationEnabled}
+                disabled={saving}
+              />
+            </label>
           </form>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Questions</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={importing}
+              onClick={() =>
+                void pickFile(
+                  '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+                ).then((file) => {
+                  if (file) void importQuestions(file);
+                })
+              }
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+              Import
+            </Button>
+            <Button type="button" variant="outline" onClick={() => void onSampleDownload()}>
+              <Download className="size-4" />
+              Sample Excel
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <form className="flex flex-col gap-3" onSubmit={addQuestion}>
@@ -380,7 +492,9 @@ export function ReflectionDetailPage() {
               {questionErrors.questionText ? <p className="text-sm text-destructive">{questionErrors.questionText}</p> : null}
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="expected-answer">Expected answer</Label>
+              <Label htmlFor="expected-answer">
+                Expected answer{evaluationEnabled ? '' : ' (optional)'}
+              </Label>
               <Textarea
                 id="expected-answer"
                 value={expectedAnswer}
@@ -449,7 +563,7 @@ export function ReflectionDetailPage() {
         </CardContent>
       </Card>
 
-      {pendingReviews.length > 0 ? (
+      {evaluationEnabled && pendingReviews.length > 0 ? (
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
             <CardTitle>Pending review</CardTitle>
@@ -600,6 +714,28 @@ export function ReflectionDetailPage() {
         loading={bulkReviewing}
         onConfirm={() => void reviewAllAnswers()}
       />
+      <Dialog open={!!importResult} onOpenChange={(open) => !open && setImportResult(null)}>
+        <DialogContent>
+          {importResult ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{importResult.title}</DialogTitle>
+                <DialogDescription>{importResult.summary}</DialogDescription>
+              </DialogHeader>
+              {importResult.created != null ? (
+                <p className="text-sm text-muted-foreground">{importResult.created} created</p>
+              ) : null}
+              {importResult.issues.length > 0 ? (
+                <ul className="max-h-60 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
+                  {importResult.issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
