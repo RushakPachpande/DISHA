@@ -190,10 +190,9 @@ function pendingCopy(reason?: string) {
 }
 
 function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
-  const top = rows.filter((r) => r.rank >= 1 && r.rank <= 3 && r.attempted !== false);
+  const top = rows.filter((r) => r.attempted !== false).slice(0, 3);
   if (top.length === 0) return null;
-  const byRank = (rank: number) => top.find((r) => r.rank === rank);
-  const order = [byRank(2), byRank(1), byRank(3)].filter(Boolean) as (IndividualRow | GroupRow)[];
+  const order = [top[1], top[0], top[2]].filter((row): row is IndividualRow | GroupRow => row !== undefined);
 
   return (
     <div className="mb-2 flex items-end justify-center gap-3 px-2 pt-4">
@@ -383,7 +382,7 @@ export function LeaderboardPage() {
   const daily = useQuery({
     queryKey: ['lb', 'daily', kind],
     queryFn: () => api<Board>(dailyPath),
-    refetch: (count, err) => !isForbidden(err) && count < 1,
+    retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
   });
   const overall = useQuery({

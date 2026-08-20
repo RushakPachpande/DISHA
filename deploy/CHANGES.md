@@ -303,3 +303,31 @@
 - Mentors sign in on the same admin login page; role comes from the account
 - Migration seeds one Daily Mentor Dashboard field: “Daily group observation”
 - After migrate, existing activities keep `maxMarks`; split caps are backfilled from type (`individual` / `group`)
+
+---
+
+## 2026-08-20 — Break leaderboard score ties by submission time
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new environment variables, dependencies, or Prisma migration
+- Existing quiz submission timestamps apply automatically when leaderboards are next requested
+
+---
+
+## 2026-08-20 — Display shared ranks on the student podium
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, dependencies, environment variables, or Prisma migration
