@@ -1,3 +1,20 @@
+## 2026-08-21 — Student attendance camera and location permission resolver
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Working phones skip the permission gate; native Camera/Location prompts appear only when the site has not been granted access yet (first visit or after clearing site data)
+- Attendance scanning uses the rear camera; GPS is re-read immediately before marking
+- Attendance history page now shows an active-session alert and a "Mark now" button while the session is open and unmarked
+- No API restart or migration
+
+---
+
 ## 2026-08-20 — Disable autofill on admin delete password dialogs
 
 **Apps affected:** admin

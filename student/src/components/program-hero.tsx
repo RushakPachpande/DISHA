@@ -38,7 +38,7 @@ export function ProgramHero({
             ) : null}
           </div>
         ) : null}
-        {groupName ? <p className="text-xs text-muted-foreground">Squad {groupName}</p> : null}
+        {groupName ? <p className="text-muted-foreground">Squad {groupName}</p> : null}
       </CardContent>
     </Card>
   );
