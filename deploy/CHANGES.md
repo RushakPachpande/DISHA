@@ -1,3 +1,83 @@
+## 2026-08-21 — Bulk set video on chairman mappings
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Add search on chairman name mappings
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Keep table row selection across search and filters
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-21 — Allow deleting groups
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `DELETE /api/groups/:id` permanently deletes (admin password required)
+- Students are unassigned (group lock cleared); the assigned mentor loses the group
+- Group activity scores for that group are removed
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart induction-api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `DELETE /api/specializations/:id` now permanently deletes (admin password required)
+- Deactivate uses `PATCH` with `{ active: false }` instead of DELETE
+- Assigned students keep their accounts; their specialization is cleared
+
+---
+
+
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
 ## 2026-08-21 — List granted re-attempts on the Re-attempt page
 
 **Apps affected:** api, admin

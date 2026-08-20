@@ -496,7 +496,7 @@ export function StudentsPage() {
                   />
                   <TableHead className="hidden lg:table-cell">Medical</TableHead>
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead className="w-28" />
+                  <TableHead className="w-28 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

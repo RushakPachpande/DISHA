@@ -233,7 +233,7 @@ export function MentorsPage() {
                   <TableHead>Group</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last login</TableHead>
-                  <TableHead className="w-48" />
+                  <TableHead className="w-48 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

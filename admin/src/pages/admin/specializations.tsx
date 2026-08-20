@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Pencil, Plus, UserCog, UserX } from 'lucide-react';
+import { Loader2, Pencil, Plus, Trash2, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -36,7 +37,10 @@ export function SpecializationsPage() {
   const [editName, setEditName] = useState('');
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Spec | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Spec | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [createError, setCreateError] = useState('');
   const [editError, setEditError] = useState('');
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('name');
@@ -71,7 +75,7 @@ export function SpecializationsPage() {
     try {
       await api('/api/specializations', { method: 'POST', body: JSON.stringify({ name }) });
       setName('');
-      await qc.invalidateQueries({ queryKey: ['specs-all'] });
+      await invalidateSpecs();
       toast.success('Specialization created');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Create failed');
@@ -93,7 +97,7 @@ export function SpecializationsPage() {
         method: 'PATCH',
         body: JSON.stringify({ name: editName.trim() }),
       });
-      await qc.invalidateQueries({ queryKey: ['specs-all'] });
+      await invalidateSpecs();
       toast.success('Specialization updated');
       setEditTarget(null);
     } catch (err) {
@@ -103,17 +107,20 @@ export function SpecializationsPage() {
     }
   }
 
+  async function invalidateSpecs() {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['specs-all'] }),
+      qc.invalidateQueries({ queryKey: ['specializations'] }),
+    ]);
+  }
+
   async function setActive(spec: Spec, active: boolean) {
     try {
-      if (active) {
-        await api(`/api/specializations/${spec.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ active: true }),
-        });
-      } else {
-        await api(`/api/specializations/${spec.id}`, { method: 'DELETE' });
-      }
-      await qc.invalidateQueries({ queryKey: ['specs-all'] });
+      await api(`/api/specializations/${spec.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active }),
+      });
+      await invalidateSpecs();
       toast.success(active ? 'Specialization activated' : 'Specialization deactivated');
       setDeactivateTarget(null);
     } catch (err) {
@@ -126,12 +133,10 @@ export function SpecializationsPage() {
     try {
       await Promise.all(
         ids.map((id) =>
-          active
-            ? api(`/api/specializations/${id}`, { method: 'PATCH', body: JSON.stringify({ active: true }) })
-            : api(`/api/specializations/${id}`, { method: 'DELETE' }),
+          api(`/api/specializations/${id}`, { method: 'PATCH', body: JSON.stringify({ active }) }),
         ),
       );
-      await qc.invalidateQueries({ queryKey: ['specs-all'] });
+      await invalidateSpecs();
       toast.success(
         active
           ? `Activated ${ids.length} specialization${ids.length === 1 ? '' : 's'}`
@@ -144,9 +149,50 @@ export function SpecializationsPage() {
     }
   }
 
+  async function deleteSpec(password: string) {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/specializations/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      await invalidateSpecs();
+      toast.success('Specialization deleted');
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function bulkDelete(password: string) {
+    const ids = [...selection.selectedIds];
+    setDeleting(true);
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          api(`/api/specializations/${id}`, { method: 'DELETE', body: JSON.stringify({ password }) }),
+        ),
+      );
+      await invalidateSpecs();
+      toast.success(`Deleted ${ids.length} specialization${ids.length === 1 ? '' : 's'}`);
+      selection.clear();
+      setBulkDeleteOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Specializations" description="Rename specializations and activate or deactivate them." />
+      <PageHeader
+        title="Specializations"
+        description="Rename specializations, activate or deactivate them, or delete them."
+      />
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
           <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
@@ -171,9 +217,13 @@ export function SpecializationsPage() {
           <UserCog className="size-4" />
           Activate
         </Button>
-        <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
+        <Button size="sm" variant="outline" onClick={() => setBulkDeactivateOpen(true)}>
           <UserX className="size-4" />
           Deactivate
+        </Button>
+        <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
+          <Trash2 className="size-4" />
+          Delete
         </Button>
       </TableSelectBar>
       <ResponsiveRecordList
@@ -187,7 +237,7 @@ export function SpecializationsPage() {
                   </TableHead>
                   <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead className="w-40" />
+                  <TableHead className="w-48 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -227,6 +277,14 @@ export function SpecializationsPage() {
                             Activate
                           </Button>
                         )}
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Delete ${s.name}`}
+                          onClick={() => setDeleteTarget(s)}
+                        >
+                          <Trash2 />
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -273,6 +331,14 @@ export function SpecializationsPage() {
                   Activate
                 </Button>
               )}
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Delete ${s.name}`}
+                onClick={() => setDeleteTarget(s)}
+              >
+                <Trash2 />
+              </Button>
             </div>
           </RecordCard>
             ))}
@@ -332,6 +398,28 @@ export function SpecializationsPage() {
         confirmLabel="Deactivate"
         variant="destructive"
         onConfirm={() => void bulkSetActive(false)}
+      />
+
+      <DeleteUserDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        kind="specialization"
+        name={deleteTarget?.name ?? ''}
+        loading={deleting}
+        onConfirm={(password) => void deleteSpec(password)}
+      />
+
+      <DeleteUserDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setBulkDeleteOpen(false);
+        }}
+        kind="specialization"
+        name={`${selection.selectedCount} selected specialization${selection.selectedCount === 1 ? '' : 's'}`}
+        loading={deleting}
+        onConfirm={(password) => void bulkDelete(password)}
       />
     </div>
   );

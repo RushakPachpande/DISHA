@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileSpreadsheet, FilterX, Loader2, Pencil, Plus, ScanSearch, Search, Trash2, Upload, UserCog, UserX } from 'lucide-react';
+import { Download, FileSpreadsheet, FilterX, Loader2, Pencil, Plus, ScanSearch, Search, Trash2, Upload, UserCog, UserX, Video } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -191,6 +191,13 @@ export function ChairmanPage() {
   const [deleteTarget, setDeleteTarget] = useState<Mapping | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkSourceOpen, setBulkSourceOpen] = useState(false);
+  const [bulkSourceType, setBulkSourceType] = useState<'FILE' | 'URL'>('FILE');
+  const [bulkSourceFile, setBulkSourceFile] = useState('');
+  const [bulkSourceUrl, setBulkSourceUrl] = useState('');
+  const [bulkSourceApply, setBulkSourceApply] = useState(true);
+  const [bulkSourceResetViewed, setBulkSourceResetViewed] = useState(true);
+  const [bulkSourceSaving, setBulkSourceSaving] = useState(false);
   const [applyTarget, setApplyTarget] = useState<Mapping | null>(null);
   const [applyResetViewed, setApplyResetViewed] = useState(true);
   const [autoMapOpen, setAutoMapOpen] = useState(false);
@@ -202,6 +209,8 @@ export function ChairmanPage() {
 
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
+  const [mappingQ, setMappingQ] = useState('');
+  const mappingSearch = useDebounce(mappingQ, 1000).trim();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const mappingSort = useTableSort<MappingSortKey>('firstName');
@@ -239,20 +248,30 @@ export function ChairmanPage() {
 
   const videoFiles = files.data?.files ?? [];
   const videos = mappings.data?.videos ?? [];
-  const mappingRows = useMemo(
-    () =>
-      sortRecords(videos, mappingSort.sortBy || 'firstName', mappingSort.sortDir, {
-        firstName: (v) => v.firstNameKey,
-        source: (v) => mappingSourceLabel(v),
-        ready: (v) => v.sourceReady,
-        status: (v) => v.active,
-      }),
-    [videos, mappingSort.sortBy, mappingSort.sortDir],
-  );
+  const mappingRows = useMemo(() => {
+    const needle = mappingSearch.toLowerCase();
+    const filtered = needle
+      ? videos.filter((v) => {
+          const source = mappingSourceLabel(v).toLowerCase();
+          return (
+            v.firstNameKey.toLowerCase().includes(needle) ||
+            source.includes(needle) ||
+            (v.filename ?? '').toLowerCase().includes(needle) ||
+            (v.sourceUrl ?? '').toLowerCase().includes(needle)
+          );
+        })
+      : videos;
+    return sortRecords(filtered, mappingSort.sortBy || 'firstName', mappingSort.sortDir, {
+      firstName: (v) => v.firstNameKey,
+      source: (v) => mappingSourceLabel(v),
+      ready: (v) => v.sourceReady,
+      status: (v) => v.active,
+    });
+  }, [videos, mappingSearch, mappingSort.sortBy, mappingSort.sortDir]);
   const mappingIds = useMemo(() => mappingRows.map((v) => v.id), [mappingRows]);
   const mappingSelection = useTableSelection({
     pageIds: mappingIds,
-    filterKey: 'chairman-mappings',
+    filterKey: mappingSearch,
   });
   const rows = students.data?.students ?? [];
   const total = students.data?.total ?? 0;
@@ -297,6 +316,10 @@ export function ChairmanPage() {
       if (editTarget) {
         setEditFile(result.filename);
         setEditSourceType('FILE');
+      }
+      if (bulkSourceOpen) {
+        setBulkSourceFile(result.filename);
+        setBulkSourceType('FILE');
       }
       toast.success(`Uploaded ${result.filename}`);
     } catch (err) {
@@ -527,6 +550,62 @@ export function ChairmanPage() {
     }
   }
 
+  function openBulkSource() {
+    setBulkSourceType('FILE');
+    setBulkSourceFile('');
+    setBulkSourceUrl('');
+    setBulkSourceApply(true);
+    setBulkSourceResetViewed(true);
+    setBulkSourceOpen(true);
+  }
+
+  async function onBulkSetSource() {
+    const ids = [...mappingSelection.selectedIds];
+    if (ids.length === 0) return;
+    if (bulkSourceType === 'FILE' && !bulkSourceFile) return;
+    if (bulkSourceType === 'URL' && !bulkSourceUrl.trim()) return;
+    setBulkSourceSaving(true);
+    try {
+      const payload =
+        bulkSourceType === 'FILE'
+          ? { sourceType: 'FILE' as const, filename: bulkSourceFile, sourceUrl: null }
+          : { sourceType: 'URL' as const, filename: null, sourceUrl: bulkSourceUrl.trim() };
+      await Promise.all(
+        ids.map((id) =>
+          api(`/api/chairman/videos/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          }),
+        ),
+      );
+      let applied = 0;
+      if (bulkSourceApply) {
+        const results = await Promise.all(
+          ids.map((id) =>
+            api<{ updated: number }>(`/api/chairman/videos/${id}/apply`, {
+              method: 'POST',
+              body: JSON.stringify({ resetViewed: bulkSourceResetViewed }),
+            }),
+          ),
+        );
+        applied = results.reduce((sum, row) => sum + row.updated, 0);
+      }
+      await invalidateAll();
+      const mappingWord = ids.length === 1 ? '' : 's';
+      toast.success(
+        bulkSourceApply
+          ? `Updated ${ids.length} mapping${mappingWord}, assigned ${applied} student${applied === 1 ? '' : 's'}`
+          : `Updated ${ids.length} mapping${mappingWord}`,
+      );
+      mappingSelection.clear();
+      setBulkSourceOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+    } finally {
+      setBulkSourceSaving(false);
+    }
+  }
+
   async function bulkSetMappingActive(active: boolean) {
     const ids = [...mappingSelection.selectedIds];
     try {
@@ -583,13 +662,65 @@ export function ChairmanPage() {
         </TabsList>
 
         <TabsContent value="mappings" className="mt-4 flex flex-col gap-4">
-          <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
-            <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3">
+            <div
+              className={
+                sourceType === 'FILE'
+                  ? 'grid w-full grid-cols-1 items-center gap-2 md:grid-cols-[minmax(11rem,13rem)_auto_minmax(0,1fr)_auto_auto]'
+                  : 'grid w-full grid-cols-1 items-center gap-2 md:grid-cols-[minmax(11rem,13rem)_auto_minmax(0,1fr)_auto]'
+              }
+            >
               <Input
+                className="h-10 min-w-0"
                 placeholder="First name (e.g. Venkatesh)"
                 value={firstNameKey}
                 onChange={(e) => setFirstNameKey(e.target.value)}
               />
+              <RadioGroup
+                className="flex h-10 flex-row items-center gap-3 rounded-lg border border-input bg-card px-3"
+                value={sourceType}
+                onValueChange={(value) => setSourceType(value as 'FILE' | 'URL')}
+              >
+                <label className="flex items-center gap-2 text-sm whitespace-nowrap">
+                  <RadioGroupItem value="FILE" id="src-file" />
+                  Uploaded file
+                </label>
+                <label className="flex items-center gap-2 text-sm whitespace-nowrap">
+                  <RadioGroupItem value="URL" id="src-url" />
+                  External link
+                </label>
+              </RadioGroup>
+              {sourceType === 'FILE' ? (
+                <>
+                  <div className="min-w-0">
+                    <Select value={filename || undefined} onValueChange={setFilename}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select video file" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {videoFiles.map((file) => (
+                            <SelectItem key={file} value={file}>
+                              {file}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                    <span className="hidden sm:inline">Upload</span>
+                  </Button>
+                </>
+              ) : (
+                <Input
+                  className="h-10 min-w-0"
+                  placeholder="Drive, YouTube, OneDrive, or https://…/video.mp4"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                />
+              )}
               <Button
                 disabled={
                   creating ||
@@ -601,6 +732,13 @@ export function ChairmanPage() {
                 {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                 Save mapping
               </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {sourceType === 'FILE'
+                ? 'Preferred. MP4 up to 250 MB, stored in media/chairman.'
+                : 'Secondary option. Drive and OneDrive links must be set to anyone with the link can view.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={autoMapping} onClick={() => setAutoMapOpen(true)}>
                 {autoMapping ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" />}
                 Auto-map from files
@@ -614,59 +752,28 @@ export function ChairmanPage() {
                 Import mappings
               </Button>
             </div>
-            <RadioGroup
-              className="flex flex-row gap-4"
-              value={sourceType}
-              onValueChange={(value) => setSourceType(value as 'FILE' | 'URL')}
-            >
-              <label className="flex items-center gap-2 text-sm">
-                <RadioGroupItem value="FILE" id="src-file" />
-                Uploaded file
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <RadioGroupItem value="URL" id="src-url" />
-                External link
-              </label>
-            </RadioGroup>
-            {sourceType === 'FILE' ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Select value={filename || undefined} onValueChange={setFilename}>
-                    <SelectTrigger className="sm:w-56">
-                      <SelectValue placeholder="Select video file" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {videoFiles.map((file) => (
-                          <SelectItem key={file} value={file}>
-                            {file}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                    <span className="hidden sm:inline">Upload</span>
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">Preferred. MP4 up to 250 MB, stored in media/chairman.</p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                <Input
-                  placeholder="Drive, YouTube, OneDrive, or https://…/video.mp4"
-                  value={sourceUrl}
-                  onChange={(e) => setSourceUrl(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Secondary option. Drive and OneDrive links must be set to anyone with the link can view.
-                </p>
-              </div>
-            )}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder="Search mappings"
+                value={mappingQ}
+                onChange={(e) => setMappingQ(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              disabled={!mappingQ}
+              aria-label="Clear search"
+              onClick={() => setMappingQ('')}
+            >
+              <FilterX className="size-4" />
+            </Button>
             <TableSortSelect
               sortBy={mappingSort.sortBy}
               sortDir={mappingSort.sortDir}
@@ -679,6 +786,10 @@ export function ChairmanPage() {
           </div>
 
           <TableSelectBar selection={mappingSelection}>
+            <Button size="sm" onClick={openBulkSource}>
+              <Video className="size-4" />
+              Set video
+            </Button>
             <Button size="sm" variant="secondary" onClick={() => void bulkSetMappingActive(true)}>
               <UserCog className="size-4" />
               Activate
@@ -730,7 +841,7 @@ export function ChairmanPage() {
                         sortDir={mappingSort.sortDir}
                         onSort={mappingSort.onSort}
                       />
-                      <TableHead className="w-40" />
+                      <TableHead className="w-40 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -906,6 +1017,11 @@ export function ChairmanPage() {
           {!mappings.isPending && videos.length === 0 ? (
             <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
               No first-name mappings yet.
+            </p>
+          ) : null}
+          {!mappings.isPending && videos.length > 0 && mappingRows.length === 0 ? (
+            <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+              No mappings match this search.
             </p>
           ) : null}
         </TabsContent>
@@ -1231,6 +1347,114 @@ export function ChairmanPage() {
         variant="destructive"
         onConfirm={() => void onDelete()}
       />
+
+      <Dialog
+        open={bulkSourceOpen}
+        onOpenChange={(open) => {
+          if (bulkSourceSaving) return;
+          setBulkSourceOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set video for selected mappings</DialogTitle>
+            <DialogDescription>
+              Replace the video on {mappingSelection.selectedCount} mapping
+              {mappingSelection.selectedCount === 1 ? '' : 's'}. First names stay the same.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <RadioGroup
+              className="flex flex-row gap-4"
+              value={bulkSourceType}
+              onValueChange={(value) => setBulkSourceType(value as 'FILE' | 'URL')}
+            >
+              <label className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value="FILE" id="bulk-src-file" />
+                Uploaded file
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value="URL" id="bulk-src-url" />
+                External link
+              </label>
+            </RadioGroup>
+            {bulkSourceType === 'FILE' ? (
+              <div className="flex flex-col gap-1.5">
+                <Label>Filename</Label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Select value={bulkSourceFile || undefined} onValueChange={setBulkSourceFile}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select video file" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {videoFiles.map((file) => (
+                          <SelectItem key={file} value={file}>
+                            {file}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                    Upload
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Preferred. MP4 up to 250 MB.</p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="bulk-url">Video URL</Label>
+                <Input
+                  id="bulk-url"
+                  placeholder="Drive, YouTube, OneDrive, or https://…/video.mp4"
+                  value={bulkSourceUrl}
+                  onChange={(e) => setBulkSourceUrl(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Secondary option. Drive and OneDrive links must be set to anyone with the link can view.
+                </p>
+              </div>
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={bulkSourceApply}
+                onCheckedChange={(c) => setBulkSourceApply(c === true)}
+              />
+              Apply to matching students
+            </label>
+            {bulkSourceApply ? (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={bulkSourceResetViewed}
+                  onCheckedChange={(c) => setBulkSourceResetViewed(c === true)}
+                />
+                Require those students to watch again
+              </label>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={bulkSourceSaving}
+              onClick={() => setBulkSourceOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                bulkSourceSaving ||
+                (bulkSourceType === 'FILE' ? !bulkSourceFile : !bulkSourceUrl.trim())
+              }
+              onClick={() => void onBulkSetSource()}
+            >
+              {bulkSourceSaving ? <Loader2 className="size-4 animate-spin" /> : <Video className="size-4" />}
+              Set video
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={bulkDeleteOpen}

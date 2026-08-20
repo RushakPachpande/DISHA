@@ -13,7 +13,16 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/password-input';
 
-export type DeleteUserKind = 'student' | 'admin' | 'mentor' | 'quiz' | 'reflection' | 'activity' | 'attendance';
+export type DeleteUserKind =
+  | 'student'
+  | 'admin'
+  | 'mentor'
+  | 'quiz'
+  | 'reflection'
+  | 'activity'
+  | 'attendance'
+  | 'specialization'
+  | 'group';
 
 type Props = {
   open: boolean;
@@ -44,6 +53,12 @@ function consequences(kind: DeleteUserKind) {
   if (kind === 'attendance') {
     return 'This removes the session and all of its attendance records. Reports and Excel/CSV exports will no longer include them.';
   }
+  if (kind === 'specialization') {
+    return 'Assigned students keep their accounts; their specialization is cleared. Reports will no longer group them under this name.';
+  }
+  if (kind === 'group') {
+    return 'Students in this group keep their accounts but will be unassigned and can select a new group. The assigned mentor stays signed in but loses this group, so they will no longer see its members, attendance, or scores. Group activity scores for this group are also removed.';
+  }
   return 'This removes all individual and group scores. Leaderboards will no longer include this activity.';
 }
 
@@ -54,6 +69,8 @@ function subjectLabel(kind: DeleteUserKind) {
   if (kind === 'quiz') return 'quiz';
   if (kind === 'reflection') return 'reflection';
   if (kind === 'attendance') return 'attendance session';
+  if (kind === 'specialization') return 'specialization';
+  if (kind === 'group') return 'group';
   return 'activity';
 }
 
