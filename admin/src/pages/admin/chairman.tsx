@@ -681,15 +681,15 @@ export function ChairmanPage() {
           <TableSelectBar selection={mappingSelection}>
             <Button size="sm" variant="secondary" onClick={() => void bulkSetMappingActive(true)}>
               <UserCog className="size-4" />
-              <span className="hidden sm:inline">Activate</span>
+              Activate
             </Button>
             <Button size="sm" variant="outline" onClick={() => void bulkSetMappingActive(false)}>
               <UserX className="size-4" />
-              <span className="hidden sm:inline">Deactivate</span>
+              Deactivate
             </Button>
             <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
               <Trash2 className="size-4" />
-              <span className="hidden sm:inline">Delete</span>
+              Delete
             </Button>
           </TableSelectBar>
 

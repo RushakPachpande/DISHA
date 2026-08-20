@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FilterX, KeyRound, Loader2, Pencil, Search, Trash2, Upload, UserCog, UserX, Eye } from 'lucide-react';
+import { Download, FilterX, KeyRound, Loader2, Pencil, Search, Upload, UserCog, UserX, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
-import { PasswordRequirements } from '@/components/password-requirements';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { SortableHead } from '@/components/sortable-head';
@@ -27,12 +26,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  FILE_PREFIX,
+  LINK_PREFIX,
+  StudentEditDialog,
+  VIDEO_CLEAR,
+  assignmentPayload,
+} from '@/components/student-edit-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
@@ -71,38 +76,8 @@ type Mapping = {
 type Group = { id: string; name: string; code: string; active: boolean };
 type Spec = { id: string; name: string; active: boolean };
 
-const UNASSIGNED = '__unassigned__';
-const VIDEO_NONE = '__none__';
 const NO_CHANGE = '__no_change__';
-const CLEAR = '__clear__';
-const FILE_PREFIX = 'file:';
-const LINK_PREFIX = 'link:';
-
-function studentVideoValue(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl'>, mappings: Mapping[]) {
-  if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;
-  if (s.chairmanVideoUrl) {
-    const mapped = mappings.find((v) => v.sourceType === 'URL' && v.sourceUrl === s.chairmanVideoUrl);
-    return mapped ? `${LINK_PREFIX}${mapped.id}` : `url:${s.chairmanVideoUrl}`;
-  }
-  return VIDEO_NONE;
-}
-
-function assignmentPayload(value: string, mappings: Mapping[]) {
-  if (value === VIDEO_NONE || value === CLEAR) {
-    return { chairmanVideoFilename: null, chairmanVideoUrl: null };
-  }
-  if (value.startsWith(FILE_PREFIX)) {
-    return { chairmanVideoFilename: value.slice(FILE_PREFIX.length), chairmanVideoUrl: null };
-  }
-  if (value.startsWith(LINK_PREFIX)) {
-    const mapped = mappings.find((v) => v.id === value.slice(LINK_PREFIX.length));
-    return { chairmanVideoFilename: null, chairmanVideoUrl: mapped?.sourceUrl ?? null };
-  }
-  if (value.startsWith('url:')) {
-    return { chairmanVideoFilename: null, chairmanVideoUrl: value.slice(4) };
-  }
-  return { chairmanVideoFilename: value, chairmanVideoUrl: null };
-}
+const CLEAR = VIDEO_CLEAR;
 
 function videoLabel(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl'>) {
   if (s.chairmanVideoFilename) return s.chairmanVideoFilename;
@@ -112,38 +87,6 @@ function videoLabel(s: Pick<Student, 'chairmanVideoFilename' | 'chairmanVideoUrl
 
 function hasDeclaredMedicalCondition(condition: string | null | undefined) {
   return Boolean(condition?.trim());
-}
-
-type EditForm = {
-  fullName: string;
-  email: string;
-  collegeEmail: string;
-  phone: string;
-  specializationId: string;
-  collegeId: string;
-  groupId: string;
-  chairmanVideo: string;
-  chairmanVideoViewed: boolean;
-  medicalCondition: string;
-  isActive: boolean;
-  password: string;
-};
-
-function toEditForm(s: Student, mappings: Mapping[]): EditForm {
-  return {
-    fullName: s.fullName ?? '',
-    email: s.email,
-    collegeEmail: s.collegeEmail ?? '',
-    phone: s.phone,
-    specializationId: s.specializationId ?? UNASSIGNED,
-    collegeId: s.collegeId ?? UNASSIGNED,
-    groupId: s.groupId ?? UNASSIGNED,
-    chairmanVideo: studentVideoValue(s, mappings),
-    chairmanVideoViewed: s.chairmanVideoViewed,
-    medicalCondition: s.medicalCondition ?? '',
-    isActive: s.isActive,
-    password: '',
-  };
 }
 
 type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'college' | 'group' | 'video' | 'status';
@@ -161,6 +104,7 @@ const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
 
 export function StudentsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
   const [groupFilter, setGroupFilter] = useState('all');
@@ -168,8 +112,6 @@ export function StudentsPage() {
   const [pageSize, setPageSize] = useState(20);
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>();
   const [editTarget, setEditTarget] = useState<Student | null>(null);
-  const [form, setForm] = useState<EditForm | null>(null);
-  const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Student | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -182,8 +124,6 @@ export function StudentsPage() {
   const [bulkVideo, setBulkVideo] = useState(NO_CHANGE);
   const [bulkViewed, setBulkViewed] = useState(NO_CHANGE);
   const [bulkSaving, setBulkSaving] = useState(false);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
   const [resetTarget, setResetTarget] = useState<Student | null>(null);
   const [resetting, setResetting] = useState(false);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
@@ -258,89 +198,10 @@ export function StudentsPage() {
   const videoFiles = files.data?.files ?? [];
   const videos = mappings.data?.videos ?? [];
   const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
-  const editVideoFiles =
-    form?.chairmanVideo.startsWith(FILE_PREFIX) &&
-    !videoFiles.includes(form.chairmanVideo.slice(FILE_PREFIX.length))
-      ? [form.chairmanVideo.slice(FILE_PREFIX.length), ...videoFiles]
-      : videoFiles;
 
   async function patchStudent(id: string, body: Record<string, unknown>) {
     await api(`/api/students/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
     await qc.invalidateQueries({ queryKey: ['students'] });
-  }
-
-  async function onSaveEdit() {
-    if (!editTarget || !form) return;
-    setSaving(true);
-    try {
-      const body: Record<string, unknown> = {
-        email: form.email.trim(),
-        collegeEmail: form.collegeEmail.trim() || null,
-        phone: form.phone.trim(),
-        specializationId: form.specializationId === UNASSIGNED ? null : form.specializationId,
-        collegeId: form.collegeId === UNASSIGNED ? null : form.collegeId,
-        groupId: form.groupId === UNASSIGNED ? null : form.groupId,
-        ...assignmentPayload(form.chairmanVideo, videos),
-        chairmanVideoViewed: form.chairmanVideoViewed,
-        medicalCondition: form.medicalCondition.trim() || null,
-        isActive: form.isActive,
-      };
-      if (form.fullName.trim().length >= 2) body.fullName = form.fullName.trim();
-      if (form.password.trim()) body.password = form.password.trim();
-      await patchStudent(editTarget.id, body);
-      toast.success('Student updated');
-      setEditTarget(null);
-      setForm(null);
-      setResetConfirmOpen(false);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function requestSaveEdit() {
-    if (!form) return;
-    const nextErrors: Record<string, string> = {};
-    if (form.fullName.trim().length < 2) nextErrors.fullName = 'Full name must be at least 2 characters.';
-    if (!form.email.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) nextErrors.email = 'Enter a valid email address.';
-    if (form.collegeEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.collegeEmail.trim())) {
-      nextErrors.collegeEmail = 'Enter a valid college email address.';
-    }
-    if (form.phone.trim() && !/^\+?[0-9\s()-]{7,20}$/.test(form.phone.trim())) nextErrors.phone = 'Enter a valid phone number.';
-    const nextPassword = form.password.trim();
-    if (nextPassword && nextPassword.length < 8) nextErrors.password = 'New password must be at least 8 characters.';
-    setEditErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
-    if (!nextPassword) {
-      void onSaveEdit();
-      return;
-    }
-    setResetConfirmOpen(true);
-  }
-
-  async function resolveFromName() {
-    if (!editTarget || !form) return;
-    setSaving(true);
-    try {
-      const updated = await api<{ student: Student }>(`/api/students/${editTarget.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ fullName: form.fullName.trim(), reResolveVideo: true }),
-      });
-      await qc.invalidateQueries({ queryKey: ['students'] });
-      setForm({
-        ...form,
-        fullName: updated.student.fullName ?? form.fullName,
-        chairmanVideo: studentVideoValue(updated.student, videos),
-      });
-      setEditTarget(updated.student);
-      toast.success('Video resolved from first name');
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Resolve failed');
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function onDeactivate() {
@@ -364,6 +225,7 @@ export function StudentsPage() {
       });
       toast.success('Student deleted');
       setDeleteTarget(null);
+      setEditTarget(null);
       await qc.invalidateQueries({ queryKey: ['students'] });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Delete failed');
@@ -579,11 +441,11 @@ export function StudentsPage() {
               }}
             >
               <Pencil className="size-4" />
-              <span className="hidden sm:inline">Edit selected</span>
+              Edit selected
             </Button>
             <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
               <UserX className="size-4" />
-              <span className="hidden sm:inline">Deactivate</span>
+              Deactivate
             </Button>
       </TableSelectBar>
 
@@ -647,8 +509,12 @@ export function StudentsPage() {
                       </TableRow>
                     ))
                   : students.map((s) => (
-                      <TableRow key={s.id}>
-                          <TableCell>
+                      <TableRow
+                        key={s.id}
+                        className="cursor-pointer"
+                        onClick={() => navigate(`/admin/students/${s.id}`)}
+                      >
+                          <TableCell onClick={(e) => e.stopPropagation()}>
                             <Checkbox
                               checked={selectedIds.has(s.id)}
                               onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
@@ -672,7 +538,7 @@ export function StudentsPage() {
                             <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-end gap-1">
                             <Button size="icon" variant="outline" aria-label="View student" asChild>
                               <Link to={`/admin/students/${s.id}`}>
@@ -691,11 +557,7 @@ export function StudentsPage() {
                               size="icon"
                               variant="outline"
                               aria-label="Edit student"
-                              onClick={() => {
-                                setEditTarget(s);
-                                setForm(toEditForm(s, videos));
-                                setEditErrors({});
-                              }}
+                              onClick={() => setEditTarget(s)}
                             >
                               <Pencil />
                             </Button>
@@ -724,14 +586,6 @@ export function StudentsPage() {
                                 <UserCog />
                               </Button>
                             )}
-                            <Button
-                              size="icon"
-                              variant="outline"
-                              aria-label="Delete student"
-                              onClick={() => setDeleteTarget(s)}
-                            >
-                              <Trash2 />
-                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -748,14 +602,16 @@ export function StudentsPage() {
             {list.isPending
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
             : students.map((s) => (
-                <RecordCard key={s.id}>
+                <RecordCard key={s.id} onClick={() => navigate(`/admin/students/${s.id}`)}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
-                        <Checkbox
-                          checked={selectedIds.has(s.id)}
-                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                          aria-label={`Select ${s.fullName ?? s.email}`}
-                        />
+                        <span onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={selectedIds.has(s.id)}
+                            onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                            aria-label={`Select ${s.fullName ?? s.email}`}
+                          />
+                        </span>
                       <div>
                         <p className="font-medium">{s.fullName ?? '—'}</p>
                         <p className="text-xs text-muted-foreground">{s.email}</p>
@@ -774,7 +630,7 @@ export function StudentsPage() {
                   <p className="text-sm text-muted-foreground">
                     Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
                   </p>
-                  <div className="flex justify-end gap-1">
+                  <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                     <Button size="icon" variant="outline" aria-label="View student" asChild>
                       <Link to={`/admin/students/${s.id}`}>
                         <Eye />
@@ -792,21 +648,9 @@ export function StudentsPage() {
                       size="icon"
                       variant="outline"
                       aria-label="Edit student"
-                      onClick={() => {
-                        setEditTarget(s);
-                        setForm(toEditForm(s, videos));
-                        setEditErrors({});
-                      }}
+                      onClick={() => setEditTarget(s)}
                     >
                       <Pencil />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Delete student"
-                      onClick={() => setDeleteTarget(s)}
-                    >
-                      <Trash2 />
                     </Button>
                   </div>
                 </RecordCard>
@@ -833,236 +677,16 @@ export function StudentsPage() {
         }}
       />
 
-      <Dialog
-        open={!!editTarget}
+      <StudentEditDialog
+        student={editTarget}
+        open={Boolean(editTarget)}
         onOpenChange={(open) => {
-          if (saving) return;
-          if (!open) {
-            setEditTarget(null);
-            setForm(null);
-          }
+          if (!open) setEditTarget(null);
         }}
-      >
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit student</DialogTitle>
-          </DialogHeader>
-          {form ? (
-            <fieldset disabled={saving} className="contents">
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-name">Full name</Label>
-                <Input
-                  id="edit-name"
-                  value={form.fullName}
-                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  disabled={saving}
-                  aria-invalid={!!editErrors.fullName}
-                />
-                {editErrors.fullName ? <p className="text-sm text-destructive">{editErrors.fullName}</p> : null}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="edit-email">Email</Label>
-                  <Input
-                    id="edit-email"
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    disabled={saving}
-                    aria-invalid={!!editErrors.email}
-                  />
-                  {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="edit-college-email">College email</Label>
-                  <Input
-                    id="edit-college-email"
-                    type="email"
-                    value={form.collegeEmail}
-                    onChange={(e) => setForm({ ...form, collegeEmail: e.target.value })}
-                    disabled={saving}
-                    aria-invalid={!!editErrors.collegeEmail}
-                  />
-                  {editErrors.collegeEmail ? (
-                    <p className="text-sm text-destructive">{editErrors.collegeEmail}</p>
-                  ) : null}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="edit-phone">Phone</Label>
-                  <Input
-                    id="edit-phone"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    disabled={saving}
-                    aria-invalid={!!editErrors.phone}
-                  />
-                  {editErrors.phone ? <p className="text-sm text-destructive">{editErrors.phone}</p> : null}
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Specialization</Label>
-                <Select
-                  disabled={saving}
-                  value={form.specializationId}
-                  onValueChange={(value) => setForm({ ...form, specializationId: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                      {activeSpecs.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>College</Label>
-                <Select
-                  disabled={saving}
-                  value={form.collegeId}
-                  onValueChange={(value) => setForm({ ...form, collegeId: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                      {activeColleges.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Group</Label>
-                <Select disabled={saving} value={form.groupId} onValueChange={(value) => setForm({ ...form, groupId: value })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                      {activeGroups.map((g) => (
-                        <SelectItem key={g.id} value={g.id}>
-                          {g.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Chairman video</Label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Select
-                    disabled={saving}
-                    value={form.chairmanVideo}
-                    onValueChange={(value) => setForm({ ...form, chairmanVideo: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="No video" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value={VIDEO_NONE}>No video</SelectItem>
-                        {editVideoFiles.map((file) => (
-                          <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
-                            {file}
-                          </SelectItem>
-                        ))}
-                        {urlMappings.map((v) => (
-                          <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
-                            {v.firstNameKey} (link)
-                          </SelectItem>
-                        ))}
-                        {form.chairmanVideo.startsWith('url:') ? (
-                          <SelectItem value={form.chairmanVideo}>{form.chairmanVideo.slice(4)}</SelectItem>
-                        ) : null}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  <Button type="button" variant="outline" disabled={saving || !form.fullName.trim()} onClick={() => void resolveFromName()}>
-                    Resolve from name
-                  </Button>
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  disabled={saving}
-                  checked={form.chairmanVideoViewed}
-                  onCheckedChange={(checked) => setForm({ ...form, chairmanVideoViewed: checked === true })}
-                />
-                Video marked as viewed
-              </label>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-medical">Medical condition</Label>
-                <Textarea
-                  id="edit-medical"
-                  value={form.medicalCondition}
-                  onChange={(e) => setForm({ ...form, medicalCondition: e.target.value })}
-                  maxLength={2000}
-                  placeholder="Leave blank if none declared"
-                  disabled={saving}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Status</Label>
-                <Select
-                  disabled={saving}
-                  value={form.isActive ? 'active' : 'inactive'}
-                  onValueChange={(value) => setForm({ ...form, isActive: value === 'active' })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-password">Reset password</Label>
-                <Input
-                  id="edit-password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Leave blank to keep current"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  disabled={saving}
-                  aria-invalid={!!editErrors.password}
-                />
-                {editErrors.password ? <p className="text-sm text-destructive">{editErrors.password}</p> : null}
-                {form.password ? <PasswordRequirements password={form.password} /> : null}
-              </div>
-            </div>
-            </fieldset>
-          ) : null}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button disabled={saving || !form} onClick={() => requestSaveEdit()}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              {saving ? 'Saving changes…' : 'Save changes'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onDelete={() => {
+          if (editTarget) setDeleteTarget(editTarget);
+        }}
+      />
 
       <Dialog open={bulkEditOpen} onOpenChange={(next) => { if (!bulkSaving) setBulkEditOpen(next); }}>
         <DialogContent>
@@ -1195,17 +819,6 @@ export function StudentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDialog
-        open={resetConfirmOpen}
-        onOpenChange={setResetConfirmOpen}
-        title="Reset this student's password?"
-        description="The new password must be at least 8 characters. The student will be signed out of existing sessions and must use the new password to sign in."
-        confirmLabel="Reset password and save"
-        variant="warning"
-        loading={saving}
-        onConfirm={() => void onSaveEdit()}
-      />
 
       <ConfirmDialog
         open={!!deactivateTarget}

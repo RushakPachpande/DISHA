@@ -10,10 +10,10 @@ import { Button } from '@/components/ui/button';
 
 const ALL_TABS = [
   { to: '/mentor', label: 'Home', icon: Home, end: true },
-  { to: '/mentor/students', label: 'Group', icon: Users },
-  { to: '/mentor/progress', label: 'Progress', icon: ClipboardList },
-  { to: '/mentor/leaderboard', label: 'Ranks', icon: Trophy },
-  { to: '/mentor/profile', label: 'Profile', icon: UserRound },
+  { to: '/mentor/students', label: 'Group', icon: Users, end: false },
+  { to: '/mentor/progress', label: 'Progress', icon: ClipboardList, end: false },
+  { to: '/mentor/leaderboard', label: 'Ranks', icon: Trophy, end: false },
+  { to: '/mentor/profile', label: 'Profile', icon: UserRound, end: false },
 ] as const;
 
 function visibleTabs(leaderboardEnabled: boolean) {

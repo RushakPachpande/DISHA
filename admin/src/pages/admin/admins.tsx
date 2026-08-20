@@ -164,6 +164,7 @@ export function AdminsPage() {
       await qc.invalidateQueries({ queryKey: ['admins'] });
       toast.success('Admin deleted');
       setDeleteTarget(null);
+      setEditTarget(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Delete failed');
     } finally {
@@ -215,9 +216,12 @@ export function AdminsPage() {
                 {rows.map((a) => {
                   const isSelf = a.id === user?.id;
                   const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
-                  const cannotDelete = isSelf || adminCount <= 1;
                   return (
-                    <TableRow key={a.id}>
+                    <TableRow
+                      key={a.id}
+                      className="cursor-pointer"
+                      onClick={() => openEdit(a)}
+                    >
                       <TableCell className="font-medium">
                         {a.name}
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
@@ -229,7 +233,7 @@ export function AdminsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end gap-1">
                           <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
                             <Pencil />
@@ -260,15 +264,6 @@ export function AdminsPage() {
                               Activate
                             </Button>
                           )}
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            aria-label="Delete admin"
-                            disabled={cannotDelete}
-                            onClick={() => setDeleteTarget(a)}
-                          >
-                            <Trash2 />
-                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -283,9 +278,8 @@ export function AdminsPage() {
             {rows.map((a) => {
               const isSelf = a.id === user?.id;
               const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
-              const cannotDelete = isSelf || adminCount <= 1;
               return (
-                <RecordCard key={a.id}>
+                <RecordCard key={a.id} onClick={() => openEdit(a)}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-medium">
@@ -299,7 +293,7 @@ export function AdminsPage() {
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-                  <div className="flex justify-end gap-1">
+                  <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                     <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
                       <Pencil />
                     </Button>
@@ -329,15 +323,6 @@ export function AdminsPage() {
                         Activate
                       </Button>
                     )}
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Delete admin"
-                      disabled={cannotDelete}
-                      onClick={() => setDeleteTarget(a)}
-                    >
-                      <Trash2 />
-                    </Button>
                   </div>
                 </RecordCard>
               );
@@ -477,14 +462,27 @@ export function AdminsPage() {
               </div>
             </div>
           </fieldset>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
-              Cancel
+          <DialogFooter className="sm:justify-between">
+            <Button
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={saving || !editTarget || editTarget.id === user?.id || adminCount <= 1}
+              onClick={() => {
+                if (editTarget) setDeleteTarget(editTarget);
+              }}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
             </Button>
-            <Button disabled={saving} onClick={() => void saveEdit()}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-              Save
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
+                Cancel
+              </Button>
+              <Button disabled={saving} onClick={() => void saveEdit()}>
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                Save
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

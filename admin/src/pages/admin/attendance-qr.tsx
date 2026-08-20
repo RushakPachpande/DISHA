@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { AttendanceMarksDialog } from '@/components/attendance-marks-dialog';
 import { AttendanceQrPresentView, QrZoomControls } from '@/components/attendance-qr-present';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -137,10 +138,14 @@ export function AttendanceQrPage() {
     }
   }
 
-  async function onDelete() {
+  async function onDelete(password: string) {
+    if (!id) return;
     setDeleting(true);
     try {
-      await api(`/api/attendance/admin/${id}`, { method: 'DELETE' });
+      await api(`/api/attendance/admin/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
       if (getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       toast.success('Attendance session deleted');
@@ -347,25 +352,15 @@ export function AttendanceQrPage() {
         variant="warning"
         onConfirm={() => void deactivate()}
       />
-      <ConfirmDialog
+      <DeleteUserDialog
         open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title="Delete attendance session?"
-        description={
-          session ? (
-            <>
-              Permanently delete <span className="font-medium">{session.name}</span>? This removes the session and
-              all {session.presentCount} present record{session.presentCount === 1 ? '' : 's'} for it. Reports and
-              Excel/CSV exports will no longer include these records. This cannot be undone.
-            </>
-          ) : (
-            'Permanently delete this session and all of its attendance records? Reports will no longer include them. This cannot be undone.'
-          )
-        }
-        confirmLabel="Delete session"
-        variant="destructive"
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        kind="attendance"
+        name={session?.name ?? 'this session'}
         loading={deleting}
-        onConfirm={() => void onDelete()}
+        onConfirm={(password) => void onDelete(password)}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { ArrowLeft, Download, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -112,6 +113,7 @@ async function downloadExport(id: string, title: string, formatType: 'xlsx' | 'c
 
 export function ReflectionDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['reflection', id],
@@ -139,6 +141,8 @@ export function ReflectionDetailPage() {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [bulkDecision, setBulkDecision] = useState<'approved' | 'rejected' | null>(null);
   const [bulkReviewing, setBulkReviewing] = useState(false);
@@ -342,6 +346,25 @@ export function ReflectionDetailPage() {
     }
   }
 
+  async function deleteReflection(password: string) {
+    if (!id || !reflection) return;
+    setDeleting(true);
+    try {
+      await api(`/api/reflections/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Reflection deleted');
+      setDeleteOpen(false);
+      await qc.invalidateQueries({ queryKey: ['reflections'] });
+      navigate('/admin/reflections');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (q.isPending) return <Skeleton className="h-96" />;
   if (!reflection) return <p className="text-sm text-muted-foreground">Reflection not found.</p>;
 
@@ -374,6 +397,14 @@ export function ReflectionDetailPage() {
               disabled={submissions.length === 0}
               onExport={(formatType) => downloadExport(reflection.id, reflection.title, formatType)}
             />
+            <Button
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
+            </Button>
           </div>
         }
       />
@@ -699,6 +730,16 @@ export function ReflectionDetailPage() {
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => void removeQuestion()}
+      />
+      <DeleteUserDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        kind="reflection"
+        name={reflection.title}
+        loading={deleting}
+        onConfirm={(password) => void deleteReflection(password)}
       />
       <ConfirmDialog
         open={bulkDecision !== null}

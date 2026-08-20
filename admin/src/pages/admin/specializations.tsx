@@ -169,11 +169,11 @@ export function SpecializationsPage() {
       <TableSelectBar selection={selection}>
         <Button size="sm" variant="secondary" onClick={() => void bulkSetActive(true)}>
           <UserCog className="size-4" />
-          <span className="hidden sm:inline">Activate</span>
+          Activate
         </Button>
         <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
           <UserX className="size-4" />
-          <span className="hidden sm:inline">Deactivate</span>
+          Deactivate
         </Button>
       </TableSelectBar>
       <ResponsiveRecordList

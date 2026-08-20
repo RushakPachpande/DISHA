@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Trash2, Users } from 'lucide-react';
+import { Search, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
@@ -49,6 +50,12 @@ function compareName(a: string, b: string) {
 function groupLabel(name?: string | null) {
   const trimmed = name?.trim();
   return trimmed ? trimmed : 'No group';
+}
+
+function matchesQuery(name: string, groupName: string | null | undefined, q: string) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  return name.toLowerCase().includes(needle) || groupLabel(groupName).toLowerCase().includes(needle);
 }
 
 function compareGroupThenName(
@@ -150,13 +157,18 @@ function StudentRow({
   groupName?: string;
   trailing: ReactNode;
 }) {
+  const group = groupName || 'No group';
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted/50">
-      <span className="min-w-0">
-        <span className="block truncate font-medium">{name}</span>
-        <span className="block truncate text-xs text-muted-foreground">{groupName || 'No group'}</span>
+    <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-sm hover:bg-muted/50 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+      <span className="min-w-0 truncate font-medium" title={name}>
+        {name}
       </span>
-      <span className="flex shrink-0 items-center gap-2">{trailing}</span>
+      <span className="min-w-0 truncate text-muted-foreground" title={group}>
+        {group}
+      </span>
+      <span className="col-span-2 flex min-w-0 flex-wrap items-center justify-end gap-2 sm:col-span-1">
+        {trailing}
+      </span>
     </li>
   );
 }
@@ -340,8 +352,22 @@ export function AttendanceMarksDialog({
   const [clearing, setClearing] = useState(false);
   const [marking, setMarking] = useState(false);
   const [tab, setTab] = useState<RosterTab>('present');
+  const [query, setQuery] = useState('');
   const canClearMarks = import.meta.env.DEV;
   const roster = useMemo(() => buildRoster(marks, absentStudents), [marks, absentStudents]);
+  const searching = query.trim().length > 0;
+  const filteredRoster = useMemo(
+    () => roster.filter((row) => matchesQuery(row.studentName, row.groupName, query)),
+    [roster, query],
+  );
+  const filteredMarks = useMemo(
+    () => marks.filter((mark) => matchesQuery(mark.studentName, mark.groupName, query)),
+    [marks, query],
+  );
+  const filteredAbsent = useMemo(
+    () => absentStudents.filter((student) => matchesQuery(student.studentName, student.groupName, query)),
+    [absentStudents, query],
+  );
 
   async function invalidateAttendance() {
     await Promise.all([
@@ -401,6 +427,7 @@ export function AttendanceMarksDialog({
           if (!next) {
             setDeleteTarget(null);
             setMarkTarget(null);
+            setQuery('');
           }
         }}
       >
@@ -422,7 +449,33 @@ export function AttendanceMarksDialog({
             onValueChange={(value) => setTab(value as RosterTab)}
             className="flex min-h-0 flex-1 flex-col px-6 pt-4 pb-5"
           >
-            <TabsList className="shrink-0">
+            <div className="relative w-full min-w-0 shrink-0">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pr-9 pl-9"
+                placeholder="Search by name or group"
+                name="attendance-roster-search"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search students"
+              />
+              {query ? (
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                  aria-label="Clear search"
+                  onClick={() => setQuery('')}
+                >
+                  <X />
+                </Button>
+              ) : null}
+            </div>
+            <TabsList className="mt-3 shrink-0">
               <TabsTrigger value="total" className="gap-1.5">
                 Total
                 <span className="tabular-nums opacity-70">{registeredCount}</span>
@@ -438,32 +491,44 @@ export function AttendanceMarksDialog({
             </TabsList>
             <div className="mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-xl border bg-muted/20">
               <TabsContent value="total" className="mt-0 p-1">
-                <TotalList rows={roster} onMark={setMarkTarget} onDeleteMark={clearHandler} />
+                {searching && filteredRoster.length === 0 ? (
+                  <RosterEmpty title="No matching students" description="Try a different name or group." />
+                ) : (
+                  <TotalList rows={filteredRoster} onMark={setMarkTarget} onDeleteMark={clearHandler} />
+                )}
               </TabsContent>
               <TabsContent value="present" className="mt-0 p-1">
-                <PresentMarksList
-                  marks={marks}
-                  onMarkAbsent={(mark) =>
-                    setMarkTarget({
-                      studentId: mark.studentId ?? '',
-                      studentName: mark.studentName,
-                      nextStatus: 'absent',
-                    })
-                  }
-                  onDeleteMark={clearHandler}
-                />
+                {searching && filteredMarks.length === 0 ? (
+                  <RosterEmpty title="No matching students" description="Try a different name or group." />
+                ) : (
+                  <PresentMarksList
+                    marks={filteredMarks}
+                    onMarkAbsent={(mark) =>
+                      setMarkTarget({
+                        studentId: mark.studentId ?? '',
+                        studentName: mark.studentName,
+                        nextStatus: 'absent',
+                      })
+                    }
+                    onDeleteMark={clearHandler}
+                  />
+                )}
               </TabsContent>
               <TabsContent value="absent" className="mt-0 p-1">
-                <AbsentList
-                  students={absentStudents}
-                  onMarkPresent={(student) =>
-                    setMarkTarget({
-                      studentId: student.id,
-                      studentName: student.studentName,
-                      nextStatus: 'present',
-                    })
-                  }
-                />
+                {searching && filteredAbsent.length === 0 ? (
+                  <RosterEmpty title="No matching students" description="Try a different name or group." />
+                ) : (
+                  <AbsentList
+                    students={filteredAbsent}
+                    onMarkPresent={(student) =>
+                      setMarkTarget({
+                        studentId: student.id,
+                        studentName: student.studentName,
+                        nextStatus: 'present',
+                      })
+                    }
+                  />
+                )}
               </TabsContent>
             </div>
           </Tabs>

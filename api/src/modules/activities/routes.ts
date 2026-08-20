@@ -22,6 +22,7 @@ import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { normalizeEmail } from '../../lib/normalize.js';
 import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import { writeAudit } from '../../lib/audit.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { realActiveStudentWhere } from '../../lib/real-student.js';
 import {
   activityHasGroup,
@@ -374,22 +375,38 @@ activitiesRouter.put('/:id', requireAuth, requireAdmin, validateBody(updateSchem
   }
 });
 
-activitiesRouter.delete('/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const existing = await loadActivity(req.params.id);
-    if (scoreCount(existing) > 0) {
-      throw new AppError(
-        409,
-        'Activity has scores and cannot be deleted. Mark it completed instead to archive it.',
-        'HAS_SCORES',
-      );
+activitiesRouter.delete(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Activity id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const existing = await loadActivity(id);
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'activity.delete',
+        entityType: 'Activity',
+        entityId: existing.id,
+        metadata: {
+          name: existing.name,
+          type: existing.type,
+          status: existing.status,
+          scoreCount: scoreCount(existing),
+        },
+      });
+      await prisma.activity.delete({ where: { id: existing.id } });
+      invalidateOverallIndividualCache();
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
     }
-    await prisma.activity.delete({ where: { id: existing.id } });
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, next) => {
   try {

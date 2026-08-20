@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ClipboardList, Inbox, Users } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Inbox, Pencil, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { attendanceOverrideCopy } from '@/components/attendance-marks-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { StudentEditDialog } from '@/components/student-edit-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -37,11 +39,17 @@ type Detail = {
     id: string;
     fullName: string | null;
     email: string;
+    collegeEmail: string | null;
     phone: string;
     isActive: boolean;
     isGhost?: boolean;
     chairmanVideoViewed: boolean;
+    chairmanVideoFilename: string | null;
+    chairmanVideoUrl: string | null;
     medicalCondition: string | null;
+    specializationId: string | null;
+    collegeId: string | null;
+    groupId: string | null;
     group: { name: string } | null;
     specialization: { name: string } | null;
     college: { name: string } | null;
@@ -55,6 +63,7 @@ type MarkTarget = { session: AttendanceSessionRow; nextStatus: 'present' | 'abse
 
 export function StudentDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['student', id],
@@ -62,6 +71,9 @@ export function StudentDetailPage() {
   });
   const [markTarget, setMarkTarget] = useState<MarkTarget | null>(null);
   const [marking, setMarking] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const s = q.data?.student;
   const sessions = q.data?.attendanceSessions ?? [];
   const displayName = s?.fullName ?? s?.email ?? 'This student';
@@ -95,6 +107,25 @@ export function StudentDetailPage() {
     }
   }
 
+  async function deleteStudent(password: string) {
+    if (!id || !s) return;
+    setDeleting(true);
+    try {
+      await api(`/api/students/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Student deleted');
+      setDeleteOpen(false);
+      await qc.invalidateQueries({ queryKey: ['students'] });
+      navigate('/admin/students');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (q.isPending) return <Skeleton className="h-64" />;
   if (!s) return <p className="text-sm text-muted-foreground">Student not found.</p>;
 
@@ -108,10 +139,26 @@ export function StudentDetailPage() {
       <PageHeader
         title={s.fullName ?? s.email}
         description={`${s.specialization?.name ?? 'No specialization'} · ${s.college?.name ?? 'No college'} · ${s.group?.name ?? 'No group'}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-1">
+        titleAddon={
+          <>
             {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
             <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setEditOpen(true)}>
+              <Pencil className="size-4" />
+              Edit
+            </Button>
+            <Button
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
+            </Button>
           </div>
         }
       />
@@ -230,6 +277,7 @@ export function StudentDetailPage() {
           </Card>
         </TabsContent>
       </Tabs>
+      <StudentEditDialog student={s} open={editOpen} onOpenChange={setEditOpen} />
       <ConfirmDialog
         open={Boolean(markTarget)}
         onOpenChange={(open) => {
@@ -245,6 +293,17 @@ export function StudentDetailPage() {
         variant="warning"
         loading={marking}
         onConfirm={() => void onOverride()}
+      />
+      <DeleteUserDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        kind="student"
+        name={s.fullName ?? s.email}
+        email={s.email}
+        loading={deleting}
+        onConfirm={(password) => void deleteStudent(password)}
       />
     </div>
   );

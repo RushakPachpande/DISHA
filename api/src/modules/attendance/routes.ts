@@ -26,6 +26,7 @@ import {
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { realPresentAttendanceWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
+import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
@@ -198,19 +199,39 @@ attendanceRouter.post('/admin/:id/deactivate', requireAuth, requireAdmin, async 
   }
 });
 
-attendanceRouter.delete('/admin/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const session = await prisma.attendanceSession.findUnique({
-      where: { id: req.params.id },
-      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
-    });
-    if (!session) throw new AppError(404, 'Session not found');
-    await prisma.attendanceSession.delete({ where: { id: session.id } });
-    res.json({ ok: true, deletedPresentCount: session._count.records });
-  } catch (err) {
-    next(err);
-  }
-});
+attendanceRouter.delete(
+  '/admin/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Session id is required');
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const session = await prisma.attendanceSession.findUnique({
+        where: { id },
+        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+      });
+      if (!session) throw new AppError(404, 'Session not found');
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'attendance.session.delete',
+        entityType: 'AttendanceSession',
+        entityId: session.id,
+        metadata: {
+          name: session.name,
+          presentCount: session._count.records,
+        },
+      });
+      await prisma.attendanceSession.delete({ where: { id: session.id } });
+      res.json({ ok: true, deletedPresentCount: session._count.records });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req, res, next) => {
   try {

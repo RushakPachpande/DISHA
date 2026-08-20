@@ -26,6 +26,59 @@ const reattemptSchema = z.object({
 
 export const attemptsRouter = Router();
 
+function serializeReattemptGrant(g: {
+  id: string;
+  note: string | null;
+  grantedAt: Date;
+  consumedAt: Date | null;
+  student: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    isGhost: boolean;
+    group: { name: string } | null;
+  };
+  quiz: { id: string; name: string };
+}) {
+  return {
+    id: g.id,
+    note: g.note,
+    grantedAt: g.grantedAt.toISOString(),
+    consumedAt: g.consumedAt ? g.consumedAt.toISOString() : null,
+    student: {
+      id: g.student.id,
+      fullName: g.student.fullName,
+      email: g.student.email,
+      isGhost: g.student.isGhost,
+      groupName: g.student.group?.name ?? null,
+    },
+    quiz: { id: g.quiz.id, name: g.quiz.name },
+  };
+}
+
+attemptsRouter.get('/reattempts', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const grants = await prisma.reattemptGrant.findMany({
+      include: {
+        student: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            isGhost: true,
+            group: { select: { name: true } },
+          },
+        },
+        quiz: { select: { id: true, name: true } },
+      },
+      orderBy: { grantedAt: 'desc' },
+    });
+    res.json({ grants: grants.map(serializeReattemptGrant) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 attemptsRouter.post('/start/:quizId', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const quiz = await prisma.quiz.findUnique({ where: { id: req.params.quizId } });
