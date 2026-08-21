@@ -1,5 +1,5 @@
 ---
-description: Never access real environment files; use .env.example only
+description: Never access real environment files; use .env.dev/.env.prod examples only
 alwaysApply: true
 ---
 
@@ -24,19 +24,21 @@ Do **not** access them via:
 
 ## Allowed
 
-- `.env.example`, `.env*.example`, and similar **template** files only
-- Use those templates for variable **names and structure** (never invent secrets)
-- If a template is missing and env vars are needed, create or update `.env.example` with placeholder values only
+- `.env.dev.example`, `.env.prod.example`, and similar **mode-specific** template files only
+- Prefer those templates for variable names and dummy values — see `env-dev-prod-examples`
+- Use those templates for variable **names and structure** (never invent real secrets)
+- If a template is missing and env vars are needed, create or update the correct `.env.dev.example` / `.env.prod.example` with placeholder values only
+- Do **not** recreate a combined `.env.example`
 
 ## Examples
 
 ```
 ❌ BAD: Read .env to see which keys exist
-✅ GOOD: Read .env.example for key names and shape
+✅ GOOD: Read .env.dev.example / .env.prod.example for key names and shape
 
 ❌ BAD: grep / find / cat .env or .env.local
-✅ GOOD: Refer to .env.example; ask the user if a value is missing
+✅ GOOD: Refer to mode-specific *.example files; ask the user if a value is missing
 
 ❌ BAD: Write secrets into .env
-✅ GOOD: Document required keys in .env.example; user fills real values locally
+✅ GOOD: Document required keys in .env.dev.example / .env.prod.example; user fills real values locally
 ```

@@ -107,7 +107,7 @@ Set `DATABASE_URL` in `api/.env` to use port **5433**. Never commit that file.
 
 # 3. API environment
 
-Create `/var/www/html/PGDM/api/.env` from `api/.env.example`. Production values:
+Create `/var/www/html/PGDM/api/.env.prod` from `api/.env.prod.example` (preferred over `.env`). Production values:
 
 ```env
 NODE_ENV=production

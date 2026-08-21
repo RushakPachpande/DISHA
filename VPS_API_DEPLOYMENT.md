@@ -15,8 +15,8 @@ Related files in-repo:
 
 - [`deploy/nginx/api.pgdm.http2.conf.example`](deploy/nginx/api.pgdm.http2.conf.example)
 - [`deploy/ecosystem.config.cjs`](deploy/ecosystem.config.cjs)
-- [`api/.env.example`](api/.env.example)
-- Root Compose: [`docker-compose.yml`](docker-compose.yml) (Postgres on host **5433**)
+- [`api/.env.prod.example`](api/.env.prod.example) (copy to `api/.env.prod`)
+- Root Compose: [`docker-compose.yml`](docker-compose.yml) (Postgres on host **5433**); env from [`.env.prod.example`](.env.prod.example)
 - Overview: [`deploy/README.md`](deploy/README.md)
 
 ---
@@ -444,11 +444,11 @@ git status
 
 ## E3 — Postgres (Compose on 5433)
 
-From repo root, set strong credentials in a **root** `.env` (see [`.env.example`](.env.example)) — do not commit it:
+From repo root, set strong credentials in a **root** `.env` (see [`.env.prod.example`](.env.prod.example)) — do not commit it:
 
 ```bash
 cd /var/www/html/PGDM2026
-cp .env.example .env
+cp .env.prod.example .env
 nano .env   # strong POSTGRES_PASSWORD; remember it for DATABASE_URL
 # Also set CLOUDBEAVER_ADMIN_USER / CLOUDBEAVER_ADMIN_PASSWORD / CLOUDBEAVER_SERVER_URL
 docker compose up -d db
@@ -477,7 +477,7 @@ In production the API loads **`api/.env.prod` first**, then falls back to `api/.
 
 ```bash
 cd /var/www/html/PGDM2026/api
-cp .env.example .env.prod
+cp .env.prod.example .env.prod
 nano .env.prod
 ```
 
@@ -795,7 +795,7 @@ sudo nginx -t && sudo systemctl reload nginx
 cd /var/www/html/PGDM2026 && git pull   # or clone into moved-aside tree
 cd /var/www/html/PGDM2026 && docker compose up -d db
 cd /var/www/html/PGDM2026/api
-# write .env.prod from .env.example + secrets
+# write .env.prod from .env.prod.example + secrets
 nvm use && npm ci && npx prisma migrate deploy && npm run build
 pm2 start ../deploy/ecosystem.config.cjs && pm2 save
 

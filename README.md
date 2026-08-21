@@ -45,7 +45,7 @@ docker compose up -d db
 
 # 2. API
 cd api
-copy .env.example .env.dev   # Windows
+copy .env.dev.example .env.dev   # Windows (use .env.prod.example → .env.prod for VPS)
 npm install
 npx prisma migrate dev --name init
 npm run prisma:wipe:seed
@@ -53,11 +53,13 @@ npm run dev
 
 # 3. Student (new terminal)
 cd student
+copy .env.dev.example .env.dev   # optional; empty VITE_API_URL is fine
 npm install
 npm run dev
 
 # 4. Admin (new terminal)
 cd admin
+copy .env.dev.example .env.dev   # optional; empty VITE_API_URL is fine
 npm install
 npm run dev
 ```
@@ -75,7 +77,7 @@ docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d
 # docker rm -f induction-dbgate induction-adminer induction-pgadmin
 ```
 
-Set CloudBeaver’s admin in the **root** `.env` — see [`.env.example`](.env.example). The API proxies `/cloudbeaver/` to `http://127.0.0.1:8978` (override with `CLOUDBEAVER_UPSTREAM` if needed).
+Set CloudBeaver’s admin in the **root** `.env` — copy [`.env.dev.example`](.env.dev.example) to `.env` locally (use [`.env.prod.example`](.env.prod.example) on the VPS). The API proxies `/cloudbeaver/` to `http://127.0.0.1:8978` (override with `CLOUDBEAVER_UPSTREAM` if needed).
 
 Open `http://localhost:3001/cloudbeaver/` (trailing slash). Sign in on CloudBeaver’s own login with `CLOUDBEAVER_ADMIN_USER` / `CLOUDBEAVER_ADMIN_PASSWORD`. Use the preconfigured **Induction Postgres** connection (host `db`, port `5432`). Apply/stop commands are in [`docker-compose-cloudbeaver.yml`](docker-compose-cloudbeaver.yml).
 
@@ -101,14 +103,21 @@ Production already uses HTTPS; `@vitejs/plugin-basic-ssl` is for local/LAN testi
 
 ### Env files
 
-| Mode | API (`NODE_ENV`) | Student / Admin (Vite) |
-|------|------------------|------------------------|
-| Development | `.env.dev`, else `.env` | `.env` then `.env.dev` |
-| Production | `.env.prod`, else `.env` | `.env` then `.env.prod` |
+| Mode | API (`NODE_ENV`) | Student / Admin (Vite) | Root Docker |
+|------|------------------|------------------------|-------------|
+| Development | `.env.dev`, else `.env` | `.env` then `.env.dev` | `.env` from `.env.dev.example` |
+| Production | `.env.prod`, else `.env` | `.env` then `.env.prod` | `.env` from `.env.prod.example` |
 
-Copy `api/.env.example` to `api/.env.dev` for local work. For production, use `api/.env.prod` or `api/.env`. Host / Docker environment variables always win over file values.
+Templates (dummy values only — never commit real secrets):
 
-Student and admin follow the same names: copy `.env.example` to `.env.dev` locally, and set `VITE_API_URL` in `.env.prod` when the API is on another host.
+| App | Dev template | Prod template |
+|-----|--------------|---------------|
+| API | [`api/.env.dev.example`](api/.env.dev.example) → `.env.dev` | [`api/.env.prod.example`](api/.env.prod.example) → `.env.prod` |
+| Student | [`student/.env.dev.example`](student/.env.dev.example) | [`student/.env.prod.example`](student/.env.prod.example) |
+| Admin | [`admin/.env.dev.example`](admin/.env.dev.example) | [`admin/.env.prod.example`](admin/.env.prod.example) |
+| Root Compose | [`.env.dev.example`](.env.dev.example) → `.env` | [`.env.prod.example`](.env.prod.example) → `.env` |
+
+Host / Docker environment variables always win over file values.
 
 ### Production CORS / host
 

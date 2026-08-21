@@ -1,0 +1,50 @@
+---
+description: Keep env vars in .env.dev.example vs .env.prod.example by environment
+alwaysApply: true
+---
+
+# Environment example files (dev vs prod)
+
+When adding, changing, or documenting environment variables, put them in the **mode-specific** example file only. There is no combined `.env.example`.
+
+## Layout (all apps)
+
+| File | Purpose |
+|------|---------|
+| `.env.dev.example` | Dev-only values + vars needed for local work |
+| `.env.prod.example` | Prod-only values + vars needed on VPS / SWA builds |
+
+Apps: `api/`, `student/`, `admin/`, and repo root (Docker Compose).
+
+Real files (`.env.dev`, `.env.prod`, `.env`) are gitignored. Never write real secrets into `*.example` files. Never read/write real `.env*` (see `no-env-file-access`).
+
+## What goes where
+
+**`.env.dev.example`**
+- Localhost URLs, `HOST=0.0.0.0`, `CORS_ALLOW_PRIVATE_NETWORK=true`
+- Dev-only secrets: `DEV_PRUNE_PASSWORD`, local DB password, optional LAN notes
+- Dummy keys labeled as not real (e.g. `sk-or-v1-dev-dummy-key-not-real`)
+
+**`.env.prod.example`**
+- Public HTTPS origins / app URLs, `HOST=127.0.0.1`, `CORS_ALLOW_PRIVATE_NETWORK=false`
+- Prod-required secrets with **obvious placeholders** that instruct replacement:
+  - `ReplaceWithStrongDbPassword123`
+  - `ReplaceWithLongRandomSecretMin32CharsExample`
+- Do **not** include `DEV_PRUNE_PASSWORD`
+- Vars required only for production seed/ops (e.g. `GHOST_STUDENT_*` in prod) belong here
+
+**Both** (same key, different values)
+- Shared keys like `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`, `STUDENT_APP_URL`, `ADMIN_APP_URL` appear in **both** files with environment-appropriate dummy values.
+
+## Rules when code changes
+
+1. New env var in `api/src/config/env.ts` (or Vite `VITE_*`) → update the matching `.env.*.example` files in that app.
+2. Dev-only → `.env.dev.example` only. Prod-only → `.env.prod.example` only.
+3. Do **not** recreate a combined `.env.example`.
+4. Prefer short comments above each optional block explaining when to set it.
+5. After env template changes that affect VPS, append `deploy/CHANGES.md` if runtime deploy steps change.
+
+```text
+# ❌ BAD — recreate .env.example or put DEV_PRUNE_PASSWORD in .env.prod.example
+# ✅ GOOD — api/.env.dev.example has DEV_PRUNE_PASSWORD; api/.env.prod.example has ReplaceWith… placeholders and CORS_ALLOW_PRIVATE_NETWORK=false
+```
