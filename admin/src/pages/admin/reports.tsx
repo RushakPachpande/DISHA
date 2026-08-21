@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Layers, Trophy, UserCheck, Users } from 'lucide-react';
+import { ClipboardList, Download, Layers, Trophy, UserCheck, Users } from 'lucide-react';
+import { toast } from 'sonner';
+import { AdminPagination } from '@/components/admin-pagination';
+import { FilterTimeline, todayRange, type TimelineValue } from '@/components/filter-timeline';
 import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -10,14 +13,15 @@ import { TableSortSelect } from '@/components/table-sort-select';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTableSort } from '@/hooks/use-table-sort';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { leaderboardDisplayPath } from '@/lib/leaderboard-display-window';
+import { downloadReportExport } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
+import { ReportsStudentTab } from '@/pages/admin/reports-student-tab';
 
 type Overview = {
   kpis: {
@@ -51,11 +55,15 @@ type Overview = {
     individualRank: number | string;
   }[];
   groups: {
+    id: string;
     code: string;
     name: string;
     members: number;
     capacity: number;
+    mentorName: string | null;
     overallScore: number;
+    overallTotal: number;
+    percentage: number | null;
     overallRank: number | string;
   }[];
   sessionCount: number;
@@ -75,7 +83,7 @@ const exportTypes = [
   [
     'attendance',
     'Attendance matrix',
-    'One row per student and one column per session (Present/Absent) — all sessions, not only today.',
+    'One row per student and one column per session (Present/Absent) in the selected range.',
   ],
   [
     'quizzes',
@@ -115,9 +123,17 @@ const exportTypes = [
 ] as const;
 
 type SummarySort = 'name' | 'group' | 'attendance' | 'quizzes' | 'score' | 'rank';
-type StudentExportSort = 'name' | 'email' | 'group' | 'specialization' | 'rank' | 'score';
-type GroupSort = 'rank' | 'name' | 'code' | 'members' | 'score';
+type GroupSort = 'rank' | 'name' | 'code' | 'members' | 'mentor' | 'total' | 'score' | 'percentage';
 type QuizSeriesSort = 'name' | 'date' | 'attempts' | 'avg';
+type ReportTab = 'overview' | 'students' | 'groups' | 'attendance' | 'quizzes';
+
+const TAB_COPY: Record<ReportTab, { title: string; crumb: string; exportType: string; exportName: string }> = {
+  overview: { title: 'Overview', crumb: 'Reports > Overview', exportType: 'students', exportName: 'students' },
+  students: { title: 'Student Report', crumb: 'Reports > Student Report', exportType: 'student-report', exportName: 'student-report' },
+  groups: { title: 'Group Report', crumb: 'Reports > Group Report', exportType: 'groups', exportName: 'groups' },
+  attendance: { title: 'Attendance Report', crumb: 'Reports > Attendance Report', exportType: 'attendance', exportName: 'attendance' },
+  quizzes: { title: 'Quiz Report', crumb: 'Reports > Quiz Report', exportType: 'quizzes', exportName: 'quizzes' },
+};
 
 const SUMMARY_SORT_OPTIONS: { value: SummarySort; label: string }[] = [
   { value: 'name', label: 'Student' },
@@ -127,20 +143,15 @@ const SUMMARY_SORT_OPTIONS: { value: SummarySort; label: string }[] = [
   { value: 'score', label: 'Score' },
   { value: 'rank', label: 'Rank' },
 ];
-const STUDENT_EXPORT_SORT_OPTIONS: { value: StudentExportSort; label: string }[] = [
-  { value: 'name', label: 'Name' },
-  { value: 'email', label: 'Email' },
-  { value: 'group', label: 'Group' },
-  { value: 'specialization', label: 'Specialization' },
-  { value: 'rank', label: 'Rank' },
-  { value: 'score', label: 'Score' },
-];
 const GROUP_SORT_OPTIONS: { value: GroupSort; label: string }[] = [
   { value: 'rank', label: 'Rank' },
   { value: 'name', label: 'Group' },
   { value: 'code', label: 'Code' },
   { value: 'members', label: 'Members' },
+  { value: 'mentor', label: 'Mentor' },
+  { value: 'total', label: 'Total' },
   { value: 'score', label: 'Score' },
+  { value: 'percentage', label: 'Percentage' },
 ];
 const QUIZ_SERIES_SORT_OPTIONS: { value: QuizSeriesSort; label: string }[] = [
   { value: 'name', label: 'Quiz' },
@@ -148,6 +159,14 @@ const QUIZ_SERIES_SORT_OPTIONS: { value: QuizSeriesSort; label: string }[] = [
   { value: 'attempts', label: 'Attempts' },
   { value: 'avg', label: 'Avg score' },
 ];
+
+type GroupOption = { id: string; name: string };
+
+function overviewPath(from: string, to: string, groupId: string) {
+  const params = new URLSearchParams({ from, to });
+  if (groupId) params.set('groupId', groupId);
+  return `/api/reports/overview?${params}`;
+}
 
 function Donut({ present, absent }: { present: number; absent: number }) {
   const total = present + absent;
@@ -192,17 +211,30 @@ function Donut({ present, absent }: { present: number; absent: number }) {
 
 export function ReportsPage() {
   const navigate = useNavigate();
+  const [tab, setTab] = useState<ReportTab>('overview');
+  const [timeline, setTimeline] = useState<TimelineValue>(todayRange);
+  const [groupId, setGroupId] = useState('');
   const [q, setQ] = useState('');
-  const [group, setGroup] = useState('all');
+  const [exporting, setExporting] = useState(false);
+  const [studentExportExtra, setStudentExportExtra] = useState<Record<string, string | undefined>>({});
+  const [groupPage, setGroupPage] = useState(1);
+  const [groupPageSize, setGroupPageSize] = useState(10);
   const summarySort = useTableSort<SummarySort>();
-  const studentsSort = useTableSort<StudentExportSort>();
   const groupsSort = useTableSort<GroupSort>();
   const quizzesSort = useTableSort<QuizSeriesSort>();
+
+  const groupsQuery = useQuery({
+    queryKey: ['reports-groups'],
+    queryFn: () => api<{ groups: GroupOption[] }>('/api/groups/'),
+  });
+
   const overview = useQuery({
-    queryKey: ['reports-overview'],
-    queryFn: () => api<Overview>('/api/reports/overview'),
+    queryKey: ['reports-overview', timeline.from, timeline.to],
+    queryFn: () => api<Overview>(overviewPath(timeline.from, timeline.to, '')),
   });
   const d = overview.data;
+  const groups = groupsQuery.data?.groups ?? [];
+  const copy = TAB_COPY[tab];
 
   function openQuizHall(quizId: string) {
     navigate(
@@ -214,19 +246,13 @@ export function ReportsPage() {
     );
   }
 
-  const groupNames = useMemo(() => {
-    const set = new Set((d?.students ?? []).map((s) => s.group).filter(Boolean));
-    return [...set].sort();
-  }, [d?.students]);
-
   const filteredStudents = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (d?.students ?? []).filter((s) => {
-      if (group !== 'all' && s.group !== group) return false;
       if (!term) return true;
       return `${s.name} ${s.email} ${s.group} ${s.specialization}`.toLowerCase().includes(term);
     });
-  }, [d?.students, group, q]);
+  }, [d?.students, q]);
 
   const summaryRows = useMemo(
     () =>
@@ -243,20 +269,6 @@ export function ReportsPage() {
       ).slice(0, 12),
     [filteredStudents, summarySort.sortBy, summarySort.sortDir],
   );
-  const studentRows = useMemo(
-    () =>
-      studentsSort.sortBy
-        ? sortRecords(d?.students ?? [], studentsSort.sortBy, studentsSort.sortDir, {
-            name: (s) => s.name,
-            email: (s) => s.email,
-            group: (s) => s.group,
-            specialization: (s) => s.specialization,
-            rank: (s) => s.individualRank,
-            score: (s) => s.totalScore,
-          })
-        : (d?.students ?? []),
-    [d?.students, studentsSort.sortBy, studentsSort.sortDir],
-  );
   const groupRows = useMemo(
     () =>
       groupsSort.sortBy
@@ -265,7 +277,10 @@ export function ReportsPage() {
             name: (g) => g.name,
             code: (g) => g.code,
             members: (g) => g.members,
+            mentor: (g) => g.mentorName,
+            total: (g) => g.overallTotal,
             score: (g) => g.overallScore,
+            percentage: (g) => g.percentage,
           })
         : (d?.groups ?? []),
     [d?.groups, groupsSort.sortBy, groupsSort.sortDir],
@@ -283,30 +298,77 @@ export function ReportsPage() {
     [d?.quizSeries, quizzesSort.sortBy, quizzesSort.sortDir],
   );
 
-  async function download(type: string, format: 'xlsx' | 'csv') {
-    const qs = new URLSearchParams({ type, format });
-    const blob = await api<Blob>(`/api/reports/export?${qs.toString()}`);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${type}.${format}`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const groupPages = Math.max(1, Math.ceil(groupRows.length / groupPageSize));
+  const safeGroupPage = Math.min(groupPage, groupPages);
+  const pagedGroups = groupRows.slice((safeGroupPage - 1) * groupPageSize, safeGroupPage * groupPageSize);
+
+  const onStudentExportExtra = useCallback((extra: Record<string, string | undefined>) => {
+    setStudentExportExtra(extra);
+  }, []);
+
+  function rangeQuery(extra?: Record<string, string | undefined>) {
+    return {
+      from: timeline.from,
+      to: timeline.to,
+      ...extra,
+    };
+  }
+
+  async function download(type: string, format: 'xlsx' | 'csv', filenameBase = type, extra?: Record<string, string | undefined>) {
+    setExporting(true);
+    try {
+      await downloadReportExport(type, format, filenameBase, rangeQuery(extra));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export report');
+    } finally {
+      setExporting(false);
+    }
   }
 
   const maxQuizPct = Math.max(1, ...(d?.quizSeries.map((s) => s.avgScorePct) ?? [1]));
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Reports" description="View, analyze and export induction data." />
+      <PageHeader
+        title={copy.title}
+        description={copy.crumb}
+        actions={
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <FilterTimeline
+              value={timeline}
+              onApply={setTimeline}
+              displayDates
+              className="w-auto min-w-42 sm:w-auto"
+            />
+            <Button
+              disabled={exporting}
+              onClick={() =>
+                void download(
+                  copy.exportType,
+                  'xlsx',
+                  copy.exportName,
+                  tab === 'students' ? studentExportExtra : undefined,
+                )
+              }
+            >
+              <Download />
+              Export Report
+            </Button>
+          </div>
+        }
+      />
 
-      <Tabs defaultValue="overview" className="flex flex-col">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as ReportTab)}
+        className="flex flex-col"
+      >
         <TabsList className="lg:grid lg:grid-cols-5">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="students">Students</TabsTrigger>
-          <TabsTrigger value="groups">Groups</TabsTrigger>
-          <TabsTrigger value="attendance">Attendance</TabsTrigger>
-          <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
+          <TabsTrigger value="students">Student Report</TabsTrigger>
+          <TabsTrigger value="groups">Group Report</TabsTrigger>
+          <TabsTrigger value="attendance">Attendance Report</TabsTrigger>
+          <TabsTrigger value="quizzes">Quiz Report</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="flex flex-col gap-4">
@@ -314,14 +376,14 @@ export function ReportsPage() {
             <KpiCard
               label="Total students"
               value={d?.kpis.registeredStudents ?? '—'}
-              hint="Registered"
+              hint="Registered as of To"
               icon={Users}
               tone="bg-primary/10 text-primary"
             />
             <KpiCard
               label="Attendance"
               value={d?.kpis.attendancePct != null ? `${d.kpis.attendancePct}%` : '—'}
-              hint={d?.attendance.sessionName ?? 'No session today'}
+              hint={d?.attendance.sessionName ?? 'No session in range'}
               icon={UserCheck}
               tone="bg-brand-green/15 text-brand-green"
             />
@@ -363,7 +425,7 @@ export function ReportsPage() {
               </CardHeader>
               <CardContent>
                 {(d?.quizSeries.length ?? 0) === 0 ? (
-                  <p className="text-sm text-muted-foreground">No published quizzes yet.</p>
+                  <p className="text-sm text-muted-foreground">No published quizzes in this range.</p>
                 ) : (
                   <div className="flex h-40 items-end gap-2">
                     {d!.quizSeries.map((s) => (
@@ -410,21 +472,6 @@ export function ReportsPage() {
               <CardContent className="flex flex-col gap-3">
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input placeholder="Search students" value={q} onChange={(e) => setQ(e.target.value)} />
-                  <Select value={group} onValueChange={setGroup}>
-                    <SelectTrigger className="sm:w-52">
-                      <SelectValue placeholder="All groups" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="all">All groups</SelectItem>
-                        {groupNames.map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
                   <TableSortSelect
                     sortBy={summarySort.sortBy}
                     sortDir={summarySort.sortDir}
@@ -437,37 +484,37 @@ export function ReportsPage() {
                 <ResponsiveRecordList
                   table={
                     <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <SortableHead label="Student" column="name" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
-                      <SortableHead label="Group" column="group" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
-                      <SortableHead label="Attendance" column="attendance" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
-                      <SortableHead label="Quizzes" column="quizzes" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
-                      <SortableHead label="Score" column="score" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
-                      <SortableHead label="Rank" column="rank" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {summaryRows.map((s) => (
-                      <TableRow key={s.email}>
-                        <TableCell>
-                          <div className="flex flex-col">
-                            <span>{s.name || s.email}</span>
-                            <span className="text-xs text-muted-foreground">{s.email}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>{s.group || '—'}</TableCell>
-                        <TableCell>
-                          {s.attendanceCount}/{s.sessionCount} ({s.attendancePct}%)
-                        </TableCell>
-                        <TableCell>{s.quizCount}</TableCell>
-                        <TableCell>{s.totalScore}</TableCell>
-                        <TableCell>{s.individualRank || '—'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <SortableHead label="Student" column="name" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Group" column="group" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Attendance" column="attendance" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Quizzes" column="quizzes" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Score" column="score" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Rank" column="rank" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {summaryRows.map((s) => (
+                            <TableRow key={s.email}>
+                              <TableCell>
+                                <div className="flex flex-col">
+                                  <span>{s.name || s.email}</span>
+                                  <span className="text-xs text-muted-foreground">{s.email}</span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-primary">{s.group || '—'}</TableCell>
+                              <TableCell>
+                                {s.attendanceCount}/{s.sessionCount} ({s.attendancePct}%)
+                              </TableCell>
+                              <TableCell>{s.quizCount}</TableCell>
+                              <TableCell>{s.totalScore}</TableCell>
+                              <TableCell>{s.individualRank || '—'}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
                     </div>
                   }
                   cards={summaryRows.map((s) => (
@@ -498,10 +545,10 @@ export function ReportsPage() {
                     <p className="text-xs text-muted-foreground">{description}</p>
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <Button size="sm" variant="outline" onClick={() => void download(type, 'xlsx')}>
+                    <Button size="sm" variant="outline" disabled={exporting} onClick={() => void download(type, 'xlsx')}>
                       Excel
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => void download(type, 'csv')}>
+                    <Button size="sm" variant="outline" disabled={exporting} onClick={() => void download(type, 'csv')}>
                       CSV
                     </Button>
                   </div>
@@ -512,82 +559,24 @@ export function ReportsPage() {
         </TabsContent>
 
         <TabsContent value="students">
-          <Card>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <div>
-                <CardTitle>Student roster</CardTitle>
-                <p className="text-xs text-muted-foreground">Contact, college, group, attendance and quiz counts, total score, rank.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <TableSortSelect
-                  sortBy={studentsSort.sortBy}
-                  sortDir={studentsSort.sortDir}
-                  onSort={studentsSort.onSort}
-                  onSetSort={studentsSort.setSort}
-                  onClear={() => studentsSort.setSort('')}
-                  options={STUDENT_EXPORT_SORT_OPTIONS}
-                />
-                <Button size="sm" variant="outline" onClick={() => void download('students', 'xlsx')}>
-                  Excel
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => void download('students', 'csv')}>
-                  CSV
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveRecordList
-                table={
-                  <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <SortableHead label="Name" column="name" sortBy={studentsSort.sortBy} sortDir={studentsSort.sortDir} onSort={studentsSort.onSort} />
-                    <SortableHead label="Email" column="email" sortBy={studentsSort.sortBy} sortDir={studentsSort.sortDir} onSort={studentsSort.onSort} />
-                    <SortableHead label="Group" column="group" sortBy={studentsSort.sortBy} sortDir={studentsSort.sortDir} onSort={studentsSort.onSort} />
-                    <SortableHead label="Specialization" column="specialization" sortBy={studentsSort.sortBy} sortDir={studentsSort.sortDir} onSort={studentsSort.onSort} />
-                    <SortableHead label="Rank" column="rank" sortBy={studentsSort.sortBy} sortDir={studentsSort.sortDir} onSort={studentsSort.onSort} />
-                    <SortableHead label="Score" column="score" sortBy={studentsSort.sortBy} sortDir={studentsSort.sortDir} onSort={studentsSort.onSort} />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(studentRows).map((s) => (
-                    <TableRow key={s.email}>
-                      <TableCell>{s.name || '—'}</TableCell>
-                      <TableCell>{s.email}</TableCell>
-                      <TableCell>{s.group || '—'}</TableCell>
-                      <TableCell>{s.specialization || '—'}</TableCell>
-                      <TableCell>{s.individualRank || '—'}</TableCell>
-                      <TableCell>{s.totalScore}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-                  </div>
-                }
-                cards={studentRows.map((s) => (
-                  <RecordCard key={s.email}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-medium">{s.name || '—'}</p>
-                        <p className="text-xs text-muted-foreground">{s.email}</p>
-                      </div>
-                      <p className="font-semibold">{s.totalScore}</p>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{s.group || 'No group'}</p>
-                  </RecordCard>
-                ))}
-              />
-            </CardContent>
-          </Card>
+          <ReportsStudentTab
+            timeline={timeline}
+            onTimeline={setTimeline}
+            groupId={groupId}
+            onGroupId={setGroupId}
+            groups={groups}
+            exporting={exporting}
+            onExportTable={(extra) => void download('student-report', 'csv', 'student-report', extra)}
+            onExportExtra={onStudentExportExtra}
+          />
         </TabsContent>
 
         <TabsContent value="groups">
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div>
-                <CardTitle>Group roster</CardTitle>
-                <p className="text-xs text-muted-foreground">Code, members, capacity, overall group score and rank.</p>
+                <CardTitle>Group roster ({groupRows.length})</CardTitle>
+                <p className="text-xs text-muted-foreground">Members, mentor, as-of score, total, percentage, and rank.</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <TableSortSelect
@@ -598,58 +587,69 @@ export function ReportsPage() {
                   onClear={() => groupsSort.setSort('')}
                   options={GROUP_SORT_OPTIONS}
                 />
-                <Button size="sm" variant="outline" onClick={() => void download('groups', 'xlsx')}>
-                  Excel
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => void download('groups', 'csv')}>
-                  CSV
+                <Button size="sm" variant="outline" disabled={exporting} onClick={() => void download('groups', 'csv', 'groups')}>
+                  <Download />
+                  Export Table
                 </Button>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="flex flex-col gap-3">
               <ResponsiveRecordList
                 table={
                   <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <SortableHead label="Rank" column="rank" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
-                    <SortableHead label="Group" column="name" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
-                    <SortableHead label="Code" column="code" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
-                    <SortableHead label="Members" column="members" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
-                    <SortableHead label="Score" column="score" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {groupRows.map((g) => (
-                    <TableRow key={g.code}>
-                      <TableCell>{g.overallRank || '—'}</TableCell>
-                      <TableCell>{g.name}</TableCell>
-                      <TableCell>{g.code}</TableCell>
-                      <TableCell>
-                        {g.members}/{g.capacity}
-                      </TableCell>
-                      <TableCell>{g.overallScore}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <SortableHead label="Rank" column="rank" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Group" column="name" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Code" column="code" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Mentor" column="mentor" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Members" column="members" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Total" column="total" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Score" column="score" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                          <SortableHead label="Percentage" column="percentage" sortBy={groupsSort.sortBy} sortDir={groupsSort.sortDir} onSort={groupsSort.onSort} />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedGroups.map((g) => (
+                          <TableRow key={g.id || g.code}>
+                            <TableCell>{g.overallRank || '—'}</TableCell>
+                            <TableCell className="text-primary font-medium">{g.name}</TableCell>
+                            <TableCell>{g.code}</TableCell>
+                            <TableCell>{g.mentorName ?? '—'}</TableCell>
+                            <TableCell>
+                              {g.members}/{g.capacity}
+                            </TableCell>
+                            <TableCell>{g.overallTotal}</TableCell>
+                            <TableCell>{g.overallScore}</TableCell>
+                            <TableCell>{g.percentage == null ? '—' : `${g.percentage}%`}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   </div>
                 }
-                cards={groupRows.map((g) => (
-                  <RecordCard key={g.code}>
+                cards={pagedGroups.map((g) => (
+                  <RecordCard key={g.id || g.code}>
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">{g.name}</p>
-                        <p className="text-xs text-muted-foreground">{g.code}</p>
+                        <p className="text-xs text-muted-foreground">{g.mentorName ?? 'No mentor'}</p>
                       </div>
-                      <p className="font-semibold">{g.overallScore}</p>
+                      <p className="font-semibold">{g.percentage == null ? `${g.overallScore}` : `${g.percentage}%`}</p>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {g.members}/{g.capacity} members
+                      {g.members}/{g.capacity} members · {g.overallScore} / {g.overallTotal}
                     </p>
                   </RecordCard>
                 ))}
+              />
+              <AdminPagination
+                page={safeGroupPage}
+                pageSize={groupPageSize}
+                total={groupRows.length}
+                onPageChange={setGroupPage}
+                onPageSizeChange={setGroupPageSize}
               />
             </CardContent>
           </Card>
@@ -660,23 +660,19 @@ export function ReportsPage() {
             <CardHeader className="flex flex-row items-center justify-between gap-2">
               <div>
                 <CardTitle>Attendance matrix</CardTitle>
-                <p className="text-xs text-muted-foreground">All sessions (Present/Absent), not only today.</p>
+                <p className="text-xs text-muted-foreground">Sessions in the selected range (Present/Absent).</p>
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => void download('attendance', 'xlsx')}>
-                  Excel
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => void download('attendance', 'csv')}>
-                  CSV
-                </Button>
-              </div>
+              <Button size="sm" variant="outline" disabled={exporting} onClick={() => void download('attendance', 'csv', 'attendance')}>
+                <Download />
+                Export Table
+              </Button>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <Donut present={d?.attendance.present ?? 0} absent={d?.attendance.absent ?? 0} />
               <p className="text-sm text-muted-foreground">
                 {d?.attendance.todaySessions?.length
-                  ? `Today: ${d.attendance.todaySessions.map((s) => `${s.name} (${s.present})`).join(', ')}. Full session matrix is in the Excel/CSV export.`
-                  : 'No attendance session today. Historical matrix is in the Excel/CSV export.'}
+                  ? `Sessions: ${d.attendance.todaySessions.map((s) => `${s.name} (${s.present})`).join(', ')}. Full matrix is in the Excel/CSV export.`
+                  : 'No attendance session in this range. Historical matrix for the range is in the Excel/CSV export.'}
               </p>
             </CardContent>
           </Card>
@@ -686,7 +682,7 @@ export function ReportsPage() {
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div>
-                <CardTitle>All quiz attempts</CardTitle>
+                <CardTitle>Quizzes in range</CardTitle>
                 <p className="text-xs text-muted-foreground">
                   Click a quiz to open Top 5 and Bottom 5 on the hall display.
                 </p>
@@ -700,48 +696,46 @@ export function ReportsPage() {
                   onClear={() => quizzesSort.setSort('')}
                   options={QUIZ_SERIES_SORT_OPTIONS}
                 />
-                <Button size="sm" variant="outline" onClick={() => void download('quizzes', 'xlsx')}>
-                  Excel
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => void download('quizzes', 'csv')}>
-                  CSV
+                <Button size="sm" variant="outline" disabled={exporting} onClick={() => void download('quizzes', 'csv', 'quizzes')}>
+                  <Download />
+                  Export Table
                 </Button>
               </div>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <SortableHead label="Quiz" column="name" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
-                    <SortableHead label="Date" column="date" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
-                    <SortableHead label="Attempts" column="attempts" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
-                    <SortableHead label="Avg score" column="avg" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {quizRows.map((s) => (
-                    <TableRow
-                      key={s.id}
-                      className="cursor-pointer"
-                      role="link"
-                      tabIndex={0}
-                      onClick={() => openQuizHall(s.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          openQuizHall(s.id);
-                        }
-                      }}
-                    >
-                      <TableCell>{s.name}</TableCell>
-                      <TableCell>{formatDisplayDate(s.date)}</TableCell>
-                      <TableCell>{s.attempts}</TableCell>
-                      <TableCell>{s.avgScorePct}%</TableCell>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <SortableHead label="Quiz" column="name" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
+                      <SortableHead label="Date" column="date" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
+                      <SortableHead label="Attempts" column="attempts" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
+                      <SortableHead label="Avg score" column="avg" sortBy={quizzesSort.sortBy} sortDir={quizzesSort.sortDir} onSort={quizzesSort.onSort} />
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {quizRows.map((s) => (
+                      <TableRow
+                        key={s.id}
+                        className="cursor-pointer"
+                        role="link"
+                        tabIndex={0}
+                        onClick={() => openQuizHall(s.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            openQuizHall(s.id);
+                          }
+                        }}
+                      >
+                        <TableCell className="text-primary">{s.name}</TableCell>
+                        <TableCell>{formatDisplayDate(s.date)}</TableCell>
+                        <TableCell>{s.attempts}</TableCell>
+                        <TableCell>{s.avgScorePct}%</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             </CardContent>
           </Card>

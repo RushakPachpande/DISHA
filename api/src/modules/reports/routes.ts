@@ -2,19 +2,38 @@ import { Router } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { sendTabularExport, sendWorkbookExport } from '../../lib/tabular-export.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
-import { dailyGroup, dailyIndividual, overallGroup, overallIndividual } from '../../lib/leaderboard.js';
+import {
+  dailyGroup,
+  dailyIndividual,
+  overallBoardsAsOf,
+  overallGroup,
+  overallIndividual,
+} from '../../lib/leaderboard.js';
 import { AppError } from '../../lib/errors.js';
 import {
   dashboardExportSheets,
+  explicitDashboardRange,
+  inclusiveDbBounds,
+  inclusiveInstantBounds,
   loadDashboard,
   parseDashboardGroupId,
+  parseDashboardMentorId,
+  reportEventWindow,
   resolveDashboardRange,
 } from '../../lib/dashboard-reports.js';
-import { istDayBounds, istYmd, istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
-import { pickLiveOrLatestSession } from '../../lib/attendance.js';
+import { istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
+import { loadReportsOverview } from '../../lib/reports-overview.js';
+import {
+  filterStudentReportRows,
+  loadStudentReport,
+  parseAttendanceFilter,
+  parseRegistrationStatus,
+  studentReportExportSheets,
+  studentReportTableRows,
+} from '../../lib/student-report.js';
 import { attemptCorrectWrong } from '../../lib/quiz-export.js';
 import { reviewStatusLabel } from '../../lib/reflection-grading.js';
-import { realActiveStudentWhere, realPresentAttendanceWhere, realStudentWhere } from '../../lib/real-student.js';
+import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 
 export const reportsRouter = Router();
 
@@ -39,21 +58,41 @@ function joinGrantNotes(
     .join(' | ');
 }
 
-async function studentRows() {
+type ExportRange = { from: string; to: string; groupId?: string };
+
+async function studentRows(range?: ExportRange) {
+  const scope = range
+    ? {
+        ...realStudentWhere,
+        ...(range.groupId ? { groupId: range.groupId } : {}),
+        createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end },
+      }
+    : realStudentWhere;
+  const db = range ? inclusiveDbBounds(range.from, range.to) : null;
   const students = await prisma.student.findMany({
-    where: realStudentWhere,
+    where: scope,
     include: {
       specialization: true,
       college: true,
       group: true,
-      attempts: true,
-      attendanceRecords: true,
+      attempts: db
+        ? { where: { isAuthoritative: true, quiz: { scheduledDate: { gte: db.start, lt: db.end } } } }
+        : true,
+      attendanceRecords: db
+        ? { where: { status: 'present', session: { date: { gte: db.start, lt: db.end } } } }
+        : true,
       reattemptGrants: { include: { quiz: true }, orderBy: { grantedAt: 'asc' } },
     },
     orderBy: { fullName: 'asc' },
   });
-  const overall = await overallIndividual();
-  const rankById = new Map(overall.map((r) => [r.studentId, r]));
+  const ranks = range
+    ? (await overallBoardsAsOf({
+        ...reportEventWindow(range.from, range.to),
+        studentCreatedBefore: inclusiveInstantBounds(range.from, range.to).end,
+        groupId: range.groupId,
+      })).individuals
+    : await overallIndividual();
+  const rankById = new Map(ranks.map((r) => [r.studentId, r]));
   return students.map((s) => ({
     name: s.fullName ?? '',
     email: s.email,
@@ -73,12 +112,20 @@ async function studentRows() {
   }));
 }
 
-async function attendanceRows() {
+async function attendanceRows(range?: ExportRange) {
+  const db = range ? inclusiveDbBounds(range.from, range.to) : null;
   const sessions = await prisma.attendanceSession.findMany({
+    where: db ? { date: { gte: db.start, lt: db.end } } : undefined,
     orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
   });
   const students = await prisma.student.findMany({
-    where: realStudentWhere,
+    where: range
+      ? {
+          ...realStudentWhere,
+          ...(range.groupId ? { groupId: range.groupId } : {}),
+          createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end },
+        }
+      : realStudentWhere,
     include: { attendanceRecords: true, group: true },
     orderBy: { fullName: 'asc' },
   });
@@ -99,10 +146,18 @@ async function attendanceRows() {
   });
 }
 
-async function quizRows() {
+async function quizRows(range?: ExportRange) {
+  const db = range ? inclusiveDbBounds(range.from, range.to) : null;
+  const studentFilter = range
+    ? { ...realStudentWhere, ...(range.groupId ? { groupId: range.groupId } : {}) }
+    : realStudentWhere;
   const [attempts, grants] = await Promise.all([
     prisma.quizAttempt.findMany({
-      where: { isAuthoritative: true, student: realStudentWhere },
+      where: {
+        isAuthoritative: true,
+        student: studentFilter,
+        ...(db ? { quiz: { scheduledDate: { gte: db.start, lt: db.end } } } : {}),
+      },
       include: {
         student: { include: { group: true } },
         quiz: true,
@@ -167,21 +222,46 @@ async function reattemptRows() {
   }));
 }
 
-async function groupRows() {
+async function groupRows(range?: ExportRange) {
   const groups = await prisma.group.findMany({
-    include: { students: { where: realStudentWhere } },
+    where: range?.groupId ? { id: range.groupId } : undefined,
+    include: {
+      students: {
+        where: range
+          ? { ...realStudentWhere, createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end } }
+          : realStudentWhere,
+      },
+      mentor: { select: { name: true } },
+    },
     orderBy: { code: 'asc' },
   });
-  const overall = await overallGroup();
-  const byId = new Map(overall.map((g) => [g.groupId, g]));
-  return groups.map((g) => ({
-    code: g.code,
-    name: g.name,
-    members: g.students.length,
-    capacity: g.capacity,
-    overallScore: byId.get(g.id)?.score ?? 0,
-    overallRank: byId.get(g.id)?.rank ?? '',
-  }));
+  const byId = range
+    ? new Map(
+        (
+          await overallBoardsAsOf({
+            ...reportEventWindow(range.from, range.to),
+            studentCreatedBefore: inclusiveInstantBounds(range.from, range.to).end,
+            groupId: range.groupId,
+          })
+        ).groups.map((g) => [g.groupId, g]),
+      )
+    : new Map((await overallGroup()).map((g) => [g.groupId, g]));
+  return groups.map((g) => {
+    const board = byId.get(g.id);
+    const total = board && 'total' in board ? Number(board.total) : '';
+    const percentage = board && 'percentage' in board ? board.percentage ?? '' : '';
+    return {
+      code: g.code,
+      name: g.name,
+      mentor: g.mentor?.name ?? '',
+      members: g.students.length,
+      capacity: g.capacity,
+      overallScore: board?.score ?? 0,
+      overallTotal: total,
+      percentage,
+      overallRank: board?.rank ?? '',
+    };
+  });
 }
 
 function pct(marks: number, maxMarks: number) {
@@ -377,22 +457,6 @@ async function reflectionGradingRows(reflectionId?: string) {
   return rows;
 }
 
-function serializeTodayAttendance<
-  T extends { name: string; active: boolean; startsAt: Date; endsAt: Date; _count: { records: number } },
->(sessions: T[], registered: number) {
-  const picked = pickLiveOrLatestSession(sessions);
-  const present = picked?._count.records ?? 0;
-  const todaySessions = sessions.map((s) => ({ name: s.name, present: s._count.records }));
-  const sessionName = picked?.name ?? null;
-  return {
-    sessionName,
-    present,
-    absent: Math.max(0, registered - present),
-    registered,
-    todaySessions,
-  };
-}
-
 function dashboardQuery(query: Record<string, unknown>) {
   const range = resolveDashboardRange(query);
   if (range.error) throw new AppError(400, range.error);
@@ -400,6 +464,28 @@ function dashboardQuery(query: Record<string, unknown>) {
   const groupId = parseDashboardGroupId(query.groupId);
   if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
   return { from: range.from, to: range.to, groupId };
+}
+
+function studentReportQuery(query: Record<string, unknown>) {
+  const { from, to, groupId } = dashboardQuery(query);
+  const mentorId = parseDashboardMentorId(query.mentorId);
+  if (mentorId === null) throw new AppError(400, 'mentorId must be a UUID');
+  const registrationStatus = parseRegistrationStatus(query.registrationStatus);
+  if (registrationStatus === null) throw new AppError(400, 'registrationStatus is invalid');
+  const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
+  if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
+  const q = String(query.q ?? '').trim();
+  return { from, to, groupId, mentorId, registrationStatus, attendanceStatus, q };
+}
+
+function optionalExportRange(query: Record<string, unknown>): ExportRange | undefined {
+  const parsed = explicitDashboardRange(query);
+  if (!parsed) return undefined;
+  if (parsed.error) throw new AppError(400, parsed.error);
+  const groupId = parseDashboardGroupId(query.groupId);
+  if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
+  if (!parsed.from || !parsed.to) throw new AppError(400, 'from and to are required');
+  return { from: parsed.from, to: parsed.to, groupId };
 }
 
 reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (req, res, next) => {
@@ -411,90 +497,19 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (req, res, next
   }
 });
 
-reportsRouter.get('/overview', requireAuth, requireAdmin, async (_req, res, next) => {
+reportsRouter.get('/overview', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const { start, end } = istDayBounds();
+    const { from, to, groupId } = dashboardQuery(req.query as Record<string, unknown>);
+    res.json(await loadReportsOverview(from, to, groupId));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    const [registered, sessionCount, todaySessions, students, quizzes, overallInd, overallGrp, groups] =
-      await Promise.all([
-        prisma.student.count({ where: realStudentWhere }),
-        prisma.attendanceSession.count(),
-        prisma.attendanceSession.findMany({
-          where: { date: { gte: start, lt: end } },
-          include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
-          orderBy: { startsAt: 'asc' },
-        }),
-        studentRows(),
-        prisma.quiz.findMany({
-          where: { status: { in: ['published', 'closed'] } },
-          include: {
-            attempts: {
-              where: {
-                isAuthoritative: true,
-                status: { in: ['submitted', 'auto_submitted'] },
-                student: realStudentWhere,
-              },
-            },
-          },
-          orderBy: { scheduledDate: 'asc' },
-        }),
-        overallIndividual(),
-        overallGroup(),
-        groupRows(),
-      ]);
-
-    const topIndividual = overallInd.find((r) => r.attempted) ?? null;
-    const topGroup = overallGrp.find((r) => r.attempted) ?? null;
-    const attendance = serializeTodayAttendance(todaySessions, registered);
-    const attendancePct =
-      registered > 0 && todaySessions.length > 0
-        ? Math.round((attendance.present / registered) * 1000) / 10
-        : null;
-    const quizAttempts = quizzes.reduce((n, q) => n + q.attempts.length, 0);
-
-    res.json({
-      kpis: {
-        registeredStudents: registered,
-        attendancePct,
-        quizAttempts,
-        topScore: topIndividual?.score ?? null,
-        topGroupScore: topGroup?.score ?? null,
-        topGroupName: topGroup?.groupName ?? null,
-        topIndividualName: topIndividual?.fullName ?? null,
-      },
-      attendance,
-      quizSeries: quizzes.map((q) => {
-        const avgPct =
-          q.attempts.length > 0
-            ? Math.round(
-                (q.attempts.reduce((s, a) => s + (a.maxScore > 0 ? a.score / a.maxScore : 0), 0) /
-                  q.attempts.length) *
-                  1000,
-              ) / 10
-            : 0;
-        return {
-          id: q.id,
-          name: q.name,
-          date: istYmd(q.scheduledDate),
-          attempts: q.attempts.length,
-          avgScorePct: avgPct,
-        };
-      }),
-      topGroups: overallGrp.slice(0, 8).map((g) => ({
-        groupId: g.groupId,
-        groupName: g.groupName,
-        score: g.score,
-        memberCount: g.memberCount,
-        rank: g.rank,
-      })),
-      students: students.map((s) => ({
-        ...s,
-        sessionCount,
-        attendancePct: sessionCount > 0 ? Math.round((s.attendanceCount / sessionCount) * 1000) / 10 : 0,
-      })),
-      groups,
-      sessionCount,
-    });
+reportsRouter.get('/student', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const q = studentReportQuery(req.query as Record<string, unknown>);
+    res.json(await loadStudentReport(q));
   } catch (err) {
     next(err);
   }
@@ -505,22 +520,25 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
     const type = String(req.query.type ?? 'students');
     const format = String(req.query.format ?? 'xlsx');
 
+    const query = req.query as Record<string, unknown>;
+    const range = optionalExportRange(query);
+
     let rows: Record<string, unknown>[] = [];
     let name = 'report';
     if (type === 'students') {
-      rows = await studentRows();
+      rows = await studentRows(range);
       name = 'students';
     } else if (type === 'attendance') {
-      rows = await attendanceRows();
+      rows = await attendanceRows(range);
       name = 'attendance';
     } else if (type === 'quizzes') {
-      rows = await quizRows();
+      rows = await quizRows(range);
       name = 'quizzes';
     } else if (type === 'reattempts') {
       rows = await reattemptRows();
       name = 'reattempts';
     } else if (type === 'groups') {
-      rows = await groupRows();
+      rows = await groupRows(range);
       name = 'groups';
     } else if (type === 'daily-individual') {
       const quizId = String(req.query.quizId ?? '');
@@ -555,9 +573,25 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
       rows = await reflectionGradingRows(reflectionId || undefined);
       name = 'reflection-grading';
     } else if (type === 'dashboard') {
-      const { from, to, groupId } = dashboardQuery(req.query as Record<string, unknown>);
+      const { from, to, groupId } = dashboardQuery(query);
       const payload = await loadDashboard(from, to, groupId);
       await sendWorkbookExport(res, dashboardExportSheets(payload), 'dashboard', format);
+      return;
+    } else if (type === 'student-report') {
+      const filters = studentReportQuery(query);
+      const payload = await loadStudentReport(filters);
+      const filtered = filterStudentReportRows(payload.students, {
+        registrationStatus: filters.registrationStatus,
+        attendanceStatus: filters.attendanceStatus,
+        q: filters.q,
+        hasSessions: payload.hasSessions,
+      });
+      const sheets = studentReportExportSheets(payload, filtered);
+      if (format === 'csv') {
+        await sendTabularExport(res, studentReportTableRows(filtered), 'student-report', format);
+        return;
+      }
+      await sendWorkbookExport(res, sheets, 'student-report', format);
       return;
     }
 

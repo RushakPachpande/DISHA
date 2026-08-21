@@ -62,31 +62,70 @@ export interface DashboardPayload {
   }[];
 }
 
-type StudentScope = {
+export type StudentScope = {
   isGhost: false;
   isActive?: boolean;
   groupId?: string;
   createdAt?: { lt: Date };
+  group?: { id?: string; mentor?: { id: string } };
 };
 
-function registeredScope(groupId?: string): StudentScope {
-  return groupId ? { ...realStudentWhere, groupId } : { ...realStudentWhere };
+export function registeredScope(groupId?: string, mentorId?: string): StudentScope {
+  return withMentor({ ...realStudentWhere }, groupId, mentorId);
 }
 
-function activeScope(groupId?: string): StudentScope {
-  return groupId ? { ...realActiveStudentWhere, groupId } : { ...realActiveStudentWhere };
+export function activeScope(groupId?: string, mentorId?: string): StudentScope {
+  return withMentor({ ...realActiveStudentWhere }, groupId, mentorId);
+}
+
+function withMentor(base: StudentScope, groupId?: string, mentorId?: string): StudentScope {
+  if (!mentorId) {
+    return groupId ? { ...base, groupId } : base;
+  }
+  return {
+    ...base,
+    group: {
+      ...(groupId ? { id: groupId } : {}),
+      mentor: { id: mentorId },
+    },
+  };
 }
 
 function metric(value: number | null): MetricTrend {
   return { value, delta: null, direction: null };
 }
 
-function inclusiveDbBounds(from: string, to: string) {
+function trendFrom(current: number | null, previous: number | null): MetricTrend {
+  if (current == null) {
+    return { value: null, delta: null, direction: null };
+  }
+  if (previous == null) {
+    return { value: current, delta: null, direction: null };
+  }
+  const delta = Math.round((current - previous) * 10) / 10;
+  const direction: TrendDirection = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
+  return { value: current, delta, direction };
+}
+
+function previousWindow(from: string, to: string) {
+  const length = daysInclusive(from, to);
+  return { from: shiftYmd(from, -length), to: shiftYmd(from, -1) };
+}
+
+export function inclusiveDbBounds(from: string, to: string) {
   return { start: ymdDayBounds(from).start, end: ymdDayBounds(to).end };
 }
 
-function inclusiveInstantBounds(from: string, to: string) {
+export function inclusiveInstantBounds(from: string, to: string) {
   return { start: istInstantBounds(from).start, end: istInstantBounds(to).end };
+}
+
+export function explicitDashboardRange(query: Record<string, unknown>) {
+  const fromRaw = parseYmd(query.from);
+  const toRaw = parseYmd(query.to);
+  const dateRaw = parseYmd(query.date);
+  if (fromRaw === undefined && toRaw === undefined && dateRaw === undefined) return null;
+  return resolveDashboardRange(query);
 }
 
 function daysInclusive(from: string, to: string) {
@@ -145,12 +184,60 @@ export function parseDashboardGroupId(raw: unknown) {
   return value;
 }
 
+export function parseDashboardMentorId(raw: unknown) {
+  return parseDashboardGroupId(raw);
+}
+
 function mean(values: number[]) {
   if (values.length === 0) return 0;
   return values.reduce((sum, n) => sum + n, 0) / values.length;
 }
 
-async function attendanceSnapshot(from: string, to: string, roster: number, scope: StudentScope) {
+export function reportEventWindow(from: string, to: string) {
+  return { eventStart: ymdDayBounds(from).start, eventEnd: ymdDayBounds(to).end };
+}
+
+export async function rangeAttendanceForStudents(from: string, to: string, studentIds: string[]) {
+  const { start, end } = inclusiveDbBounds(from, to);
+  const sessionCount = await prisma.attendanceSession.count({
+    where: { date: { gte: start, lt: end } },
+  });
+  const empty = {
+    sessions: sessionCount,
+    present: null as number | null,
+    absent: null as number | null,
+    pct: null as number | null,
+    presentIds: [] as string[],
+    recordsByStudent: new Map<string, number>(),
+  };
+  if (sessionCount === 0 || studentIds.length === 0) return empty;
+
+  const records = await prisma.attendanceRecord.findMany({
+    where: {
+      status: 'present',
+      studentId: { in: studentIds },
+      session: { date: { gte: start, lt: end } },
+    },
+    select: { studentId: true },
+  });
+  const recordsByStudent = new Map<string, number>();
+  for (const row of records) {
+    recordsByStudent.set(row.studentId, (recordsByStudent.get(row.studentId) ?? 0) + 1);
+  }
+  const presentIds = [...recordsByStudent.keys()];
+  const roster = studentIds.length;
+  const pct = Math.round((records.length / (roster * sessionCount)) * 1000) / 10;
+  return {
+    sessions: sessionCount,
+    present: presentIds.length,
+    absent: roster - presentIds.length,
+    pct,
+    presentIds,
+    recordsByStudent,
+  };
+}
+
+export async function attendanceSnapshot(from: string, to: string, roster: number, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
   const sessions = await prisma.attendanceSession.findMany({
     where: { date: { gte: start, lt: end } },
@@ -190,7 +277,7 @@ async function attendanceSnapshot(from: string, to: string, roster: number, scop
   return { present, absent, pct, presentIds };
 }
 
-async function quizSnapshot(from: string, to: string, presentIds: Set<string>, scope: StudentScope) {
+export async function quizSnapshot(from: string, to: string, presentIds: Set<string>, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
   const eligible = presentIds.size;
   const attempts = await prisma.quizAttempt.findMany({
@@ -397,8 +484,10 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
   const registered = registeredScope(groupId);
   const instant = inclusiveInstantBounds(from, to);
   const active = { ...activeScope(groupId), createdAt: { lt: instant.end } };
+  const prev = previousWindow(from, to);
+  const prevActive = { ...activeScope(groupId), createdAt: { lt: inclusiveInstantBounds(prev.from, prev.to).end } };
 
-  const [totalStudents, newRegistrations, activeRoster, boards] = await Promise.all([
+  const [totalStudents, newRegistrations, activeRoster, prevRoster, boards] = await Promise.all([
     prisma.student.count({
       where: { ...registered, createdAt: { lt: instant.end } },
     }),
@@ -406,11 +495,13 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
       where: { ...registered, createdAt: { gte: instant.start, lt: instant.end } },
     }),
     prisma.student.count({ where: active }),
+    prisma.student.count({ where: prevActive }),
     leaderboardSnippets(to, instant.end, groupId),
   ]);
 
-  const [attendanceNow, activitiesNow] = await Promise.all([
+  const [attendanceNow, attendancePrev, activitiesNow] = await Promise.all([
     attendanceSnapshot(from, to, activeRoster, active),
+    attendanceSnapshot(prev.from, prev.to, prevRoster, prevActive),
     activitySnapshot(from, to, active, groupId),
   ]);
   const presentIds = new Set(attendanceNow.presentIds);
@@ -428,9 +519,9 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
     kpis: {
       totalStudents,
       newRegistrations,
-      present: metric(attendanceNow.present),
-      absent: metric(attendanceNow.absent),
-      attendancePct: metric(attendanceNow.pct),
+      present: trendFrom(attendanceNow.present, attendancePrev.present),
+      absent: trendFrom(attendanceNow.absent, attendancePrev.absent),
+      attendancePct: trendFrom(attendanceNow.pct, attendancePrev.pct),
       quizParticipation: {
         value: quizNow.participation,
         completed: quizNow.completed,

@@ -28,7 +28,7 @@ export function KpiCard({
   return (
     <Card className="lift-card">
       <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="text-sm text-muted-foreground">{label}</CardTitle>
+        <CardTitle className="min-w-0 truncate text-sm font-medium text-muted-foreground">{label}</CardTitle>
         <span className={cn('flex size-9 items-center justify-center rounded-full', tone)}>
           <Icon className="size-4" />
         </span>

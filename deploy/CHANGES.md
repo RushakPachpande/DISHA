@@ -1,4 +1,73 @@
-## 2026-08-21 — Dashboard leaderboard Total and group Percentage
+## 2026-08-21 — Dashboard present/absent trend labels
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Present/Absent/Attendance % show previous-period delta; Absent uses inverted (red for increase) colors
+
+---
+
+## 2026-08-21 — Fix Student Report mentor filter 500
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new env vars and no Prisma migration
+- Mentor is related through `Group.mentor` (FK on admin user), not `Group.mentorId`
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Reports header date chip opens the timeline picker
+- Report scores, ranks, and attendance use events inside the selected From–To range
+- Dashboard as-of-To scoring is unchanged
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Reports uses the dashboard From–To clock; Student Report KPIs match dashboard formulas
+- Existing Students/Groups page exports stay unfiltered unless `from`/`to` are passed
+
+---
+
+
 
 **Apps affected:** api, admin
 

@@ -54,9 +54,11 @@ function daysInclusive(from: string, to: string) {
   return Math.round((end - start) / 86_400_000) + 1;
 }
 
-export function timelineLabel(value: TimelineValue) {
-  if (value.preset === 'today') return 'Today';
-  if (value.preset === 'yesterday') return 'Yesterday';
+export function timelineLabel(value: TimelineValue, displayDates = false) {
+  if (!displayDates) {
+    if (value.preset === 'today') return 'Today';
+    if (value.preset === 'yesterday') return 'Yesterday';
+  }
   if (value.from === value.to) return formatDisplayDate(value.from);
   return `${formatDisplayDate(value.from)} – ${formatDisplayDate(value.to)}`;
 }
@@ -76,10 +78,12 @@ export function FilterTimeline({
   value,
   onApply,
   className,
+  displayDates = false,
 }: {
   value: TimelineValue;
   onApply: (next: TimelineValue) => void;
   className?: string;
+  displayDates?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -127,7 +131,7 @@ export function FilterTimeline({
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" className={cn('w-full justify-start text-left font-normal sm:w-56', className)}>
           <CalendarIcon className="size-4" />
-          <span className="truncate">{timelineLabel(value)}</span>
+          <span className="truncate">{timelineLabel(value, displayDates)}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className={cn('p-0', draft.preset === 'custom' ? 'w-auto' : 'w-85')}>

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FilterTimeline, todayRange, timelineLabel, type TimelineValue } from '@/components/filter-timeline';
-import { KpiCard } from '@/components/kpi-card';
+import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { RankBadge, nameInitials } from '@/components/rank-badge';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -73,6 +73,11 @@ function dashQuery(from: string, to: string, groupId: string) {
 
 function displayValue(value: number | null, suffix = '') {
   return value == null ? '—' : `${value}${suffix}`;
+}
+
+function toTrend(metric: MetricTrend, suffix?: string): KpiTrend | null {
+  if (metric.delta == null || metric.direction == null || metric.direction === 'flat') return null;
+  return { delta: metric.delta, direction: metric.direction, suffix };
 }
 
 function initialsTone(name: string) {
@@ -194,18 +199,22 @@ export function AdminDashboardPage() {
           value={displayValue(kpis?.present.value ?? null)}
           icon={UserCheck}
           tone="bg-brand-green/15 text-brand-green"
+          trend={kpis ? toTrend(kpis.present) : null}
         />
         <KpiCard
           label="Absent"
           value={displayValue(kpis?.absent.value ?? null)}
           icon={UserMinus}
           tone="bg-destructive/10 text-destructive"
+          trend={kpis ? toTrend(kpis.absent) : null}
+          invertTrend
         />
         <KpiCard
           label="Attendance %"
           value={displayValue(kpis?.attendancePct.value ?? null, '%')}
           icon={BarChart3}
           tone="bg-warning-muted text-warning-muted-foreground"
+          trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
         />
       </div>
 

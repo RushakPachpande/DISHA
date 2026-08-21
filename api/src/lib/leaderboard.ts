@@ -193,9 +193,16 @@ export function invalidateOverallIndividualCache() {
 
 export type OverallAsOf = {
   eventEnd: Date;
+  eventStart?: Date;
   studentCreatedBefore: Date;
   groupId?: string;
 };
+
+function eventDateFilter(asOf?: OverallAsOf) {
+  if (!asOf) return undefined;
+  if (asOf.eventStart) return { gte: asOf.eventStart, lt: asOf.eventEnd };
+  return { lt: asOf.eventEnd };
+}
 
 async function computeOverallIndividual(asOf?: OverallAsOf) {
   const studentWhere = {
@@ -204,7 +211,7 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
     ...(asOf?.groupId ? { groupId: asOf.groupId } : {}),
     ...(asOf ? { createdAt: { lt: asOf.studentCreatedBefore } } : {}),
   };
-  const eventDate = asOf ? { lt: asOf.eventEnd } : undefined;
+  const eventDate = eventDateFilter(asOf);
 
   const [students, attempts, activityScores] = await Promise.all([
     prisma.student.findMany({
@@ -313,7 +320,7 @@ async function computeOverallGroup(
   individuals: Awaited<ReturnType<typeof computeOverallIndividual>>,
   asOf?: OverallAsOf,
 ) {
-  const eventDate = asOf ? { lt: asOf.eventEnd } : undefined;
+  const eventDate = eventDateFilter(asOf);
   const [groups, groupActivityScores] = await Promise.all([
     prisma.group.findMany({
       where: { active: true, ...(asOf?.groupId ? { id: asOf.groupId } : {}) },
@@ -398,17 +405,18 @@ function activityAppliesToGroup(groupIds: string[], groupId: string | null) {
   return groupId != null && groupIds.includes(groupId);
 }
 
-async function loadAsOfMaxima(eventEnd: Date): Promise<AsOfMaxima> {
+async function loadAsOfMaxima(asOf: OverallAsOf): Promise<AsOfMaxima> {
+  const eventDate = eventDateFilter(asOf);
   const [quizzes, activities] = await Promise.all([
     prisma.quiz.findMany({
-      where: { status: { in: ['published', 'closed'] }, scheduledDate: { lt: eventEnd } },
+      where: { status: { in: ['published', 'closed'] }, ...(eventDate ? { scheduledDate: eventDate } : {}) },
       select: {
         countsForGroupLeaderboard: true,
         questions: { where: { active: true }, select: { marks: true } },
       },
     }),
     prisma.activity.findMany({
-      where: { countsForLeaderboard: true, activityDate: { lt: eventEnd } },
+      where: { countsForLeaderboard: true, ...(eventDate ? { activityDate: eventDate } : {}) },
       select: {
         type: true,
         maxMarks: true,
@@ -458,7 +466,7 @@ function groupMaxTotal(groupId: string, members: number, maxima: AsOfMaxima) {
 export async function overallBoardsAsOf(asOf: OverallAsOf) {
   const [individuals, maxima] = await Promise.all([
     overallIndividualAsOf(asOf),
-    loadAsOfMaxima(asOf.eventEnd),
+    loadAsOfMaxima(asOf),
   ]);
   const groups = await computeOverallGroup(individuals, asOf);
   const individualsOut = individuals.map((row) => ({
