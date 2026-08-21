@@ -142,10 +142,10 @@ export function AdminDashboardPage() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <Button onClick={() => void exportReport()} disabled={exporting || q.isPending}>
+      {/* <Button onClick={() => void exportReport()} disabled={exporting || q.isPending}>
         <Download />
         Export Report
-      </Button>
+      </Button> */}
     </div>
   );
 
