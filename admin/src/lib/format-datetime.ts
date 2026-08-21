@@ -36,6 +36,12 @@ export function todayYmd() {
   return formatDateYmd(new Date());
 }
 
+export function shiftYmd(ymd: string, days: number) {
+  const start = new Date(`${ymd}T00:00:00.000Z`);
+  start.setUTCDate(start.getUTCDate() + days);
+  return `${start.getUTCFullYear()}-${pad2(start.getUTCMonth() + 1)}-${pad2(start.getUTCDate())}`;
+}
+
 /** ISO instant for a campus wall-clock time. Independent of browser TZ. */
 export function combineIstIso(dateYmd: string, hm: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd) || !/^\d{2}:\d{2}$/.test(hm)) return null;

@@ -10,8 +10,19 @@ export async function downloadApiBlob(path: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadReportExport(type: string, format: 'xlsx' | 'csv', filenameBase = type) {
-  await downloadApiBlob(`/api/reports/export?type=${encodeURIComponent(type)}&format=${format}`, `${filenameBase}.${format}`);
+export async function downloadReportExport(
+  type: string,
+  format: 'xlsx' | 'csv',
+  filenameBase = type,
+  extraQuery?: Record<string, string | undefined>,
+) {
+  const params = new URLSearchParams({ type, format });
+  if (extraQuery) {
+    for (const [key, value] of Object.entries(extraQuery)) {
+      if (value) params.set(key, value);
+    }
+  }
+  await downloadApiBlob(`/api/reports/export?${params.toString()}`, `${filenameBase}.${format}`);
 }
 
 export function exportFilenameSlug(name: string, fallback: string) {

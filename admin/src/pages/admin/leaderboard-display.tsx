@@ -195,7 +195,7 @@ export function LeaderboardDisplayPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="auto">Auto (recommended)</SelectItem>
+                  <SelectItem value="auto">All quizzes</SelectItem>
                   {(quizzes.data?.quizzes ?? []).map((quiz) => (
                     <SelectItem key={quiz.id} value={quiz.id}>
                       {quiz.name}

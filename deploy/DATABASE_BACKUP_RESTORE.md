@@ -6,6 +6,10 @@ back if something deletes it.
 Covers the database only. Uploaded files under `api/media/` are not included; no script
 touches them, so they are backed up separately if you ever need to.
 
+To copy production into **local Docker** for testing (dump → copy to this PC → restore), use
+[`CLONE_PROD_TO_DEV.md`](CLONE_PROD_TO_DEV.md). That workflow does not use the VPS backup
+script in this folder.
+
 ---
 
 ## Quick reference

@@ -125,11 +125,30 @@ export function istDateTime(d: Date) {
   return istDisplayDateTime(d);
 }
 
-/** UTC date range [start, end) matching Prisma @db.Date for the IST calendar day. */
-export function istDayBounds(d: Date = new Date()) {
-  const ymd = istYmd(d);
+export function shiftYmd(ymd: string, days: number) {
+  const start = istDateOnly(ymd);
+  start.setUTCDate(start.getUTCDate() + days);
+  return `${start.getUTCFullYear()}-${pad2(start.getUTCMonth() + 1)}-${pad2(start.getUTCDate())}`;
+}
+
+/** UTC date range [start, end) matching Prisma @db.Date for an IST calendar YYYY-MM-DD. */
+export function ymdDayBounds(ymd: string) {
   const start = istDateOnly(ymd);
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 1);
   return { start, end, ymd };
+}
+
+/** Instant range [start, end) for timestamps that fall on an IST calendar day. */
+export function istInstantBounds(ymd: string) {
+  return {
+    start: combineIstDateTime(ymd, '00:00'),
+    end: combineIstDateTime(shiftYmd(ymd, 1), '00:00'),
+    ymd,
+  };
+}
+
+/** UTC date range [start, end) matching Prisma @db.Date for the IST calendar day. */
+export function istDayBounds(d: Date = new Date()) {
+  return ymdDayBounds(istYmd(d));
 }

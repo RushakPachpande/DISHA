@@ -1,3 +1,57 @@
+## 2026-08-21 — Dashboard KPI accuracy and Today default
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Timeline presets: Today (default), Yesterday, Custom
+- `GET /api/reports/dashboard` omitted `from`/`to` now defaults to today (IST)
+
+---
+
+## 2026-08-21 — Dashboard filter timeline
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- `GET /api/reports/dashboard` accepts `from` and `to` (YYYY-MM-DD, IST inclusive); omit both for last 7 days
+- Export: `GET /api/reports/export?type=dashboard&from=&to=`
+
+---
+
+## 2026-08-21 — Admin management dashboard
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- `GET /api/reports/dashboard` now accepts `date` (YYYY-MM-DD, IST) and optional `groupId`
+- Export: `GET /api/reports/export?type=dashboard&format=xlsx`
+
+---
+
 ## 2026-08-21 — Student leaderboard group column
 
 **Apps affected:** student
