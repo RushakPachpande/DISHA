@@ -32,3 +32,7 @@ reference-apps
 reference-images
 prod-postgres
 api/scripts/reset-student-passwords.ts
+
+# Production Postgres dumps (student PII) — keep outside the repo
+/induction_*.sql
+*.dump

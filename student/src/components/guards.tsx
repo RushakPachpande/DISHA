@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { BrandLoading } from '@/components/brand';
 import { useAuth } from '@/lib/auth';
-import { isMentorUser, isStudentUser } from '@/lib/types';
+import { onboardingPath } from '@/lib/onboarding-path';
+import { isMentorUser, isStudentUser, type Onboarding } from '@/lib/types';
 
 function homeForUser(role: 'student' | 'mentor' | undefined) {
   return role === 'mentor' ? '/mentor' : '/';
@@ -55,6 +56,23 @@ export function RequireOnboarding({ children }: { children: ReactNode }) {
   if (step !== 'dashboard' && !loc.pathname.startsWith('/onboarding')) {
     return <Navigate to={`/onboarding/${step}`} replace />;
   }
+  return children;
+}
+
+export function RequireOnboardingStep({
+  step,
+  children,
+}: {
+  step: Onboarding['nextStep'];
+  children: ReactNode;
+}) {
+  const { ready, user, onboarding } = useAuth();
+  if (!ready) return <BrandLoading />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.mustChangePassword) return <Navigate to={changePasswordPath(user.role)} replace />;
+  if (isMentorUser(user)) return <Navigate to="/mentor" replace />;
+  const next = onboarding?.nextStep ?? 'dashboard';
+  if (next !== step) return <Navigate to={onboardingPath(next)} replace />;
   return children;
 }
 

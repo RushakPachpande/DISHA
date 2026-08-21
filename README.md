@@ -12,6 +12,10 @@ Standalone induction apps: API, student portal, and admin portal. No shared pack
 
 Runs beside LevelUP on the same machine/VPS: Induction uses API **3001** and Postgres host **5433**; LevelUP keeps **3000** / **5432**.
 
+## Clone production data into local Docker
+
+To test against live rows instead of the tiny seed, dump production, copy the `.sql` off the VPS (outside git), and restore into local `induction-postgres`. Step-by-step: [`deploy/CLONE_PROD_TO_DEV.md`](deploy/CLONE_PROD_TO_DEV.md). Do not run `prisma:wipe:seed` after that restore.
+
 ## Seed
 
 `npm run prisma:wipe:seed` from `api/` runs in an interactive terminal (PowerShell, cmd, bash, zsh, macOS Terminal, etc.). It asks for admin name, email, and password (min 8 characters, confirmed), then **wipes** the DB and seeds that admin, 10 demo groups, five specializations, default settings, a draft Practice Quiz, and the ghost/test student. Never run this on production.

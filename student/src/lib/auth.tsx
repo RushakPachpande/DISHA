@@ -47,6 +47,7 @@ type AuthState = {
   }) => Promise<PortalUser>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  applyMe: (payload: { user: PortalUser; onboarding?: Onboarding | null; features?: StudentFeatures }) => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -249,6 +250,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setFeatures(me.features ?? DEFAULT_STUDENT_FEATURES);
   }, [persist]);
 
+  const applyMe = useCallback(
+    (payload: { user: PortalUser; onboarding?: Onboarding | null; features?: StudentFeatures }) => {
+      if (tokenRef.current) persist(tokenRef.current, payload.user);
+      if (payload.onboarding !== undefined) setOnboarding(payload.onboarding);
+      if (payload.features) setFeatures(payload.features);
+    },
+    [persist],
+  );
+
   useEffect(() => {
     const onFocus = () => {
       if (!tokenRef.current) return;
@@ -261,8 +271,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshMe]);
 
   const value = useMemo(
-    () => ({ token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe }),
-    [token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe],
+    () => ({ token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe, applyMe }),
+    [token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe, applyMe],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

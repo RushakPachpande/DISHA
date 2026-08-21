@@ -21,6 +21,7 @@ type PickerProps = {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  formatStr?: string;
   'aria-invalid'?: boolean;
 };
 
@@ -34,6 +35,7 @@ export function DatePicker({
   placeholder = 'Pick a date',
   className,
   disabled,
+  formatStr = 'd MMM yyyy',
   'aria-invalid': ariaInvalid,
 }: PickerProps) {
   const [open, setOpen] = useState(false);
@@ -47,13 +49,13 @@ export function DatePicker({
           disabled={disabled}
           aria-invalid={ariaInvalid}
           className={cn(
-            'w-full justify-start text-left font-normal',
+            'w-full min-w-0 justify-start overflow-hidden text-left font-normal',
             !value && 'text-muted-foreground',
             className,
           )}
         >
-          <CalendarIcon className="size-4" />
-          {value ? format(value, 'PPP') : <span>{placeholder}</span>}
+          <CalendarIcon className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{value ? format(value, formatStr) : placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="z-60 w-auto p-0" align="start">

@@ -14,7 +14,9 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { onboardingPath } from '@/lib/onboarding-path';
 import { cn } from '@/lib/utils';
+import type { Onboarding, PortalUser } from '@/lib/types';
 
 type Group = {
   id: string;
@@ -26,7 +28,7 @@ type Group = {
 };
 
 export function GroupSelectPage() {
-  const { refreshMe } = useAuth();
+  const { refreshMe, applyMe } = useAuth();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<Group | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,14 +41,24 @@ export function GroupSelectPage() {
     if (!selected) return;
     setBusy(true);
     try {
-      const res = await api<{ message: string }>('/api/students/me/group-selection', {
-        method: 'POST',
-        body: JSON.stringify({ groupId: selected.id }),
-      });
-      await refreshMe();
+      const res = await api<{ message: string; user: PortalUser; onboarding: Onboarding }>(
+        '/api/students/me/group-selection',
+        {
+          method: 'POST',
+          body: JSON.stringify({ groupId: selected.id }),
+        },
+      );
+      applyMe({ user: res.user, onboarding: res.onboarding });
       toast.success(res.message);
-      navigate('/');
+      navigate(onboardingPath(res.onboarding.nextStep));
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'GROUP_LOCKED') {
+        const data = err.data as { user?: PortalUser; onboarding?: Onboarding } | undefined;
+        if (data?.user) applyMe({ user: data.user, onboarding: data.onboarding ?? null });
+        else await refreshMe();
+        navigate('/');
+        return;
+      }
       toast.error(err instanceof ApiError ? err.message : 'Could not join group');
     } finally {
       setBusy(false);
