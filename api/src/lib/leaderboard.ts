@@ -1,4 +1,10 @@
 import { prisma } from './prisma.js';
+import {
+  activityHasGroup,
+  activityHasIndividual,
+  groupMax,
+  individualMax,
+} from './activity-caps.js';
 import { computeLiveScore } from './attempt-lifecycle.js';
 import { LEADERBOARD_ATTEMPT_STATUSES } from './resolve-quiz.js';
 
@@ -53,6 +59,26 @@ function compareGroups<
 >(a: T, b: T) {
   if (a.attempted !== b.attempted) return a.attempted ? -1 : 1;
   if (b.score !== a.score) return b.score - a.score;
+  const bySubmissionTime = compareTieBreakAt(a.tieBreakAt, b.tieBreakAt);
+  if (bySubmissionTime !== 0) return bySubmissionTime;
+  const byName = a.groupName.localeCompare(b.groupName);
+  if (byName !== 0) return byName;
+  return a.groupId.localeCompare(b.groupId);
+}
+
+function compareGroupsByPercentage<
+  T extends {
+    attempted: boolean;
+    percentage: number | null;
+    tieBreakAt: number | null;
+    groupName: string;
+    groupId: string;
+  },
+>(a: T, b: T) {
+  if (a.attempted !== b.attempted) return a.attempted ? -1 : 1;
+  const aPct = a.percentage ?? -1;
+  const bPct = b.percentage ?? -1;
+  if (bPct !== aPct) return bPct - aPct;
   const bySubmissionTime = compareTieBreakAt(a.tieBreakAt, b.tieBreakAt);
   if (bySubmissionTime !== 0) return bySubmissionTime;
   const byName = a.groupName.localeCompare(b.groupName);
@@ -353,10 +379,102 @@ export async function overallGroupAsOf(asOf: OverallAsOf) {
   return computeOverallGroup(await overallIndividualAsOf(asOf), asOf);
 }
 
+type AsOfActivityMax = {
+  type: Parameters<typeof activityHasIndividual>[0];
+  maxMarks: number;
+  maxIndividualMarks: number | null;
+  maxGroupMarks: number | null;
+  groupIds: string[];
+};
+
+type AsOfMaxima = {
+  quizMaxAll: number;
+  quizMaxGroup: number;
+  activities: AsOfActivityMax[];
+};
+
+function activityAppliesToGroup(groupIds: string[], groupId: string | null) {
+  if (groupIds.length === 0) return true;
+  return groupId != null && groupIds.includes(groupId);
+}
+
+async function loadAsOfMaxima(eventEnd: Date): Promise<AsOfMaxima> {
+  const [quizzes, activities] = await Promise.all([
+    prisma.quiz.findMany({
+      where: { status: { in: ['published', 'closed'] }, scheduledDate: { lt: eventEnd } },
+      select: {
+        countsForGroupLeaderboard: true,
+        questions: { where: { active: true }, select: { marks: true } },
+      },
+    }),
+    prisma.activity.findMany({
+      where: { countsForLeaderboard: true, activityDate: { lt: eventEnd } },
+      select: {
+        type: true,
+        maxMarks: true,
+        maxIndividualMarks: true,
+        maxGroupMarks: true,
+        applicableGroups: { select: { groupId: true } },
+      },
+    }),
+  ]);
+
+  const quizMarks = (questions: { marks: number }[]) => questions.reduce((sum, q) => sum + q.marks, 0);
+  return {
+    quizMaxAll: quizzes.reduce((sum, q) => sum + quizMarks(q.questions), 0),
+    quizMaxGroup: quizzes
+      .filter((q) => q.countsForGroupLeaderboard)
+      .reduce((sum, q) => sum + quizMarks(q.questions), 0),
+    activities: activities.map((a) => ({
+      type: a.type,
+      maxMarks: a.maxMarks,
+      maxIndividualMarks: a.maxIndividualMarks,
+      maxGroupMarks: a.maxGroupMarks,
+      groupIds: a.applicableGroups.map((g) => g.groupId),
+    })),
+  };
+}
+
+function individualMaxTotal(groupId: string | null, maxima: AsOfMaxima) {
+  let activityTotal = 0;
+  for (const activity of maxima.activities) {
+    if (!activityHasIndividual(activity.type) || !activityAppliesToGroup(activity.groupIds, groupId)) continue;
+    activityTotal += individualMax(activity);
+  }
+  return maxima.quizMaxAll + activityTotal;
+}
+
+function groupMaxTotal(groupId: string, members: number, maxima: AsOfMaxima) {
+  let individualActivityTotal = 0;
+  let groupActivityTotal = 0;
+  for (const activity of maxima.activities) {
+    if (!activityAppliesToGroup(activity.groupIds, groupId)) continue;
+    if (activityHasIndividual(activity.type)) individualActivityTotal += individualMax(activity);
+    if (activityHasGroup(activity.type)) groupActivityTotal += groupMax(activity);
+  }
+  return members * (maxima.quizMaxGroup + individualActivityTotal) + groupActivityTotal;
+}
+
 export async function overallBoardsAsOf(asOf: OverallAsOf) {
-  const individuals = await overallIndividualAsOf(asOf);
+  const [individuals, maxima] = await Promise.all([
+    overallIndividualAsOf(asOf),
+    loadAsOfMaxima(asOf.eventEnd),
+  ]);
   const groups = await computeOverallGroup(individuals, asOf);
-  return { individuals, groups };
+  const individualsOut = individuals.map((row) => ({
+    ...row,
+    total: individualMaxTotal(row.groupId, maxima),
+  }));
+  const groupsOut = assignRanks(
+    groups
+      .map((row) => {
+        const total = groupMaxTotal(row.groupId, row.memberCount, maxima);
+        const percentage = total > 0 ? Math.round((row.score / total) * 100) : null;
+        return { ...row, total, percentage };
+      })
+      .sort(compareGroupsByPercentage),
+  );
+  return { individuals: individualsOut, groups: groupsOut };
 }
 
 export type RankedRow = Ranked;

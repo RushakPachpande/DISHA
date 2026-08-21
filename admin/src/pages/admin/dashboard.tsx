@@ -52,12 +52,13 @@ type Dash = {
     activitiesCompleted: MetricTrend & { scored: number | null; eligible: number | null };
     reflectionsSubmitted: MetricTrend & { eligible: number | null };
   };
-  groupLeaderboard: { rank: number; groupId: string; groupName: string; members: number; score: number }[];
+  groupLeaderboard: { rank: number; groupId: string; groupName: string; members: number; total: number; score: number; percentage: number | null }[];
   individualLeaderboard: {
     rank: number;
     studentId: string;
     fullName: string;
     groupName: string | null;
+    total: number;
     score: number;
   }[];
 };
@@ -212,7 +213,7 @@ export function AdminDashboardPage() {
         <KpiCard
           label="Quiz Participation"
           value={displayValue(quiz?.value ?? null, '%')}
-          hint={quiz?.completed == null ? undefined : `${quiz.completed} / ${quiz.total} Students`}
+          hint={quiz?.completed == null ? undefined : `${quiz.completed} / ${quiz.total} Present`}
           icon={HelpCircle}
           tone="bg-primary/10 text-primary"
         />
@@ -258,7 +259,9 @@ export function AdminDashboardPage() {
                   <TableHead>Rank</TableHead>
                   <TableHead>Group</TableHead>
                   <TableHead>Members</TableHead>
-                  <TableHead className="text-right">Total Score</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Score</TableHead>
+                  <TableHead className="text-right">Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -269,7 +272,11 @@ export function AdminDashboardPage() {
                     </TableCell>
                     <TableCell className="font-medium">{row.groupName}</TableCell>
                     <TableCell>{row.members}</TableCell>
+                    <TableCell className="text-right">{row.total}</TableCell>
                     <TableCell className="text-right font-medium">{row.score}</TableCell>
+                    <TableCell className="text-right font-medium">
+                      {row.percentage == null ? '—' : `${row.percentage}%`}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -282,10 +289,14 @@ export function AdminDashboardPage() {
                   <RankBadge rank={row.rank} />
                   <div>
                     <p className="font-medium">{row.groupName}</p>
-                    <p className="text-xs text-muted-foreground">{row.members} members</p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.members} members · {row.score} / {row.total}
+                    </p>
                   </div>
                 </div>
-                <p className="font-display font-bold">{row.score}</p>
+                <p className="font-display font-bold">
+                  {row.percentage == null ? '—' : `${row.percentage}%`}
+                </p>
               </div>
             </RecordCard>
           ))}
@@ -301,7 +312,8 @@ export function AdminDashboardPage() {
                   <TableHead>Rank</TableHead>
                   <TableHead>Student</TableHead>
                   <TableHead>Group</TableHead>
-                  <TableHead className="text-right">Total Score</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Score</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -324,6 +336,7 @@ export function AdminDashboardPage() {
                       </div>
                     </TableCell>
                     <TableCell>{row.groupName ?? '—'}</TableCell>
+                    <TableCell className="text-right">{row.total}</TableCell>
                     <TableCell className="text-right font-medium">{row.score}</TableCell>
                   </TableRow>
                 ))}
@@ -345,7 +358,9 @@ export function AdminDashboardPage() {
                   </span>
                   <div>
                     <p className="font-medium">{row.fullName}</p>
-                    <p className="text-xs text-muted-foreground">{row.groupName ?? 'No group'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.groupName ?? 'No group'} · {row.score} / {row.total}
+                    </p>
                   </div>
                 </div>
                 <p className="font-display font-bold">{row.score}</p>

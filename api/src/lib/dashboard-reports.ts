@@ -48,13 +48,16 @@ export interface DashboardPayload {
     groupId: string;
     groupName: string;
     members: number;
+    total: number;
     score: number;
+    percentage: number | null;
   }[];
   individualLeaderboard: {
     rank: number;
     studentId: string;
     fullName: string;
     groupName: string | null;
+    total: number;
     score: number;
   }[];
 }
@@ -154,7 +157,12 @@ async function attendanceSnapshot(from: string, to: string, roster: number, scop
     select: { date: true },
   });
   if (sessions.length === 0) {
-    return { present: null as number | null, absent: null as number | null, pct: null as number | null };
+    return {
+      present: null as number | null,
+      absent: null as number | null,
+      pct: null as number | null,
+      presentIds: [] as string[],
+    };
   }
 
   const daysWithSessions = new Set(sessions.map((s) => istYmd(s.date)));
@@ -178,11 +186,13 @@ async function attendanceSnapshot(from: string, to: string, roster: number, scop
   const present = Math.round(avgPresent);
   const absent = Math.max(0, roster - present);
   const pct = roster > 0 ? Math.round((avgPresent / roster) * 100) : null;
-  return { present, absent, pct };
+  const presentIds = [...new Set(records.map((row) => row.studentId))];
+  return { present, absent, pct, presentIds };
 }
 
-async function quizSnapshot(from: string, to: string, totalStudents: number, scope: StudentScope) {
+async function quizSnapshot(from: string, to: string, presentIds: Set<string>, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
+  const eligible = presentIds.size;
   const attempts = await prisma.quizAttempt.findMany({
     where: {
       isAuthoritative: true,
@@ -195,19 +205,20 @@ async function quizSnapshot(from: string, to: string, totalStudents: number, sco
     },
     select: { studentId: true, score: true, maxScore: true },
   });
-  if (attempts.length === 0) {
+  const amongPresent = attempts.filter((a) => presentIds.has(a.studentId));
+  if (amongPresent.length === 0) {
     const quizCount = await prisma.quiz.count({
       where: { scheduledDate: { gte: start, lt: end }, status: { in: ['published', 'closed'] } },
     });
     if (quizCount === 0) {
       return { participation: null as number | null, completed: null as number | null, avgPct: null as number | null };
     }
-    return { participation: totalStudents > 0 ? 0 : null, completed: 0, avgPct: null };
+    return { participation: eligible > 0 ? 0 : null, completed: 0, avgPct: null };
   }
-  const completedIds = new Set(attempts.map((a) => a.studentId));
+  const completedIds = new Set(amongPresent.map((a) => a.studentId));
   const completed = completedIds.size;
-  const participation = totalStudents > 0 ? Math.round((completed / totalStudents) * 100) : null;
-  const ratios = attempts.filter((a) => a.maxScore > 0).map((a) => a.score / a.maxScore);
+  const participation = eligible > 0 ? Math.round((completed / eligible) * 100) : null;
+  const ratios = amongPresent.filter((a) => a.maxScore > 0).map((a) => a.score / a.maxScore);
   const avgPct =
     ratios.length > 0 ? Math.round((ratios.reduce((s, n) => s + n, 0) / ratios.length) * 100) : null;
   return { participation, completed, avgPct };
@@ -262,17 +273,22 @@ async function activitySnapshot(from: string, to: string, scope: StudentScope, g
   return { value: Math.round((scored / eligible) * 100), scored, eligible };
 }
 
-async function reflectionSnapshot(from: string, to: string, roster: number, scope: StudentScope) {
+async function reflectionSnapshot(from: string, to: string, presentIds: Set<string>, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
   const reflections = await prisma.reflection.findMany({
     where: { scheduledDate: { gte: start, lt: end }, status: { in: ['published', 'closed'] } },
     select: { id: true },
   });
   if (reflections.length === 0) return null;
+  const presentList = [...presentIds];
   const count = await prisma.reflectionSubmission.count({
-    where: { reflectionId: { in: reflections.map((r) => r.id) }, student: scope },
+    where: {
+      reflectionId: { in: reflections.map((r) => r.id) },
+      student: scope,
+      studentId: { in: presentList },
+    },
   });
-  return { count, eligible: roster * reflections.length };
+  return { count, eligible: presentIds.size * reflections.length };
 }
 
 async function leaderboardSnippets(to: string, studentCreatedBefore: Date, groupId?: string) {
@@ -286,6 +302,7 @@ async function leaderboardSnippets(to: string, studentCreatedBefore: Date, group
       studentId: r.studentId,
       fullName: r.fullName,
       groupName: r.groupName,
+      total: r.total,
       score: r.score,
     })),
   );
@@ -294,7 +311,9 @@ async function leaderboardSnippets(to: string, studentCreatedBefore: Date, group
       groupId: r.groupId,
       groupName: r.groupName,
       members: r.memberCount,
+      total: r.total,
       score: r.score,
+      percentage: r.percentage,
     })),
   );
   return { individualRows, groupRows };
@@ -356,7 +375,9 @@ export function dashboardExportSheets(payload: DashboardPayload) {
         rank: row.rank,
         group: row.groupName,
         members: row.members,
-        totalScore: row.score,
+        total: row.total,
+        score: row.score,
+        percentage: row.percentage ?? '',
       })),
     },
     {
@@ -365,7 +386,8 @@ export function dashboardExportSheets(payload: DashboardPayload) {
         rank: row.rank,
         student: row.fullName,
         group: row.groupName ?? '',
-        totalScore: row.score,
+        total: row.total,
+        score: row.score,
       })),
     },
   ];
@@ -387,11 +409,14 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
     leaderboardSnippets(to, instant.end, groupId),
   ]);
 
-  const [attendanceNow, quizNow, activitiesNow, reflectionsNow] = await Promise.all([
+  const [attendanceNow, activitiesNow] = await Promise.all([
     attendanceSnapshot(from, to, activeRoster, active),
-    quizSnapshot(from, to, activeRoster, active),
     activitySnapshot(from, to, active, groupId),
-    reflectionSnapshot(from, to, activeRoster, active),
+  ]);
+  const presentIds = new Set(attendanceNow.presentIds);
+  const [quizNow, reflectionsNow] = await Promise.all([
+    quizSnapshot(from, to, presentIds, active),
+    reflectionSnapshot(from, to, presentIds, active),
   ]);
 
   return {
@@ -409,7 +434,7 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
       quizParticipation: {
         value: quizNow.participation,
         completed: quizNow.completed,
-        total: activeRoster,
+        total: presentIds.size,
       },
       avgQuizScore: metric(quizNow.avgPct),
       activitiesCompleted: {

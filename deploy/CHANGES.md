@@ -1,3 +1,37 @@
+## 2026-08-21 — Dashboard leaderboard Total and group Percentage
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Dashboard group ranking uses percentage then faster submission; `/admin/leaderboards` is unchanged
+
+---
+
+## 2026-08-21 — Dashboard quiz and reflections vs present
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Quiz Participation and Reflections Submitted use students present in the selected window, not the full roster
+
+---
+
 ## 2026-08-21 — Onboarding skip and attendance QR sync
 
 **Apps affected:** api, student, admin
