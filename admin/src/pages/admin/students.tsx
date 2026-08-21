@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FilterX, KeyRound, Loader2, Pencil, Search, Upload, UserCog, UserX, Eye } from 'lucide-react';
+import { Columns3, Download, Eye, FilterX, KeyRound, Loader2, Pencil, Search, Upload, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { ConfigureColumnsDialog } from '@/components/configure-columns-dialog';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { SortableHead } from '@/components/sortable-head';
@@ -38,11 +39,13 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useColumnConfig, type ColumnOption } from '@/hooks/use-column-config';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { api, ApiError } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/format-datetime';
 import { downloadReportExport } from '@/lib/reports-export';
 
 type Student = {
@@ -63,6 +66,7 @@ type Student = {
   group: { id: string; name: string } | null;
   specialization: { id: string; name: string } | null;
   college: { id: string; name: string } | null;
+  createdAt: string;
 };
 
 type Mapping = {
@@ -89,7 +93,24 @@ function hasDeclaredMedicalCondition(condition: string | null | undefined) {
   return Boolean(condition?.trim());
 }
 
-type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'college' | 'group' | 'video' | 'status';
+type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'college' | 'group' | 'video' | 'status' | 'registered';
+
+const STUDENT_COLUMNS: ColumnOption[] = [
+  { id: 'name', label: 'Name', locked: true },
+  { id: 'email', label: 'Email' },
+  { id: 'collegeEmail', label: 'College email' },
+  { id: 'phone', label: 'Phone' },
+  { id: 'specialization', label: 'Specialization' },
+  { id: 'college', label: 'College' },
+  { id: 'group', label: 'Group' },
+  { id: 'video', label: 'Video' },
+  { id: 'medical', label: 'Medical' },
+  { id: 'status', label: 'Status' },
+  { id: 'registered', label: 'Registered' },
+  { id: 'actions', label: 'Actions', locked: true },
+];
+
+const STUDENT_COLUMN_DEFAULTS = STUDENT_COLUMNS.map((column) => column.id);
 
 const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'name', label: 'Name' },
@@ -100,6 +121,7 @@ const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'group', label: 'Group' },
   { value: 'video', label: 'Video' },
   { value: 'status', label: 'Status' },
+  { value: 'registered', label: 'Registered' },
 ];
 
 export function StudentsPage() {
@@ -133,6 +155,9 @@ export function StudentsPage() {
     skipped: number;
     errors: string[];
   } | null>(null);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const columnConfig = useColumnConfig('pgdm.admin.columns.students', STUDENT_COLUMNS, STUDENT_COLUMN_DEFAULTS);
+  const col = columnConfig.isVisible;
 
   useEffect(() => {
     setPage(1);
@@ -409,6 +434,10 @@ export function StudentsPage() {
           options={STUDENT_SORT_OPTIONS}
           defaultLabel="Newest first"
         />
+        <Button type="button" variant="outline" onClick={() => setColumnsOpen(true)}>
+          <Columns3 className="size-4" />
+          Columns
+        </Button>
         <Button
           type="button"
           variant="outline"
@@ -458,52 +487,55 @@ export function StudentsPage() {
                   <TableHead className="w-10">
                     <TableSelectCheckbox selection={selection} entityLabel="students" />
                   </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead className="hidden lg:table-cell">College email</TableHead>
-                  <SortableHead
-                    label="Phone"
-                    column="phone"
-                    sortBy={sortBy}
-                    sortDir={sortDir}
-                    onSort={onSort}
-                    className="hidden md:table-cell"
-                  />
-                  <SortableHead
-                    label="Specialization"
-                    column="specialization"
-                    sortBy={sortBy}
-                    sortDir={sortDir}
-                    onSort={onSort}
-                    className="hidden lg:table-cell"
-                  />
-                  <SortableHead
-                    label="College"
-                    column="college"
-                    sortBy={sortBy}
-                    sortDir={sortDir}
-                    onSort={onSort}
-                    className="hidden xl:table-cell"
-                  />
-                  <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead
-                    label="Video"
-                    column="video"
-                    sortBy={sortBy}
-                    sortDir={sortDir}
-                    onSort={onSort}
-                    className="hidden xl:table-cell"
-                  />
-                  <TableHead className="hidden lg:table-cell">Medical</TableHead>
-                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead className="w-28 text-right">Actions</TableHead>
+                  {col('name') ? (
+                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('email') ? (
+                    <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('collegeEmail') ? <TableHead>College email</TableHead> : null}
+                  {col('phone') ? (
+                    <SortableHead label="Phone" column="phone" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('specialization') ? (
+                    <SortableHead
+                      label="Specialization"
+                      column="specialization"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                    />
+                  ) : null}
+                  {col('college') ? (
+                    <SortableHead label="College" column="college" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('group') ? (
+                    <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('video') ? (
+                    <SortableHead label="Video" column="video" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('medical') ? <TableHead>Medical</TableHead> : null}
+                  {col('status') ? (
+                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  ) : null}
+                  {col('registered') ? (
+                    <SortableHead
+                      label="Registered"
+                      column="registered"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                    />
+                  ) : null}
+                  {col('actions') ? <TableHead className="w-28 text-right">Actions</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {list.isPending
                   ? Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={12}>
+                        <TableCell colSpan={1 + columnConfig.visible.size}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -521,23 +553,33 @@ export function StudentsPage() {
                               aria-label={`Select ${s.fullName ?? s.email}`}
                             />
                           </TableCell>
-                        <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell>
-                        <TableCell>{s.email}</TableCell>
-                        <TableCell className="hidden lg:table-cell">{s.collegeEmail ?? '—'}</TableCell>
-                        <TableCell className="hidden md:table-cell">{s.phone}</TableCell>
-                        <TableCell className="hidden lg:table-cell">{s.specialization?.name ?? '—'}</TableCell>
-                        <TableCell className="hidden xl:table-cell">{s.college?.name ?? '—'}</TableCell>
-                        <TableCell>{s.group?.name ?? '—'}</TableCell>
-                        <TableCell className="hidden xl:table-cell">{videoLabel(s)}</TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap items-center gap-1">
-                            {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                            <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
-                          </div>
-                        </TableCell>
+                        {col('name') ? <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell> : null}
+                        {col('email') ? <TableCell>{s.email}</TableCell> : null}
+                        {col('collegeEmail') ? <TableCell>{s.collegeEmail ?? '—'}</TableCell> : null}
+                        {col('phone') ? <TableCell>{s.phone}</TableCell> : null}
+                        {col('specialization') ? (
+                          <TableCell>{s.specialization?.name ?? '—'}</TableCell>
+                        ) : null}
+                        {col('college') ? <TableCell>{s.college?.name ?? '—'}</TableCell> : null}
+                        {col('group') ? <TableCell>{s.group?.name ?? '—'}</TableCell> : null}
+                        {col('video') ? <TableCell>{videoLabel(s)}</TableCell> : null}
+                        {col('medical') ? (
+                          <TableCell>{hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}</TableCell>
+                        ) : null}
+                        {col('status') ? (
+                          <TableCell>
+                            <div className="flex flex-wrap items-center gap-1">
+                              {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
+                              <Badge variant={s.isActive ? 'success' : 'outline'}>
+                                {s.isActive ? 'Active' : 'Inactive'}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                        ) : null}
+                        {col('registered') ? (
+                          <TableCell>{s.createdAt ? formatDisplayDate(s.createdAt) : '—'}</TableCell>
+                        ) : null}
+                        {col('actions') ? (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-end gap-1">
                             <Button size="icon" variant="outline" aria-label="View student" asChild>
@@ -588,6 +630,7 @@ export function StudentsPage() {
                             )}
                           </div>
                         </TableCell>
+                        ) : null}
                       </TableRow>
                     ))}
               </TableBody>
@@ -629,6 +672,9 @@ export function StudentsPage() {
                   <p className="text-sm text-muted-foreground">{s.college?.name ?? 'No college'}</p>
                   <p className="text-sm text-muted-foreground">
                     Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Registered: {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
                   </p>
                   <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                     <Button size="icon" variant="outline" aria-label="View student" asChild>
@@ -686,6 +732,15 @@ export function StudentsPage() {
         onDelete={() => {
           if (editTarget) setDeleteTarget(editTarget);
         }}
+      />
+
+      <ConfigureColumnsDialog
+        open={columnsOpen}
+        onOpenChange={setColumnsOpen}
+        columns={STUDENT_COLUMNS}
+        visible={columnConfig.visible}
+        defaultVisible={STUDENT_COLUMN_DEFAULTS}
+        onApply={columnConfig.setVisible}
       />
 
       <Dialog open={bulkEditOpen} onOpenChange={(next) => { if (!bulkSaving) setBulkEditOpen(next); }}>

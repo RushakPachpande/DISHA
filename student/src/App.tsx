@@ -5,7 +5,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
-import { GuestOnly, RequireAuth, RequireLeaderboard, RequireMentor, RequireOnboarding, RequireStudent } from '@/components/guards';
+import { GuestOnly, RequireAuth, RequireLeaderboard, RequireMentor, RequireOnboarding, RequireOnboardingStep, RequireStudent } from '@/components/guards';
 import { BrandLoading } from '@/components/brand';
 import { StudentShell } from '@/components/student-shell';
 import { MentorShell } from '@/components/mentor-shell';
@@ -98,7 +98,9 @@ export default function App() {
                 element={
                   <RequireAuth>
                     <RequireStudent>
-                      <ProfileSetupPage />
+                      <RequireOnboardingStep step="profile">
+                        <ProfileSetupPage />
+                      </RequireOnboardingStep>
                     </RequireStudent>
                   </RequireAuth>
                 }
@@ -108,7 +110,9 @@ export default function App() {
                 element={
                   <RequireAuth>
                     <RequireStudent>
-                      <ChairmanPage />
+                      <RequireOnboardingStep step="chairman">
+                        <ChairmanPage />
+                      </RequireOnboardingStep>
                     </RequireStudent>
                   </RequireAuth>
                 }
@@ -118,7 +122,9 @@ export default function App() {
                 element={
                   <RequireAuth>
                     <RequireStudent>
-                      <GroupSelectPage />
+                      <RequireOnboardingStep step="group">
+                        <GroupSelectPage />
+                      </RequireOnboardingStep>
                     </RequireStudent>
                   </RequireAuth>
                 }

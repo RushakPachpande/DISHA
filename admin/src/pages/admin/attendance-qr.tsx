@@ -23,6 +23,7 @@ import {
   useStoredAttendanceQr,
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
+import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
 import {
   canExportSession,
   downloadSessionExport,
@@ -77,6 +78,7 @@ export function AttendanceQrPage() {
 
   const session = q.data?.session;
   const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  useAttendanceQrLiveSync(id, session);
 
   const rosterQ = useQuery({
     queryKey: ['att-status-roster', id],
@@ -94,17 +96,17 @@ export function AttendanceQrPage() {
   }, [id, stored]);
 
   useEffect(() => {
-    if (!id || activating || !session || session.active) return;
-    if (getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
-  }, [id, activating, session?.active]);
+    if (session && !session.active) setPresent(false);
+  }, [session?.active]);
 
-  async function storeIssuedQr(qrDataUrl: string, deepLink: string | null) {
+  async function storeIssuedQr(qrDataUrl: string, deepLink: string | null, qrGeneration: number) {
     if (!id) return;
     setStoredAttendanceQr({
       sessionId: id,
       sessionName: session?.name ?? 'Attendance',
       qrDataUrl,
       deepLink,
+      qrGeneration,
     });
     setQr(qrDataUrl);
     setDeepLink(deepLink);
@@ -112,7 +114,7 @@ export function AttendanceQrPage() {
 
   async function issueQr(rotate: boolean) {
     if (!id) return;
-    const res = await api<{ qrDataUrl: string; deepLink?: string }>(
+    const res = await api<{ qrDataUrl: string; deepLink?: string; session?: { qrGeneration?: number } }>(
       `/api/attendance/admin/${id}/activate`,
       {
         method: 'POST',
@@ -122,7 +124,7 @@ export function AttendanceQrPage() {
     await qc.invalidateQueries({ queryKey: ['att-status', id] });
     await qc.invalidateQueries({ queryKey: ['att-status-roster', id] });
     await qc.invalidateQueries({ queryKey: ['att-admin'] });
-    await storeIssuedQr(res.qrDataUrl, res.deepLink ?? null);
+    await storeIssuedQr(res.qrDataUrl, res.deepLink ?? null, res.session?.qrGeneration ?? 0);
   }
 
   async function activate() {
@@ -350,12 +352,10 @@ export function AttendanceQrPage() {
           ) : null}
 
           <div className="flex w-full flex-wrap justify-center gap-2">
-            {!qr ? (
-              <Button onClick={() => void activate()} disabled={activating}>
-                {activating ? <Spinner data-icon="inline-start" /> : null}
-                {activating ? (session?.active ? 'Showing…' : 'Activating…') : session?.active ? 'Show QR' : 'Activate QR'}
-              </Button>
-            ) : null}
+            <Button onClick={() => void activate()} disabled={activating}>
+              {activating ? <Spinner data-icon="inline-start" /> : null}
+              {activating ? (session?.active ? 'Showing…' : 'Activating…') : session?.active ? 'Show QR' : 'Activate QR'}
+            </Button>
             <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
               Present mode
             </Button>

@@ -47,7 +47,7 @@ const groupSchema = z.object({
   groupId: z.string().uuid(),
 });
 
-const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'college', 'group', 'video', 'status'] as const;
+const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'college', 'group', 'video', 'status', 'registered'] as const;
 
 const importUpload = multer({
   storage: multer.memoryStorage(),
@@ -130,6 +130,8 @@ function studentListOrderBy(sortBy: string, sortDir: 'asc' | 'desc') {
       return { college: { name: sortDir } };
     case 'video':
       return [{ chairmanVideoFilename: sortDir }, { chairmanVideoUrl: sortDir }];
+    case 'registered':
+      return { createdAt: sortDir };
     default:
       return { createdAt: 'desc' as const };
   }
@@ -372,9 +374,17 @@ studentsRouter.post(
       if (settings.chairmanVideoEnabled && !assigned.chairmanVideoViewed) {
         throw new AppError(400, 'Watch the chairman welcome video first', 'CHAIRMAN_REQUIRED');
       }
-      if (assigned.groupSelectionLocked && assigned.groupId) {
-        throw new AppError(409, 'Your group selection is confirmed and cannot be changed', 'GROUP_LOCKED');
-      }
+    if (assigned.groupSelectionLocked && assigned.groupId) {
+      const locked = await prisma.student.findUnique({
+        where: { id: student.id },
+        include: studentPublicInclude,
+      });
+      if (!locked) throw new AppError(404, 'Student not found');
+      throw new AppError(409, 'Your group selection is confirmed and cannot be changed', 'GROUP_LOCKED', {
+        user: publicStudent(locked),
+        onboarding: await onboardingState(locked),
+      });
+    }
 
       await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
@@ -504,7 +514,7 @@ studentsRouter.get('/', requireAuth, requireStaff, async (req: AuthedRequest, re
       total,
       page,
       pageSize,
-      students: rows.map((s) => publicStudent(s)),
+      students: rows.map((s) => ({ ...publicStudent(s), createdAt: s.createdAt.toISOString() })),
     });
   } catch (err) {
     next(err);

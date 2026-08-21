@@ -165,17 +165,34 @@ export function invalidateOverallIndividualCache() {
   overallIndividualCache = null;
 }
 
-async function computeOverallIndividual() {
+export type OverallAsOf = {
+  eventEnd: Date;
+  studentCreatedBefore: Date;
+  groupId?: string;
+};
+
+async function computeOverallIndividual(asOf?: OverallAsOf) {
+  const studentWhere = {
+    isActive: true,
+    isGhost: false,
+    ...(asOf?.groupId ? { groupId: asOf.groupId } : {}),
+    ...(asOf ? { createdAt: { lt: asOf.studentCreatedBefore } } : {}),
+  };
+  const eventDate = asOf ? { lt: asOf.eventEnd } : undefined;
+
   const [students, attempts, activityScores] = await Promise.all([
     prisma.student.findMany({
-      where: { isActive: true, isGhost: false },
+      where: studentWhere,
       include: { group: true, specialization: true },
     }),
     prisma.quizAttempt.findMany({
       where: {
         isAuthoritative: true,
         status: { in: [...submittedStatuses] },
-        quiz: { status: { in: ['published', 'closed'] } },
+        quiz: {
+          status: { in: ['published', 'closed'] },
+          ...(eventDate ? { scheduledDate: eventDate } : {}),
+        },
         student: { isGhost: false },
       },
       select: {
@@ -190,6 +207,7 @@ async function computeOverallIndividual() {
         activity: {
           type: { in: ['individual', 'both'] },
           countsForLeaderboard: true,
+          ...(eventDate ? { activityDate: eventDate } : {}),
         },
         student: { isActive: true, isGhost: false },
       },
@@ -261,17 +279,27 @@ export async function overallIndividual() {
   return rows;
 }
 
-export async function overallGroup() {
-  const [individuals, groups, groupActivityScores] = await Promise.all([
-    overallIndividual(),
-    prisma.group.findMany({ where: { active: true } }),
+export async function overallIndividualAsOf(asOf: OverallAsOf) {
+  return computeOverallIndividual(asOf);
+}
+
+async function computeOverallGroup(
+  individuals: Awaited<ReturnType<typeof computeOverallIndividual>>,
+  asOf?: OverallAsOf,
+) {
+  const eventDate = asOf ? { lt: asOf.eventEnd } : undefined;
+  const [groups, groupActivityScores] = await Promise.all([
+    prisma.group.findMany({
+      where: { active: true, ...(asOf?.groupId ? { id: asOf.groupId } : {}) },
+    }),
     prisma.groupActivityScore.findMany({
       where: {
         activity: {
           type: { in: ['group', 'both'] },
           countsForLeaderboard: true,
+          ...(eventDate ? { activityDate: eventDate } : {}),
         },
-        group: { active: true },
+        group: { active: true, ...(asOf?.groupId ? { id: asOf.groupId } : {}) },
       },
       select: { groupId: true, marks: true, updatedAt: true },
     }),
@@ -315,6 +343,20 @@ export async function overallGroup() {
   });
   totals.sort(compareGroups);
   return assignRanks(totals);
+}
+
+export async function overallGroup() {
+  return computeOverallGroup(await overallIndividual());
+}
+
+export async function overallGroupAsOf(asOf: OverallAsOf) {
+  return computeOverallGroup(await overallIndividualAsOf(asOf), asOf);
+}
+
+export async function overallBoardsAsOf(asOf: OverallAsOf) {
+  const individuals = await overallIndividualAsOf(asOf);
+  const groups = await computeOverallGroup(individuals, asOf);
+  return { individuals, groups };
 }
 
 export type RankedRow = Ranked;

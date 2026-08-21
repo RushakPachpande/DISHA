@@ -1,6 +1,6 @@
 import { prisma } from './prisma.js';
 import { activityHasGroup, activityHasIndividual } from './activity-caps.js';
-import { overallGroup, overallIndividual } from './leaderboard.js';
+import { overallBoardsAsOf } from './leaderboard.js';
 import {
   istDisplayDate,
   istInstantBounds,
@@ -59,7 +59,12 @@ export interface DashboardPayload {
   }[];
 }
 
-type StudentScope = { isGhost: false; isActive?: boolean; groupId?: string };
+type StudentScope = {
+  isGhost: false;
+  isActive?: boolean;
+  groupId?: string;
+  createdAt?: { lt: Date };
+};
 
 function registeredScope(groupId?: string): StudentScope {
   return groupId ? { ...realStudentWhere, groupId } : { ...realStudentWhere };
@@ -69,16 +74,8 @@ function activeScope(groupId?: string): StudentScope {
   return groupId ? { ...realActiveStudentWhere, groupId } : { ...realActiveStudentWhere };
 }
 
-function trendFrom(current: number | null, previous: number | null): MetricTrend {
-  if (current == null) {
-    return { value: null, delta: null, direction: null };
-  }
-  if (previous == null) {
-    return { value: current, delta: null, direction: null };
-  }
-  const delta = Math.round((current - previous) * 10) / 10;
-  const direction: TrendDirection = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
-  return { value: current, delta, direction };
+function metric(value: number | null): MetricTrend {
+  return { value, delta: null, direction: null };
 }
 
 function inclusiveDbBounds(from: string, to: string) {
@@ -93,11 +90,6 @@ function daysInclusive(from: string, to: string) {
   const start = ymdDayBounds(from).start.getTime();
   const end = ymdDayBounds(to).start.getTime();
   return Math.round((end - start) / 86_400_000) + 1;
-}
-
-function previousWindow(from: string, to: string) {
-  const length = daysInclusive(from, to);
-  return { from: shiftYmd(from, -length), to: shiftYmd(from, -1) };
 }
 
 function parseYmd(raw: unknown) {
@@ -283,29 +275,33 @@ async function reflectionSnapshot(from: string, to: string, roster: number, scop
   return { count, eligible: roster * reflections.length };
 }
 
-async function leaderboardSnippets(groupId?: string) {
-  const [individuals, groups] = await Promise.all([overallIndividual(), overallGroup()]);
-  const individualRows = (groupId ? individuals.filter((r) => r.groupId === groupId) : individuals)
-    .filter((r) => r.attempted)
-    .slice(0, TOP_N)
-    .map((r) => ({
-      rank: r.rank,
+async function leaderboardSnippets(to: string, studentCreatedBefore: Date, groupId?: string) {
+  const { individuals, groups } = await overallBoardsAsOf({
+    eventEnd: ymdDayBounds(to).end,
+    studentCreatedBefore,
+    groupId,
+  });
+  const individualRows = assignTopN(
+    individuals.filter((r) => r.attempted).map((r) => ({
       studentId: r.studentId,
       fullName: r.fullName,
       groupName: r.groupName,
       score: r.score,
-    }));
-  const groupRows = (groupId ? groups.filter((r) => r.groupId === groupId) : groups)
-    .filter((r) => r.attempted)
-    .slice(0, TOP_N)
-    .map((r) => ({
-      rank: r.rank,
+    })),
+  );
+  const groupRows = assignTopN(
+    groups.filter((r) => r.attempted).map((r) => ({
       groupId: r.groupId,
       groupName: r.groupName,
       members: r.memberCount,
       score: r.score,
-    }));
+    })),
+  );
   return { individualRows, groupRows };
+}
+
+function assignTopN<T extends { score: number }>(rows: T[]) {
+  return rows.slice(0, TOP_N).map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
 function dashValue(metric: MetricTrend) {
@@ -322,11 +318,11 @@ export function dashboardExportSheets(payload: DashboardPayload) {
       rows: [
         { metric: 'Range', value: rangeLabel, extra: '' },
         { metric: 'Group', value: payload.groupId ?? 'All groups', extra: '' },
-        { metric: 'Total students', value: kpis.totalStudents, extra: 'Registered in program' },
+        { metric: 'Total students', value: kpis.totalStudents, extra: `Registered as of ${payload.displayTo}` },
         { metric: 'New registrations', value: kpis.newRegistrations, extra: '' },
-        { metric: 'Present', value: dashValue(kpis.present), extra: kpis.present.delta ?? '' },
-        { metric: 'Absent', value: dashValue(kpis.absent), extra: kpis.absent.delta ?? '' },
-        { metric: 'Attendance %', value: dashValue(kpis.attendancePct), extra: kpis.attendancePct.delta ?? '' },
+        { metric: 'Present', value: dashValue(kpis.present), extra: '' },
+        { metric: 'Absent', value: dashValue(kpis.absent), extra: '' },
+        { metric: 'Attendance %', value: dashValue(kpis.attendancePct), extra: '' },
         {
           metric: 'Quiz participation %',
           value: kpis.quizParticipation.value ?? '',
@@ -335,7 +331,7 @@ export function dashboardExportSheets(payload: DashboardPayload) {
               ? ''
               : `${kpis.quizParticipation.completed} / ${kpis.quizParticipation.total}`,
         },
-        { metric: 'Avg quiz score %', value: dashValue(kpis.avgQuizScore), extra: kpis.avgQuizScore.delta ?? '' },
+        { metric: 'Avg quiz score %', value: dashValue(kpis.avgQuizScore), extra: '' },
         {
           metric: 'Activities completed %',
           value: dashValue(kpis.activitiesCompleted),
@@ -377,33 +373,26 @@ export function dashboardExportSheets(payload: DashboardPayload) {
 
 export async function loadDashboard(from: string, to: string, groupId?: string): Promise<DashboardPayload> {
   const registered = registeredScope(groupId);
-  const active = activeScope(groupId);
-  const prev = previousWindow(from, to);
   const instant = inclusiveInstantBounds(from, to);
+  const active = { ...activeScope(groupId), createdAt: { lt: instant.end } };
 
   const [totalStudents, newRegistrations, activeRoster, boards] = await Promise.all([
-    prisma.student.count({ where: registered }),
+    prisma.student.count({
+      where: { ...registered, createdAt: { lt: instant.end } },
+    }),
     prisma.student.count({
       where: { ...registered, createdAt: { gte: instant.start, lt: instant.end } },
     }),
     prisma.student.count({ where: active }),
-    leaderboardSnippets(groupId),
+    leaderboardSnippets(to, instant.end, groupId),
   ]);
 
-  const [attendanceNow, attendancePrev, quizNow, quizPrev, activitiesNow, activitiesPrev, reflectionsNow, reflectionsPrev] =
-    await Promise.all([
-      attendanceSnapshot(from, to, activeRoster, active),
-      attendanceSnapshot(prev.from, prev.to, activeRoster, active),
-      quizSnapshot(from, to, activeRoster, active),
-      quizSnapshot(prev.from, prev.to, activeRoster, active),
-      activitySnapshot(from, to, active, groupId),
-      activitySnapshot(prev.from, prev.to, active, groupId),
-      reflectionSnapshot(from, to, activeRoster, active),
-      reflectionSnapshot(prev.from, prev.to, activeRoster, active),
-    ]);
-
-  const activityTrend = trendFrom(activitiesNow?.value ?? null, activitiesPrev?.value ?? null);
-  const reflectionTrend = trendFrom(reflectionsNow?.count ?? null, reflectionsPrev?.count ?? null);
+  const [attendanceNow, quizNow, activitiesNow, reflectionsNow] = await Promise.all([
+    attendanceSnapshot(from, to, activeRoster, active),
+    quizSnapshot(from, to, activeRoster, active),
+    activitySnapshot(from, to, active, groupId),
+    reflectionSnapshot(from, to, activeRoster, active),
+  ]);
 
   return {
     from,
@@ -414,22 +403,22 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
     kpis: {
       totalStudents,
       newRegistrations,
-      present: trendFrom(attendanceNow.present, attendancePrev.present),
-      absent: trendFrom(attendanceNow.absent, attendancePrev.absent),
-      attendancePct: trendFrom(attendanceNow.pct, attendancePrev.pct),
+      present: metric(attendanceNow.present),
+      absent: metric(attendanceNow.absent),
+      attendancePct: metric(attendanceNow.pct),
       quizParticipation: {
         value: quizNow.participation,
         completed: quizNow.completed,
         total: activeRoster,
       },
-      avgQuizScore: trendFrom(quizNow.avgPct, quizPrev.avgPct),
+      avgQuizScore: metric(quizNow.avgPct),
       activitiesCompleted: {
-        ...activityTrend,
+        ...metric(activitiesNow?.value ?? null),
         scored: activitiesNow?.scored ?? null,
         eligible: activitiesNow?.eligible ?? null,
       },
       reflectionsSubmitted: {
-        ...reflectionTrend,
+        ...metric(reflectionsNow?.count ?? null),
         eligible: reflectionsNow?.eligible ?? null,
       },
     },

@@ -235,6 +235,7 @@ model AttendanceSession {
   endsAt       DateTime @map("ends_at")
   qrTokenHash  String   @unique @map("qr_token_hash")
   qrExpiresAt  DateTime @map("qr_expires_at")
+  qrGeneration Int      @default(0) @map("qr_generation")
   active       Boolean  @default(false)
   latitude     Float
   longitude    Float

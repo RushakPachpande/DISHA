@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FilterTimeline, todayRange, timelineLabel, type TimelineValue } from '@/components/filter-timeline';
-import { KpiCard, type KpiTrend } from '@/components/kpi-card';
+import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { RankBadge, nameInitials } from '@/components/rank-badge';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -72,11 +72,6 @@ function dashQuery(from: string, to: string, groupId: string) {
 
 function displayValue(value: number | null, suffix = '') {
   return value == null ? '—' : `${value}${suffix}`;
-}
-
-function toTrend(metric: MetricTrend, suffix?: string): KpiTrend | null {
-  if (metric.delta == null || metric.direction == null || metric.direction === 'flat') return null;
-  return { delta: metric.delta, direction: metric.direction, suffix };
 }
 
 function initialsTone(name: string) {
@@ -182,7 +177,7 @@ export function AdminDashboardPage() {
         <KpiCard
           label="Total Students"
           value={kpis?.totalStudents ?? '—'}
-          hint="Registered in program"
+          hint={d?.displayTo ? `Registered as of ${d.displayTo}` : 'Registered in program'}
           icon={Users}
           tone="bg-info/15 text-info"
         />
@@ -198,22 +193,18 @@ export function AdminDashboardPage() {
           value={displayValue(kpis?.present.value ?? null)}
           icon={UserCheck}
           tone="bg-brand-green/15 text-brand-green"
-          trend={kpis ? toTrend(kpis.present) : null}
         />
         <KpiCard
           label="Absent"
           value={displayValue(kpis?.absent.value ?? null)}
           icon={UserMinus}
           tone="bg-destructive/10 text-destructive"
-          trend={kpis ? toTrend(kpis.absent) : null}
-          invertTrend
         />
         <KpiCard
           label="Attendance %"
           value={displayValue(kpis?.attendancePct.value ?? null, '%')}
           icon={BarChart3}
           tone="bg-warning-muted text-warning-muted-foreground"
-          trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
         />
       </div>
 
@@ -230,7 +221,6 @@ export function AdminDashboardPage() {
           value={displayValue(kpis?.avgQuizScore.value ?? null, '%')}
           icon={ClipboardList}
           tone="bg-brand-green/15 text-brand-green"
-          trend={kpis ? toTrend(kpis.avgQuizScore, '%') : null}
         />
         <KpiCard
           label="Activities Completed"
@@ -242,7 +232,6 @@ export function AdminDashboardPage() {
           }
           icon={Trophy}
           tone="bg-info/15 text-info"
-          trend={kpis ? toTrend(kpis.activitiesCompleted, '%') : null}
         />
         <KpiCard
           label="Reflections Submitted"
@@ -254,13 +243,13 @@ export function AdminDashboardPage() {
           }
           icon={PenLine}
           tone="bg-warning-muted text-warning-muted-foreground"
-          trend={kpis ? toTrend(kpis.reflectionsSubmitted) : null}
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <LeaderboardCard
-          title="Group Leaderboard (Overall)"
+          title="Group Leaderboard"
+          asOf={d?.displayTo}
           empty="No group scores yet."
           table={
             <Table>
@@ -302,7 +291,8 @@ export function AdminDashboardPage() {
           ))}
         />
         <LeaderboardCard
-          title="Individual Leaderboard (Overall)"
+          title="Individual Leaderboard"
+          asOf={d?.displayTo}
           empty="No student scores yet."
           table={
             <Table>
@@ -370,11 +360,13 @@ export function AdminDashboardPage() {
 
 function LeaderboardCard({
   title,
+  asOf,
   empty,
   table,
   cards,
 }: {
   title: string;
+  asOf?: string;
   empty: string;
   table: ReactNode;
   cards: ReactNode;
@@ -382,8 +374,11 @@ function LeaderboardCard({
   const isEmpty = Array.isArray(cards) && cards.length === 0;
   return (
     <Card className="lift-card">
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle>{title}</CardTitle>
+      <CardHeader className="flex flex-row items-start justify-between gap-2">
+        <div>
+          <CardTitle>{title}</CardTitle>
+          {asOf ? <p className="text-xs text-muted-foreground">As of {asOf}</p> : null}
+        </div>
         <Button variant="link" className="h-auto p-0" asChild>
           <Link to="/admin/leaderboards">View All</Link>
         </Button>

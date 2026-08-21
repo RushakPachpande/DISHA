@@ -1,15 +1,28 @@
 import type { Student } from '../generated/prisma/client.js';
+import { prisma } from './prisma.js';
 import { getSettings } from './settings.js';
 
 export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';
 
+async function healGroupSelectionLock(student: Student) {
+  if (!student.groupId || student.groupSelectionLocked) return student;
+  return prisma.student.update({
+    where: { id: student.id },
+    data: {
+      groupSelectionLocked: true,
+      groupSelectedAt: student.groupSelectedAt ?? new Date(),
+    },
+  });
+}
+
 export async function onboardingState(student: Student) {
+  const current = await healGroupSelectionLock(student);
   const settings = await getSettings();
   const profileComplete = Boolean(
-    student.fullName && student.specializationId && student.collegeId && student.phone,
+    current.fullName && current.specializationId && current.collegeId && current.phone,
   );
-  const chairmanNeeded = settings.chairmanVideoEnabled && profileComplete && !student.chairmanVideoViewed;
-  const groupNeeded = !student.groupId || !student.groupSelectionLocked;
+  const chairmanNeeded = settings.chairmanVideoEnabled && profileComplete && !current.chairmanVideoViewed;
+  const groupNeeded = !current.groupId;
 
   let nextStep: OnboardingStep = 'dashboard';
   if (!profileComplete) nextStep = 'profile';
@@ -18,9 +31,9 @@ export async function onboardingState(student: Student) {
 
   return {
     profileComplete,
-    chairmanVideoViewed: student.chairmanVideoViewed,
+    chairmanVideoViewed: current.chairmanVideoViewed,
     chairmanVideoRequired: chairmanNeeded,
-    groupSelected: Boolean(student.groupId && student.groupSelectionLocked),
+    groupSelected: Boolean(current.groupId),
     nextStep,
   };
 }

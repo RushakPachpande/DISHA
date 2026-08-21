@@ -6,9 +6,11 @@ import { api, ApiError } from '@/lib/api';
 import { useAttendanceMarkToasts } from '@/lib/attendance-mark-toasts';
 import {
   clearAttendanceQrSession,
+  getStoredAttendanceQr,
   useStoredAttendanceQr,
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
+import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
 
 export function AttendanceQrDisplayPage() {
   const { id } = useParams();
@@ -25,15 +27,13 @@ export function AttendanceQrDisplayPage() {
 
   const session = q.data?.session;
   const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  useAttendanceQrLiveSync(id, session);
   const inactive = Boolean(session && !session.active);
   const missing = q.error instanceof ApiError && q.error.status === 404;
 
   useEffect(() => {
-    if (!id) return;
-    if ((inactive || missing) && stored?.sessionId === id) {
-      clearAttendanceQrSession();
-    }
-  }, [id, inactive, missing, stored?.sessionId]);
+    if (missing && id && getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();
+  }, [missing, id]);
 
   useEffect(() => {
     if (inactive || missing) window.close();

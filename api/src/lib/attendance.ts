@@ -142,7 +142,12 @@ async function replaceSessionQrToken(session: { id: string; endsAt: Date }, admi
   const tokenHash = hashToken(token);
   const updated = await prisma.attendanceSession.update({
     where: { id: session.id },
-    data: { active: true, qrTokenHash: tokenHash, qrExpiresAt: session.endsAt },
+    data: {
+      active: true,
+      qrTokenHash: tokenHash,
+      qrExpiresAt: session.endsAt,
+      qrGeneration: { increment: 1 },
+    },
     include: liveSessionInclude,
   });
   await prisma.attendanceQrToken.create({
@@ -208,6 +213,7 @@ export function serializeAdminSession<
     startsAt: Date;
     endsAt: Date;
     active: boolean;
+    qrGeneration?: number;
     _count?: { records: number };
   },
 >(session: T, presentCount?: number) {
@@ -220,6 +226,7 @@ export function serializeAdminSession<
     startTime: formatSessionHm(session.startsAt),
     endTime: formatSessionHm(session.endsAt),
     active: session.active,
+    qrGeneration: session.qrGeneration ?? 0,
     presentCount: presentCount ?? session._count?.records ?? 0,
     status: sessionStatus(session),
   };

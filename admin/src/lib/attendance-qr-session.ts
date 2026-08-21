@@ -8,6 +8,7 @@ export interface StoredAttendanceQr {
   sessionName: string;
   qrDataUrl: string;
   deepLink: string | null;
+  qrGeneration: number;
 }
 
 export interface AttendanceSessionInfo {
@@ -21,6 +22,7 @@ export interface AttendanceSessionInfo {
   startsAt: string;
   endsAt: string;
   status: 'inactive' | 'active' | 'closed';
+  qrGeneration: number;
 }
 
 export interface AttendanceMark {
@@ -72,6 +74,7 @@ function parseStored(raw: string | null): StoredAttendanceQr | null {
       sessionName: parsed.sessionName ?? '',
       qrDataUrl: parsed.qrDataUrl,
       deepLink: parsed.deepLink ?? null,
+      qrGeneration: typeof parsed.qrGeneration === 'number' ? parsed.qrGeneration : 0,
     };
   } catch {
     return null;
