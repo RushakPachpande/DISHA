@@ -8,6 +8,7 @@ import {
   shiftYmd,
   ymdDayBounds,
 } from './ist-date.js';
+import { loadProgramWindow, type ProgramWindow } from './settings.js';
 import { realActiveStudentWhere, realStudentWhere } from './real-student.js';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,7 +125,7 @@ export function explicitDashboardRange(query: Record<string, unknown>) {
   const fromRaw = parseYmd(query.from);
   const toRaw = parseYmd(query.to);
   const dateRaw = parseYmd(query.date);
-  if (fromRaw === undefined && toRaw === undefined && dateRaw === undefined) return null;
+  if (fromRaw === undefined && toRaw === undefined && dateRaw === undefined) return Promise.resolve(null);
   return resolveDashboardRange(query);
 }
 
@@ -145,9 +146,18 @@ export type DashboardRange =
   | { from: string; to: string; error?: never }
   | { error: string; from?: never; to?: never };
 
-export function resolveDashboardRange(query: Record<string, unknown>): DashboardRange {
+export function filterDateBounds(window: ProgramWindow, today = istYmd()) {
+  if (window.start && window.end) {
+    const maxTo = window.end < today ? window.end : today;
+    return { minFrom: window.start, maxTo, programLocked: true as const };
+  }
+  return { minFrom: shiftYmd(today, -MAX_SPAN_DAYS), maxTo: today, programLocked: false as const };
+}
+
+export async function resolveDashboardRange(query: Record<string, unknown>): Promise<DashboardRange> {
   const today = istYmd();
-  const minFrom = shiftYmd(today, -MAX_SPAN_DAYS);
+  const window = await loadProgramWindow();
+  const bounds = filterDateBounds(window, today);
   const fromRaw = parseYmd(query.from);
   const toRaw = parseYmd(query.to);
   const dateRaw = parseYmd(query.date);
@@ -165,14 +175,19 @@ export function resolveDashboardRange(query: Record<string, unknown>): Dashboard
     from = dateRaw;
     to = dateRaw;
   } else {
-    from = today;
-    to = today;
+    from = bounds.maxTo;
+    to = bounds.maxTo;
   }
 
   if (from > to) return { error: 'from must be on or before to' as const };
   if (to > today) return { error: 'to cannot be after today' as const };
-  if (from < minFrom) return { error: 'from cannot be more than 3 months before today' as const };
-  if (daysInclusive(from, to) > MAX_SPAN_DAYS) return { error: 'range cannot exceed 92 days' as const };
+  if (bounds.programLocked) {
+    if (from < bounds.minFrom) return { error: 'from cannot be before the induction start date' as const };
+    if (to > bounds.maxTo) return { error: 'to cannot be after the induction end date' as const };
+  } else {
+    if (from < bounds.minFrom) return { error: 'from cannot be more than 3 months before today' as const };
+    if (daysInclusive(from, to) > MAX_SPAN_DAYS) return { error: 'range cannot exceed 92 days' as const };
+  }
   return { from, to };
 }
 

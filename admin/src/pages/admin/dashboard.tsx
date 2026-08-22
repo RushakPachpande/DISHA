@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FilterTimeline, todayRange, timelineLabel, type TimelineValue } from '@/components/filter-timeline';
+import { GroupPerformanceHeatmap } from '@/components/group-performance-heatmap';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { RankBadge, nameInitials } from '@/components/rank-badge';
@@ -150,27 +151,6 @@ export function AdminDashboardPage() {
     </div>
   );
 
-  if (q.isPending && !d) {
-    return (
-      <div className="flex flex-col gap-4">
-        <PageHeader title="Dashboard" description="Management reports." actions={filters} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-28" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (q.isError && !d) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}</AlertDescription>
-      </Alert>
-    );
-  }
-
   const kpis = d?.kpis;
   const quiz = kpis?.quizParticipation;
   const registrationHint = timelineLabel(timeline);
@@ -179,6 +159,22 @@ export function AdminDashboardPage() {
     <div className="enter-up flex flex-col gap-4">
       <PageHeader title="Dashboard" description="Management reports." actions={filters} />
 
+      {q.isPending && !d ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-28" />
+          ))}
+        </div>
+      ) : null}
+
+      {q.isError && !d ? (
+        <Alert variant="destructive">
+          <AlertDescription>{q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {d ? (
+      <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           label="Total Students"
@@ -255,7 +251,10 @@ export function AdminDashboardPage() {
           tone="bg-warning-muted text-warning-muted-foreground"
         />
       </div>
+      </>
+      ) : null}
 
+      {d ? (
       <div className="grid gap-4 lg:grid-cols-2">
         <LeaderboardCard
           title="Group Leaderboard"
@@ -378,6 +377,9 @@ export function AdminDashboardPage() {
           ))}
         />
       </div>
+      ) : null}
+
+      <GroupPerformanceHeatmap />
     </div>
   );
 }

@@ -56,19 +56,45 @@ const settingsSchema = z
     studentLeaderboardEnabled: z.boolean().optional(),
     studentGroupLeaderboardEnabled: z.boolean().optional(),
     nonAdminLoginsFrozen: z.boolean().optional(),
+    inductionStartDate: z
+      .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()])
+      .optional()
+      .transform((value) => (value === '' ? null : value)),
+    inductionEndDate: z
+      .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()])
+      .optional()
+      .transform((value) => (value === '' ? null : value)),
     registrationPolicySourceUrl: z
       .union([z.string().trim().max(2000), z.null()])
       .optional()
       .transform((value) => (value === '' || value == null ? null : value)),
   })
   .superRefine((value, ctx) => {
-    if (value.registrationPolicySourceType !== 'URL' || !value.registrationPolicySourceUrl) return;
-    if (tryParsePolicyUrl(value.registrationPolicySourceUrl)) return;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: 'Enter a valid http or https URL',
-      path: ['registrationPolicySourceUrl'],
-    });
+    if (value.registrationPolicySourceType === 'URL' && value.registrationPolicySourceUrl) {
+      if (!tryParsePolicyUrl(value.registrationPolicySourceUrl)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Enter a valid http or https URL',
+          path: ['registrationPolicySourceUrl'],
+        });
+      }
+    }
+    const start = value.inductionStartDate;
+    const end = value.inductionEndDate;
+    if ((start && !end) || (!start && end)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Induction start and end dates are required together',
+        path: [start ? 'inductionEndDate' : 'inductionStartDate'],
+      });
+    }
+    if (start && end && start > end) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Induction start date must be on or before the end date',
+        path: ['inductionStartDate'],
+      });
+    }
   })
   .transform((value) => {
     if (!value.registrationPolicySourceUrl) return value;

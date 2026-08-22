@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { formatDisplayDate, shiftYmd, todayYmd } from '@/lib/format-datetime';
+import { clampRange, clampYmd, filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { cn } from '@/lib/utils';
 
 const MAX_SPAN_DAYS = 92;
@@ -29,12 +30,15 @@ export function todayRange(today = todayYmd()): TimelineValue {
   return { preset: 'today', from: today, to: today };
 }
 
-function rangeForPreset(preset: Exclude<TimelinePreset, 'custom'>, today = todayYmd()): TimelineValue {
-  if (preset === 'yesterday') {
-    const ymd = shiftYmd(today, -1);
-    return { preset, from: ymd, to: ymd };
-  }
-  return todayRange(today);
+function rangeForPreset(
+  preset: Exclude<TimelinePreset, 'custom'>,
+  today = todayYmd(),
+  minFrom?: string,
+  maxTo?: string,
+): TimelineValue {
+  let ymd = preset === 'yesterday' ? shiftYmd(today, -1) : today;
+  if (minFrom && maxTo) ymd = clampYmd(ymd, minFrom, maxTo);
+  return { preset, from: ymd, to: ymd };
 }
 
 function ymdFromPicker(day: Date) {
@@ -63,14 +67,12 @@ export function timelineLabel(value: TimelineValue, displayDates = false) {
   return `${formatDisplayDate(value.from)} – ${formatDisplayDate(value.to)}`;
 }
 
-function customValid(from: string, to: string) {
-  const today = todayYmd();
-  const minFrom = shiftYmd(today, -MAX_SPAN_DAYS);
+function customValid(from: string, to: string, minFrom: string, maxTo: string, programLocked: boolean) {
   if (!from || !to) return false;
   if (from > to) return false;
-  if (to > today) return false;
+  if (to > maxTo) return false;
   if (from < minFrom) return false;
-  if (daysInclusive(from, to) > MAX_SPAN_DAYS) return false;
+  if (!programLocked && daysInclusive(from, to) > MAX_SPAN_DAYS) return false;
   return true;
 }
 
@@ -85,14 +87,24 @@ export function FilterTimeline({
   className?: string;
   displayDates?: boolean;
 }) {
+  const windowQ = useProgramWindow();
+  const bounds = filterDateBounds(windowQ.data);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    if (!windowQ.isSuccess) return;
+    const next = clampRange(value.from, value.to, windowQ.data);
+    if (next.from !== value.from || next.to !== value.to) {
+      onApply({ ...value, from: next.from, to: next.to });
+    }
+  }, [windowQ.isSuccess, windowQ.data, value, onApply]);
 
   useEffect(() => {
     if (open) setDraft(value);
   }, [open, value]);
 
-  const applyEnabled = draft.preset !== 'custom' || customValid(draft.from, draft.to);
+  const applyEnabled = draft.preset !== 'custom' || customValid(draft.from, draft.to, bounds.minFrom, bounds.maxTo, bounds.programLocked);
 
   function customRange(current: TimelineValue): DateRange | undefined {
     if (!current.from) return undefined;
@@ -117,7 +129,7 @@ export function FilterTimeline({
       setDraft((current) => ({ ...current, preset: 'custom' }));
       return;
     }
-    setDraft(rangeForPreset(preset));
+    setDraft(rangeForPreset(preset, todayYmd(), bounds.minFrom, bounds.maxTo));
   }
 
   function apply() {
@@ -152,17 +164,19 @@ export function FilterTimeline({
           {draft.preset === 'custom' ? (
             <div className="flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">
-                Note: In custom timeline, you can access data for last 3 months
+                {bounds.programLocked
+                  ? 'Custom range is limited to the induction start and end dates.'
+                  : 'Note: In custom timeline, you can access data for last 3 months'}
               </p>
               <Calendar
                 mode="range"
                 numberOfMonths={2}
-                defaultMonth={draft.from ? pickerDate(draft.from) : pickerDate(todayYmd())}
+                defaultMonth={draft.from ? pickerDate(draft.from) : pickerDate(bounds.maxTo)}
                 selected={customRange(draft)}
                 onSelect={(range) => applyCustomRange(range)}
                 disabled={{
-                  after: pickerDate(todayYmd()),
-                  before: pickerDate(shiftYmd(todayYmd(), -MAX_SPAN_DAYS)),
+                  after: pickerDate(bounds.maxTo),
+                  before: pickerDate(bounds.minFrom),
                 }}
                 className="rounded-lg border"
               />
@@ -170,7 +184,11 @@ export function FilterTimeline({
           ) : null}
         </div>
         <div className="flex justify-end gap-2 border-t px-4 py-3">
-          <Button type="button" variant="secondary" onClick={() => setDraft(todayRange())}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setDraft(rangeForPreset('today', todayYmd(), bounds.minFrom, bounds.maxTo))}
+          >
             Reset
           </Button>
           <Button type="button" onClick={apply} disabled={!applyEnabled}>

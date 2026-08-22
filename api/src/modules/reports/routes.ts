@@ -40,6 +40,8 @@ import {
 import { attemptCorrectWrong } from '../../lib/quiz-export.js';
 import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
+import { loadGroupDailyPerformance, parseHeatmapRange } from '../../lib/group-daily-performance.js';
+import { loadProgramWindow } from '../../lib/settings.js';
 
 export const reportsRouter = Router();
 
@@ -464,36 +466,39 @@ async function reflectionGradingRows(reflectionId?: string) {
 }
 
 function dashboardQuery(query: Record<string, unknown>) {
-  const range = resolveDashboardRange(query);
-  if (range.error) throw new AppError(400, range.error);
-  if (!range.from || !range.to) throw new AppError(400, 'from and to are required');
-  const groupId = parseDashboardGroupId(query.groupId);
-  if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
-  return { from: range.from, to: range.to, groupId };
+  return resolveDashboardRange(query).then((range) => {
+    if (range.error) throw new AppError(400, range.error);
+    if (!range.from || !range.to) throw new AppError(400, 'from and to are required');
+    const groupId = parseDashboardGroupId(query.groupId);
+    if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
+    return { from: range.from, to: range.to, groupId };
+  });
 }
 
 function studentReportQuery(query: Record<string, unknown>) {
-  const { from, to, groupId } = dashboardQuery(query);
-  const mentorId = parseDashboardMentorId(query.mentorId);
-  if (mentorId === null) throw new AppError(400, 'mentorId must be a UUID');
-  const registrationStatus = parseRegistrationStatus(query.registrationStatus);
-  if (registrationStatus === null) throw new AppError(400, 'registrationStatus is invalid');
-  const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
-  if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
-  const q = String(query.q ?? '').trim();
-  return { from, to, groupId, mentorId, registrationStatus, attendanceStatus, q };
+  return dashboardQuery(query).then((base) => {
+    const mentorId = parseDashboardMentorId(query.mentorId);
+    if (mentorId === null) throw new AppError(400, 'mentorId must be a UUID');
+    const registrationStatus = parseRegistrationStatus(query.registrationStatus);
+    if (registrationStatus === null) throw new AppError(400, 'registrationStatus is invalid');
+    const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
+    if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
+    const q = String(query.q ?? '').trim();
+    return { ...base, mentorId, registrationStatus, attendanceStatus, q };
+  });
 }
 
 function attendanceReportQuery(query: Record<string, unknown>) {
-  const { from, to, groupId } = dashboardQuery(query);
-  const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
-  if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
-  const q = String(query.q ?? '').trim();
-  return { from, to, groupId, attendanceStatus, q };
+  return dashboardQuery(query).then((base) => {
+    const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
+    if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
+    const q = String(query.q ?? '').trim();
+    return { ...base, attendanceStatus, q };
+  });
 }
 
-function optionalExportRange(query: Record<string, unknown>): ExportRange | undefined {
-  const parsed = explicitDashboardRange(query);
+async function optionalExportRange(query: Record<string, unknown>): Promise<ExportRange | undefined> {
+  const parsed = await explicitDashboardRange(query);
   if (!parsed) return undefined;
   if (parsed.error) throw new AppError(400, parsed.error);
   const groupId = parseDashboardGroupId(query.groupId);
@@ -502,9 +507,26 @@ function optionalExportRange(query: Record<string, unknown>): ExportRange | unde
   return { from: parsed.from, to: parsed.to, groupId };
 }
 
+reportsRouter.get('/program-window', requireAuth, requireAdminOrChairman, async (_req, res, next) => {
+  try {
+    res.json(await loadProgramWindow());
+  } catch (err) {
+    next(err);
+  }
+});
+
+reportsRouter.get('/dashboard/group-performance', requireAuth, requireAdminOrChairman, async (req, res, next) => {
+  try {
+    const { from, to } = await parseHeatmapRange(req.query as Record<string, unknown>);
+    res.json(await loadGroupDailyPerformance(from, to));
+  } catch (err) {
+    next(err);
+  }
+});
+
 reportsRouter.get('/dashboard', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
-    const { from, to, groupId } = dashboardQuery(req.query as Record<string, unknown>);
+    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>);
     res.json(await loadDashboard(from, to, groupId));
   } catch (err) {
     next(err);
@@ -513,7 +535,7 @@ reportsRouter.get('/dashboard', requireAuth, requireAdminOrChairman, async (req,
 
 reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
-    const { from, to, groupId } = dashboardQuery(req.query as Record<string, unknown>);
+    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>);
     res.json(await loadReportsOverview(from, to, groupId));
   } catch (err) {
     next(err);
@@ -522,7 +544,7 @@ reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, async (req, 
 
 reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
-    const q = studentReportQuery(req.query as Record<string, unknown>);
+    const q = await studentReportQuery(req.query as Record<string, unknown>);
     res.json(await loadStudentReport(q));
   } catch (err) {
     next(err);
@@ -531,7 +553,7 @@ reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, r
 
 reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
-    const q = attendanceReportQuery(req.query as Record<string, unknown>);
+    const q = await attendanceReportQuery(req.query as Record<string, unknown>);
     res.json(await loadAttendanceReport(q));
   } catch (err) {
     next(err);
@@ -544,7 +566,7 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
     const format = String(req.query.format ?? 'xlsx');
 
     const query = req.query as Record<string, unknown>;
-    const range = optionalExportRange(query);
+    const range = await optionalExportRange(query);
 
     let rows: Record<string, unknown>[] = [];
     let name = 'report';
@@ -596,12 +618,12 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
       rows = await reflectionGradingRows(reflectionId || undefined);
       name = 'reflection-grading';
     } else if (type === 'dashboard') {
-      const { from, to, groupId } = dashboardQuery(query);
+      const { from, to, groupId } = await dashboardQuery(query);
       const payload = await loadDashboard(from, to, groupId);
       await sendWorkbookExport(res, dashboardExportSheets(payload), 'dashboard', format);
       return;
     } else if (type === 'student-report') {
-      const filters = studentReportQuery(query);
+      const filters = await studentReportQuery(query);
       const payload = await loadStudentReport(filters);
       const filtered = filterStudentReportRows(payload.students, {
         registrationStatus: filters.registrationStatus,
@@ -617,7 +639,7 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
       await sendWorkbookExport(res, sheets, 'student-report', format);
       return;
     } else if (type === 'attendance-report') {
-      const filters = attendanceReportQuery(query);
+      const filters = await attendanceReportQuery(query);
       const payload = await loadAttendanceReport(filters);
       const filtered = filterAttendanceReportRows(payload.students, {
         attendanceStatus: filters.attendanceStatus,

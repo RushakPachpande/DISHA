@@ -1,3 +1,72 @@
+## 2026-08-22 — Induction date lock and heatmap scoring
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Set Induction start/end under Admin Settings
+- New `GET /api/reports/program-window`
+- Heatmap skips Sundays; weekdays score when attendance exists; weights follow quiz/activity rules
+
+---
+
+## 2026-08-22 — Hide Windows scrollbar arrows globally
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, env vars, or Prisma migration
+- Custom `::-webkit-scrollbar` width was forcing classic Windows arrows; arrows are hidden on every scrollable surface
+
+---
+
+## 2026-08-22 — Attendance Report exception list scroll
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, env vars, or Prisma migration
+- Group summary and exception lists share a fixed height with inner scroll
+
+---
+
+## 2026-08-22 — Day-wise group performance heatmap
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- New `GET /api/reports/dashboard/group-performance?from=&to=`
+- Heatmap is live-calculated; leaderboards are unchanged
+
+---
+
 ## 2026-08-22 — Reflections batch submit, sign-out-all freeze, chairman role
 
 **Apps affected:** api, student, admin

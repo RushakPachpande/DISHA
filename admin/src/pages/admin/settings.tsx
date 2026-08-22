@@ -37,6 +37,8 @@ type Settings = {
   studentLeaderboardEnabled: boolean;
   studentGroupLeaderboardEnabled: boolean;
   nonAdminLoginsFrozen: boolean;
+  inductionStartDate: string | null;
+  inductionEndDate: string | null;
 };
 
 const DEFAULT_POLICY_LABEL = 'Terms & Conditions';
@@ -149,6 +151,8 @@ function toForm(settings: Settings): SettingsForm {
     studentLeaderboardEnabled: settings.studentLeaderboardEnabled ?? true,
     studentGroupLeaderboardEnabled: settings.studentGroupLeaderboardEnabled ?? true,
     nonAdminLoginsFrozen: settings.nonAdminLoginsFrozen ?? false,
+    inductionStartDate: settings.inductionStartDate ?? null,
+    inductionEndDate: settings.inductionEndDate ?? null,
   };
 }
 
@@ -195,8 +199,38 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description="Campus geofence, group defaults, student leaderboard, terms and conditions, and chairman video fallback." />
+      <PageHeader title="Settings" description="Induction dates, campus geofence, group defaults, student leaderboard, terms and conditions, and chairman video fallback." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Card className="md:col-span-2 xl:col-span-3">
+          <CardHeader>
+            <CardTitle>Induction period</CardTitle>
+            <CardDescription>
+              Locks custom date filters on Dashboard and Reports to this range. Leave both blank to allow the last 92 days.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4 sm:flex-row">
+              <Field className="sm:max-w-xs">
+                <FieldLabel htmlFor="induction-start">Start date</FieldLabel>
+                <Input
+                  id="induction-start"
+                  type="date"
+                  value={form.inductionStartDate ?? ''}
+                  onChange={(e) => set('inductionStartDate', e.target.value || null)}
+                />
+              </Field>
+              <Field className="sm:max-w-xs">
+                <FieldLabel htmlFor="induction-end">End date</FieldLabel>
+                <Input
+                  id="induction-end"
+                  type="date"
+                  value={form.inductionEndDate ?? ''}
+                  onChange={(e) => set('inductionEndDate', e.target.value || null)}
+                />
+              </Field>
+            </FieldGroup>
+          </CardContent>
+        </Card>
         <Card className="md:col-span-2 xl:col-span-3">
           <CardHeader>
             <CardTitle>Sessions</CardTitle>
@@ -531,6 +565,16 @@ export function SettingsPage() {
               toast.error('Enter highlight text for Terms & Conditions');
               return;
             }
+            const start = form.inductionStartDate || null;
+            const end = form.inductionEndDate || null;
+            if ((start && !end) || (!start && end)) {
+              toast.error('Set both induction start and end dates, or clear both');
+              return;
+            }
+            if (start && end && start > end) {
+              toast.error('Induction start date must be on or before the end date');
+              return;
+            }
             await api('/api/admin/settings', {
               method: 'PUT',
               body: JSON.stringify({
@@ -539,9 +583,12 @@ export function SettingsPage() {
                 campusLongitude,
                 registrationPolicyLabel: form.registrationPolicyLabel.trim(),
                 registrationPolicySourceUrl: policyUrl || null,
+                inductionStartDate: start,
+                inductionEndDate: end,
               }),
             });
             await qc.invalidateQueries({ queryKey: ['settings'] });
+            await qc.invalidateQueries({ queryKey: ['program-window'] });
             toast.success('Settings saved');
           } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Save failed');

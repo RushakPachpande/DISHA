@@ -18,8 +18,6 @@ import { sortRecords } from '@/lib/sort-records';
 import { cn } from '@/lib/utils';
 import type { TimelineValue } from '@/components/filter-timeline';
 
-const EXCEPTION_CAP = 20;
-
 type MetricTrend = {
   value: number | null;
   delta: number | null;
@@ -252,12 +250,12 @@ export function ReportsAttendanceTab({
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="shrink-0">
             <CardTitle>Group Attendance Summary</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="h-80 min-h-0 overflow-auto">
             <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader>
@@ -289,14 +287,14 @@ export function ReportsAttendanceTab({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="shrink-0">
             <CardTitle>Attendance Exceptions</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+          <CardContent className="grid h-80 min-h-0 gap-4 sm:grid-cols-2">
             <ExceptionList
               title={`Absent Today (${d?.absentToday.length ?? 0})`}
-              rows={(d?.absentToday ?? []).slice(0, EXCEPTION_CAP).map((row) => ({
+              rows={(d?.absentToday ?? []).map((row) => ({
                 id: row.studentId,
                 label: row.name,
                 detail: row.groupName ?? 'Unassigned',
@@ -304,7 +302,7 @@ export function ReportsAttendanceTab({
             />
             <ExceptionList
               title={`Attendance Below 75% (${d?.below75.length ?? 0})`}
-              rows={(d?.below75 ?? []).slice(0, EXCEPTION_CAP).map((row) => ({
+              rows={(d?.below75 ?? []).map((row) => ({
                 id: row.studentId,
                 label: row.name,
                 detail: `${row.groupName ?? 'Unassigned'}${row.attendancePct == null ? '' : ` · ${row.attendancePct}%`}`,
@@ -464,14 +462,14 @@ function ExceptionList({
   rows: { id: string; label: string; detail: string }[];
 }) {
   return (
-    <div>
-      <p className="mb-2 text-sm font-medium">{title}</p>
+    <div className="flex min-h-0 flex-col">
+      <p className="mb-2 shrink-0 text-sm font-medium">{title}</p>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">None</p>
       ) : (
-        <ol className="flex flex-col gap-2 text-sm">
+        <ol className="min-h-0 flex-1 overflow-y-auto pr-1">
           {rows.map((row, index) => (
-            <li key={row.id} className="flex gap-2">
+            <li key={row.id} className="flex gap-2 py-1 text-sm">
               <span className="w-5 shrink-0 text-muted-foreground">{index + 1}.</span>
               <span>
                 <span className="font-medium">{row.label}</span>
