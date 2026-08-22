@@ -24,6 +24,12 @@ import {
 import { istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
 import { loadReportsOverview } from '../../lib/reports-overview.js';
 import {
+  attendanceReportExportSheets,
+  attendanceReportTableRows,
+  filterAttendanceReportRows,
+  loadAttendanceReport,
+} from '../../lib/attendance-report.js';
+import {
   filterStudentReportRows,
   loadStudentReport,
   parseAttendanceFilter,
@@ -478,6 +484,14 @@ function studentReportQuery(query: Record<string, unknown>) {
   return { from, to, groupId, mentorId, registrationStatus, attendanceStatus, q };
 }
 
+function attendanceReportQuery(query: Record<string, unknown>) {
+  const { from, to, groupId } = dashboardQuery(query);
+  const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
+  if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
+  const q = String(query.q ?? '').trim();
+  return { from, to, groupId, attendanceStatus, q };
+}
+
 function optionalExportRange(query: Record<string, unknown>): ExportRange | undefined {
   const parsed = explicitDashboardRange(query);
   if (!parsed) return undefined;
@@ -510,6 +524,15 @@ reportsRouter.get('/student', requireAuth, requireAdmin, async (req, res, next) 
   try {
     const q = studentReportQuery(req.query as Record<string, unknown>);
     res.json(await loadStudentReport(q));
+  } catch (err) {
+    next(err);
+  }
+});
+
+reportsRouter.get('/attendance', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const q = attendanceReportQuery(req.query as Record<string, unknown>);
+    res.json(await loadAttendanceReport(q));
   } catch (err) {
     next(err);
   }
@@ -592,6 +615,32 @@ reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) =
         return;
       }
       await sendWorkbookExport(res, sheets, 'student-report', format);
+      return;
+    } else if (type === 'attendance-report') {
+      const filters = attendanceReportQuery(query);
+      const payload = await loadAttendanceReport(filters);
+      const filtered = filterAttendanceReportRows(payload.students, {
+        attendanceStatus: filters.attendanceStatus,
+        q: filters.q,
+        hasSessionsOnTo: payload.hasSessionsOnTo,
+      });
+      if (format === 'csv') {
+        await sendTabularExport(
+          res,
+          attendanceReportTableRows(filtered, payload.last4Days),
+          'attendance-report',
+          format,
+        );
+        return;
+      }
+      const sheets = attendanceReportExportSheets(payload, filtered);
+      const matrix = await attendanceRows({
+        from: filters.from,
+        to: filters.to,
+        groupId: filters.groupId,
+      });
+      sheets.push({ name: 'Session matrix', rows: matrix });
+      await sendWorkbookExport(res, sheets, 'attendance-report', format);
       return;
     }
 

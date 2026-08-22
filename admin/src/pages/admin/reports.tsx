@@ -21,6 +21,7 @@ import { formatDisplayDate } from '@/lib/format-datetime';
 import { leaderboardDisplayPath } from '@/lib/leaderboard-display-window';
 import { downloadReportExport } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
+import { ReportsAttendanceTab } from '@/pages/admin/reports-attendance-tab';
 import { ReportsStudentTab } from '@/pages/admin/reports-student-tab';
 
 type Overview = {
@@ -131,7 +132,7 @@ const TAB_COPY: Record<ReportTab, { title: string; crumb: string; exportType: st
   overview: { title: 'Overview', crumb: 'Reports > Overview', exportType: 'students', exportName: 'students' },
   students: { title: 'Student Report', crumb: 'Reports > Student Report', exportType: 'student-report', exportName: 'student-report' },
   groups: { title: 'Group Report', crumb: 'Reports > Group Report', exportType: 'groups', exportName: 'groups' },
-  attendance: { title: 'Attendance Report', crumb: 'Reports > Attendance Report', exportType: 'attendance', exportName: 'attendance' },
+  attendance: { title: 'Attendance Report', crumb: 'Reports > Attendance Report', exportType: 'attendance-report', exportName: 'attendance-report' },
   quizzes: { title: 'Quiz Report', crumb: 'Reports > Quiz Report', exportType: 'quizzes', exportName: 'quizzes' },
 };
 
@@ -217,6 +218,7 @@ export function ReportsPage() {
   const [q, setQ] = useState('');
   const [exporting, setExporting] = useState(false);
   const [studentExportExtra, setStudentExportExtra] = useState<Record<string, string | undefined>>({});
+  const [attendanceExportExtra, setAttendanceExportExtra] = useState<Record<string, string | undefined>>({});
   const [groupPage, setGroupPage] = useState(1);
   const [groupPageSize, setGroupPageSize] = useState(10);
   const summarySort = useTableSort<SummarySort>();
@@ -305,6 +307,9 @@ export function ReportsPage() {
   const onStudentExportExtra = useCallback((extra: Record<string, string | undefined>) => {
     setStudentExportExtra(extra);
   }, []);
+  const onAttendanceExportExtra = useCallback((extra: Record<string, string | undefined>) => {
+    setAttendanceExportExtra(extra);
+  }, []);
 
   function rangeQuery(extra?: Record<string, string | undefined>) {
     return {
@@ -347,7 +352,7 @@ export function ReportsPage() {
                   copy.exportType,
                   'xlsx',
                   copy.exportName,
-                  tab === 'students' ? studentExportExtra : undefined,
+                  tab === 'students' ? studentExportExtra : tab === 'attendance' ? attendanceExportExtra : undefined,
                 )
               }
             >
@@ -656,26 +661,15 @@ export function ReportsPage() {
         </TabsContent>
 
         <TabsContent value="attendance">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2">
-              <div>
-                <CardTitle>Attendance matrix</CardTitle>
-                <p className="text-xs text-muted-foreground">Sessions in the selected range (Present/Absent).</p>
-              </div>
-              <Button size="sm" variant="outline" disabled={exporting} onClick={() => void download('attendance', 'csv', 'attendance')}>
-                <Download />
-                Export Table
-              </Button>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <Donut present={d?.attendance.present ?? 0} absent={d?.attendance.absent ?? 0} />
-              <p className="text-sm text-muted-foreground">
-                {d?.attendance.todaySessions?.length
-                  ? `Sessions: ${d.attendance.todaySessions.map((s) => `${s.name} (${s.present})`).join(', ')}. Full matrix is in the Excel/CSV export.`
-                  : 'No attendance session in this range. Historical matrix for the range is in the Excel/CSV export.'}
-              </p>
-            </CardContent>
-          </Card>
+          <ReportsAttendanceTab
+            timeline={timeline}
+            groupId={groupId}
+            onGroupId={setGroupId}
+            groups={groups}
+            exporting={exporting}
+            onExportTable={(extra) => void download('attendance-report', 'csv', 'attendance-report', extra)}
+            onExportExtra={onAttendanceExportExtra}
+          />
         </TabsContent>
 
         <TabsContent value="quizzes">

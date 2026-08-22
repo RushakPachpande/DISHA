@@ -95,7 +95,7 @@ function metric(value: number | null): MetricTrend {
   return { value, delta: null, direction: null };
 }
 
-function trendFrom(current: number | null, previous: number | null): MetricTrend {
+export function trendFrom(current: number | null, previous: number | null): MetricTrend {
   if (current == null) {
     return { value: null, delta: null, direction: null };
   }
@@ -107,7 +107,7 @@ function trendFrom(current: number | null, previous: number | null): MetricTrend
   return { value: current, delta, direction };
 }
 
-function previousWindow(from: string, to: string) {
+export function previousWindow(from: string, to: string) {
   const length = daysInclusive(from, to);
   return { from: shiftYmd(from, -length), to: shiftYmd(from, -1) };
 }

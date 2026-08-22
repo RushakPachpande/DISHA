@@ -1,4 +1,22 @@
-## 2026-08-21 — Dashboard present/absent trend labels
+## 2026-08-21 — Attendance Report tab revamp
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- New `GET /api/reports/attendance` and export type `attendance-report`
+- Overview still offers the session matrix export (`type=attendance`)
+
+---
+
+
 
 **Apps affected:** api, admin
 

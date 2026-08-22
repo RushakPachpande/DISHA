@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { BarChart3, Clock, Download, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
+import { AdminPagination } from '@/components/admin-pagination';
+import { KpiCard, type KpiTrend } from '@/components/kpi-card';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import { SortableHead } from '@/components/sortable-head';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useTableSort } from '@/hooks/use-table-sort';
+import { api } from '@/lib/api';
+import { sortRecords } from '@/lib/sort-records';
+import { cn } from '@/lib/utils';
+import type { TimelineValue } from '@/components/filter-timeline';
+
+const EXCEPTION_CAP = 20;
+
+type MetricTrend = {
+  value: number | null;
+  delta: number | null;
+  direction: 'up' | 'down' | 'flat' | null;
+};
+
+type DayMark = 'P' | 'A' | null;
+
+export type AttendanceReportStudent = {
+  studentId: string;
+  name: string;
+  email: string;
+  groupId: string | null;
+  groupName: string | null;
+  registeredAt: string;
+  statusToday: 'present' | 'absent' | null;
+  unmarkedOnTo: boolean;
+  presentSessions: number;
+  sessionCount: number;
+  attendancePct: number | null;
+  last4: DayMark[];
+};
+
+type AttendanceReportPayload = {
+  from: string;
+  to: string;
+  displayFrom: string;
+  displayTo: string;
+  dayNumber: number | null;
+  hasSessionsOnTo: boolean;
+  kpis: {
+    totalStudents: number;
+    newRegistrations: number;
+    present: MetricTrend;
+    absent: MetricTrend;
+    attendancePct: MetricTrend;
+    yetToMark: number | null;
+  };
+  groups: {
+    rank: number;
+    groupId: string;
+    groupName: string;
+    totalStudents: number;
+    present: number | null;
+    absent: number | null;
+    attendancePct: number | null;
+  }[];
+  absentToday: { studentId: string; name: string; groupName: string | null }[];
+  below75: { studentId: string; name: string; groupName: string | null; attendancePct?: number | null }[];
+  students: AttendanceReportStudent[];
+  last4Days: { ymd: string; label: string }[];
+};
+
+type AttendanceSort = 'name' | 'group' | 'registered' | 'status' | 'attendance' | 'present' | 'absent';
+
+function attendancePath(from: string, to: string, groupId: string) {
+  const params = new URLSearchParams({ from, to });
+  if (groupId) params.set('groupId', groupId);
+  return `/api/reports/attendance?${params}`;
+}
+
+function displayValue(value: number | null, suffix = '') {
+  return value == null ? '—' : `${value}${suffix}`;
+}
+
+function toTrend(metric: MetricTrend, suffix?: string): KpiTrend | null {
+  if (metric.delta == null || metric.direction == null || metric.direction === 'flat') return null;
+  return { delta: metric.delta, direction: metric.direction, suffix };
+}
+
+function attendanceTone(pct: number | null) {
+  if (pct == null) return 'text-muted-foreground';
+  if (pct >= 90) return 'text-brand-green';
+  if (pct >= 75) return 'text-warning-muted-foreground';
+  return 'text-destructive';
+}
+
+function markClass(mark: DayMark) {
+  if (mark === 'P') return 'bg-brand-green text-brand-green-foreground';
+  if (mark === 'A') return 'bg-destructive text-destructive-foreground';
+  return 'bg-muted text-muted-foreground';
+}
+
+function filterRows(
+  rows: AttendanceReportStudent[],
+  search: string,
+  attendanceStatus: string,
+  hasSessionsOnTo: boolean,
+) {
+  const term = search.trim().toLowerCase();
+  const attendance = hasSessionsOnTo ? attendanceStatus : 'all';
+  return rows.filter((row) => {
+    if (attendance === 'present' && row.statusToday !== 'present') return false;
+    if (attendance === 'absent' && row.statusToday !== 'absent') return false;
+    if (!term) return true;
+    return `${row.name} ${row.email} ${row.groupName ?? ''}`.toLowerCase().includes(term);
+  });
+}
+
+export function ReportsAttendanceTab({
+  timeline,
+  groupId,
+  onGroupId,
+  groups,
+  onExportTable,
+  onExportExtra,
+  exporting,
+}: {
+  timeline: TimelineValue;
+  groupId: string;
+  onGroupId: (value: string) => void;
+  groups: { id: string; name: string }[];
+  onExportTable: (extra: Record<string, string | undefined>) => void;
+  onExportExtra?: (extra: Record<string, string | undefined>) => void;
+  exporting: boolean;
+}) {
+  const [attendanceStatus, setAttendanceStatus] = useState('all');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const sort = useTableSort<AttendanceSort>();
+
+  const q = useQuery({
+    queryKey: ['reports-attendance', timeline.from, timeline.to, groupId],
+    queryFn: () => api<AttendanceReportPayload>(attendancePath(timeline.from, timeline.to, groupId)),
+  });
+  const d = q.data;
+  const filtered = useMemo(
+    () => filterRows(d?.students ?? [], search, attendanceStatus, Boolean(d?.hasSessionsOnTo)),
+    [d?.students, d?.hasSessionsOnTo, search, attendanceStatus],
+  );
+  const sorted = useMemo(
+    () =>
+      sort.sortBy
+        ? sortRecords(filtered, sort.sortBy, sort.sortDir, {
+            name: (s) => s.name,
+            group: (s) => s.groupName,
+            registered: (s) => s.registeredAt,
+            status: (s) => s.statusToday,
+            attendance: (s) => s.attendancePct,
+            present: (s) => s.presentSessions,
+            absent: (s) => s.sessionCount - s.presentSessions,
+          })
+        : filtered,
+    [filtered, sort.sortBy, sort.sortDir],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [timeline.from, timeline.to, groupId, search, attendanceStatus, pageSize]);
+
+  const extra = {
+    groupId: groupId || undefined,
+    attendanceStatus: attendanceStatus === 'all' ? undefined : attendanceStatus,
+    q: search.trim() || undefined,
+  };
+
+  useEffect(() => {
+    onExportExtra?.({
+      groupId: groupId || undefined,
+      attendanceStatus: attendanceStatus === 'all' ? undefined : attendanceStatus,
+      q: search.trim() || undefined,
+    });
+  }, [groupId, attendanceStatus, search, onExportExtra]);
+
+  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const safePage = Math.min(page, pages);
+  const pageRows = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const kpis = d?.kpis;
+  const asOf = d?.displayTo ?? 'To';
+  const dayHint = d?.dayNumber ? `Day ${d.dayNumber}` : asOf;
+
+  if (q.isPending && !d) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <KpiCard
+          label="Total Students"
+          value={kpis?.totalStudents ?? '—'}
+          hint={`Registered as of ${asOf}`}
+          icon={Users}
+          tone="bg-info/15 text-info"
+        />
+        <KpiCard
+          label="New Registration"
+          value={kpis?.newRegistrations ?? '—'}
+          hint={asOf}
+          icon={UserPlus}
+          tone="bg-primary/10 text-primary"
+        />
+        <KpiCard
+          label="Present Today"
+          value={displayValue(kpis?.present.value ?? null)}
+          hint={dayHint}
+          icon={UserCheck}
+          tone="bg-brand-green/15 text-brand-green"
+          trend={kpis ? toTrend(kpis.present) : null}
+        />
+        <KpiCard
+          label="Absent Today"
+          value={displayValue(kpis?.absent.value ?? null)}
+          hint={dayHint}
+          icon={UserMinus}
+          tone="bg-destructive/10 text-destructive"
+          trend={kpis ? toTrend(kpis.absent) : null}
+          invertTrend
+        />
+        <KpiCard
+          label="Attendance %"
+          value={displayValue(kpis?.attendancePct.value ?? null, '%')}
+          hint={dayHint}
+          icon={BarChart3}
+          tone="bg-warning-muted text-warning-muted-foreground"
+          trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
+        />
+        <KpiCard
+          label="Yet to Mark Attendance"
+          value={displayValue(kpis?.yetToMark ?? null)}
+          hint="No record on To"
+          icon={Clock}
+          tone="bg-primary/10 text-primary"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Group Attendance Summary</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Rank</TableHead>
+                    <TableHead>Group</TableHead>
+                    <TableHead>Total Students</TableHead>
+                    <TableHead>Present</TableHead>
+                    <TableHead>Absent</TableHead>
+                    <TableHead>Attendance %</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(d?.groups ?? []).map((g) => (
+                    <TableRow key={g.groupId}>
+                      <TableCell>{g.rank}</TableCell>
+                      <TableCell className="text-primary">{g.groupName}</TableCell>
+                      <TableCell>{g.totalStudents}</TableCell>
+                      <TableCell>{g.present ?? '—'}</TableCell>
+                      <TableCell>{g.absent ?? '—'}</TableCell>
+                      <TableCell className={cn('font-medium', attendanceTone(g.attendancePct))}>
+                        {g.attendancePct == null ? '—' : `${g.attendancePct}%`}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Attendance Exceptions</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <ExceptionList
+              title={`Absent Today (${d?.absentToday.length ?? 0})`}
+              rows={(d?.absentToday ?? []).slice(0, EXCEPTION_CAP).map((row) => ({
+                id: row.studentId,
+                label: row.name,
+                detail: row.groupName ?? 'Unassigned',
+              }))}
+            />
+            <ExceptionList
+              title={`Attendance Below 75% (${d?.below75.length ?? 0})`}
+              rows={(d?.below75 ?? []).slice(0, EXCEPTION_CAP).map((row) => ({
+                id: row.studentId,
+                label: row.name,
+                detail: `${row.groupName ?? 'Unassigned'}${row.attendancePct == null ? '' : ` · ${row.attendancePct}%`}`,
+              }))}
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+        <Input
+          className="sm:w-56"
+          placeholder="Search student..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select value={groupId || 'all'} onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}>
+          <SelectTrigger className="sm:w-44">
+            <SelectValue placeholder="All Groups" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="all">All Groups</SelectItem>
+              {groups.map((group) => (
+                <SelectItem key={group.id} value={group.id}>
+                  {group.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Select
+          value={attendanceStatus}
+          onValueChange={setAttendanceStatus}
+          disabled={!d?.hasSessionsOnTo}
+        >
+          <SelectTrigger className="sm:w-44">
+            <SelectValue placeholder="All Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="present">Present</SelectItem>
+              <SelectItem value="absent">Absent</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle>Student Attendance ({sorted.length})</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Status for {asOf}
+              {d?.dayNumber ? ` (Day ${d.dayNumber})` : ''}. Overall % uses sessions in the selected range.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" disabled={exporting} onClick={() => onExportTable(extra)}>
+            <Download />
+            Export Table
+          </Button>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <ResponsiveRecordList
+            table={
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Sr. No.</TableHead>
+                      <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Attendance Status (Today)" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <TableHead>Last 4 Days</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pageRows.map((s, index) => (
+                      <TableRow key={s.studentId}>
+                        <TableCell>{(safePage - 1) * pageSize + index + 1}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-medium">{s.name}</span>
+                            <span className="text-xs text-muted-foreground">{s.email}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-primary">{s.groupName ?? 'Unassigned'}</TableCell>
+                        <TableCell>{s.registeredAt}</TableCell>
+                        <TableCell>
+                          {s.statusToday == null ? (
+                            '—'
+                          ) : (
+                            <Badge
+                              variant={s.statusToday === 'present' ? 'success' : 'outline'}
+                              className={
+                                s.statusToday === 'absent'
+                                  ? 'border-destructive/40 bg-destructive text-destructive-foreground capitalize'
+                                  : undefined
+                              }
+                            >
+                              {s.statusToday === 'present' ? 'Present' : 'Absent'}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className={cn('font-medium', attendanceTone(s.attendancePct))}>
+                          {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
+                        </TableCell>
+                        <TableCell>{s.sessionCount > 0 ? s.presentSessions : '—'}</TableCell>
+                        <TableCell>{s.sessionCount > 0 ? s.sessionCount - s.presentSessions : '—'}</TableCell>
+                        <TableCell>
+                          <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            }
+            cards={pageRows.map((s) => (
+              <RecordCard key={s.studentId}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium">{s.name}</p>
+                    <p className="text-xs text-primary">{s.groupName ?? 'Unassigned'}</p>
+                  </div>
+                  <p className={cn('text-sm font-semibold', attendanceTone(s.attendancePct))}>
+                    {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
+                  </p>
+                </div>
+                <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
+              </RecordCard>
+            ))}
+          />
+          <AdminPagination
+            page={safePage}
+            pageSize={pageSize}
+            total={sorted.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ExceptionList({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { id: string; label: string; detail: string }[];
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-sm font-medium">{title}</p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">None</p>
+      ) : (
+        <ol className="flex flex-col gap-2 text-sm">
+          {rows.map((row, index) => (
+            <li key={row.id} className="flex gap-2">
+              <span className="w-5 shrink-0 text-muted-foreground">{index + 1}.</span>
+              <span>
+                <span className="font-medium">{row.label}</span>
+                <span className="text-muted-foreground"> ({row.detail})</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function Last4Marks({ marks, days }: { marks: DayMark[]; days: { ymd: string; label: string }[] }) {
+  return (
+    <div className="flex gap-1">
+      {marks.map((mark, index) => (
+        <span
+          key={days[index]?.ymd ?? index}
+          title={days[index]?.label ?? ''}
+          className={cn(
+            'inline-flex size-6 items-center justify-center rounded-full text-[10px] font-semibold',
+            markClass(mark),
+          )}
+        >
+          {mark ?? '—'}
+        </span>
+      ))}
+    </div>
+  );
+}
