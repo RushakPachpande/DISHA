@@ -69,7 +69,7 @@ export function AdminLoginPage() {
           <Card>
             <CardHeader>
               <CardTitle className="font-display text-2xl">Sign in</CardTitle>
-              <CardDescription>Use your administrator credentials.</CardDescription>
+              <CardDescription>Use your administrator or chairman credentials.</CardDescription>
             </CardHeader>
             <CardContent>
               <form className="flex flex-col gap-4" onSubmit={onSubmit}>

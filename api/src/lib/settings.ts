@@ -1,3 +1,4 @@
+import { AppError } from './errors.js';
 import { prisma } from './prisma.js';
 
 export type PolicySourceType = 'FILE' | 'URL';
@@ -17,8 +18,9 @@ export type AppSettings = {
   registrationPolicyMessage: string | null;
   registrationPolicySourceType: PolicySourceType;
   registrationPolicySourceUrl: string | null;
-  studentLeaderboardEnabled: boolean;
+    studentLeaderboardEnabled: boolean;
   studentGroupLeaderboardEnabled: boolean;
+  nonAdminLoginsFrozen: boolean;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   registrationPolicySourceUrl: null,
   studentLeaderboardEnabled: true,
   studentGroupLeaderboardEnabled: true,
+  nonAdminLoginsFrozen: false,
 };
 
 export type StudentLeaderboardFeatures = {
@@ -90,6 +93,7 @@ export async function getSettings(): Promise<AppSettings> {
     studentGroupLeaderboardEnabled: Boolean(
       map.studentGroupLeaderboardEnabled ?? DEFAULT_SETTINGS.studentGroupLeaderboardEnabled,
     ),
+    nonAdminLoginsFrozen: Boolean(map.nonAdminLoginsFrozen ?? DEFAULT_SETTINGS.nonAdminLoginsFrozen),
   };
 }
 
@@ -110,4 +114,15 @@ export async function upsertSettings(patch: Partial<AppSettings>) {
 export async function seedDefaultSettings() {
   const current = await getSettings();
   await upsertSettings(current);
+}
+
+export async function assertNonAdminLoginsAllowed() {
+  const settings = await getSettings();
+  if (settings.nonAdminLoginsFrozen) {
+    throw new AppError(
+      403,
+      'Logins are temporarily frozen. Please contact the administrator.',
+      'LOGINS_FROZEN',
+    );
+  }
 }

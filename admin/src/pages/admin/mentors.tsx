@@ -24,7 +24,7 @@ type MentorRow = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor';
+  role: 'admin' | 'mentor' | 'chairman';
   groupId: string | null;
   groupName: string | null;
   groupCode: string | null;

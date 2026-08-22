@@ -1,7 +1,11 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
-export type JwtRole = 'student' | 'admin' | 'mentor';
+export type JwtRole = 'student' | 'admin' | 'mentor' | 'chairman';
+
+export function isAdminPortalRole(role: string | undefined) {
+  return role === 'admin' || role === 'chairman';
+}
 
 export type JwtPayload = {
   sub: string;

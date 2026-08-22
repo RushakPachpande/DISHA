@@ -76,3 +76,11 @@ export function isMentor(actor: { role: string }) {
 export function isAdminRole(actor: { role: string }) {
   return actor.role === 'admin';
 }
+
+export function isChairman(actor: { role: string }) {
+  return actor.role === 'chairman';
+}
+
+export function isAdminPortalRole(actor: { role: string }) {
+  return actor.role === 'admin' || actor.role === 'chairman';
+}

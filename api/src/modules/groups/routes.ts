@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStaff } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStaffOrChairman } from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { getSettings } from '../../lib/settings.js';
 import { buildGroupScoreHistory } from '../../lib/score-history.js';
@@ -89,7 +89,7 @@ groupsRouter.post('/', requireAuth, requireAdmin, validateBody(schema), async (r
   }
 });
 
-groupsRouter.get('/:id/history', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+groupsRouter.get('/:id/history', requireAuth, requireStaffOrChairman, async (req: AuthedRequest, res, next) => {
   try {
     const actor = await loadPortalActor(req);
     if (actor.role === 'mentor' && actor.groupId !== req.params.id) {

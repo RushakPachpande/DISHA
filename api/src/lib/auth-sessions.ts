@@ -163,6 +163,21 @@ export async function revokeSessionById(id: string) {
   });
 }
 
+export async function revokeAllSessionsExcept(sessionId: string) {
+  await prisma.authSession.updateMany({
+    where: { revokedAt: null, id: { not: sessionId } },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function bumpSessionVersionsExcept(adminUserId: string) {
+  await prisma.student.updateMany({ data: { sessionVersion: { increment: 1 } } });
+  await prisma.adminUser.updateMany({
+    where: { id: { not: adminUserId } },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}
+
 export async function revokeFamily(familyId: string) {
   await prisma.authSession.updateMany({
     where: { familyId, revokedAt: null },

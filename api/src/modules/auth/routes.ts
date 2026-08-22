@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../lib/prisma.js';
-import { signToken } from '../../lib/jwt.js';
+import { isAdminPortalRole, signToken } from '../../lib/jwt.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAuth } from '../../middleware/auth.js';
@@ -12,6 +12,7 @@ import {
   readRefreshCookie,
   revokeAdminSessions,
   revokeFamily,
+  revokeSessionById,
   revokeStudentSessions,
   rotateRefreshToken,
   setRefreshCookie,
@@ -20,7 +21,7 @@ import {
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
 import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
-import { getSettings, studentLeaderboardFeatures } from '../../lib/settings.js';
+import { getSettings, studentLeaderboardFeatures, assertNonAdminLoginsAllowed } from '../../lib/settings.js';
 import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
@@ -142,6 +143,7 @@ const changePasswordSchema = z.object({
 
 authRouter.post('/register', validateBody(registerSchema), async (req, res, next) => {
   try {
+    await assertNonAdminLoginsAllowed();
     const body = req.body as z.infer<typeof registerSchema>;
     if (body.password !== body.confirmPassword) {
       throw new AppError(400, 'Passwords do not match', 'PASSWORD_MISMATCH');
@@ -235,6 +237,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       if (!student.isActive) throw new AppError(401, 'Invalid email or password');
       const ok = await bcrypt.compare(password, student.passwordHash);
       if (!ok) throw new AppError(401, 'Invalid email or password');
+      await assertNonAdminLoginsAllowed();
 
       const updated = await prisma.student.update({
         where: { id: student.id },
@@ -267,6 +270,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     }
     const mentorOk = await bcrypt.compare(password, mentor.passwordHash);
     if (!mentorOk) throw new AppError(401, 'Invalid email or password');
+    await assertNonAdminLoginsAllowed();
 
     const updatedMentor = await prisma.adminUser.update({
       where: { id: mentor.id },
@@ -308,6 +312,7 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     }
     const ok = await bcrypt.compare(password, admin.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
+    if (admin.role === 'chairman') await assertNonAdminLoginsAllowed();
 
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
@@ -369,6 +374,13 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
+      try {
+        await assertNonAdminLoginsAllowed();
+      } catch (err) {
+        await revokeSessionById(rotated.session.id);
+        clearRefreshCookie(res, audience);
+        throw err;
+      }
       const token = issueStudentToken(student, rotated.session.id);
       const assigned = await ensureStudentChairmanAssignment(student);
       return res.json({
@@ -388,6 +400,13 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
+      try {
+        await assertNonAdminLoginsAllowed();
+      } catch (err) {
+        await revokeSessionById(rotated.session.id);
+        clearRefreshCookie(res, audience);
+        throw err;
+      }
       return res.json({
         token: issueMentorToken(mentor, rotated.session.id),
         user: portalUserFromAdmin(mentor),
@@ -400,9 +419,18 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         where: { id: rotated.session.adminUserId },
         include: { group: { select: { name: true, code: true } } },
       });
-      if (!admin || !admin.isActive || admin.role !== 'admin') {
+      if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
+      }
+      if (admin.role === 'chairman') {
+        try {
+          await assertNonAdminLoginsAllowed();
+        } catch (err) {
+          await revokeSessionById(rotated.session.id);
+          clearRefreshCookie(res, audience);
+          throw err;
+        }
       }
       const token = issuePortalToken(admin, rotated.session.id);
       return res.json({

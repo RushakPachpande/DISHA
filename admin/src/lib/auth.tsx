@@ -17,11 +17,15 @@ export type AdminUser = {
   id: string;
   email: string;
   name: string;
-  role: 'admin';
+  role: 'admin' | 'chairman';
   groupId?: string | null;
   groupName?: string | null;
   mustChangePassword?: boolean;
 };
+
+export function isAdminPortalRole(role: string | undefined) {
+  return role === 'admin' || role === 'chairman';
+}
 
 type AuthState = {
   token: string | null;
@@ -44,7 +48,7 @@ function load(): { token: string; user: AdminUser } | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { token: string; user: AdminUser };
-    if (!parsed?.token || parsed.user?.role !== 'admin') {
+    if (!parsed?.token || !isAdminPortalRole(parsed.user?.role)) {
       sessionStorage.removeItem(STORAGE_KEY);
       return null;
     }
@@ -118,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const me = await api<{ user: AdminUser }>('/api/auth/me');
           if (!cancelled && tokenRef.current) {
-            if (me.user.role !== 'admin') clear();
+            if (!isAdminPortalRole(me.user.role)) clear();
             else persist(tokenRef.current, me.user);
           }
         } catch {

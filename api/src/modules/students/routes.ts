@@ -6,7 +6,7 @@ import multer from 'multer';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStudent } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStaffOrChairman, requireStudent } from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
 import { revokeStudentSessions } from '../../lib/auth-sessions.js';
@@ -634,7 +634,7 @@ studentsRouter.delete(
   },
 );
 
-studentsRouter.get('/:id/history', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+studentsRouter.get('/:id/history', requireAuth, requireStaffOrChairman, async (req: AuthedRequest, res, next) => {
   try {
     await assertMentorCanViewStudent(req, req.params.id);
     const history = await buildStudentScoreHistory(req.params.id, {

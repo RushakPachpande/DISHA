@@ -1,4 +1,27 @@
-## 2026-08-21 — Attendance Report tab revamp
+## 2026-08-22 — Reflections batch submit, sign-out-all freeze, chairman role
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build
+
+### Notes
+- New Prisma enum value `chairman` on `AdminRole`
+- No new env vars
+- Settings key `nonAdminLoginsFrozen` is stored in `system_settings` (no extra migration)
+- Sign out all lives on Settings and requires the acting admin password
+- After freeze, lift it from Admin Settings. Administrators can always sign in.
+
+---
+
+
 
 **Apps affected:** api, admin
 

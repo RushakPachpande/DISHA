@@ -5,9 +5,9 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
-import { revokeAdminSessions } from '../../lib/auth-sessions.js';
+import { revokeAdminSessions, revokeAllSessionsExcept, bumpSessionVersionsExcept } from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
-import { requireAdmin, requireAuth, requireStaff, type AuthedRequest } from '../../middleware/auth.js';
+import { requireAdmin, requireAuth, requireStaffOrChairman, type AuthedRequest } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { realStudentWhere } from '../../lib/real-student.js';
@@ -55,6 +55,7 @@ const settingsSchema = z
     registrationPolicySourceType: z.enum(['FILE', 'URL']).optional(),
     studentLeaderboardEnabled: z.boolean().optional(),
     studentGroupLeaderboardEnabled: z.boolean().optional(),
+    nonAdminLoginsFrozen: z.boolean().optional(),
     registrationPolicySourceUrl: z
       .union([z.string().trim().max(2000), z.null()])
       .optional()
@@ -87,7 +88,7 @@ const createAdminSchema = z
     email: z.string().trim().email().max(200),
     password: z.string().min(8),
     confirmPassword: z.string().min(8),
-    role: z.enum(['admin', 'mentor']).optional().default('admin'),
+    role: z.enum(['admin', 'mentor', 'chairman']).optional().default('admin'),
     groupId: z.string().uuid().optional().nullable(),
     mustChangePassword: z.boolean().optional().default(false),
   })
@@ -99,7 +100,7 @@ const createAdminSchema = z
         path: ['groupId'],
       });
     }
-    if (value.role === 'admin' && value.groupId) {
+    if ((value.role === 'admin' || value.role === 'chairman') && value.groupId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Administrators are not assigned to a group',
@@ -145,7 +146,7 @@ function publicAdmin(admin: {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor';
+  role: 'admin' | 'mentor' | 'chairman';
   groupId: string | null;
   isActive: boolean;
   lastLoginAt: Date | null;
@@ -198,6 +199,43 @@ adminRouter.put('/settings', requireAuth, requireAdmin, validateBody(settingsSch
   }
 });
 
+const signOutAllSchema = z.object({
+  freezeLogins: z.boolean(),
+  password: z.string().min(1),
+});
+
+adminRouter.post(
+  '/emergency/sign-out-all',
+  requireAuth,
+  requireAdmin,
+  validateBody(signOutAllSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const sid = req.auth?.sid;
+      const adminId = req.auth?.sub;
+      if (!sid || !adminId) throw new AppError(401, 'Unauthorized');
+      const { freezeLogins, password } = req.body as z.infer<typeof signOutAllSchema>;
+      await verifyActingAdminPassword(adminId, password);
+      await revokeAllSessionsExcept(sid);
+      await bumpSessionVersionsExcept(adminId);
+      if (freezeLogins) {
+        await upsertSettings({ nonAdminLoginsFrozen: true });
+      }
+      await writeAudit({
+        actorId: adminId,
+        actorRole: 'admin',
+        action: 'emergency.sign_out_all',
+        entityType: 'AuthSession',
+        entityId: sid,
+        metadata: { freezeLogins },
+      });
+      res.json({ ok: true, freezeLogins });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 adminRouter.post(
   '/settings/policy',
   requireAuth,
@@ -242,7 +280,7 @@ adminRouter.get('/stats', requireAuth, requireAdmin, async (_req, res, next) => 
 adminRouter.post(
   '/account/password',
   requireAuth,
-  requireStaff,
+  requireStaffOrChairman,
   validateBody(changePasswordSchema),
   async (req: AuthedRequest, res, next) => {
     try {

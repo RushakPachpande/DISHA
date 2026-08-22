@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { sendTabularExport, sendWorkbookExport } from '../../lib/tabular-export.js';
-import { requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { requireAdminOrChairman, requireAuth } from '../../middleware/auth.js';
 import {
   dailyGroup,
   dailyIndividual,
@@ -502,7 +502,7 @@ function optionalExportRange(query: Record<string, unknown>): ExportRange | unde
   return { from: parsed.from, to: parsed.to, groupId };
 }
 
-reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (req, res, next) => {
+reportsRouter.get('/dashboard', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
     const { from, to, groupId } = dashboardQuery(req.query as Record<string, unknown>);
     res.json(await loadDashboard(from, to, groupId));
@@ -511,7 +511,7 @@ reportsRouter.get('/dashboard', requireAuth, requireAdmin, async (req, res, next
   }
 });
 
-reportsRouter.get('/overview', requireAuth, requireAdmin, async (req, res, next) => {
+reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
     const { from, to, groupId } = dashboardQuery(req.query as Record<string, unknown>);
     res.json(await loadReportsOverview(from, to, groupId));
@@ -520,7 +520,7 @@ reportsRouter.get('/overview', requireAuth, requireAdmin, async (req, res, next)
   }
 });
 
-reportsRouter.get('/student', requireAuth, requireAdmin, async (req, res, next) => {
+reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
     const q = studentReportQuery(req.query as Record<string, unknown>);
     res.json(await loadStudentReport(q));
@@ -529,7 +529,7 @@ reportsRouter.get('/student', requireAuth, requireAdmin, async (req, res, next) 
   }
 });
 
-reportsRouter.get('/attendance', requireAuth, requireAdmin, async (req, res, next) => {
+reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
     const q = attendanceReportQuery(req.query as Record<string, unknown>);
     res.json(await loadAttendanceReport(q));
@@ -538,7 +538,7 @@ reportsRouter.get('/attendance', requireAuth, requireAdmin, async (req, res, nex
   }
 });
 
-reportsRouter.get('/export', requireAuth, requireAdmin, async (req, res, next) => {
+reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
     const type = String(req.query.type ?? 'students');
     const format = String(req.query.format ?? 'xlsx');

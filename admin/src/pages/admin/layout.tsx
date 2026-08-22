@@ -18,6 +18,7 @@ import {
   Users,
   Video,
   Wrench,
+  Crown,
 } from 'lucide-react';
 import { useState } from 'react';
 import { BrandLoading, BrandMark } from '@/components/brand';
@@ -87,6 +88,7 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
       { to: '/admin/settings', label: 'Settings', icon: Settings },
       { to: '/admin/admins', label: 'Admins', icon: Shield },
       { to: '/admin/mentors', label: 'Mentors', icon: UserRound },
+      { to: '/admin/chairmen', label: 'Chairman', icon: Crown },
       { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       ...(import.meta.env.DEV
         ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true }]
@@ -94,6 +96,31 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
     ],
   },
 ];
+
+const chairmanGroups: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Main',
+    items: [
+      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/admin/leaderboards', label: 'Leaderboards', icon: Trophy },
+    ],
+  },
+  {
+    label: 'Management',
+    items: [{ to: '/admin/reports', label: 'Reports', icon: ClipboardList }],
+  },
+  {
+    label: 'System',
+    items: [{ to: '/admin/profile', label: 'Profile', icon: UserCircle }],
+  },
+];
+
+function chairmanCanAccess(pathname: string) {
+  if (pathname === '/admin') return true;
+  return ['/admin/leaderboards', '/admin/reports', '/admin/profile'].some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
+}
 
 function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
   const loc = useLocation();
@@ -151,10 +178,14 @@ export function AdminLayout() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   if (!ready) return <BrandLoading />;
   if (!user) return <Navigate to="/admin/login" replace />;
-  if (user.role !== 'admin') return <Navigate to="/admin/login" replace />;
+  if (user.role !== 'admin' && user.role !== 'chairman') return <Navigate to="/admin/login" replace />;
+  if (user.role === 'chairman' && !chairmanCanAccess(loc.pathname)) {
+    return <Navigate to="/admin" replace />;
+  }
 
+  const navGroups = user.role === 'chairman' ? chairmanGroups : adminGroups;
   const crumb =
-    adminGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
+    navGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
     'Admin';
 
   async function onLogout() {
@@ -169,7 +200,7 @@ export function AdminLayout() {
           <BrandMark subtitle={user.name} />
         </SidebarHeader>
         <SidebarContent>
-          <Nav groups={adminGroups} />
+          <Nav groups={navGroups} />
         </SidebarContent>
         <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -193,7 +224,7 @@ export function AdminLayout() {
             </BreadcrumbList>
           </Breadcrumb>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <LiveAttendanceQrChip />
+            {user.role === 'admin' ? <LiveAttendanceQrChip /> : null}
             <div className="md:hidden">
               <ThemeToggle />
             </div>
