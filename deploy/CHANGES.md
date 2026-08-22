@@ -1,3 +1,216 @@
+## 2026-08-22 — Induction date lock and heatmap scoring
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Set Induction start/end under Admin Settings
+- New `GET /api/reports/program-window`
+- Heatmap skips Sundays; weekdays score when attendance exists; weights follow quiz/activity rules
+
+---
+
+## 2026-08-22 — Hide Windows scrollbar arrows globally
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, env vars, or Prisma migration
+- Custom `::-webkit-scrollbar` width was forcing classic Windows arrows; arrows are hidden on every scrollable surface
+
+---
+
+## 2026-08-22 — Attendance Report exception list scroll
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, env vars, or Prisma migration
+- Group summary and exception lists share a fixed height with inner scroll
+
+---
+
+## 2026-08-22 — Day-wise group performance heatmap
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- New `GET /api/reports/dashboard/group-performance?from=&to=`
+- Heatmap is live-calculated; leaderboards are unchanged
+
+---
+
+## 2026-08-22 — Reflections batch submit, sign-out-all freeze, chairman role
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build
+
+### Notes
+- New Prisma enum value `chairman` on `AdminRole`
+- No new env vars
+- Settings key `nonAdminLoginsFrozen` is stored in `system_settings` (no extra migration)
+- Sign out all lives on Settings and requires the acting admin password
+- After freeze, lift it from Admin Settings. Administrators can always sign in.
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- New `GET /api/reports/attendance` and export type `attendance-report`
+- Overview still offers the session matrix export (`type=attendance`)
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Present/Absent/Attendance % show previous-period delta; Absent uses inverted (red for increase) colors
+
+---
+
+## 2026-08-21 — Fix Student Report mentor filter 500
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new env vars and no Prisma migration
+- Mentor is related through `Group.mentor` (FK on admin user), not `Group.mentorId`
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Reports header date chip opens the timeline picker
+- Report scores, ranks, and attendance use events inside the selected From–To range
+- Dashboard as-of-To scoring is unchanged
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Reports uses the dashboard From–To clock; Student Report KPIs match dashboard formulas
+- Existing Students/Groups page exports stay unfiltered unless `from`/`to` are passed
+
+---
+
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Dashboard group ranking uses percentage then faster submission; `/admin/leaderboards` is unchanged
+
+---
+
+## 2026-08-21 — Dashboard quiz and reflections vs present
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Quiz Participation and Reflections Submitted use students present in the selected window, not the full roster
+
+---
+
 ## 2026-08-21 — Onboarding skip and attendance QR sync
 
 **Apps affected:** api, student, admin

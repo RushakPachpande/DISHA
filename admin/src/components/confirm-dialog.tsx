@@ -26,6 +26,8 @@ type Props = {
   variant?: Variant;
   loading?: boolean;
   requirePassword?: boolean;
+  passwordLabel?: string;
+  passwordPlaceholder?: string;
   password?: string;
   onPasswordChange?: (value: string) => void;
   onConfirm: () => void | Promise<void>;
@@ -47,6 +49,8 @@ export function ConfirmDialog({
   variant = 'default',
   loading = false,
   requirePassword = false,
+  passwordLabel = 'Prune password',
+  passwordPlaceholder = 'Enter prune password',
   password = '',
   onPasswordChange,
   onConfirm,
@@ -56,7 +60,7 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="p-0">
+      <AlertDialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto p-0">
         <div className={cn('flex items-start gap-3 px-6 pt-6', t.wrap)}>
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-card/80">
             <Icon className="size-5" />
@@ -78,14 +82,14 @@ export function ConfirmDialog({
                 defaultValue=""
                 className="pointer-events-none absolute h-0 w-0 opacity-0"
               />
-              <Label htmlFor="induction-prune-confirm">Prune password</Label>
+              <Label htmlFor="induction-confirm-reauth">{passwordLabel}</Label>
               <PasswordInput
-                id="induction-prune-confirm"
-                name="admin-prune-reauth"
+                id="induction-confirm-reauth"
+                name="admin-confirm-reauth"
                 value={password}
                 onChange={(e) => onPasswordChange?.(e.target.value)}
                 disableAutofill
-                placeholder="Enter prune password"
+                placeholder={passwordPlaceholder}
                 disabled={loading}
               />
             </form>

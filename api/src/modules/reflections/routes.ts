@@ -37,8 +37,15 @@ const questionSchema = z.object({
   required: z.boolean().optional(),
 });
 
-const answerSchema = z.object({
-  text: z.string().max(ANSWER_MAX),
+const submitAnswersSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().uuid(),
+        text: z.string().max(ANSWER_MAX),
+      }),
+    )
+    .min(1),
 });
 
 const reviewSchema = z.object({
@@ -106,6 +113,43 @@ async function markCompleteIfReady(submissionId: string, reflectionId: string) {
     data: { completedAt: new Date() },
   });
   return true;
+}
+
+function answerTextByQuestionId(answers: { questionId: string; text: string }[]) {
+  const map = new Map<string, string>();
+  for (const answer of answers) {
+    if (map.has(answer.questionId)) {
+      throw new AppError(400, 'Duplicate answer for a question');
+    }
+    map.set(answer.questionId, answer.text);
+  }
+  return map;
+}
+
+function assertReflectionAcceptsAnswers(reflection: {
+  status: string;
+  startsAt: Date;
+  endsAt: Date;
+}) {
+  if (reflection.status === 'closed' || reflectionWindow(reflection) !== 'live') {
+    throw new AppError(400, 'This reflection is not open for responses');
+  }
+}
+
+async function gradeNewAnswer(input: {
+  evaluationEnabled: boolean;
+  question: string;
+  expectedAnswer: string;
+  studentAnswer: string;
+}) {
+  if (!input.evaluationEnabled) {
+    return { matchScore: null, reviewStatus: 'auto_passed' as const, gradedAt: null };
+  }
+  return gradeReflectionAnswer({
+    question: input.question,
+    expectedAnswer: input.expectedAnswer,
+    studentAnswer: input.studentAnswer,
+  });
 }
 
 export const reflectionsRouter = Router();
@@ -697,7 +741,16 @@ reflectionsRouter.post(
   '/:id/questions/:questionId/answer',
   requireAuth,
   requireStudent,
-  validateBody(answerSchema),
+  async (_req, res) => {
+    res.status(410).json({ error: 'Submit all answers together on the last question' });
+  },
+);
+
+reflectionsRouter.post(
+  '/:id/submit',
+  requireAuth,
+  requireStudent,
+  validateBody(submitAnswersSchema),
   async (req: AuthedRequest, res, next) => {
     try {
       const studentId = req.auth!.sub;
@@ -706,63 +759,72 @@ reflectionsRouter.post(
         include: { questions: { orderBy: { orderIndex: 'asc' } } },
       });
       if (!reflection || reflection.status === 'draft') throw new AppError(404, 'Reflection not found');
-      if (reflection.status === 'closed' || reflectionWindow(reflection) !== 'live') {
-        throw new AppError(400, 'This reflection is not open for responses');
-      }
-      const question = reflection.questions.find((q) => q.id === req.params.questionId);
-      if (!question) throw new AppError(404, 'Question not found');
-
-      const body = req.body as z.infer<typeof answerSchema>;
-      const text = body.text.trim();
-      if (question.required && !text) {
-        throw new AppError(400, 'Answer this required question');
+      assertReflectionAcceptsAnswers(reflection);
+      if (reflection.questions.length === 0) {
+        throw new AppError(400, 'No questions are available');
       }
 
-      let submission = await prisma.reflectionSubmission.findUnique({
+      const submitted = answerTextByQuestionId((req.body as z.infer<typeof submitAnswersSchema>).answers);
+      for (const question of reflection.questions) {
+        if (!submitted.has(question.id)) {
+          throw new AppError(400, 'Answer every question before submitting');
+        }
+        const text = submitted.get(question.id)?.trim() ?? '';
+        if (question.required && !text) {
+          throw new AppError(400, 'Answer this required question');
+        }
+      }
+
+      const existing = await prisma.reflectionSubmission.findUnique({
         where: { reflectionId_studentId: { reflectionId: reflection.id, studentId } },
         include: { answers: true },
       });
-      if (submission?.completedAt) {
+      if (existing?.completedAt) {
         throw new AppError(409, 'You have already completed this reflection');
       }
-      if (submission?.answers.some((a) => a.questionId === question.id)) {
-        throw new AppError(409, 'You have already answered this question');
-      }
-      if (!submission) {
-        submission = await prisma.reflectionSubmission.create({
-          data: { reflectionId: reflection.id, studentId },
-          include: { answers: true },
-        });
-      }
-
-      const grade = reflection.evaluationEnabled
-        ? await gradeReflectionAnswer({
+      const alreadyAnswered = new Set((existing?.answers ?? []).map((a) => a.questionId));
+      const pending = reflection.questions.filter((q) => !alreadyAnswered.has(q.id));
+      const graded = await Promise.all(
+        pending.map(async (question) => {
+          const text = submitted.get(question.id)?.trim() ?? '';
+          const grade = await gradeNewAnswer({
+            evaluationEnabled: reflection.evaluationEnabled,
             question: question.text,
             expectedAnswer: question.expectedAnswer,
             studentAnswer: text,
-          })
-        : { matchScore: null, reviewStatus: 'auto_passed' as const, gradedAt: null };
-      const answer = await prisma.reflectionAnswer.create({
-        data: {
-          submissionId: submission.id,
-          questionId: question.id,
-          text,
-          matchScore: grade.matchScore,
-          reviewStatus: grade.reviewStatus,
-          gradedAt: grade.gradedAt,
-        },
+          });
+          return { questionId: question.id, text, grade };
+        }),
+      );
+
+      const submissionId = await prisma.$transaction(async (tx) => {
+        const submission = await tx.reflectionSubmission.upsert({
+          where: { reflectionId_studentId: { reflectionId: reflection.id, studentId } },
+          create: { reflectionId: reflection.id, studentId },
+          update: {},
+        });
+        if (submission.completedAt) {
+          throw new AppError(409, 'You have already completed this reflection');
+        }
+        if (graded.length > 0) {
+          await tx.reflectionAnswer.createMany({
+            data: graded.map((row) => ({
+              submissionId: submission.id,
+              questionId: row.questionId,
+              text: row.text,
+              matchScore: row.grade.matchScore,
+              reviewStatus: row.grade.reviewStatus,
+              gradedAt: row.grade.gradedAt,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        return submission.id;
       });
-      const completed = await markCompleteIfReady(submission.id, reflection.id);
-      res.status(201).json({
-        answer: { id: answer.id, questionId: answer.questionId, submitted: true },
-        completed,
-      });
+      const completed = await markCompleteIfReady(submissionId, reflection.id);
+      res.status(201).json({ completed });
     } catch (err) {
       next(err);
     }
   },
 );
-
-reflectionsRouter.post('/:id/submit', requireAuth, requireStudent, async (_req, res) => {
-  res.status(410).json({ error: 'Submit each question individually' });
-});

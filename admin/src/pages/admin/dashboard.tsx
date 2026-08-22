@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FilterTimeline, todayRange, timelineLabel, type TimelineValue } from '@/components/filter-timeline';
-import { KpiCard } from '@/components/kpi-card';
+import { GroupPerformanceHeatmap } from '@/components/group-performance-heatmap';
+import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { RankBadge, nameInitials } from '@/components/rank-badge';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -52,12 +53,13 @@ type Dash = {
     activitiesCompleted: MetricTrend & { scored: number | null; eligible: number | null };
     reflectionsSubmitted: MetricTrend & { eligible: number | null };
   };
-  groupLeaderboard: { rank: number; groupId: string; groupName: string; members: number; score: number }[];
+  groupLeaderboard: { rank: number; groupId: string; groupName: string; members: number; total: number; score: number; percentage: number | null }[];
   individualLeaderboard: {
     rank: number;
     studentId: string;
     fullName: string;
     groupName: string | null;
+    total: number;
     score: number;
   }[];
 };
@@ -72,6 +74,11 @@ function dashQuery(from: string, to: string, groupId: string) {
 
 function displayValue(value: number | null, suffix = '') {
   return value == null ? '—' : `${value}${suffix}`;
+}
+
+function toTrend(metric: MetricTrend, suffix?: string): KpiTrend | null {
+  if (metric.delta == null || metric.direction == null || metric.direction === 'flat') return null;
+  return { delta: metric.delta, direction: metric.direction, suffix };
 }
 
 function initialsTone(name: string) {
@@ -137,33 +144,12 @@ export function AdminDashboardPage() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      {/* <Button onClick={() => void exportReport()} disabled={exporting || q.isPending}>
+      <Button onClick={() => void exportReport()} disabled={exporting || q.isPending}>
         <Download />
         Export Report
-      </Button> */}
+      </Button>
     </div>
   );
-
-  if (q.isPending && !d) {
-    return (
-      <div className="flex flex-col gap-4">
-        <PageHeader title="Dashboard" description="Management reports." actions={filters} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-28" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (q.isError && !d) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}</AlertDescription>
-      </Alert>
-    );
-  }
 
   const kpis = d?.kpis;
   const quiz = kpis?.quizParticipation;
@@ -173,6 +159,22 @@ export function AdminDashboardPage() {
     <div className="enter-up flex flex-col gap-4">
       <PageHeader title="Dashboard" description="Management reports." actions={filters} />
 
+      {q.isPending && !d ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-28" />
+          ))}
+        </div>
+      ) : null}
+
+      {q.isError && !d ? (
+        <Alert variant="destructive">
+          <AlertDescription>{q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {d ? (
+      <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           label="Total Students"
@@ -193,18 +195,22 @@ export function AdminDashboardPage() {
           value={displayValue(kpis?.present.value ?? null)}
           icon={UserCheck}
           tone="bg-brand-green/15 text-brand-green"
+          trend={kpis ? toTrend(kpis.present) : null}
         />
         <KpiCard
           label="Absent"
           value={displayValue(kpis?.absent.value ?? null)}
           icon={UserMinus}
           tone="bg-destructive/10 text-destructive"
+          trend={kpis ? toTrend(kpis.absent) : null}
+          invertTrend
         />
         <KpiCard
           label="Attendance %"
           value={displayValue(kpis?.attendancePct.value ?? null, '%')}
           icon={BarChart3}
           tone="bg-warning-muted text-warning-muted-foreground"
+          trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
         />
       </div>
 
@@ -212,7 +218,7 @@ export function AdminDashboardPage() {
         <KpiCard
           label="Quiz Participation"
           value={displayValue(quiz?.value ?? null, '%')}
-          hint={quiz?.completed == null ? undefined : `${quiz.completed} / ${quiz.total} Students`}
+          hint={quiz?.completed == null ? undefined : `${quiz.completed} / ${quiz.total} Present`}
           icon={HelpCircle}
           tone="bg-primary/10 text-primary"
         />
@@ -245,7 +251,10 @@ export function AdminDashboardPage() {
           tone="bg-warning-muted text-warning-muted-foreground"
         />
       </div>
+      </>
+      ) : null}
 
+      {d ? (
       <div className="grid gap-4 lg:grid-cols-2">
         <LeaderboardCard
           title="Group Leaderboard"
@@ -258,7 +267,9 @@ export function AdminDashboardPage() {
                   <TableHead>Rank</TableHead>
                   <TableHead>Group</TableHead>
                   <TableHead>Members</TableHead>
-                  <TableHead className="text-right">Total Score</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Score</TableHead>
+                  <TableHead className="text-right">Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -269,7 +280,11 @@ export function AdminDashboardPage() {
                     </TableCell>
                     <TableCell className="font-medium">{row.groupName}</TableCell>
                     <TableCell>{row.members}</TableCell>
+                    <TableCell className="text-right">{row.total}</TableCell>
                     <TableCell className="text-right font-medium">{row.score}</TableCell>
+                    <TableCell className="text-right font-medium">
+                      {row.percentage == null ? '—' : `${row.percentage}%`}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -282,10 +297,14 @@ export function AdminDashboardPage() {
                   <RankBadge rank={row.rank} />
                   <div>
                     <p className="font-medium">{row.groupName}</p>
-                    <p className="text-xs text-muted-foreground">{row.members} members</p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.members} members · {row.score} / {row.total}
+                    </p>
                   </div>
                 </div>
-                <p className="font-display font-bold">{row.score}</p>
+                <p className="font-display font-bold">
+                  {row.percentage == null ? '—' : `${row.percentage}%`}
+                </p>
               </div>
             </RecordCard>
           ))}
@@ -301,7 +320,8 @@ export function AdminDashboardPage() {
                   <TableHead>Rank</TableHead>
                   <TableHead>Student</TableHead>
                   <TableHead>Group</TableHead>
-                  <TableHead className="text-right">Total Score</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Score</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -324,6 +344,7 @@ export function AdminDashboardPage() {
                       </div>
                     </TableCell>
                     <TableCell>{row.groupName ?? '—'}</TableCell>
+                    <TableCell className="text-right">{row.total}</TableCell>
                     <TableCell className="text-right font-medium">{row.score}</TableCell>
                   </TableRow>
                 ))}
@@ -345,7 +366,9 @@ export function AdminDashboardPage() {
                   </span>
                   <div>
                     <p className="font-medium">{row.fullName}</p>
-                    <p className="text-xs text-muted-foreground">{row.groupName ?? 'No group'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.groupName ?? 'No group'} · {row.score} / {row.total}
+                    </p>
                   </div>
                 </div>
                 <p className="font-display font-bold">{row.score}</p>
@@ -354,6 +377,9 @@ export function AdminDashboardPage() {
           ))}
         />
       </div>
+      ) : null}
+
+      <GroupPerformanceHeatmap />
     </div>
   );
 }

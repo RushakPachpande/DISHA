@@ -8,6 +8,7 @@ import {
   shiftYmd,
   ymdDayBounds,
 } from './ist-date.js';
+import { loadProgramWindow, type ProgramWindow } from './settings.js';
 import { realActiveStudentWhere, realStudentWhere } from './real-student.js';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,42 +49,84 @@ export interface DashboardPayload {
     groupId: string;
     groupName: string;
     members: number;
+    total: number;
     score: number;
+    percentage: number | null;
   }[];
   individualLeaderboard: {
     rank: number;
     studentId: string;
     fullName: string;
     groupName: string | null;
+    total: number;
     score: number;
   }[];
 }
 
-type StudentScope = {
+export type StudentScope = {
   isGhost: false;
   isActive?: boolean;
   groupId?: string;
   createdAt?: { lt: Date };
+  group?: { id?: string; mentor?: { id: string } };
 };
 
-function registeredScope(groupId?: string): StudentScope {
-  return groupId ? { ...realStudentWhere, groupId } : { ...realStudentWhere };
+export function registeredScope(groupId?: string, mentorId?: string): StudentScope {
+  return withMentor({ ...realStudentWhere }, groupId, mentorId);
 }
 
-function activeScope(groupId?: string): StudentScope {
-  return groupId ? { ...realActiveStudentWhere, groupId } : { ...realActiveStudentWhere };
+export function activeScope(groupId?: string, mentorId?: string): StudentScope {
+  return withMentor({ ...realActiveStudentWhere }, groupId, mentorId);
+}
+
+function withMentor(base: StudentScope, groupId?: string, mentorId?: string): StudentScope {
+  if (!mentorId) {
+    return groupId ? { ...base, groupId } : base;
+  }
+  return {
+    ...base,
+    group: {
+      ...(groupId ? { id: groupId } : {}),
+      mentor: { id: mentorId },
+    },
+  };
 }
 
 function metric(value: number | null): MetricTrend {
   return { value, delta: null, direction: null };
 }
 
-function inclusiveDbBounds(from: string, to: string) {
+export function trendFrom(current: number | null, previous: number | null): MetricTrend {
+  if (current == null) {
+    return { value: null, delta: null, direction: null };
+  }
+  if (previous == null) {
+    return { value: current, delta: null, direction: null };
+  }
+  const delta = Math.round((current - previous) * 10) / 10;
+  const direction: TrendDirection = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
+  return { value: current, delta, direction };
+}
+
+export function previousWindow(from: string, to: string) {
+  const length = daysInclusive(from, to);
+  return { from: shiftYmd(from, -length), to: shiftYmd(from, -1) };
+}
+
+export function inclusiveDbBounds(from: string, to: string) {
   return { start: ymdDayBounds(from).start, end: ymdDayBounds(to).end };
 }
 
-function inclusiveInstantBounds(from: string, to: string) {
+export function inclusiveInstantBounds(from: string, to: string) {
   return { start: istInstantBounds(from).start, end: istInstantBounds(to).end };
+}
+
+export function explicitDashboardRange(query: Record<string, unknown>) {
+  const fromRaw = parseYmd(query.from);
+  const toRaw = parseYmd(query.to);
+  const dateRaw = parseYmd(query.date);
+  if (fromRaw === undefined && toRaw === undefined && dateRaw === undefined) return Promise.resolve(null);
+  return resolveDashboardRange(query);
 }
 
 function daysInclusive(from: string, to: string) {
@@ -103,9 +146,18 @@ export type DashboardRange =
   | { from: string; to: string; error?: never }
   | { error: string; from?: never; to?: never };
 
-export function resolveDashboardRange(query: Record<string, unknown>): DashboardRange {
+export function filterDateBounds(window: ProgramWindow, today = istYmd()) {
+  if (window.start && window.end) {
+    const maxTo = window.end < today ? window.end : today;
+    return { minFrom: window.start, maxTo, programLocked: true as const };
+  }
+  return { minFrom: shiftYmd(today, -MAX_SPAN_DAYS), maxTo: today, programLocked: false as const };
+}
+
+export async function resolveDashboardRange(query: Record<string, unknown>): Promise<DashboardRange> {
   const today = istYmd();
-  const minFrom = shiftYmd(today, -MAX_SPAN_DAYS);
+  const window = await loadProgramWindow();
+  const bounds = filterDateBounds(window, today);
   const fromRaw = parseYmd(query.from);
   const toRaw = parseYmd(query.to);
   const dateRaw = parseYmd(query.date);
@@ -123,14 +175,19 @@ export function resolveDashboardRange(query: Record<string, unknown>): Dashboard
     from = dateRaw;
     to = dateRaw;
   } else {
-    from = today;
-    to = today;
+    from = bounds.maxTo;
+    to = bounds.maxTo;
   }
 
   if (from > to) return { error: 'from must be on or before to' as const };
   if (to > today) return { error: 'to cannot be after today' as const };
-  if (from < minFrom) return { error: 'from cannot be more than 3 months before today' as const };
-  if (daysInclusive(from, to) > MAX_SPAN_DAYS) return { error: 'range cannot exceed 92 days' as const };
+  if (bounds.programLocked) {
+    if (from < bounds.minFrom) return { error: 'from cannot be before the induction start date' as const };
+    if (to > bounds.maxTo) return { error: 'to cannot be after the induction end date' as const };
+  } else {
+    if (from < bounds.minFrom) return { error: 'from cannot be more than 3 months before today' as const };
+    if (daysInclusive(from, to) > MAX_SPAN_DAYS) return { error: 'range cannot exceed 92 days' as const };
+  }
   return { from, to };
 }
 
@@ -142,19 +199,72 @@ export function parseDashboardGroupId(raw: unknown) {
   return value;
 }
 
+export function parseDashboardMentorId(raw: unknown) {
+  return parseDashboardGroupId(raw);
+}
+
 function mean(values: number[]) {
   if (values.length === 0) return 0;
   return values.reduce((sum, n) => sum + n, 0) / values.length;
 }
 
-async function attendanceSnapshot(from: string, to: string, roster: number, scope: StudentScope) {
+export function reportEventWindow(from: string, to: string) {
+  return { eventStart: ymdDayBounds(from).start, eventEnd: ymdDayBounds(to).end };
+}
+
+export async function rangeAttendanceForStudents(from: string, to: string, studentIds: string[]) {
+  const { start, end } = inclusiveDbBounds(from, to);
+  const sessionCount = await prisma.attendanceSession.count({
+    where: { date: { gte: start, lt: end } },
+  });
+  const empty = {
+    sessions: sessionCount,
+    present: null as number | null,
+    absent: null as number | null,
+    pct: null as number | null,
+    presentIds: [] as string[],
+    recordsByStudent: new Map<string, number>(),
+  };
+  if (sessionCount === 0 || studentIds.length === 0) return empty;
+
+  const records = await prisma.attendanceRecord.findMany({
+    where: {
+      status: 'present',
+      studentId: { in: studentIds },
+      session: { date: { gte: start, lt: end } },
+    },
+    select: { studentId: true },
+  });
+  const recordsByStudent = new Map<string, number>();
+  for (const row of records) {
+    recordsByStudent.set(row.studentId, (recordsByStudent.get(row.studentId) ?? 0) + 1);
+  }
+  const presentIds = [...recordsByStudent.keys()];
+  const roster = studentIds.length;
+  const pct = Math.round((records.length / (roster * sessionCount)) * 1000) / 10;
+  return {
+    sessions: sessionCount,
+    present: presentIds.length,
+    absent: roster - presentIds.length,
+    pct,
+    presentIds,
+    recordsByStudent,
+  };
+}
+
+export async function attendanceSnapshot(from: string, to: string, roster: number, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
   const sessions = await prisma.attendanceSession.findMany({
     where: { date: { gte: start, lt: end } },
     select: { date: true },
   });
   if (sessions.length === 0) {
-    return { present: null as number | null, absent: null as number | null, pct: null as number | null };
+    return {
+      present: null as number | null,
+      absent: null as number | null,
+      pct: null as number | null,
+      presentIds: [] as string[],
+    };
   }
 
   const daysWithSessions = new Set(sessions.map((s) => istYmd(s.date)));
@@ -178,11 +288,13 @@ async function attendanceSnapshot(from: string, to: string, roster: number, scop
   const present = Math.round(avgPresent);
   const absent = Math.max(0, roster - present);
   const pct = roster > 0 ? Math.round((avgPresent / roster) * 100) : null;
-  return { present, absent, pct };
+  const presentIds = [...new Set(records.map((row) => row.studentId))];
+  return { present, absent, pct, presentIds };
 }
 
-async function quizSnapshot(from: string, to: string, totalStudents: number, scope: StudentScope) {
+export async function quizSnapshot(from: string, to: string, presentIds: Set<string>, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
+  const eligible = presentIds.size;
   const attempts = await prisma.quizAttempt.findMany({
     where: {
       isAuthoritative: true,
@@ -195,19 +307,20 @@ async function quizSnapshot(from: string, to: string, totalStudents: number, sco
     },
     select: { studentId: true, score: true, maxScore: true },
   });
-  if (attempts.length === 0) {
+  const amongPresent = attempts.filter((a) => presentIds.has(a.studentId));
+  if (amongPresent.length === 0) {
     const quizCount = await prisma.quiz.count({
       where: { scheduledDate: { gte: start, lt: end }, status: { in: ['published', 'closed'] } },
     });
     if (quizCount === 0) {
       return { participation: null as number | null, completed: null as number | null, avgPct: null as number | null };
     }
-    return { participation: totalStudents > 0 ? 0 : null, completed: 0, avgPct: null };
+    return { participation: eligible > 0 ? 0 : null, completed: 0, avgPct: null };
   }
-  const completedIds = new Set(attempts.map((a) => a.studentId));
+  const completedIds = new Set(amongPresent.map((a) => a.studentId));
   const completed = completedIds.size;
-  const participation = totalStudents > 0 ? Math.round((completed / totalStudents) * 100) : null;
-  const ratios = attempts.filter((a) => a.maxScore > 0).map((a) => a.score / a.maxScore);
+  const participation = eligible > 0 ? Math.round((completed / eligible) * 100) : null;
+  const ratios = amongPresent.filter((a) => a.maxScore > 0).map((a) => a.score / a.maxScore);
   const avgPct =
     ratios.length > 0 ? Math.round((ratios.reduce((s, n) => s + n, 0) / ratios.length) * 100) : null;
   return { participation, completed, avgPct };
@@ -262,17 +375,22 @@ async function activitySnapshot(from: string, to: string, scope: StudentScope, g
   return { value: Math.round((scored / eligible) * 100), scored, eligible };
 }
 
-async function reflectionSnapshot(from: string, to: string, roster: number, scope: StudentScope) {
+async function reflectionSnapshot(from: string, to: string, presentIds: Set<string>, scope: StudentScope) {
   const { start, end } = inclusiveDbBounds(from, to);
   const reflections = await prisma.reflection.findMany({
     where: { scheduledDate: { gte: start, lt: end }, status: { in: ['published', 'closed'] } },
     select: { id: true },
   });
   if (reflections.length === 0) return null;
+  const presentList = [...presentIds];
   const count = await prisma.reflectionSubmission.count({
-    where: { reflectionId: { in: reflections.map((r) => r.id) }, student: scope },
+    where: {
+      reflectionId: { in: reflections.map((r) => r.id) },
+      student: scope,
+      studentId: { in: presentList },
+    },
   });
-  return { count, eligible: roster * reflections.length };
+  return { count, eligible: presentIds.size * reflections.length };
 }
 
 async function leaderboardSnippets(to: string, studentCreatedBefore: Date, groupId?: string) {
@@ -286,6 +404,7 @@ async function leaderboardSnippets(to: string, studentCreatedBefore: Date, group
       studentId: r.studentId,
       fullName: r.fullName,
       groupName: r.groupName,
+      total: r.total,
       score: r.score,
     })),
   );
@@ -294,7 +413,9 @@ async function leaderboardSnippets(to: string, studentCreatedBefore: Date, group
       groupId: r.groupId,
       groupName: r.groupName,
       members: r.memberCount,
+      total: r.total,
       score: r.score,
+      percentage: r.percentage,
     })),
   );
   return { individualRows, groupRows };
@@ -356,7 +477,9 @@ export function dashboardExportSheets(payload: DashboardPayload) {
         rank: row.rank,
         group: row.groupName,
         members: row.members,
-        totalScore: row.score,
+        total: row.total,
+        score: row.score,
+        percentage: row.percentage ?? '',
       })),
     },
     {
@@ -365,7 +488,8 @@ export function dashboardExportSheets(payload: DashboardPayload) {
         rank: row.rank,
         student: row.fullName,
         group: row.groupName ?? '',
-        totalScore: row.score,
+        total: row.total,
+        score: row.score,
       })),
     },
   ];
@@ -375,8 +499,10 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
   const registered = registeredScope(groupId);
   const instant = inclusiveInstantBounds(from, to);
   const active = { ...activeScope(groupId), createdAt: { lt: instant.end } };
+  const prev = previousWindow(from, to);
+  const prevActive = { ...activeScope(groupId), createdAt: { lt: inclusiveInstantBounds(prev.from, prev.to).end } };
 
-  const [totalStudents, newRegistrations, activeRoster, boards] = await Promise.all([
+  const [totalStudents, newRegistrations, activeRoster, prevRoster, boards] = await Promise.all([
     prisma.student.count({
       where: { ...registered, createdAt: { lt: instant.end } },
     }),
@@ -384,14 +510,19 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
       where: { ...registered, createdAt: { gte: instant.start, lt: instant.end } },
     }),
     prisma.student.count({ where: active }),
+    prisma.student.count({ where: prevActive }),
     leaderboardSnippets(to, instant.end, groupId),
   ]);
 
-  const [attendanceNow, quizNow, activitiesNow, reflectionsNow] = await Promise.all([
+  const [attendanceNow, attendancePrev, activitiesNow] = await Promise.all([
     attendanceSnapshot(from, to, activeRoster, active),
-    quizSnapshot(from, to, activeRoster, active),
+    attendanceSnapshot(prev.from, prev.to, prevRoster, prevActive),
     activitySnapshot(from, to, active, groupId),
-    reflectionSnapshot(from, to, activeRoster, active),
+  ]);
+  const presentIds = new Set(attendanceNow.presentIds);
+  const [quizNow, reflectionsNow] = await Promise.all([
+    quizSnapshot(from, to, presentIds, active),
+    reflectionSnapshot(from, to, presentIds, active),
   ]);
 
   return {
@@ -403,13 +534,13 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
     kpis: {
       totalStudents,
       newRegistrations,
-      present: metric(attendanceNow.present),
-      absent: metric(attendanceNow.absent),
-      attendancePct: metric(attendanceNow.pct),
+      present: trendFrom(attendanceNow.present, attendancePrev.present),
+      absent: trendFrom(attendanceNow.absent, attendancePrev.absent),
+      attendancePct: trendFrom(attendanceNow.pct, attendancePrev.pct),
       quizParticipation: {
         value: quizNow.participation,
         completed: quizNow.completed,
-        total: activeRoster,
+        total: presentIds.size,
       },
       avgQuizScore: metric(quizNow.avgPct),
       activitiesCompleted: {

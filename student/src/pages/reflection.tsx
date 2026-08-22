@@ -8,7 +8,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { formatDisplayDateTime, formatDisplayQuizWindow } from '@/lib/format-datetime';
+import { hasReflectionDraft } from '@/lib/reflection-drafts';
 import { cn } from '@/lib/utils';
 
 type ReflectionRow = {
@@ -26,6 +28,8 @@ type ReflectionRow = {
 const REFLECTION_ICONS = [BookOpen, PenLine, Sparkles] as const;
 
 export function ReflectionListPage() {
+  const { user } = useAuth();
+  const studentId = user?.role === 'student' ? user.id : null;
   const q = useQuery({
     queryKey: ['reflections-active'],
     queryFn: () => api<{ reflections: ReflectionRow[] }>('/api/reflections/active'),
@@ -86,7 +90,11 @@ export function ReflectionListPage() {
                   </Button>
                 ) : live ? (
                   <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
-                    <Link to={`/reflection/${row.id}`}>{row.submittedAt ? 'Continue' : 'Open reflection'}</Link>
+                    <Link to={`/reflection/${row.id}`}>
+                      {row.submittedAt || (studentId && hasReflectionDraft(studentId, row.id))
+                        ? 'Continue'
+                        : 'Open reflection'}
+                    </Link>
                   </Button>
                 ) : row.window === 'upcoming' ? (
                   <p className="w-full text-sm text-muted-foreground">

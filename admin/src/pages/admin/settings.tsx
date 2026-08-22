@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ShieldOff } from 'lucide-react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,6 +36,9 @@ type Settings = {
   registrationPolicySourceUrl: string | null;
   studentLeaderboardEnabled: boolean;
   studentGroupLeaderboardEnabled: boolean;
+  nonAdminLoginsFrozen: boolean;
+  inductionStartDate: string | null;
+  inductionEndDate: string | null;
 };
 
 const DEFAULT_POLICY_LABEL = 'Terms & Conditions';
@@ -145,6 +150,9 @@ function toForm(settings: Settings): SettingsForm {
     registrationPolicySourceUrl: settings.registrationPolicySourceUrl ?? null,
     studentLeaderboardEnabled: settings.studentLeaderboardEnabled ?? true,
     studentGroupLeaderboardEnabled: settings.studentGroupLeaderboardEnabled ?? true,
+    nonAdminLoginsFrozen: settings.nonAdminLoginsFrozen ?? false,
+    inductionStartDate: settings.inductionStartDate ?? null,
+    inductionEndDate: settings.inductionEndDate ?? null,
   };
 }
 
@@ -152,6 +160,10 @@ export function SettingsPage() {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [uploadingPolicy, setUploadingPolicy] = useState(false);
+  const [signOutAllOpen, setSignOutAllOpen] = useState(false);
+  const [freezeLogins, setFreezeLogins] = useState(false);
+  const [signOutPassword, setSignOutPassword] = useState('');
+  const [signOutAllBusy, setSignOutAllBusy] = useState(false);
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ settings: Settings }>('/api/admin/settings') });
   const files = useQuery({
     queryKey: ['chairman-files'],
@@ -187,8 +199,82 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description="Campus geofence, group defaults, student leaderboard, terms and conditions, and chairman video fallback." />
+      <PageHeader title="Settings" description="Induction dates, campus geofence, group defaults, student leaderboard, terms and conditions, and chairman video fallback." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Card className="md:col-span-2 xl:col-span-3">
+          <CardHeader>
+            <CardTitle>Induction period</CardTitle>
+            <CardDescription>
+              Locks custom date filters on Dashboard and Reports to this range. Leave both blank to allow the last 92 days.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4 sm:flex-row">
+              <Field className="sm:max-w-xs">
+                <FieldLabel htmlFor="induction-start">Start date</FieldLabel>
+                <Input
+                  id="induction-start"
+                  type="date"
+                  value={form.inductionStartDate ?? ''}
+                  onChange={(e) => set('inductionStartDate', e.target.value || null)}
+                />
+              </Field>
+              <Field className="sm:max-w-xs">
+                <FieldLabel htmlFor="induction-end">End date</FieldLabel>
+                <Input
+                  id="induction-end"
+                  type="date"
+                  value={form.inductionEndDate ?? ''}
+                  onChange={(e) => set('inductionEndDate', e.target.value || null)}
+                />
+              </Field>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <Card className="md:col-span-2 xl:col-span-3">
+          <CardHeader>
+            <CardTitle>Sessions</CardTitle>
+            <CardDescription>
+              Freeze non-admin logins, or sign everyone else out immediately. Administrators can always sign in.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            <Field orientation="horizontal" className="items-start sm:items-center">
+              <div className="min-w-0 flex-1">
+                <FieldLabel>Non-admin logins frozen</FieldLabel>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Students, mentors, and chairmen cannot sign in while this is on. Save settings to apply.
+                </p>
+              </div>
+              <Switch
+                checked={form.nonAdminLoginsFrozen}
+                onCheckedChange={(value) => set('nonAdminLoginsFrozen', value)}
+              />
+            </Field>
+            <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0 sm:max-w-xl">
+                <p className="font-medium">Sign out all</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Ends sessions for students, mentors, chairmen, and other admin devices. You stay signed in here. This
+                  requires your admin password.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
+                onClick={() => {
+                  setFreezeLogins(form.nonAdminLoginsFrozen);
+                  setSignOutPassword('');
+                  setSignOutAllOpen(true);
+                }}
+              >
+                <ShieldOff className="size-4" />
+                Sign out all
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
         <Card>
           <CardHeader>
             <CardTitle>Video</CardTitle>
@@ -479,6 +565,16 @@ export function SettingsPage() {
               toast.error('Enter highlight text for Terms & Conditions');
               return;
             }
+            const start = form.inductionStartDate || null;
+            const end = form.inductionEndDate || null;
+            if ((start && !end) || (!start && end)) {
+              toast.error('Set both induction start and end dates, or clear both');
+              return;
+            }
+            if (start && end && start > end) {
+              toast.error('Induction start date must be on or before the end date');
+              return;
+            }
             await api('/api/admin/settings', {
               method: 'PUT',
               body: JSON.stringify({
@@ -487,9 +583,12 @@ export function SettingsPage() {
                 campusLongitude,
                 registrationPolicyLabel: form.registrationPolicyLabel.trim(),
                 registrationPolicySourceUrl: policyUrl || null,
+                inductionStartDate: start,
+                inductionEndDate: end,
               }),
             });
             await qc.invalidateQueries({ queryKey: ['settings'] });
+            await qc.invalidateQueries({ queryKey: ['program-window'] });
             toast.success('Settings saved');
           } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Save failed');
@@ -501,6 +600,70 @@ export function SettingsPage() {
         {saving ? <Spinner data-icon="inline-start" /> : null}
         Save
       </Button>
+      <ConfirmDialog
+        open={signOutAllOpen}
+        onOpenChange={(open) => {
+          setSignOutAllOpen(open);
+          if (!open) {
+            setSignOutPassword('');
+            setFreezeLogins(false);
+          }
+        }}
+        title="Sign out everyone else?"
+        variant="destructive"
+        confirmLabel="Sign out all"
+        loading={signOutAllBusy}
+        requirePassword
+        passwordLabel="Your admin password"
+        passwordPlaceholder="Enter your admin password"
+        password={signOutPassword}
+        onPasswordChange={setSignOutPassword}
+        description={
+          <span className="flex flex-col gap-3">
+            <span>
+              This immediately ends sessions for students, mentors, chairmen, and other admin devices. You stay signed
+              in on this device. They can sign back in unless you also freeze logins.
+            </span>
+            <label className="flex items-start gap-2 text-sm font-normal text-current">
+              <Checkbox
+                checked={freezeLogins}
+                onCheckedChange={(checked) => setFreezeLogins(checked === true)}
+                className="mt-0.5"
+              />
+              <span>
+                Also freeze further logins. Students, mentors, and chairmen cannot sign in until an admin turns the
+                freeze off on this page. Administrators can always sign in.
+              </span>
+            </label>
+          </span>
+        }
+        onConfirm={async () => {
+          if (!signOutPassword.trim()) return;
+          setSignOutAllBusy(true);
+          try {
+            await api('/api/admin/emergency/sign-out-all', {
+              method: 'POST',
+              body: JSON.stringify({ freezeLogins, password: signOutPassword }),
+            });
+            toast.success(
+              freezeLogins
+                ? 'Everyone else was signed out. Non-admin logins are frozen.'
+                : 'Everyone else was signed out.',
+            );
+            setSignOutAllOpen(false);
+            setSignOutPassword('');
+            setFreezeLogins(false);
+            if (freezeLogins) {
+              set('nonAdminLoginsFrozen', true);
+              await qc.invalidateQueries({ queryKey: ['settings'] });
+            }
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Could not sign everyone out');
+          } finally {
+            setSignOutAllBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

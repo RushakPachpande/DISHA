@@ -80,6 +80,9 @@ const AdminsPage = lazy(() =>
 const MentorsPage = lazy(() =>
   import('@/pages/admin/mentors').then((m) => ({ default: m.MentorsPage })),
 );
+const ChairmenPage = lazy(() =>
+  import('@/pages/admin/chairmen').then((m) => ({ default: m.ChairmenPage })),
+);
 const ProfilePage = lazy(() =>
   import('@/pages/admin/profile').then((m) => ({ default: m.ProfilePage })),
 );
@@ -121,7 +124,7 @@ export default function App() {
               <Route
                 path="/admin/attendance/:id/display"
                 element={
-                  <RequireAdmin>
+                  <RequireAdmin adminOnly>
                     <AttendanceQrDisplayPage />
                   </RequireAdmin>
                 }
@@ -129,7 +132,7 @@ export default function App() {
               <Route
                 path="/admin/leaderboards/display"
                 element={
-                  <RequireAdmin>
+                  <RequireAdmin adminOnly>
                     <LeaderboardDisplayPage />
                   </RequireAdmin>
                 }
@@ -162,6 +165,7 @@ export default function App() {
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="admins" element={<AdminsPage />} />
                 <Route path="mentors" element={<MentorsPage />} />
+                <Route path="chairmen" element={<ChairmenPage />} />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="reattempt" element={<ReattemptPage />} />
                 {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}

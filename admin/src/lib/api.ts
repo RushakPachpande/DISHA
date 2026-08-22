@@ -70,7 +70,7 @@ async function rotateSession(): Promise<RotatedSession | null> {
       const res = await postRefresh();
       if (res.status === 204 || !res.ok) return null;
       const data = (await res.json()) as { token?: string; user?: { role?: string } };
-      if (!data.token || data.user?.role !== 'admin') return null;
+      if (!data.token || (data.user?.role !== 'admin' && data.user?.role !== 'chairman')) return null;
       setAccessToken(data.token);
       return { token: data.token, user: data.user };
     } catch {

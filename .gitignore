@@ -31,8 +31,5 @@ docker-api-build.log
 reference-apps
 reference-images
 prod-postgres
+to-do
 api/scripts/reset-student-passwords.ts
-
-# Production Postgres dumps (student PII) — keep outside the repo
-/induction_*.sql
-*.dump

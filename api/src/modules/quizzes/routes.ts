@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAdminOrChairman, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { quizResultsExport } from '../../lib/quiz-export.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
@@ -361,7 +361,7 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
   }
 });
 
-quizzesRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
+quizzesRouter.get('/', requireAuth, requireAdminOrChairman, async (_req, res, next) => {
   try {
     const quizzes = await prisma.quiz.findMany({
       include: { _count: { select: { questions: true, attempts: true } } },
