@@ -283,8 +283,19 @@ function BreakdownDialog({
         { key: 'attendance', label: 'Attendance', score: cell.components.attendance, weight: cell.weights.attendance },
         { key: 'activity', label: 'Activity', score: cell.components.activity, weight: cell.weights.activity },
         { key: 'reflection', label: 'Reflection', score: cell.components.reflection, weight: cell.weights.reflection },
-      ].filter((line) => line.weight > 0)
+      ]
     : [];
+
+  function scoreLabel(line: (typeof lines)[number]) {
+    if (line.score != null) return formatPct(line.score);
+    if (line.key === 'activity' && cell?.activityApplicable) return 'Pending';
+    return 'N/A';
+  }
+
+  function pointsLabel(line: (typeof lines)[number]) {
+    if (line.score == null) return line.key === 'activity' && cell?.activityApplicable ? 'Pending' : 'N/A';
+    return `${contribution(line.score, line.weight).toFixed(1)} pts`;
+  }
 
   return (
     <Dialog open={breakdown != null} onOpenChange={(open) => !open && onClose()}>
@@ -304,16 +315,14 @@ function BreakdownDialog({
                   <p className="text-xs text-muted-foreground">Weight {formatWeight(line.weight)}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-medium">{line.score == null ? '—' : formatPct(line.score)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {line.score == null ? '—' : `${contribution(line.score, line.weight).toFixed(1)} pts`}
-                  </p>
+                  <p className="font-medium">{scoreLabel(line)}</p>
+                  <p className="text-xs text-muted-foreground">{pointsLabel(line)}</p>
                 </div>
               </div>
             ))}
             <div className="flex items-center justify-between px-1 pt-1 font-medium">
               <span>Daily total</span>
-              <span>{cell.dailyScore == null ? '—' : formatPct(cell.dailyScore)}</span>
+              <span>{cell.dailyScore == null ? 'Pending' : formatPct(cell.dailyScore)}</span>
             </div>
           </div>
         ) : null}
@@ -356,7 +365,7 @@ export function GroupPerformanceHeatmap() {
             <span className="size-2.5 rounded-sm bg-destructive/40" /> Lagging &lt; 50%
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm bg-muted" /> Blank — incomplete day
+            <span className="size-2.5 rounded-sm bg-muted" /> Blank — N/A or Pending
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="flex size-4 items-center justify-center rounded-full bg-info/20 text-[10px] font-semibold text-info">
@@ -398,7 +407,7 @@ export function GroupPerformanceHeatmap() {
                   <TableCell className="sticky left-0 z-10 bg-card font-medium">{group.groupName}</TableCell>
                   {group.cells.map((cell, index) => {
                     const day = data.days[index];
-                    const clickable = cell.dailyScore != null && day;
+                    const clickable = Boolean(day);
                     return (
                       <TableCell key={cell.ymd} className="p-1 text-center">
                         <button

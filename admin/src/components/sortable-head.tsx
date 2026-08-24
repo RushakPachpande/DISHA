@@ -22,7 +22,7 @@ export function SortableHead<K extends string>({
     <TableHead className={className}>
       <button
         type="button"
-        className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+        className="inline-flex w-full items-center justify-center gap-1 font-medium hover:text-foreground"
         onClick={() => onSort(column)}
       >
         {label}

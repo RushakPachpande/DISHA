@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Download, Layers, Trophy, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { ReportsTabsList, navigateReportsTab } from '@/components/reports-tabs-nav';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
@@ -53,6 +54,8 @@ type Overview = {
     attendancePct: number;
     quizCount: number;
     totalScore: number;
+    overallTotal: number;
+    percentage: number | null;
     individualRank: number | string;
   }[];
   groups: {
@@ -123,10 +126,14 @@ const exportTypes = [
   ],
 ] as const;
 
-type SummarySort = 'name' | 'group' | 'attendance' | 'quizzes' | 'score' | 'rank';
+type SummarySort = 'name' | 'group' | 'attendance' | 'quizzes' | 'total' | 'score' | 'percentage' | 'rank';
 type GroupSort = 'rank' | 'name' | 'code' | 'members' | 'mentor' | 'total' | 'score' | 'percentage';
 type QuizSeriesSort = 'name' | 'date' | 'attempts' | 'avg';
 type ReportTab = 'overview' | 'students' | 'groups' | 'attendance' | 'quizzes';
+
+function isReportTab(value: string | null): value is ReportTab {
+  return value === 'overview' || value === 'students' || value === 'groups' || value === 'attendance' || value === 'quizzes';
+}
 
 const TAB_COPY: Record<ReportTab, { title: string; crumb: string; exportType: string; exportName: string }> = {
   overview: { title: 'Overview', crumb: 'Reports > Overview', exportType: 'students', exportName: 'students' },
@@ -141,7 +148,9 @@ const SUMMARY_SORT_OPTIONS: { value: SummarySort; label: string }[] = [
   { value: 'group', label: 'Group' },
   { value: 'attendance', label: 'Attendance' },
   { value: 'quizzes', label: 'Quizzes' },
+  { value: 'total', label: 'Total' },
   { value: 'score', label: 'Score' },
+  { value: 'percentage', label: 'Percentage' },
   { value: 'rank', label: 'Rank' },
 ];
 const GROUP_SORT_OPTIONS: { value: GroupSort; label: string }[] = [
@@ -212,7 +221,9 @@ function Donut({ present, absent }: { present: number; absent: number }) {
 
 export function ReportsPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<ReportTab>('overview');
+  const [params] = useSearchParams();
+  const rawTab = params.get('tab');
+  const tab: ReportTab = isReportTab(rawTab) ? rawTab : 'overview';
   const [timeline, setTimeline] = useState<TimelineValue>(todayRange);
   const [groupId, setGroupId] = useState('');
   const [q, setQ] = useState('');
@@ -264,7 +275,9 @@ export function ReportsPage() {
             group: (s) => s.group,
             attendance: (s) => s.attendancePct,
             quizzes: (s) => s.quizCount,
+            total: (s) => s.overallTotal,
             score: (s) => s.totalScore,
+            percentage: (s) => s.percentage,
             rank: (s) => s.individualRank,
           })
         : filteredStudents
@@ -365,16 +378,10 @@ export function ReportsPage() {
 
       <Tabs
         value={tab}
-        onValueChange={(value) => setTab(value as ReportTab)}
+        onValueChange={(value) => navigateReportsTab(navigate, value)}
         className="flex flex-col"
       >
-        <TabsList className="lg:grid lg:grid-cols-5">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="students">Student Report</TabsTrigger>
-          <TabsTrigger value="groups">Group Report</TabsTrigger>
-          <TabsTrigger value="attendance">Attendance Report</TabsTrigger>
-          <TabsTrigger value="quizzes">Quiz Report</TabsTrigger>
-        </TabsList>
+        <ReportsTabsList />
 
         <TabsContent value="overview" className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -496,7 +503,9 @@ export function ReportsPage() {
                             <SortableHead label="Group" column="group" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
                             <SortableHead label="Attendance" column="attendance" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
                             <SortableHead label="Quizzes" column="quizzes" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Total" column="total" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
                             <SortableHead label="Score" column="score" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
+                            <SortableHead label="Percentage" column="percentage" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
                             <SortableHead label="Rank" column="rank" sortBy={summarySort.sortBy} sortDir={summarySort.sortDir} onSort={summarySort.onSort} />
                           </TableRow>
                         </TableHeader>
@@ -514,7 +523,9 @@ export function ReportsPage() {
                                 {s.attendanceCount}/{s.sessionCount} ({s.attendancePct}%)
                               </TableCell>
                               <TableCell>{s.quizCount}</TableCell>
+                              <TableCell>{s.overallTotal}</TableCell>
                               <TableCell>{s.totalScore}</TableCell>
+                              <TableCell>{s.percentage == null ? '—' : `${s.percentage}%`}</TableCell>
                               <TableCell>{s.individualRank || '—'}</TableCell>
                             </TableRow>
                           ))}
@@ -529,7 +540,9 @@ export function ReportsPage() {
                           <p className="font-medium">{s.name || s.email}</p>
                           <p className="text-xs text-muted-foreground">{s.group || 'No group'}</p>
                         </div>
-                        <p className="font-semibold">{s.totalScore}</p>
+                        <p className="font-semibold">
+                          {s.percentage == null ? s.totalScore : `${s.percentage}%`}
+                        </p>
                       </div>
                     </RecordCard>
                   ))}

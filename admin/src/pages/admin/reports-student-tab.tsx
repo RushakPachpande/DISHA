@@ -31,6 +31,7 @@ export type StudentReportRow = {
   periodQuizScore: number | null;
   overallScore: number;
   overallTotal: number;
+  percentage: number | null;
   rank: number | null;
   presentInRange: boolean;
   isNewInRange: boolean;
@@ -62,6 +63,8 @@ type StudentSort =
   | 'attendance'
   | 'quiz'
   | 'score'
+  | 'total'
+  | 'percentage'
   | 'rank';
 
 function studentPath(from: string, to: string, groupId: string, mentorId: string) {
@@ -145,6 +148,8 @@ export function ReportsStudentTab({
             attendance: (s) => s.attendancePct,
             quiz: (s) => s.periodQuizScore,
             score: (s) => s.overallScore,
+            total: (s) => s.overallTotal,
+            percentage: (s) => s.percentage,
             rank: (s) => s.rank,
           })
         : filtered,
@@ -293,7 +298,9 @@ export function ReportsStudentTab({
                       <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Attendance %" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Quiz score" column="quiz" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Overall Score" column="score" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Total" column="total" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Score" column="score" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Percentage" column="percentage" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Rank" column="rank" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                     </TableRow>
                   </TableHeader>
@@ -314,7 +321,9 @@ export function ReportsStudentTab({
                           {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
                         </TableCell>
                         <TableCell>{s.periodQuizScore ?? '—'}</TableCell>
+                        <TableCell>{s.overallTotal}</TableCell>
                         <TableCell className="font-medium">{s.overallScore}</TableCell>
+                        <TableCell>{s.percentage == null ? '—' : `${s.percentage}%`}</TableCell>
                         <TableCell>{s.rank ?? '—'}</TableCell>
                       </TableRow>
                     ))}
@@ -329,10 +338,10 @@ export function ReportsStudentTab({
                     <p className="font-medium">{s.name}</p>
                     <p className="text-xs text-primary">{s.groupName ?? 'Unassigned'}</p>
                   </div>
-                  <p className="font-semibold">{s.overallScore}</p>
+                  <p className="font-semibold">{s.percentage == null ? s.overallScore : `${s.percentage}%`}</p>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Rank {s.rank ?? '—'} · Quiz {s.periodQuizScore ?? '—'}
+                  Rank {s.rank ?? '—'} · {s.overallScore} / {s.overallTotal} · Quiz {s.periodQuizScore ?? '—'}
                 </p>
               </RecordCard>
             ))}

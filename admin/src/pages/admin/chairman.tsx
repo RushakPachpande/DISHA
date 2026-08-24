@@ -841,7 +841,7 @@ export function ChairmanPage() {
                         sortDir={mappingSort.sortDir}
                         onSort={mappingSort.onSort}
                       />
-                      <TableHead className="w-40 text-right">Actions</TableHead>
+                      <TableHead className="w-40">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

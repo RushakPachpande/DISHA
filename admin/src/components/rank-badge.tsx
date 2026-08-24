@@ -9,7 +9,7 @@ function rankChipClass(rank: number) {
 
 export function RankBadge({ rank }: { rank: number }) {
   return (
-    <span className={cn('flex size-7 items-center justify-center rounded-full text-xs font-bold', rankChipClass(rank))}>
+    <span className={cn('inline-flex size-7 items-center justify-center rounded-full text-xs font-bold', rankChipClass(rank))}>
       {rank}
     </span>
   );

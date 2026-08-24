@@ -6,10 +6,11 @@ type Props = {
   pageSize: number;
   total: number;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
+  hidePageSize?: boolean;
 };
 
-export function AdminPagination({ page, pageSize, total, onPageChange, onPageSizeChange }: Props) {
+export function AdminPagination({ page, pageSize, total, onPageChange, onPageSizeChange, hidePageSize }: Props) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
@@ -20,23 +21,25 @@ export function AdminPagination({ page, pageSize, total, onPageChange, onPageSiz
         Showing {from}–{to} of {total}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={String(pageSize)}
-          onValueChange={(value) => {
-            onPageSizeChange(Number(value));
-          }}
-        >
-          <SelectTrigger className="w-24">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="10">10</SelectItem>
-              <SelectItem value="20">20</SelectItem>
-              <SelectItem value="50">50</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        {hidePageSize ? null : (
+          <Select
+            value={String(pageSize)}
+            onValueChange={(value) => {
+              onPageSizeChange?.(Number(value));
+            }}
+          >
+            <SelectTrigger className="w-24">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="10">10</SelectItem>
+                <SelectItem value="20">20</SelectItem>
+                <SelectItem value="50">50</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        )}
         <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
           Previous
         </Button>

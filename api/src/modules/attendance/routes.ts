@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { getSettings } from '../../lib/settings.js';
@@ -308,6 +309,11 @@ attendanceRouter.put(
           source: 'admin',
         },
       });
+      const session = await prisma.attendanceSession.findUnique({
+        where: { id: sessionId },
+        select: { date: true },
+      });
+      scheduleDailyScoreRefresh(session?.date);
       res.json(result.roster);
     } catch (err) {
       next(err);
@@ -324,9 +330,11 @@ attendanceRouter.delete(
       assertDevMode();
       const record = await prisma.attendanceRecord.findFirst({
         where: { id: req.params.recordId, sessionId: req.params.id },
+        include: { session: { select: { date: true } } },
       });
       if (!record) throw new AppError(404, 'Attendance record not found');
       await prisma.attendanceRecord.delete({ where: { id: record.id } });
+      scheduleDailyScoreRefresh(record.session.date);
       res.json({ ok: true });
     } catch (err) {
       next(err);

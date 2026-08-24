@@ -567,7 +567,7 @@ export function QuizzesPage() {
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -610,7 +610,7 @@ export function QuizzesPage() {
                     <TableCell className="text-muted-foreground">
                       {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
                     </TableCell>
-                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       {quizRowActions(quiz)}
                     </TableCell>
                   </TableRow>

@@ -1,16 +1,18 @@
 import { prisma } from './prisma.js';
 import {
+  inclusiveDbBounds,
   inclusiveInstantBounds,
   previousWindow,
-  rangeAttendanceForStudents,
   registeredScope,
   trendFrom,
   type MetricTrend,
 } from './dashboard-reports.js';
 import { istDisplayDate, istInstantBounds, istYmd, shiftYmd, ymdDayBounds } from './ist-date.js';
+import { dayAttendanceMark, overallAttendanceRange, studentOverallDayStats, type DayMark } from './attendance-report-math.js';
+import { loadProgramWindow } from './settings.js';
 import { type AttendanceFilter } from './student-report.js';
 
-export type DayMark = 'P' | 'A' | null;
+export type { DayMark };
 
 export interface AttendanceReportStudent {
   studentId: string;
@@ -21,8 +23,8 @@ export interface AttendanceReportStudent {
   registeredAt: string;
   statusToday: 'present' | 'absent' | null;
   unmarkedOnTo: boolean;
-  presentSessions: number;
-  sessionCount: number;
+  daysPresent: number;
+  daysAbsent: number;
   attendancePct: number | null;
   last4: DayMark[];
 }
@@ -79,11 +81,6 @@ function displayName(fullName: string | null, email: string) {
   return fullName?.trim() || email;
 }
 
-function sessionPct(present: number, sessions: number) {
-  if (sessions <= 0) return null;
-  return Math.round((present / sessions) * 1000) / 10;
-}
-
 function dayPct(present: number, roster: number) {
   if (roster <= 0) return null;
   return Math.round((present / roster) * 100);
@@ -97,16 +94,7 @@ function daysInclusive(from: string, to: string) {
 
 function last4Ymds() {
   const today = istYmd();
-  return [shiftYmd(today, -3), shiftYmd(today, -2), shiftYmd(today, -1), today];
-}
-
-async function programDayNumber(to: string) {
-  const first = await prisma.attendanceSession.findFirst({
-    orderBy: { date: 'asc' },
-    select: { date: true },
-  });
-  if (!first) return null;
-  return daysInclusive(istYmd(first.date), to);
+  return [today, shiftYmd(today, -1), shiftYmd(today, -2), shiftYmd(today, -3)];
 }
 
 async function loadSessionsByDay(ymds: string[]) {
@@ -125,6 +113,39 @@ async function loadSessionsByDay(ymds: string[]) {
     map.get(ymd)?.push(session.id);
   }
   return map;
+}
+
+async function loadOverallDayMarks(from: string, to: string, studentIds: string[]) {
+  const { start, end } = inclusiveDbBounds(from, to);
+  const sessions = await prisma.attendanceSession.findMany({
+    where: { date: { gte: start, lt: end } },
+    select: { id: true, date: true },
+  });
+  const sessionYmds = [...new Set(sessions.map((s) => istYmd(s.date)))].sort();
+  const presentByStudent = new Map<string, Set<string>>();
+  if (sessions.length === 0 || studentIds.length === 0) {
+    return { sessionYmds, presentByStudent };
+  }
+  const records = await prisma.attendanceRecord.findMany({
+    where: {
+      status: 'present',
+      studentId: { in: studentIds },
+      sessionId: { in: sessions.map((s) => s.id) },
+    },
+    select: { studentId: true, sessionId: true },
+  });
+  const ymdBySession = new Map(sessions.map((s) => [s.id, istYmd(s.date)]));
+  for (const row of records) {
+    const ymd = ymdBySession.get(row.sessionId);
+    if (!ymd) continue;
+    let set = presentByStudent.get(row.studentId);
+    if (!set) {
+      set = new Set();
+      presentByStudent.set(row.studentId, set);
+    }
+    set.add(ymd);
+  }
+  return { sessionYmds, presentByStudent };
 }
 
 async function recordsForSessions(sessionIds: string[], studentIds: string[]) {
@@ -157,9 +178,14 @@ function dayMark(
   studentId: string,
   sessionsByDay: Map<string, string[]>,
   presentByDay: Map<string, Set<string>>,
+  registeredYmd: string,
 ): DayMark {
-  if ((sessionsByDay.get(ymd) ?? []).length === 0) return null;
-  return presentByDay.get(ymd)?.has(studentId) ? 'P' : 'A';
+  return dayAttendanceMark(
+    ymd,
+    registeredYmd,
+    (sessionsByDay.get(ymd) ?? []).length > 0,
+    presentByDay.get(ymd)?.has(studentId) ?? false,
+  );
 }
 
 function rankGroups(rows: Omit<AttendanceReportGroup, 'rank'>[]): AttendanceReportGroup[] {
@@ -191,7 +217,7 @@ function studentExportRow(row: AttendanceReportStudent, last4Days: { ymd: string
   const last4: Record<string, string> = {};
   last4Days.forEach((day, index) => {
     const mark = row.last4[index];
-    last4[`last4 ${day.label}`] = mark ?? '';
+    last4[`last4 ${day.label}`] = mark === 'NR' ? 'Not registered' : mark ?? '';
   });
   return {
     name: row.name,
@@ -200,8 +226,8 @@ function studentExportRow(row: AttendanceReportStudent, last4Days: { ymd: string
     registrationDate: row.registeredAt,
     statusToday: row.statusToday ?? '',
     attendancePct: row.attendancePct ?? '',
-    daysPresent: row.presentSessions,
-    daysAbsent: row.sessionCount > 0 ? row.sessionCount - row.presentSessions : '',
+    daysPresent: row.daysPresent + row.daysAbsent > 0 ? row.daysPresent : '',
+    daysAbsent: row.daysPresent + row.daysAbsent > 0 ? row.daysAbsent : '',
     ...last4,
   };
 }
@@ -269,8 +295,9 @@ export async function loadAttendanceReport(query: AttendanceReportQuery): Promis
   const toDay = istInstantBounds(to);
   const prev = previousWindow(from, to);
   const last4 = last4Ymds();
+  const today = istYmd();
 
-  const [students, groups, dayNumber, newRegistrations] = await Promise.all([
+  const [students, groups, firstSession, newRegistrations, programWindow] = await Promise.all([
     prisma.student.findMany({
       where: { ...registered, createdAt: { lt: instant.end } },
       include: { group: { select: { id: true, name: true } } },
@@ -281,18 +308,25 @@ export async function loadAttendanceReport(query: AttendanceReportQuery): Promis
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
-    programDayNumber(to),
+    prisma.attendanceSession.findFirst({
+      orderBy: { date: 'asc' },
+      select: { date: true },
+    }),
     prisma.student.count({
       where: { ...registered, createdAt: { gte: toDay.start, lt: toDay.end } },
     }),
+    loadProgramWindow(),
   ]);
 
   const studentIds = students.map((s) => s.id);
+  const firstSessionYmd = firstSession ? istYmd(firstSession.date) : null;
+  const dayNumber = firstSessionYmd ? daysInclusive(firstSessionYmd, to) : null;
+  const overallRange = overallAttendanceRange(programWindow, firstSessionYmd, today);
   const sessionsByDay = await loadSessionsByDay([to, prev.to, ...last4]);
   const sessionIds = [...sessionsByDay.values()].flat();
-  const [records, attendanceRange] = await Promise.all([
+  const [records, overallDays] = await Promise.all([
     recordsForSessions(sessionIds, studentIds),
-    rangeAttendanceForStudents(from, to, studentIds),
+    loadOverallDayMarks(overallRange.from, overallRange.to, studentIds),
   ]);
 
   const toDaySets = daySets(sessionsByDay.get(to) ?? [], records);
@@ -315,8 +349,12 @@ export async function loadAttendanceReport(query: AttendanceReportQuery): Promis
   const prevPct = prevDaySets.hasSessions ? dayPct(prevPresent ?? 0, prevRoster) : null;
 
   const rows: AttendanceReportStudent[] = students.map((s) => {
-    const presentSessions = attendanceRange.recordsByStudent.get(s.id) ?? 0;
     const presentToday = toDaySets.presentIds.has(s.id);
+    const overall = studentOverallDayStats(
+      overallDays.sessionYmds,
+      overallDays.presentByStudent.get(s.id) ?? new Set(),
+      istYmd(s.createdAt),
+    );
     return {
       studentId: s.id,
       name: displayName(s.fullName, s.email),
@@ -326,10 +364,10 @@ export async function loadAttendanceReport(query: AttendanceReportQuery): Promis
       registeredAt: istDisplayDate(s.createdAt),
       statusToday: toDaySets.hasSessions ? (presentToday ? 'present' : 'absent') : null,
       unmarkedOnTo: toDaySets.hasSessions && !toDaySets.markedIds.has(s.id),
-      presentSessions,
-      sessionCount: attendanceRange.sessions,
-      attendancePct: sessionPct(presentSessions, attendanceRange.sessions),
-      last4: last4.map((ymd) => dayMark(ymd, s.id, sessionsByDay, presentByDay)),
+      daysPresent: overall.daysPresent,
+      daysAbsent: overall.daysAbsent,
+      attendancePct: overall.attendancePct,
+      last4: last4.map((ymd) => dayMark(ymd, s.id, sessionsByDay, presentByDay, istYmd(s.createdAt))),
     };
   });
 

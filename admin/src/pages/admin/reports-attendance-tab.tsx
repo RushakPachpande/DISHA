@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Clock, Download, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
+import { BarChart3, Clock, Download, FilterX, Search, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api } from '@/lib/api';
+import { shiftYmd, todayYmd } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 import { cn } from '@/lib/utils';
 import type { TimelineValue } from '@/components/filter-timeline';
@@ -24,7 +25,7 @@ type MetricTrend = {
   direction: 'up' | 'down' | 'flat' | null;
 };
 
-type DayMark = 'P' | 'A' | null;
+type DayMark = 'P' | 'A' | 'NR' | null;
 
 export type AttendanceReportStudent = {
   studentId: string;
@@ -35,8 +36,8 @@ export type AttendanceReportStudent = {
   registeredAt: string;
   statusToday: 'present' | 'absent' | null;
   unmarkedOnTo: boolean;
-  presentSessions: number;
-  sessionCount: number;
+  daysPresent: number;
+  daysAbsent: number;
   attendancePct: number | null;
   last4: DayMark[];
 };
@@ -98,7 +99,28 @@ function attendanceTone(pct: number | null) {
 function markClass(mark: DayMark) {
   if (mark === 'P') return 'bg-brand-green text-brand-green-foreground';
   if (mark === 'A') return 'bg-destructive text-destructive-foreground';
+  if (mark === 'NR') return 'border border-dashed border-muted-foreground/50 bg-transparent text-muted-foreground';
   return 'bg-muted text-muted-foreground';
+}
+
+function markLabel(mark: DayMark) {
+  if (mark === 'NR') return 'n/a';
+  return mark ?? '—';
+}
+
+function markTitle(mark: DayMark, name: string, label: string) {
+  const when = `${name} · ${label}`;
+  if (mark === 'NR') return `Not registered yet · ${when}`;
+  if (mark === 'A') return `Absent · ${when}`;
+  if (mark === 'P') return `Present · ${when}`;
+  return `No session · ${when}`;
+}
+
+function last4DayName(ymd: string, today = todayYmd()) {
+  if (ymd === today) return 'Today';
+  if (ymd === shiftYmd(today, -1)) return 'Yesterday';
+  if (ymd === shiftYmd(today, -2)) return '2 days ago';
+  return '3 days ago';
 }
 
 function filterRows(
@@ -158,8 +180,8 @@ export function ReportsAttendanceTab({
             registered: (s) => s.registeredAt,
             status: (s) => s.statusToday,
             attendance: (s) => s.attendancePct,
-            present: (s) => s.presentSessions,
-            absent: (s) => s.sessionCount - s.presentSessions,
+            present: (s) => s.daysPresent,
+            absent: (s) => s.daysAbsent,
           })
         : filtered,
     [filtered, sort.sortBy, sort.sortDir],
@@ -182,6 +204,14 @@ export function ReportsAttendanceTab({
       q: search.trim() || undefined,
     });
   }, [groupId, attendanceStatus, search, onExportExtra]);
+
+  const filtersActive = Boolean(search.trim() || groupId || attendanceStatus !== 'all');
+
+  function clearFilters() {
+    setSearch('');
+    onGroupId('');
+    setAttendanceStatus('all');
+  }
 
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, pages);
@@ -312,15 +342,18 @@ export function ReportsAttendanceTab({
         </Card>
       </div>
 
-      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-        <Input
-          className="sm:w-56"
-          placeholder="Search student..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="w-full pl-9"
+            placeholder="Search student..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
         <Select value={groupId || 'all'} onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}>
-          <SelectTrigger className="sm:w-44">
+          <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Groups" />
           </SelectTrigger>
           <SelectContent>
@@ -339,7 +372,7 @@ export function ReportsAttendanceTab({
           onValueChange={setAttendanceStatus}
           disabled={!d?.hasSessionsOnTo}
         >
-          <SelectTrigger className="sm:w-44">
+          <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Status" />
           </SelectTrigger>
           <SelectContent>
@@ -350,6 +383,18 @@ export function ReportsAttendanceTab({
             </SelectGroup>
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={!filtersActive}
+          aria-label="Clear filters"
+          title="Clear filters"
+          onClick={clearFilters}
+        >
+          <FilterX className="size-4" />
+        </Button>
       </div>
 
       <Card>
@@ -358,7 +403,8 @@ export function ReportsAttendanceTab({
             <CardTitle>Student Attendance ({sorted.length})</CardTitle>
             <p className="text-xs text-muted-foreground">
               Status for {asOf}
-              {d?.dayNumber ? ` (Day ${d.dayNumber})` : ''}. Overall % uses sessions in the selected range.
+              {d?.dayNumber ? ` (Day ${d.dayNumber})` : ''}. Overall % is days present out of all
+              induction session days through today.
             </p>
           </div>
           <Button size="sm" variant="outline" disabled={exporting} onClick={() => onExportTable(extra)}>
@@ -381,7 +427,9 @@ export function ReportsAttendanceTab({
                       <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <TableHead>Last 4 Days</TableHead>
+                      <TableHead>
+                        Last 4 Days
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -415,8 +463,8 @@ export function ReportsAttendanceTab({
                         <TableCell className={cn('font-medium', attendanceTone(s.attendancePct))}>
                           {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
                         </TableCell>
-                        <TableCell>{s.sessionCount > 0 ? s.presentSessions : '—'}</TableCell>
-                        <TableCell>{s.sessionCount > 0 ? s.sessionCount - s.presentSessions : '—'}</TableCell>
+                        <TableCell>{s.attendancePct == null ? '—' : s.daysPresent}</TableCell>
+                        <TableCell>{s.attendancePct == null ? '—' : s.daysAbsent}</TableCell>
                         <TableCell>
                           <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
                         </TableCell>
@@ -486,18 +534,23 @@ function ExceptionList({
 function Last4Marks({ marks, days }: { marks: DayMark[]; days: { ymd: string; label: string }[] }) {
   return (
     <div className="flex gap-1">
-      {marks.map((mark, index) => (
-        <span
-          key={days[index]?.ymd ?? index}
-          title={days[index]?.label ?? ''}
-          className={cn(
-            'inline-flex size-6 items-center justify-center rounded-full text-[10px] font-semibold',
-            markClass(mark),
-          )}
-        >
-          {mark ?? '—'}
-        </span>
-      ))}
+      {marks.map((mark, index) => {
+        const day = days[index];
+        const name = day ? last4DayName(day.ymd) : '';
+        return (
+          <span
+            key={day?.ymd ?? index}
+            title={day ? markTitle(mark, name, day.label) : ''}
+            className={cn(
+              'inline-flex size-6 items-center justify-center rounded-full font-semibold',
+              mark === 'NR' ? 'text-[8px]' : 'text-[10px]',
+              markClass(mark),
+            )}
+          >
+            {markLabel(mark)}
+          </span>
+        );
+      })}
     </div>
   );
 }

@@ -133,7 +133,9 @@ function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
             <SidebarMenu>
               {g.items.map((item) => {
                 const Icon = item.icon;
-                const active = item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to);
+                const active = item.end
+                  ? loc.pathname === item.to
+                  : loc.pathname === item.to || loc.pathname.startsWith(`${item.to}/`);
                 const danger = 'danger' in item && item.danger;
                 return (
                   <SidebarMenuItem key={item.to}>

@@ -528,7 +528,7 @@ export function StudentsPage() {
                       onSort={onSort}
                     />
                   ) : null}
-                  {col('actions') ? <TableHead className="w-28 text-right">Actions</TableHead> : null}
+                  {col('actions') ? <TableHead className="w-28">Actions</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>

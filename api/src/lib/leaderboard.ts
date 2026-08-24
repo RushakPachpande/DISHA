@@ -6,13 +6,29 @@ import {
   individualMax,
 } from './activity-caps.js';
 import { computeLiveScore } from './attempt-lifecycle.js';
+import { istYmd, ymdDayBounds } from './ist-date.js';
+import {
+  assignRanks,
+  overallAsOfEndOfDay,
+  rankGroupsByPercentage,
+  scorePercentage,
+  type OverallAsOf,
+} from './leaderboard-math.js';
 import { LEADERBOARD_ATTEMPT_STATUSES } from './resolve-quiz.js';
 
-type Ranked = { rank: number; score: number; [k: string]: unknown };
+export {
+  ALL_QUIZZES_ID,
+  assignRanks,
+  compareGroupsByPercentage,
+  groupMemberBoardPoints,
+  isAllQuizzesQuery,
+  overallAsOfEndOfDay,
+  rankGroupsByPercentage,
+  scorePercentage,
+} from './leaderboard-math.js';
+export type { OverallAsOf } from './leaderboard-math.js';
 
-export function assignRanks<T extends { score: number }>(rows: T[]): (T & { rank: number })[] {
-  return rows.map((row, index) => ({ ...row, rank: index + 1 }));
-}
+type Ranked = { rank: number; score: number; [k: string]: unknown };
 
 function displayName(fullName: string | null, email: string) {
   return fullName?.trim() || email;
@@ -66,26 +82,6 @@ function compareGroups<
   return a.groupId.localeCompare(b.groupId);
 }
 
-function compareGroupsByPercentage<
-  T extends {
-    attempted: boolean;
-    percentage: number | null;
-    tieBreakAt: number | null;
-    groupName: string;
-    groupId: string;
-  },
->(a: T, b: T) {
-  if (a.attempted !== b.attempted) return a.attempted ? -1 : 1;
-  const aPct = a.percentage ?? -1;
-  const bPct = b.percentage ?? -1;
-  if (bPct !== aPct) return bPct - aPct;
-  const bySubmissionTime = compareTieBreakAt(a.tieBreakAt, b.tieBreakAt);
-  if (bySubmissionTime !== 0) return bySubmissionTime;
-  const byName = a.groupName.localeCompare(b.groupName);
-  if (byName !== 0) return byName;
-  return a.groupId.localeCompare(b.groupId);
-}
-
 const submittedStatuses = ['submitted', 'auto_submitted'] as const;
 
 const attemptInclude = {
@@ -106,10 +102,19 @@ export async function publishedQuizCount() {
   return prisma.quiz.count({ where: { status: { in: ['published', 'closed'] } } });
 }
 
+function quizQuestionMax(questions: { marks: number }[]) {
+  return questions.reduce((sum, q) => sum + q.marks, 0);
+}
+
 export async function latestDailyUpdate(quizId: string) {
+  return latestDailyUpdateForQuizzes([quizId]);
+}
+
+export async function latestDailyUpdateForQuizzes(quizIds: string[]) {
+  if (quizIds.length === 0) return null;
   const latest = await prisma.quizAttempt.findFirst({
     where: {
-      quizId,
+      quizId: { in: quizIds },
       isAuthoritative: true,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
     },
@@ -119,45 +124,125 @@ export async function latestDailyUpdate(quizId: string) {
   return latest?.submittedAt ?? latest?.updatedAt ?? null;
 }
 
-export async function dailyIndividual(quizId: string) {
-  const attempts = await prisma.quizAttempt.findMany({
+export async function publishedQuizzesOnDay(ymd = istYmd()) {
+  const { start, end } = ymdDayBounds(ymd);
+  return prisma.quiz.findMany({
     where: {
-      quizId,
+      status: { in: ['published', 'closed'] },
+      scheduledDate: { gte: start, lt: end },
+    },
+    select: {
+      id: true,
+      name: true,
+      countsForGroupLeaderboard: true,
+      dailyLeaderboardVisible: true,
+      dailyGroupLeaderboardVisible: true,
+      questions: { where: { active: true }, select: { marks: true } },
+    },
+    orderBy: { startsAt: 'asc' },
+  });
+}
+
+type DailyAttemptStudent = {
+  id: string;
+  fullName: string | null;
+  email: string;
+  groupId: string | null;
+  group: { name: string } | null;
+  specializationId: string | null;
+  specialization: { name: string } | null;
+};
+
+function dailyIndividualFromAttempts(
+  attempts: {
+    student: DailyAttemptStudent;
+    status: string;
+    score: number;
+    maxScore: number;
+    submittedAt: Date | null;
+    responses: { isCorrect: boolean; marks: number }[];
+  }[],
+  total: number,
+) {
+  const byStudent = new Map<
+    string,
+    {
+      student: DailyAttemptStudent;
+      score: number;
+      status: string;
+      tieBreakAt: number | null;
+    }
+  >();
+  for (const a of attempts) {
+    const s = a.student;
+    const existing = byStudent.get(s.id);
+    const nextScore = (existing?.score ?? 0) + attemptScore(a.status, a.score, a.responses);
+    const nextStatus =
+      a.status === 'in_progress' || existing?.status === 'in_progress' ? 'in_progress' : a.status;
+    byStudent.set(s.id, {
+      student: s,
+      score: nextScore,
+      status: nextStatus,
+      tieBreakAt: latestTieBreakAt([existing?.tieBreakAt ?? null, a.submittedAt?.getTime() ?? null]),
+    });
+  }
+  const rows = [...byStudent.values()].map(({ student: s, score, status, tieBreakAt }) => ({
+    studentId: s.id,
+    fullName: displayName(s.fullName, s.email),
+    email: s.email,
+    groupId: s.groupId,
+    groupName: s.group?.name ?? null,
+    specializationId: s.specializationId,
+    specializationName: s.specialization?.name ?? null,
+    score,
+    attempted: true,
+    tieBreakAt,
+    maxScore: total,
+    total,
+    percentage: scorePercentage(score, total),
+    status,
+  }));
+  rows.sort(compareIndividuals);
+  return assignRanks(rows);
+}
+
+async function dailyAttemptsForQuizIds(quizIds: string[]) {
+  if (quizIds.length === 0) return [];
+  return prisma.quizAttempt.findMany({
+    where: {
+      quizId: { in: quizIds },
       isAuthoritative: true,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
       student: { isActive: true, isGhost: false },
     },
     include: attemptInclude,
   });
-
-  const rows = attempts.map((a) => {
-    const s = a.student;
-    return {
-      studentId: s.id,
-      fullName: displayName(s.fullName, s.email),
-      email: s.email,
-      groupId: s.groupId,
-      groupName: s.group?.name ?? null,
-      specializationId: s.specializationId,
-      specializationName: s.specialization?.name ?? null,
-      score: attemptScore(a.status, a.score, a.responses),
-      attempted: true,
-      tieBreakAt: a.submittedAt?.getTime() ?? null,
-      maxScore: a.maxScore,
-      status: a.status,
-    };
-  });
-  rows.sort(compareIndividuals);
-  return assignRanks(rows);
 }
 
-export async function dailyGroup(quizId: string) {
+export async function dailyIndividual(quizId: string) {
   const quiz = await prisma.quiz.findUnique({
     where: { id: quizId },
-    select: { countsForGroupLeaderboard: true },
+    select: { questions: { where: { active: true }, select: { marks: true } } },
   });
-  if (quiz && !quiz.countsForGroupLeaderboard) return [];
-  const individuals = await dailyIndividual(quizId);
+  const total = quiz ? quizQuestionMax(quiz.questions) : 0;
+  const attempts = await dailyAttemptsForQuizIds([quizId]);
+  return dailyIndividualFromAttempts(attempts, total);
+}
+
+export async function dailyIndividualAll(ymd = istYmd()) {
+  const quizzes = await publishedQuizzesOnDay(ymd);
+  const total = quizzes.reduce((sum, q) => sum + quizQuestionMax(q.questions), 0);
+  const attempts = await dailyAttemptsForQuizIds(quizzes.map((q) => q.id));
+  return {
+    quizzes,
+    rows: dailyIndividualFromAttempts(attempts, total),
+  };
+}
+
+async function dailyGroupFromIndividuals(
+  individuals: Awaited<ReturnType<typeof dailyIndividual>>,
+  perMemberQuizMax: number,
+) {
   const groups = await prisma.group.findMany({
     where: { active: true },
     include: { _count: { select: { students: { where: { isActive: true, isGhost: false } } } } },
@@ -166,19 +251,47 @@ export async function dailyGroup(quizId: string) {
     .map((g) => {
       const members = individuals.filter((r) => r.groupId === g.id);
       const attemptedCount = members.length;
+      const score = members.reduce((sum, m) => sum + m.score, 0);
+      const total = g._count.students * perMemberQuizMax;
       return {
         groupId: g.id,
         groupName: g.name,
         memberCount: g._count.students,
         attemptedCount,
         attempted: attemptedCount > 0,
-        score: members.reduce((sum, m) => sum + m.score, 0),
+        score,
+        total,
+        percentage: scorePercentage(score, total),
         tieBreakAt: latestTieBreakAt(members.map((member) => member.tieBreakAt)),
       };
     })
     .filter((g) => g.attempted);
-  totals.sort(compareGroups);
-  return assignRanks(totals);
+  return rankGroupsByPercentage(totals);
+}
+
+export async function dailyGroup(quizId: string) {
+  const quiz = await prisma.quiz.findUnique({
+    where: { id: quizId },
+    select: {
+      countsForGroupLeaderboard: true,
+      questions: { where: { active: true }, select: { marks: true } },
+    },
+  });
+  if (quiz && !quiz.countsForGroupLeaderboard) return [];
+  const individuals = await dailyIndividual(quizId);
+  const quizMax = quiz ? quizQuestionMax(quiz.questions) : 0;
+  return dailyGroupFromIndividuals(individuals, quizMax);
+}
+
+export async function dailyGroupAll(ymd = istYmd()) {
+  const quizzes = await publishedQuizzesOnDay(ymd);
+  const groupQuizzes = quizzes.filter((q) => q.countsForGroupLeaderboard);
+  if (groupQuizzes.length === 0) return { quizzes, rows: [] as Awaited<ReturnType<typeof dailyGroup>> };
+  const perMemberQuizMax = groupQuizzes.reduce((sum, q) => sum + quizQuestionMax(q.questions), 0);
+  const attempts = await dailyAttemptsForQuizIds(groupQuizzes.map((q) => q.id));
+  const individuals = dailyIndividualFromAttempts(attempts, perMemberQuizMax);
+  const rows = await dailyGroupFromIndividuals(individuals, perMemberQuizMax);
+  return { quizzes, rows };
 }
 
 const OVERALL_TTL_MS = 30_000;
@@ -191,12 +304,9 @@ export function invalidateOverallIndividualCache() {
   overallIndividualCache = null;
 }
 
-export type OverallAsOf = {
-  eventEnd: Date;
-  eventStart?: Date;
-  studentCreatedBefore: Date;
-  groupId?: string;
-};
+export async function overallBoardsToday(groupId?: string) {
+  return overallBoardsAsOf(overallAsOfEndOfDay(istYmd(), groupId));
+}
 
 function eventDateFilter(asOf?: OverallAsOf) {
   if (!asOf) return undefined;
@@ -469,18 +579,15 @@ export async function overallBoardsAsOf(asOf: OverallAsOf) {
     loadAsOfMaxima(asOf),
   ]);
   const groups = await computeOverallGroup(individuals, asOf);
-  const individualsOut = individuals.map((row) => ({
-    ...row,
-    total: individualMaxTotal(row.groupId, maxima),
-  }));
-  const groupsOut = assignRanks(
-    groups
-      .map((row) => {
-        const total = groupMaxTotal(row.groupId, row.memberCount, maxima);
-        const percentage = total > 0 ? Math.round((row.score / total) * 100) : null;
-        return { ...row, total, percentage };
-      })
-      .sort(compareGroupsByPercentage),
+  const individualsOut = individuals.map((row) => {
+    const total = individualMaxTotal(row.groupId, maxima);
+    return { ...row, total, percentage: scorePercentage(row.score, total) };
+  });
+  const groupsOut = rankGroupsByPercentage(
+    groups.map((row) => {
+      const total = groupMaxTotal(row.groupId, row.memberCount, maxima);
+      return { ...row, total, percentage: scorePercentage(row.score, total) };
+    }),
   );
   return { individuals: individualsOut, groups: groupsOut };
 }

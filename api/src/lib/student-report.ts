@@ -1,5 +1,5 @@
 import { prisma } from './prisma.js';
-import { overallBoardsAsOf } from './leaderboard.js';
+import { overallAsOfEndOfDay, overallBoardsAsOf } from './leaderboard.js';
 import {
   activeScope,
   quizSnapshot,
@@ -28,6 +28,7 @@ export interface StudentReportRow {
   periodQuizScore: number | null;
   overallScore: number;
   overallTotal: number;
+  percentage: number | null;
   rank: number | null;
   presentInRange: boolean;
   isNewInRange: boolean;
@@ -126,6 +127,7 @@ function studentExportRow(row: StudentReportRow) {
     quizScore: row.periodQuizScore ?? '',
     overallScore: row.overallScore,
     overallTotal: row.overallTotal,
+    percentage: row.percentage ?? '',
     rank: row.rank ?? '',
   };
 }
@@ -176,7 +178,7 @@ export async function loadStudentReport(query: StudentReportQuery): Promise<Stud
     prisma.student.count({
       where: { ...registered, createdAt: { gte: instant.start, lt: instant.end } },
     }),
-    overallBoardsAsOf({ ...events, studentCreatedBefore: instant.end }),
+    overallBoardsAsOf(overallAsOfEndOfDay(to, groupId)),
     prisma.student.findMany({
       where: { ...registered, createdAt: { lt: instant.end } },
       include: { group: { include: { mentor: { select: { id: true, name: true } } } } },
@@ -232,6 +234,7 @@ export async function loadStudentReport(query: StudentReportQuery): Promise<Stud
       periodQuizScore: quizByStudent.get(s.id) ?? null,
       overallScore: board?.score ?? 0,
       overallTotal: board?.total ?? 0,
+      percentage: board?.percentage ?? null,
       rank: board?.rank ?? null,
       presentInRange: presentIds.has(s.id),
       isNewInRange: s.createdAt >= instant.start && s.createdAt < instant.end,

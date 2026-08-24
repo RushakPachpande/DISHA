@@ -1,5 +1,5 @@
 import { prisma } from './prisma.js';
-import { overallBoardsAsOf } from './leaderboard.js';
+import { overallAsOfEndOfDay, overallBoardsAsOf } from './leaderboard.js';
 import {
   inclusiveInstantBounds,
   rangeAttendanceForStudents,
@@ -19,6 +19,8 @@ export interface OverviewStudent {
   attendancePct: number;
   quizCount: number;
   totalScore: number;
+  overallTotal: number;
+  percentage: number | null;
   individualRank: number | string;
 }
 
@@ -80,11 +82,7 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
       },
       orderBy: { scheduledDate: 'asc' },
     }),
-    overallBoardsAsOf({
-      ...events,
-      studentCreatedBefore: instant.end,
-      groupId,
-    }),
+    overallBoardsAsOf(overallAsOfEndOfDay(to, groupId)),
     prisma.group.findMany({
       where: { ...(groupId ? { id: groupId } : {}), active: true },
       include: {
@@ -132,6 +130,8 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
       attendancePct: rangeSessions > 0 ? Math.round((s.attendanceRecords.length / rangeSessions) * 1000) / 10 : 0,
       quizCount: s.attempts.length,
       totalScore: board?.score ?? 0,
+      overallTotal: board?.total ?? 0,
+      percentage: board?.percentage ?? null,
       individualRank: board?.rank ?? '',
     };
   });

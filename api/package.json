@@ -9,6 +9,7 @@
     "build": "tsc",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
+    "test": "node --import tsx --test src/lib/daily-group-score.test.ts src/lib/leaderboard.test.ts src/lib/attendance-report.test.ts",
     "prisma:migrate": "prisma migrate dev && prisma generate",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:wipe:seed": "tsx prisma/seed.ts",

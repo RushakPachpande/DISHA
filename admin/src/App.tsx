@@ -71,6 +71,12 @@ const ChairmanPage = lazy(() =>
 const ReportsPage = lazy(() =>
   import('@/pages/admin/reports').then((m) => ({ default: m.ReportsPage })),
 );
+const ReportsGroupMatrixPage = lazy(() =>
+  import('@/pages/admin/reports-group-matrix').then((m) => ({ default: m.ReportsGroupMatrixPage })),
+);
+const ReportsGroupDetailPage = lazy(() =>
+  import('@/pages/admin/reports-group-detail').then((m) => ({ default: m.ReportsGroupDetailPage })),
+);
 const SettingsPage = lazy(() =>
   import('@/pages/admin/settings').then((m) => ({ default: m.SettingsPage })),
 );
@@ -161,6 +167,8 @@ export default function App() {
                 <Route path="activities/:id" element={<ActivityDetailPage />} />
                 <Route path="chairman" element={<ChairmanPage />} />
                 <Route path="leaderboards" element={<LeaderboardsPage />} />
+                <Route path="reports/group-matrix/:groupId" element={<ReportsGroupDetailPage />} />
+                <Route path="reports/group-matrix" element={<ReportsGroupMatrixPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="admins" element={<AdminsPage />} />

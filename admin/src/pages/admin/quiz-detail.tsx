@@ -896,7 +896,7 @@ export function QuizDetailPage() {
               <SortableHead label="Question" column="text" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
               <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
               <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -929,7 +929,7 @@ export function QuizDetailPage() {
                     {question.active ? 'active' : 'inactive'}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell>
                   <div className="flex justify-end gap-1">
                     <Button
                       size="icon"

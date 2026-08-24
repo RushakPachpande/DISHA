@@ -5,6 +5,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
@@ -112,6 +113,11 @@ async function markCompleteIfReady(submissionId: string, reflectionId: string) {
     where: { id: submissionId },
     data: { completedAt: new Date() },
   });
+  const reflection = await prisma.reflection.findUnique({
+    where: { id: reflectionId },
+    select: { scheduledDate: true },
+  });
+  scheduleDailyScoreRefresh(reflection?.scheduledDate);
   return true;
 }
 

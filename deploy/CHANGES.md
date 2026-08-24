@@ -1,4 +1,153 @@
-## 2026-08-22 — Induction date lock and heatmap scoring
+## 2026-08-24 — Overall attendance % uses all induction days
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Attendance % (Overall) is days present ÷ all session days from induction start through today
+- Late joiners are not marked Absent before they registered; those days still lower overall %
+
+---
+
+## 2026-08-24 — Attendance Report filter bar
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, env vars, or Prisma migration
+- Search field fills remaining width; Clear filters resets search, group, and status
+
+---
+
+## 2026-08-24 — Center table cell content
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Table headers and cell values now default to center alignment
+
+---
+
+## 2026-08-24 — Late registrants are not marked absent before joining
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Last 4 Days shows n/a (not registered) instead of A for days before a student’s registration date
+- Overall % still ignores those days
+
+---
+
+## 2026-08-24 — Last 4 Days shows today first
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Last 4 Days order is Today, Yesterday, then the two earlier days
+
+---
+
+## 2026-08-24 — Fix attendance report overall day counts
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Attendance % (Overall), Days Present, and Days Absent now use calendar days from induction start through today
+
+---
+
+## 2026-08-24 — Leaderboards default to Overall
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Leaderboards now open on Overall (All quizzes) instead of Daily
+- Choosing a specific quiz still switches to Daily
+
+---
+
+## 2026-08-24 — Group Matrix and Group Detail reports
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New tables `group_daily_performances` and `student_daily_performances`
+- Dashboard heatmap now reads the same persisted daily scores as Group Matrix
+- Weightage uses the four approved scenarios; missing activity marks show Pending, not 0%
+
+---
+
+## 2026-08-24 — Unify leaderboard score, total, and percentage
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Group boards rank by percentage; Total / Score / Percentage match the dashboard
+- Leaderboards Daily + All quizzes aggregates today’s quizzes (`quizId=all`); omitting `quizId` still auto-resolves one quiz for the student app
+- Reports overall Score / Rank are as-of the selected `to` date, same as the dashboard snippets
+
 
 **Apps affected:** api, admin
 
