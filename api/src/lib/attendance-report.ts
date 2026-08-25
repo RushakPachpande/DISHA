@@ -1,4 +1,5 @@
 import { prisma } from './prisma.js';
+import { AppError } from './errors.js';
 import {
   inclusiveDbBounds,
   inclusiveInstantBounds,
@@ -8,8 +9,16 @@ import {
   type MetricTrend,
 } from './dashboard-reports.js';
 import { istDisplayDate, istInstantBounds, istYmd, shiftYmd, ymdDayBounds } from './ist-date.js';
-import { dayAttendanceMark, overallAttendanceRange, studentOverallDayStats, type DayMark } from './attendance-report-math.js';
+import {
+  dayAttendanceMark,
+  overallAttendanceRange,
+  studentDayHistoryRows,
+  studentOverallDayStats,
+  type DayMark,
+  type HistoryMark,
+} from './attendance-report-math.js';
 import { loadProgramWindow } from './settings.js';
+import { realStudentWhere } from './real-student.js';
 import { type AttendanceFilter } from './student-report.js';
 
 export type { DayMark };
@@ -422,5 +431,62 @@ export async function loadAttendanceReport(query: AttendanceReportQuery): Promis
       })),
     students: rows,
     last4Days,
+  };
+}
+
+export interface AttendanceStudentHistoryDay {
+  ymd: string;
+  label: string;
+  weekday: string;
+  relative: 'Today' | 'Yesterday' | null;
+  isSunday: boolean;
+  hasSession: boolean;
+  mark: HistoryMark;
+}
+
+export interface AttendanceStudentHistory {
+  studentId: string;
+  name: string;
+  groupName: string | null;
+  registeredAt: string;
+  days: AttendanceStudentHistoryDay[];
+}
+
+export async function loadAttendanceStudentHistory(studentId: string): Promise<AttendanceStudentHistory> {
+  const student = await prisma.student.findFirst({
+    where: { id: studentId, ...realStudentWhere },
+    include: { group: { select: { name: true } } },
+  });
+  if (!student) throw new AppError(404, 'Student not found');
+
+  const today = istYmd();
+  const [firstSession, programWindow] = await Promise.all([
+    prisma.attendanceSession.findFirst({
+      orderBy: { date: 'asc' },
+      select: { date: true },
+    }),
+    loadProgramWindow(),
+  ]);
+  const firstSessionYmd = firstSession ? istYmd(firstSession.date) : null;
+  const range = overallAttendanceRange(programWindow, firstSessionYmd, today);
+  const overall = await loadOverallDayMarks(range.from, range.to, [student.id]);
+  const days = studentDayHistoryRows({
+    from: range.from,
+    to: range.to,
+    today,
+    registeredYmd: istYmd(student.createdAt),
+    sessionYmds: new Set(overall.sessionYmds),
+    presentYmds: overall.presentByStudent.get(student.id) ?? new Set(),
+  }).map((row) => ({
+    ...row,
+    label: istDisplayDate(ymdDayBounds(row.ymd).start),
+  }));
+
+  return {
+    studentId: student.id,
+    name: displayName(student.fullName, student.email),
+    groupName: student.group?.name ?? null,
+    registeredAt: istDisplayDate(student.createdAt),
+    days,
   };
 }

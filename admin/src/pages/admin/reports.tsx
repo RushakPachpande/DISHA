@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Download, Layers, Trophy, UserCheck, Users } from 'lucide-react';
+import { ClipboardList, Download, FilterX, Layers, Search, Trophy, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { FilterTimeline, todayRange, type TimelineValue } from '@/components/filter-timeline';
@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { ReportsOverviewGrid, ReportsOverviewGridSkeleton, type OverviewSections } from '@/components/reports-overview-grid';
 import { ReportsTabsList, navigateReportsTab } from '@/components/reports-tabs-nav';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
@@ -71,6 +72,7 @@ type Overview = {
     overallRank: number | string;
   }[];
   sessionCount: number;
+  sections: OverviewSections;
 };
 
 const exportTypes = [
@@ -384,6 +386,11 @@ export function ReportsPage() {
         <ReportsTabsList />
 
         <TabsContent value="overview" className="flex flex-col gap-4">
+          {overview.isPending && !d ? (
+            <ReportsOverviewGridSkeleton />
+          ) : d?.sections ? (
+            <ReportsOverviewGrid from={timeline.from} to={timeline.to} sections={d.sections} />
+          ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <KpiCard
               label="Total students"
@@ -482,8 +489,16 @@ export function ReportsPage() {
                 <CardTitle>Student summary</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input placeholder="Search students" value={q} onChange={(e) => setQ(e.target.value)} />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      className="w-full pl-9"
+                      placeholder="Search students"
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                    />
+                  </div>
                   <TableSortSelect
                     sortBy={summarySort.sortBy}
                     sortDir={summarySort.sortDir}
@@ -492,6 +507,18 @@ export function ReportsPage() {
                     onClear={() => summarySort.setSort('')}
                     options={SUMMARY_SORT_OPTIONS}
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    disabled={!q.trim()}
+                    aria-label="Clear filters"
+                    title="Clear filters"
+                    onClick={() => setQ('')}
+                  >
+                    <FilterX className="size-4" />
+                  </Button>
                 </div>
                 <ResponsiveRecordList
                   table={

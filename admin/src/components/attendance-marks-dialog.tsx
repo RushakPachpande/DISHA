@@ -27,6 +27,7 @@ interface RosterRow {
   studentId: string;
   studentName: string;
   groupName: string;
+  collegeName: string;
   status: 'present' | 'absent';
   scannedAt?: string | null;
   source?: 'qr' | 'admin' | null;
@@ -52,10 +53,24 @@ function groupLabel(name?: string | null) {
   return trimmed ? trimmed : 'No group';
 }
 
-function matchesQuery(name: string, groupName: string | null | undefined, q: string) {
+function collegeLabel(name?: string | null) {
+  const trimmed = name?.trim();
+  return trimmed ? trimmed : 'No college';
+}
+
+function matchesQuery(
+  name: string,
+  groupName: string | null | undefined,
+  collegeName: string | null | undefined,
+  q: string,
+) {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
-  return name.toLowerCase().includes(needle) || groupLabel(groupName).toLowerCase().includes(needle);
+  return (
+    name.toLowerCase().includes(needle) ||
+    groupLabel(groupName).toLowerCase().includes(needle) ||
+    collegeLabel(collegeName).toLowerCase().includes(needle)
+  );
 }
 
 function compareGroupThenName(
@@ -96,6 +111,7 @@ function buildRoster(marks: AttendanceMark[], absent: AbsentStudent[]): RosterRo
     studentId: mark.studentId ?? '',
     studentName: mark.studentName,
     groupName: groupLabel(mark.groupName),
+    collegeName: collegeLabel(mark.collegeName),
     status: 'present' as const,
     scannedAt: mark.scannedAt,
     source: mark.source ?? 'qr',
@@ -106,6 +122,7 @@ function buildRoster(marks: AttendanceMark[], absent: AbsentStudent[]): RosterRo
     studentId: student.id,
     studentName: student.studentName,
     groupName: groupLabel(student.groupName),
+    collegeName: collegeLabel(student.collegeName),
     status: 'absent' as const,
     scannedAt: student.scannedAt,
     source: student.source,
@@ -160,20 +177,26 @@ function RosterEmpty({ title, description }: { title: string; description: strin
 function StudentRow({
   name,
   groupName,
+  collegeName,
   trailing,
 }: {
   name: string;
   groupName?: string;
+  collegeName?: string;
   trailing: ReactNode;
 }) {
   const group = groupName || 'No group';
+  const college = collegeName || 'No college';
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-sm hover:bg-muted/50 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-sm hover:bg-muted/50 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1fr)_auto]">
       <span className="min-w-0 truncate font-medium" title={name}>
         {name}
       </span>
       <span className="min-w-0 truncate text-muted-foreground" title={group}>
         {group}
+      </span>
+      <span className="col-span-2 min-w-0 truncate text-muted-foreground sm:col-span-1" title={college}>
+        {college}
       </span>
       <span className="col-span-2 flex min-w-0 flex-wrap items-center justify-end gap-2 sm:col-span-1">
         {trailing}
@@ -201,6 +224,7 @@ function PresentMarksList({
           key={mark.id}
           name={mark.studentName}
           groupName={groupLabel(mark.groupName)}
+          collegeName={collegeLabel(mark.collegeName)}
           trailing={
             <>
               <SourceTrail source={mark.source} scannedAt={mark.scannedAt} />
@@ -245,6 +269,7 @@ function AbsentList({
           key={student.id}
           name={student.studentName}
           groupName={groupLabel(student.groupName)}
+          collegeName={collegeLabel(student.collegeName)}
           trailing={
             <>
               <SourceTrail source={student.source} scannedAt={student.scannedAt} />
@@ -281,6 +306,7 @@ function TotalList({
             key={row.key}
             name={row.studentName}
             groupName={row.groupName}
+            collegeName={row.collegeName}
             trailing={
               row.status === 'present' ? (
                 <>
@@ -366,15 +392,18 @@ export function AttendanceMarksDialog({
   const roster = useMemo(() => buildRoster(marks, absentStudents), [marks, absentStudents]);
   const searching = query.trim().length > 0;
   const filteredRoster = useMemo(
-    () => roster.filter((row) => matchesQuery(row.studentName, row.groupName, query)),
+    () => roster.filter((row) => matchesQuery(row.studentName, row.groupName, row.collegeName, query)),
     [roster, query],
   );
   const filteredMarks = useMemo(
-    () => marks.filter((mark) => matchesQuery(mark.studentName, mark.groupName, query)),
+    () => marks.filter((mark) => matchesQuery(mark.studentName, mark.groupName, mark.collegeName, query)),
     [marks, query],
   );
   const filteredAbsent = useMemo(
-    () => absentStudents.filter((student) => matchesQuery(student.studentName, student.groupName, query)),
+    () =>
+      absentStudents.filter((student) =>
+        matchesQuery(student.studentName, student.groupName, student.collegeName, query),
+      ),
     [absentStudents, query],
   );
 
@@ -440,7 +469,7 @@ export function AttendanceMarksDialog({
           }
         }}
       >
-        <DialogContent className="flex max-h-[min(90vh,42rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+        <DialogContent className="flex max-h-[min(90vh,42rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="border-b px-6 pt-6 pr-12 pb-4">
             <DialogTitle className="flex items-center gap-2">
               <Users className="size-5 text-muted-foreground" />
@@ -480,7 +509,7 @@ export function AttendanceMarksDialog({
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pr-9 pl-9"
-                placeholder="Search by name or group"
+                placeholder="Search by name, group, or college"
                 name="attendance-roster-search"
                 autoComplete="off"
                 autoCorrect="off"

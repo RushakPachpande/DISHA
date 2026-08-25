@@ -30,6 +30,7 @@ import {
   attendanceReportTableRows,
   filterAttendanceReportRows,
   loadAttendanceReport,
+  loadAttendanceStudentHistory,
 } from '../../lib/attendance-report.js';
 import {
   filterStudentReportRows,
@@ -576,6 +577,12 @@ reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, r
 
 reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
+    const studentId = parseDashboardGroupId(req.query.studentId);
+    if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
+    if (studentId) {
+      res.json(await loadAttendanceStudentHistory(studentId));
+      return;
+    }
     const q = await attendanceReportQuery(req.query as Record<string, unknown>);
     res.json(await loadAttendanceReport(q));
   } catch (err) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayAttendanceMark, overallAttendanceRange, studentOverallDayStats } from './attendance-report-math.js';
+import { dayAttendanceMark, overallAttendanceRange, studentDayHistoryRows, studentOverallDayStats } from './attendance-report-math.js';
 
 test('overall range uses induction start through today', () => {
   const range = overallAttendanceRange(
@@ -63,4 +63,54 @@ test('late registration uses NR instead of absent on earlier session days', () =
   assert.equal(dayAttendanceMark('2026-08-22', '2026-08-22', true, false), 'A');
   assert.equal(dayAttendanceMark('2026-08-22', '2026-08-22', true, true), 'P');
   assert.equal(dayAttendanceMark('2026-08-20', '2026-08-22', false, false), null);
+});
+
+test('day history is newest first with Today and Yesterday labels', () => {
+  const rows = studentDayHistoryRows({
+    from: '2026-08-22',
+    to: '2026-08-25',
+    today: '2026-08-25',
+    registeredYmd: '2026-08-24',
+    sessionYmds: new Set(['2026-08-24', '2026-08-25']),
+    presentYmds: new Set(['2026-08-25']),
+  });
+  assert.deepEqual(
+    rows.map((row) => [row.ymd, row.relative, row.mark]),
+    [
+      ['2026-08-25', 'Today', 'P'],
+      ['2026-08-24', 'Yesterday', 'A'],
+      ['2026-08-23', null, 'sunday'],
+      ['2026-08-22', null, null],
+    ],
+  );
+});
+
+test('Sunday with a session uses P A or NR instead of Off', () => {
+  const off = studentDayHistoryRows({
+    from: '2026-08-23',
+    to: '2026-08-23',
+    today: '2026-08-25',
+    registeredYmd: '2026-08-20',
+    sessionYmds: new Set(),
+    presentYmds: new Set(),
+  });
+  assert.equal(off[0]?.mark, 'sunday');
+  const present = studentDayHistoryRows({
+    from: '2026-08-23',
+    to: '2026-08-23',
+    today: '2026-08-25',
+    registeredYmd: '2026-08-20',
+    sessionYmds: new Set(['2026-08-23']),
+    presentYmds: new Set(['2026-08-23']),
+  });
+  assert.equal(present[0]?.mark, 'P');
+  const late = studentDayHistoryRows({
+    from: '2026-08-23',
+    to: '2026-08-23',
+    today: '2026-08-25',
+    registeredYmd: '2026-08-24',
+    sessionYmds: new Set(['2026-08-23']),
+    presentYmds: new Set(),
+  });
+  assert.equal(late[0]?.mark, 'NR');
 });

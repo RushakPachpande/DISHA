@@ -250,18 +250,18 @@ export function ActivitiesPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-50 flex-1">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="pl-8"
+            className="w-full pl-9"
             placeholder="Search activities…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-35">
+          <SelectTrigger className="w-full shrink-0 sm:w-40">
             <SelectValue placeholder="Type" />
           </SelectTrigger>
           <SelectContent>
@@ -271,7 +271,7 @@ export function ActivitiesPage() {
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-35">
+          <SelectTrigger className="w-full shrink-0 sm:w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -281,20 +281,22 @@ export function ActivitiesPage() {
             <SelectItem value="completed">Completed</SelectItem>
           </SelectContent>
         </Select>
-        {(typeFilter !== 'all' || statusFilter !== 'all' || q) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setQ('');
-              setTypeFilter('all');
-              setStatusFilter('all');
-            }}
-          >
-            <FilterX className="size-4" />
-            Clear
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={typeFilter === 'all' && statusFilter === 'all' && !q}
+          aria-label="Clear filters"
+          title="Clear filters"
+          onClick={() => {
+            setQ('');
+            setTypeFilter('all');
+            setStatusFilter('all');
+          }}
+        >
+          <FilterX className="size-4" />
+        </Button>
         <TableSortSelect
           sortBy={sortBy}
           sortDir={sortDir}

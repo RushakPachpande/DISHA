@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Clock, Download, FilterX, Search, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
+import { AttendanceDayHistoryDialog } from '@/components/attendance-day-history-dialog';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -160,6 +161,7 @@ export function ReportsAttendanceTab({
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [historyStudent, setHistoryStudent] = useState<{ id: string; name: string } | null>(null);
   const sort = useTableSort<AttendanceSort>();
 
   const q = useQuery({
@@ -434,7 +436,11 @@ export function ReportsAttendanceTab({
                   </TableHeader>
                   <TableBody>
                     {pageRows.map((s, index) => (
-                      <TableRow key={s.studentId}>
+                      <TableRow
+                        key={s.studentId}
+                        className="cursor-pointer"
+                        onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
+                      >
                         <TableCell>{(safePage - 1) * pageSize + index + 1}</TableCell>
                         <TableCell>
                           <div className="flex flex-col">
@@ -475,7 +481,10 @@ export function ReportsAttendanceTab({
               </div>
             }
             cards={pageRows.map((s) => (
-              <RecordCard key={s.studentId}>
+              <RecordCard
+                key={s.studentId}
+                onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{s.name}</p>
@@ -498,6 +507,11 @@ export function ReportsAttendanceTab({
           />
         </CardContent>
       </Card>
+      <AttendanceDayHistoryDialog
+        studentId={historyStudent?.id ?? null}
+        fallbackName={historyStudent?.name}
+        onClose={() => setHistoryStudent(null)}
+      />
     </div>
   );
 }

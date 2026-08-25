@@ -1,3 +1,115 @@
+## 2026-08-25 — CORS allows every app origin listed in env
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new env vars and no Prisma migration
+- `CORS_ORIGIN`, `STUDENT_APP_URL`, and `ADMIN_APP_URL` are all treated as allowed browser origins
+- Localhost entries also allow `127.0.0.1`, `[::1]`, and every LAN IP on the same port (http and https for Vite 5173/5174)
+
+---
+
+## 2026-08-25 — Show college on attendance roster and session export
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Attendance roster lists college next to group; Excel/CSV session export adds a `college` column
+
+---
+
+## 2026-08-25 — Attendance Report day-wise student dialog
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- `GET /api/reports/attendance?studentId=<uuid>` returns day-wise P/A from induction start through today
+
+---
+
+## 2026-08-25 — Overview Student Report lists all students
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Student Report snapshot on Overview shows the full ranked student list in an inner-scroll table (same pattern as Attendance Report group summary)
+
+---
+
+
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Reports tabs wrap in 2/3 columns on narrow widths so labels no longer overlap
+
+---
+
+## 2026-08-24 — Reports overview 2x2 snapshots
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Overview adds Student / Quiz / Reflection / Activity snapshot cards; quiz, reflection, and activity show a not-conducted message when none exist in the date filter
+- No env vars or Prisma migration
+
+---
+
+
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, env vars, or Prisma migration
+- Search fields fill remaining width; Clear filters (FilterX) is on list pages with search + filters
+
+---
+
 ## 2026-08-24 — Overall attendance % uses all induction days
 
 **Apps affected:** api, admin

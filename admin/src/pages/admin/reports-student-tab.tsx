@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Download, FilterX, Search } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
-import { todayRange, type TimelineValue } from '@/components/filter-timeline';
+import { type TimelineValue } from '@/components/filter-timeline';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { Button } from '@/components/ui/button';
@@ -102,7 +102,6 @@ function filterRows(
 
 export function ReportsStudentTab({
   timeline,
-  onTimeline,
   groupId,
   onGroupId,
   groups,
@@ -181,14 +180,17 @@ export function ReportsStudentTab({
     });
   }, [groupId, mentorId, registrationStatus, attendanceStatus, search, onExportExtra]);
 
-  function resetFilters() {
-    onTimeline(todayRange());
+  function clearFilters() {
     onGroupId('');
     setMentorId('');
     setRegistrationStatus('all');
     setAttendanceStatus('all');
     setSearch('');
   }
+
+  const filtersActive = Boolean(
+    search.trim() || groupId || mentorId || registrationStatus !== 'all' || attendanceStatus !== 'all',
+  );
 
   if (q.isPending && !d) {
     return (
@@ -201,15 +203,18 @@ export function ReportsStudentTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-        <Input
-          className="sm:w-56"
-          placeholder="Search student..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="w-full pl-9"
+            placeholder="Search student..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
         <Select value={groupId || 'all'} onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}>
-          <SelectTrigger className="sm:w-44">
+          <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Groups" />
           </SelectTrigger>
           <SelectContent>
@@ -224,7 +229,7 @@ export function ReportsStudentTab({
           </SelectContent>
         </Select>
         <Select value={mentorId || 'all'} onValueChange={(value) => setMentorId(value === 'all' ? '' : value)}>
-          <SelectTrigger className="sm:w-44">
+          <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Mentors" />
           </SelectTrigger>
           <SelectContent>
@@ -239,7 +244,7 @@ export function ReportsStudentTab({
           </SelectContent>
         </Select>
         <Select value={registrationStatus} onValueChange={setRegistrationStatus}>
-          <SelectTrigger className="sm:w-44">
+          <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="Registration" />
           </SelectTrigger>
           <SelectContent>
@@ -255,7 +260,7 @@ export function ReportsStudentTab({
           onValueChange={setAttendanceStatus}
           disabled={!d?.hasSessions}
         >
-          <SelectTrigger className="sm:w-44">
+          <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="Attendance" />
           </SelectTrigger>
           <SelectContent>
@@ -266,8 +271,17 @@ export function ReportsStudentTab({
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Button type="button" variant="ghost" onClick={resetFilters}>
-          Reset
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={!filtersActive}
+          aria-label="Clear filters"
+          title="Clear filters"
+          onClick={clearFilters}
+        >
+          <FilterX className="size-4" />
         </Button>
       </div>
 

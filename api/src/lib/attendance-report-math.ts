@@ -1,5 +1,19 @@
+import { istDateOnly, shiftYmd } from './ist-date.js';
+
 export type ProgramDateWindow = { start: string | null; end: string | null };
 export type DayMark = 'P' | 'A' | 'NR' | null;
+export type HistoryMark = DayMark | 'sunday';
+
+export interface StudentDayHistoryRow {
+  ymd: string;
+  weekday: string;
+  relative: 'Today' | 'Yesterday' | null;
+  isSunday: boolean;
+  hasSession: boolean;
+  mark: HistoryMark;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function dayPct(present: number, total: number) {
   if (total <= 0) return null;
@@ -50,4 +64,43 @@ export function dayAttendanceMark(
   if (!hasSessions) return null;
   if (ymd < registeredYmd) return 'NR';
   return present ? 'P' : 'A';
+}
+
+/** UTC Sunday for a YYYY-MM-DD stored as an IST calendar date. */
+export function isSundayYmd(ymd: string) {
+  return istDateOnly(ymd).getUTCDay() === 0;
+}
+
+/** One row per calendar day from `from` through `to`, newest first. */
+export function studentDayHistoryRows(opts: {
+  from: string;
+  to: string;
+  today: string;
+  registeredYmd: string;
+  sessionYmds: Set<string>;
+  presentYmds: Set<string>;
+}): StudentDayHistoryRow[] {
+  const yesterday = shiftYmd(opts.today, -1);
+  const rows: StudentDayHistoryRow[] = [];
+  let ymd = opts.to;
+  while (ymd >= opts.from) {
+    const isSunday = isSundayYmd(ymd);
+    const hasSession = opts.sessionYmds.has(ymd);
+    const mark: HistoryMark =
+      isSunday && !hasSession
+        ? 'sunday'
+        : dayAttendanceMark(ymd, opts.registeredYmd, hasSession, opts.presentYmds.has(ymd));
+    const weekday = WEEKDAYS[istDateOnly(ymd).getUTCDay()] ?? '';
+    rows.push({
+      ymd,
+      weekday,
+      relative: ymd === opts.today ? 'Today' : ymd === yesterday ? 'Yesterday' : null,
+      isSunday,
+      hasSession,
+      mark,
+    });
+    if (ymd === opts.from) break;
+    ymd = shiftYmd(ymd, -1);
+  }
+  return rows;
 }

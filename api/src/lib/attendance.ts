@@ -254,6 +254,7 @@ const studentRosterSelect = {
   lastName: true,
   email: true,
   group: { select: { name: true, code: true } },
+  college: { select: { name: true } },
 } as const;
 
 export function serializeAttendanceMark(record: {
@@ -269,6 +270,7 @@ export function serializeAttendanceMark(record: {
     lastName: string | null;
     email: string;
     group?: { name: string; code: string } | null;
+    college?: { name: string } | null;
   };
 }) {
   return {
@@ -278,6 +280,7 @@ export function serializeAttendanceMark(record: {
     studentName: studentDisplayName(record.student),
     groupName: record.student.group?.name ?? '',
     groupCode: record.student.group?.code ?? '',
+    collegeName: record.student.college?.name ?? '',
     status: record.status ?? 'present',
     source: record.source ?? 'qr',
     markedByAdminName: record.markedByAdmin?.name ?? null,
@@ -356,6 +359,7 @@ async function loadAbsentStudents(sessionId: string, presentIds: string[]) {
         studentName: studentDisplayName(student),
         groupName: student.group?.name ?? '',
         groupCode: student.group?.code ?? '',
+        collegeName: student.college?.name ?? '',
         source: record?.source ?? null,
         scannedAt: record?.scannedAt ?? null,
         markedByAdminName: record?.markedByAdmin?.name ?? null,
@@ -465,7 +469,11 @@ export async function sessionAttendanceExport(sessionId: string) {
 
   const students = await prisma.student.findMany({
     where: realStudentWhere,
-    include: { attendanceRecords: { where: { sessionId: session.id } }, group: true },
+    include: {
+      attendanceRecords: { where: { sessionId: session.id } },
+      group: true,
+      college: true,
+    },
     orderBy: { fullName: 'asc' },
   });
   const sessionLabel = `${istDisplayDate(session.date)} - ${session.name}`;
@@ -476,6 +484,7 @@ export async function sessionAttendanceExport(sessionId: string) {
       name: student.fullName ?? '',
       email: student.email,
       group: student.group?.name ?? '',
+      college: student.college?.name ?? '',
       session: sessionLabel,
       status: present ? 'Present' : 'Absent',
       source: present ? (record?.source === 'admin' ? 'Admin' : 'QR') : record?.source === 'admin' ? 'Admin' : '',

@@ -1,7 +1,7 @@
 import os from 'os';
 import { env } from '../config/env.js';
 
-let cachedLanIp: string | null | undefined;
+let cachedLanIps: string[] | undefined;
 
 function parseIPv4(host: string): number[] | null {
   const parts = host.split('.');
@@ -11,9 +11,13 @@ function parseIPv4(host: string): number[] | null {
   return nums;
 }
 
+export function isLoopbackHost(host: string): boolean {
+  const lower = host.toLowerCase().replace(/^\[|\]$/g, '');
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1';
+}
+
 export function isPrivateHost(host: string): boolean {
-  const lower = host.toLowerCase();
-  if (lower === 'localhost') return true;
+  if (isLoopbackHost(host)) return true;
   const nums = parseIPv4(host);
   if (!nums) return false;
   const [a, b] = nums;
@@ -26,26 +30,28 @@ export function isPrivateHost(host: string): boolean {
 
 export function isLocalhostUrl(url: string): boolean {
   try {
-    const host = new URL(url).hostname.toLowerCase();
-    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+    return isLoopbackHost(new URL(url).hostname);
   } catch {
     return false;
   }
 }
 
-export function getLanIPv4(): string | null {
-  if (cachedLanIp !== undefined) return cachedLanIp;
-  const nets = os.networkInterfaces();
+export function getLanIPv4s(): string[] {
+  if (cachedLanIps !== undefined) return cachedLanIps;
   const candidates: string[] = [];
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name] ?? []) {
+  for (const addrs of Object.values(os.networkInterfaces())) {
+    for (const net of addrs ?? []) {
       if (net.family !== 'IPv4' || net.internal) continue;
-      if (!isPrivateHost(net.address)) continue;
+      if (!isPrivateHost(net.address) || isLoopbackHost(net.address)) continue;
       candidates.push(net.address);
     }
   }
-  cachedLanIp = candidates[0] ?? null;
-  return cachedLanIp;
+  cachedLanIps = [...new Set(candidates)];
+  return cachedLanIps;
+}
+
+export function getLanIPv4(): string | null {
+  return getLanIPv4s()[0] ?? null;
 }
 
 function resolveAppUrl(baseUrl: string, fallbackPort: number, lanProtocol?: 'http:' | 'https:'): string {

@@ -37,12 +37,162 @@ export interface OverviewGroup {
   overallRank: number | string;
 }
 
+export interface OverviewStudentTop {
+  name: string;
+  email: string;
+  group: string;
+  percentage: number | null;
+  individualRank: number | string;
+}
+
+export interface OverviewQuizItem {
+  id: string;
+  name: string;
+  date: string;
+  attempts: number;
+  avgScorePct: number;
+}
+
+export interface OverviewReflectionItem {
+  id: string;
+  title: string;
+  date: string;
+  completed: number;
+}
+
+export interface OverviewActivityItem {
+  id: string;
+  name: string;
+  type: string;
+  date: string;
+}
+
+export interface OverviewSections {
+  student: {
+    conducted: true;
+    students: number;
+    attendancePct: number | null;
+    present: number | null;
+    absent: number | null;
+    hasSessions: boolean;
+    rows: OverviewStudentTop[];
+  };
+  quiz: {
+    conducted: boolean;
+    count: number;
+    attempts: number;
+    avgScorePct: number;
+    items: OverviewQuizItem[];
+  };
+  reflection: {
+    conducted: boolean;
+    count: number;
+    completed: number;
+    eligible: number;
+    completionPct: number | null;
+    items: OverviewReflectionItem[];
+  };
+  activity: {
+    conducted: boolean;
+    count: number;
+    individualMarks: number;
+    groupMarks: number;
+    items: OverviewActivityItem[];
+  };
+}
+
+function rankSortValue(rank: number | string) {
+  const n = typeof rank === 'number' ? rank : Number(rank);
+  return Number.isFinite(n) && n > 0 ? n : Number.POSITIVE_INFINITY;
+}
+
+function round1(value: number) {
+  return Math.round(value * 10) / 10;
+}
+
+function meanAttemptPct(attempts: { score: number; maxScore: number }[]) {
+  if (attempts.length === 0) return 0;
+  const sum = attempts.reduce((n, a) => n + (a.maxScore > 0 ? a.score / a.maxScore : 0), 0);
+  return round1((sum / attempts.length) * 100);
+}
+
+function studentScope(groupId?: string) {
+  return groupId ? { ...realStudentWhere, groupId } : realStudentWhere;
+}
+
+function rankedStudents(rows: OverviewStudent[]): OverviewStudentTop[] {
+  return [...rows]
+    .sort((a, b) => rankSortValue(a.individualRank) - rankSortValue(b.individualRank))
+    .map((s) => ({
+      name: s.name,
+      email: s.email,
+      group: s.group,
+      percentage: s.percentage,
+      individualRank: s.individualRank,
+    }));
+}
+
+function quizItems(quizzes: { id: string; name: string; scheduledDate: Date; attempts: { score: number; maxScore: number }[] }[]) {
+  return quizzes.map((q) => ({
+    id: q.id,
+    name: q.name,
+    date: istYmd(q.scheduledDate),
+    attempts: q.attempts.length,
+    avgScorePct: meanAttemptPct(q.attempts),
+  }));
+}
+
+function reflectionSection(
+  reflections: { id: string; title: string; scheduledDate: Date; submissions: { studentId: string }[] }[],
+  eligible: number,
+): OverviewSections['reflection'] {
+  const completedIds = new Set(reflections.flatMap((r) => r.submissions.map((s) => s.studentId)));
+  return {
+    conducted: reflections.length > 0,
+    count: reflections.length,
+    completed: completedIds.size,
+    eligible,
+    completionPct: eligible > 0 ? round1((completedIds.size / eligible) * 100) : null,
+    items: reflections.slice(0, 4).map((r) => ({
+      id: r.id,
+      title: r.title,
+      date: istYmd(r.scheduledDate),
+      completed: r.submissions.length,
+    })),
+  };
+}
+
+function activitySection(
+  activities: {
+    id: string;
+    name: string;
+    type: string;
+    activityDate: Date;
+    individualScores: { id: string }[];
+    groupScores: { id: string }[];
+  }[],
+): OverviewSections['activity'] {
+  return {
+    conducted: activities.length > 0,
+    count: activities.length,
+    individualMarks: activities.reduce((n, a) => n + a.individualScores.length, 0),
+    groupMarks: activities.reduce((n, a) => n + a.groupScores.length, 0),
+    items: activities.slice(0, 4).map((a) => ({
+      id: a.id,
+      name: a.name,
+      type: a.type,
+      date: istYmd(a.activityDate),
+    })),
+  };
+}
+
 export async function loadReportsOverview(from: string, to: string, groupId?: string) {
   const instant = inclusiveInstantBounds(from, to);
   const events = reportEventWindow(from, to);
   const registered = registeredScope(groupId);
+  const scopedStudent = studentScope(groupId);
 
-  const [registeredCount, sessionRows, students, quizzes, boards, groups] = await Promise.all([
+  const [registeredCount, sessionRows, students, quizzes, reflections, activities, boards, groups] = await Promise.all([
     prisma.student.count({ where: { ...registered, createdAt: { lt: instant.end } } }),
     prisma.attendanceSession.findMany({
       where: { date: { gte: events.eventStart, lt: events.eventEnd } },
@@ -76,11 +226,35 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
           where: {
             isAuthoritative: true,
             status: { in: ['submitted', 'auto_submitted'] },
-            student: groupId ? { ...realStudentWhere, groupId } : realStudentWhere,
+            student: scopedStudent,
           },
         },
       },
       orderBy: { scheduledDate: 'asc' },
+    }),
+    prisma.reflection.findMany({
+      where: {
+        status: { in: ['published', 'closed'] },
+        scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
+      },
+      include: {
+        submissions: {
+          where: { completedAt: { not: null }, student: scopedStudent },
+          select: { studentId: true },
+        },
+      },
+      orderBy: { scheduledDate: 'asc' },
+    }),
+    prisma.activity.findMany({
+      where: {
+        status: { not: 'draft' },
+        activityDate: { gte: events.eventStart, lt: events.eventEnd },
+      },
+      include: {
+        individualScores: { where: { student: scopedStudent }, select: { id: true } },
+        groupScores: { where: groupId ? { groupId } : undefined, select: { id: true } },
+      },
+      orderBy: { activityDate: 'asc' },
     }),
     overallBoardsAsOf(overallAsOfEndOfDay(to, groupId)),
     prisma.group.findMany({
@@ -112,7 +286,6 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     todaySessions: sessionRows.map((s) => ({ name: s.name, present: s._count.records })),
   };
   const attendancePct = attendanceNow.pct;
-  const quizAttempts = quizzes.reduce((n, q) => n + q.attempts.length, 0);
   const rankById = new Map(boards.individuals.map((r) => [r.studentId, r]));
   const groupBoard = new Map(boards.groups.map((g) => [g.groupId, g]));
   const topIndividual = boards.individuals.find((r) => r.attempted) ?? null;
@@ -152,6 +325,10 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     };
   });
 
+  const quizSeries = quizItems(quizzes);
+  const quizAttempts = quizzes.reduce((n, q) => n + q.attempts.length, 0);
+  const hasSessions = rangeSessions > 0;
+
   return {
     from,
     to,
@@ -165,23 +342,7 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
       topIndividualName: topIndividual?.fullName ?? null,
     },
     attendance,
-    quizSeries: quizzes.map((q) => {
-      const avgPct =
-        q.attempts.length > 0
-          ? Math.round(
-              (q.attempts.reduce((s, a) => s + (a.maxScore > 0 ? a.score / a.maxScore : 0), 0) /
-                q.attempts.length) *
-                1000,
-            ) / 10
-          : 0;
-      return {
-        id: q.id,
-        name: q.name,
-        date: istYmd(q.scheduledDate),
-        attempts: q.attempts.length,
-        avgScorePct: avgPct,
-      };
-    }),
+    quizSeries,
     topGroups: boards.groups.slice(0, 8).map((g) => ({
       groupId: g.groupId,
       groupName: g.groupName,
@@ -192,5 +353,25 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     students: overviewStudents,
     groups: overviewGroups,
     sessionCount: rangeSessions,
+    sections: {
+      student: {
+        conducted: true as const,
+        students: registeredCount,
+        attendancePct,
+        present: hasSessions ? (attendanceNow.present ?? 0) : null,
+        absent: hasSessions ? (attendanceNow.absent ?? 0) : null,
+        hasSessions,
+        rows: rankedStudents(overviewStudents),
+      },
+      quiz: {
+        conducted: quizzes.length > 0,
+        count: quizzes.length,
+        attempts: quizAttempts,
+        avgScorePct: meanAttemptPct(quizzes.flatMap((q) => q.attempts)),
+        items: quizSeries.slice(0, 4),
+      },
+      reflection: reflectionSection(reflections, registeredCount),
+      activity: activitySection(activities),
+    },
   };
 }

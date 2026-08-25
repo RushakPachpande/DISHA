@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Download, Layers, Presentation, Search, Trophy, Users } from 'lucide-react';
+import { ClipboardList, Download, FilterX, Layers, Presentation, Search, Trophy, Users } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
@@ -820,11 +820,11 @@ export function LeaderboardsPage() {
 
           <Card>
             <CardContent className="flex flex-col gap-3 pt-4">
-              <div className="flex flex-col gap-2 lg:flex-row">
-                <div className="relative flex-1">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative min-w-0 flex-1">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    className="pl-9"
+                    className="w-full pl-9"
                     placeholder={
                       kind === 'individual'
                         ? 'Search student by name or email…'
@@ -837,7 +837,7 @@ export function LeaderboardsPage() {
                 {kind === 'individual' ? (
                   <>
                     <Select value={groupFilter} onValueChange={setGroupFilter}>
-                      <SelectTrigger className="lg:w-48">
+                      <SelectTrigger className="w-full shrink-0 sm:w-48">
                         <SelectValue placeholder="Group" />
                       </SelectTrigger>
                       <SelectContent>
@@ -853,7 +853,7 @@ export function LeaderboardsPage() {
                       </SelectContent>
                     </Select>
                     <Select value={specFilter} onValueChange={setSpecFilter}>
-                      <SelectTrigger className="lg:w-48">
+                      <SelectTrigger className="w-full shrink-0 sm:w-48">
                         <SelectValue placeholder="Specialization" />
                       </SelectTrigger>
                       <SelectContent>
@@ -870,6 +870,26 @@ export function LeaderboardsPage() {
                     </Select>
                   </>
                 ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  disabled={
+                    !search.trim() &&
+                    groupFilter === 'all' &&
+                    specFilter === 'all'
+                  }
+                  aria-label="Clear filters"
+                  title="Clear filters"
+                  onClick={() => {
+                    setSearch('');
+                    setGroupFilter('all');
+                    setSpecFilter('all');
+                  }}
+                >
+                  <FilterX className="size-4" />
+                </Button>
                 <TableSortSelect
                   sortBy={sortBy}
                   sortDir={sortDir}

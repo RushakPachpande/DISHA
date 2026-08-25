@@ -497,18 +497,18 @@ export function QuizzesPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-48 flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="pl-9"
+            className="w-full pl-9"
             placeholder="Search quizzes"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-full shrink-0 sm:w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -520,19 +520,21 @@ export function QuizzesPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        {filtersActive ? (
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Clear filters"
-            onClick={() => {
-              setQ('');
-              setStatusFilter('all');
-            }}
-          >
-            <FilterX className="size-4" />
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={!filtersActive}
+          aria-label="Clear filters"
+          title="Clear filters"
+          onClick={() => {
+            setQ('');
+            setStatusFilter('all');
+          }}
+        >
+          <FilterX className="size-4" />
+        </Button>
         <TableSortSelect
           sortBy={sortBy}
           sortDir={sortDir}
