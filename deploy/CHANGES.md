@@ -1,3 +1,18 @@
+## 2026-08-25 — Restore live Day-wise Group Performance heatmap
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new env vars and no Prisma migration
+- Dashboard heatmap scores attendance days live again (same behaviour as commit `654bb755`); it no longer depends on stored `GroupDailyPerformance` rows
+
+---
+
 ## 2026-08-25 — CORS allows every app origin listed in env
 
 **Apps affected:** api
