@@ -34,9 +34,9 @@ import {
 } from '../../lib/attendance-report.js';
 import {
   filterStudentReportRows,
+  loadStudentPerformanceHistory,
   loadStudentReport,
   parseAttendanceFilter,
-  parseRegistrationStatus,
   studentReportExportSheets,
   studentReportTableRows,
 } from '../../lib/student-report.js';
@@ -485,12 +485,8 @@ function studentReportQuery(query: Record<string, unknown>) {
   return dashboardQuery(query).then((base) => {
     const mentorId = parseDashboardMentorId(query.mentorId);
     if (mentorId === null) throw new AppError(400, 'mentorId must be a UUID');
-    const registrationStatus = parseRegistrationStatus(query.registrationStatus);
-    if (registrationStatus === null) throw new AppError(400, 'registrationStatus is invalid');
-    const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
-    if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
     const q = String(query.q ?? '').trim();
-    return { ...base, mentorId, registrationStatus, attendanceStatus, q };
+    return { ...base, mentorId, q };
   });
 }
 
@@ -568,6 +564,12 @@ reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, async (req, 
 
 reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
+    const studentId = parseDashboardGroupId(req.query.studentId);
+    if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
+    if (studentId) {
+      res.json(await loadStudentPerformanceHistory(studentId));
+      return;
+    }
     const q = await studentReportQuery(req.query as Record<string, unknown>);
     res.json(await loadStudentReport(q));
   } catch (err) {
@@ -663,12 +665,7 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
     } else if (type === 'student-report') {
       const filters = await studentReportQuery(query);
       const payload = await loadStudentReport(filters);
-      const filtered = filterStudentReportRows(payload.students, {
-        registrationStatus: filters.registrationStatus,
-        attendanceStatus: filters.attendanceStatus,
-        q: filters.q,
-        hasSessions: payload.hasSessions,
-      });
+      const filtered = filterStudentReportRows(payload.students, { q: filters.q });
       const sheets = studentReportExportSheets(payload, filtered);
       if (format === 'csv') {
         await sendTabularExport(res, studentReportTableRows(filtered), 'student-report', format);

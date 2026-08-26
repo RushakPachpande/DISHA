@@ -412,7 +412,8 @@ export function AttendanceMarksDialog({
       qc.invalidateQueries({ queryKey: ['att-status', sessionId] }),
       qc.invalidateQueries({ queryKey: ['att-status-roster', sessionId] }),
       qc.invalidateQueries({ queryKey: ['att-admin'] }),
-      qc.invalidateQueries({ queryKey: ['reports-overview'] }),
+      qc.invalidateQueries({ queryKey: ['reports-student'] }),
+      qc.invalidateQueries({ queryKey: ['reports-attendance'] }),
       qc.invalidateQueries({ queryKey: ['admin-dash'] }),
     ]);
   }

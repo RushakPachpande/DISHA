@@ -130,7 +130,8 @@ export function DevToolsPage() {
       toast.success(`Pruned ${data.result.target} (${formatDeleted(data.result.deleted)})`);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['admin-dash'] }),
-        qc.invalidateQueries({ queryKey: ['reports-overview'] }),
+        qc.invalidateQueries({ queryKey: ['reports-student'] }),
+        qc.invalidateQueries({ queryKey: ['reports-attendance'] }),
         qc.invalidateQueries({ queryKey: ['admin-lb'] }),
         qc.invalidateQueries({ queryKey: ['att-admin'] }),
         qc.invalidateQueries({ queryKey: ['att-status'] }),

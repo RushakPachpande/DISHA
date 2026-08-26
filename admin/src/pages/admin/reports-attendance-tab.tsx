@@ -287,35 +287,8 @@ export function ReportsAttendanceTab({
           <CardHeader className="shrink-0">
             <CardTitle>Group Attendance Summary</CardTitle>
           </CardHeader>
-          <CardContent className="h-80 min-h-0 overflow-auto">
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Rank</TableHead>
-                    <TableHead>Group</TableHead>
-                    <TableHead>Total Students</TableHead>
-                    <TableHead>Present</TableHead>
-                    <TableHead>Absent</TableHead>
-                    <TableHead>Attendance %</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(d?.groups ?? []).map((g) => (
-                    <TableRow key={g.groupId}>
-                      <TableCell>{g.rank}</TableCell>
-                      <TableCell className="text-primary">{g.groupName}</TableCell>
-                      <TableCell>{g.totalStudents}</TableCell>
-                      <TableCell>{g.present ?? '—'}</TableCell>
-                      <TableCell>{g.absent ?? '—'}</TableCell>
-                      <TableCell className={cn('font-medium', attendanceTone(g.attendancePct))}>
-                        {g.attendancePct == null ? '—' : `${g.attendancePct}%`}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+          <CardContent className="h-80 min-h-0">
+            <GroupAttendanceSummary groups={d?.groups ?? []} />
           </CardContent>
         </Card>
 
@@ -325,7 +298,9 @@ export function ReportsAttendanceTab({
           </CardHeader>
           <CardContent className="grid h-80 min-h-0 gap-4 sm:grid-cols-2">
             <ExceptionList
-              title={`Absent Today (${d?.absentToday.length ?? 0})`}
+              title="Absent Today"
+              count={d?.absentToday.length ?? 0}
+              tone="absent"
               rows={(d?.absentToday ?? []).map((row) => ({
                 id: row.studentId,
                 label: row.name,
@@ -333,11 +308,14 @@ export function ReportsAttendanceTab({
               }))}
             />
             <ExceptionList
-              title={`Attendance Below 75% (${d?.below75.length ?? 0})`}
+              title="Attendance Below 75%"
+              count={d?.below75.length ?? 0}
+              tone="low"
               rows={(d?.below75 ?? []).map((row) => ({
                 id: row.studentId,
                 label: row.name,
-                detail: `${row.groupName ?? 'Unassigned'}${row.attendancePct == null ? '' : ` · ${row.attendancePct}%`}`,
+                detail: row.groupName ?? 'Unassigned',
+                value: row.attendancePct == null ? undefined : `${row.attendancePct}%`,
               }))}
             />
           </CardContent>
@@ -516,27 +494,122 @@ export function ReportsAttendanceTab({
   );
 }
 
+function GroupAttendanceSummary({
+  groups,
+}: {
+  groups: AttendanceReportPayload['groups'];
+}) {
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-info/20 bg-info/5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-inherit px-3 py-2">
+        <p className="truncate text-sm font-medium">Groups</p>
+        <Badge variant="outline" className="shrink-0 border-info/30 bg-info/10 text-info tabular-nums normal-case">
+          {groups.length}
+        </Badge>
+      </div>
+      {groups.length === 0 ? (
+        <p className="flex flex-1 items-center justify-center px-3 text-sm text-muted-foreground">None</p>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto scrollbar-none">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">#</TableHead>
+                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2 text-left">Group</TableHead>
+                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">Present</TableHead>
+                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">Absent</TableHead>
+                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2 text-right">%</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groups.map((g) => (
+                <TableRow key={g.groupId} className="hover:bg-background/50">
+                  <TableCell className="px-2 py-2">
+                    <span className="inline-flex size-5 items-center justify-center rounded-md bg-background/80 text-[10px] font-medium text-muted-foreground tabular-nums">
+                      {g.rank}
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-2 py-2 text-left [&>div]:justify-start">
+                    <span className="block truncate text-sm font-medium leading-tight">{g.groupName}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {g.totalStudents} {g.totalStudents === 1 ? 'student' : 'students'}
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-2 py-2 text-sm font-medium tabular-nums text-brand-green">
+                    {g.present ?? '—'}
+                  </TableCell>
+                  <TableCell className="px-2 py-2 text-sm font-medium tabular-nums text-destructive">
+                    {g.absent ?? '—'}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      'px-2 py-2 text-right text-xs font-semibold tabular-nums',
+                      attendanceTone(g.attendancePct),
+                    )}
+                  >
+                    {g.attendancePct == null ? '—' : `${g.attendancePct}%`}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ExceptionList({
   title,
+  count,
+  tone,
   rows,
 }: {
   title: string;
-  rows: { id: string; label: string; detail: string }[];
+  count: number;
+  tone: 'absent' | 'low';
+  rows: { id: string; label: string; detail: string; value?: string }[];
 }) {
   return (
-    <div className="flex min-h-0 flex-col">
-      <p className="mb-2 shrink-0 text-sm font-medium">{title}</p>
+    <div
+      className={cn(
+        'flex min-h-0 flex-col overflow-hidden rounded-lg border',
+        tone === 'absent' ? 'border-destructive/20 bg-destructive/5' : 'border-warning/25 bg-warning-muted/40',
+      )}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-inherit px-3 py-2">
+        <p className="truncate text-sm font-medium">{title}</p>
+        <Badge
+          variant={tone === 'absent' ? 'outline' : 'warning'}
+          className={cn(
+            'shrink-0 tabular-nums normal-case',
+            tone === 'absent' && 'border-destructive/30 bg-destructive/10 text-destructive',
+          )}
+        >
+          {count}
+        </Badge>
+      </div>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">None</p>
+        <p className="flex flex-1 items-center justify-center px-3 text-sm text-muted-foreground">None</p>
       ) : (
-        <ol className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <ol className="min-h-0 flex-1 overflow-y-auto scrollbar-none">
           {rows.map((row, index) => (
-            <li key={row.id} className="flex gap-2 py-1 text-sm">
-              <span className="w-5 shrink-0 text-muted-foreground">{index + 1}.</span>
-              <span>
-                <span className="font-medium">{row.label}</span>
-                <span className="text-muted-foreground"> ({row.detail})</span>
+            <li
+              key={row.id}
+              className="flex items-start gap-2 border-b border-border/50 px-3 py-2 last:border-b-0"
+            >
+              <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-background/80 text-[10px] font-medium text-muted-foreground tabular-nums">
+                {index + 1}
               </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium leading-tight">{row.label}</span>
+                <span className="block truncate text-xs text-muted-foreground">{row.detail}</span>
+              </span>
+              {row.value ? (
+                <span className="shrink-0 text-xs font-semibold tabular-nums text-warning-muted-foreground">
+                  {row.value}
+                </span>
+              ) : null}
             </li>
           ))}
         </ol>

@@ -3,38 +3,39 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, FilterX, Search } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { type TimelineValue } from '@/components/filter-timeline';
+import { GroupMatrixCalcInfo, StatusBadge, formatMetric, type MetricCell, type ScoreStatus } from '@/components/group-matrix-calc-info';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
+import { StudentPerformanceHistoryDialog } from '@/components/student-performance-history-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api } from '@/lib/api';
 import { sortRecords } from '@/lib/sort-records';
-import { cn } from '@/lib/utils';
 
 export type StudentReportRow = {
   studentId: string;
-  name: string;
+  studentName: string;
   email: string;
   groupId: string | null;
   groupName: string | null;
   mentorId: string | null;
   mentorName: string | null;
   registeredAt: string;
-  attendancePresent: number;
-  attendanceSessions: number;
-  attendancePct: number | null;
-  periodQuizScore: number | null;
-  overallScore: number;
-  overallTotal: number;
-  percentage: number | null;
-  rank: number | null;
-  presentInRange: boolean;
-  isNewInRange: boolean;
+  attendance: MetricCell;
+  reflection: MetricCell;
+  quiz: MetricCell;
+  quizMarks: number | null;
+  quizMax: number | null;
+  activity: MetricCell;
+  activityMarks: number | null;
+  activityMax: number | null;
+  total: MetricCell;
+  status: ScoreStatus;
 };
 
 export type StudentReportPayload = {
@@ -42,14 +43,13 @@ export type StudentReportPayload = {
   to: string;
   displayFrom: string;
   displayTo: string;
-  hasSessions: boolean;
   kpis: {
     totalStudents: number;
-    newRegistrations: number;
-    present: number | null;
-    absent: number | null;
-    attendancePct: number | null;
-    quizParticipation: { value: number | null; completed: number | null; total: number };
+    daysInRange: number;
+    goodCount: number;
+    cautionCount: number;
+    laggingCount: number;
+    pendingCount: number;
   };
   students: StudentReportRow[];
   mentors: { id: string; name: string }[];
@@ -61,11 +61,11 @@ type StudentSort =
   | 'mentor'
   | 'registered'
   | 'attendance'
+  | 'reflection'
   | 'quiz'
-  | 'score'
+  | 'activity'
   | 'total'
-  | 'percentage'
-  | 'rank';
+  | 'status';
 
 function studentPath(from: string, to: string, groupId: string, mentorId: string) {
   const params = new URLSearchParams({ from, to });
@@ -74,30 +74,24 @@ function studentPath(from: string, to: string, groupId: string, mentorId: string
   return `/api/reports/student?${params}`;
 }
 
-function attendanceTone(pct: number | null) {
-  if (pct == null) return 'text-muted-foreground';
-  if (pct >= 90) return 'text-brand-green';
-  if (pct >= 70) return 'text-warning-muted-foreground';
-  return 'text-destructive';
+function marksLabel(marks: number | null, max: number | null, cell: MetricCell) {
+  if (cell.kind !== 'value') return formatMetric(cell);
+  if (marks != null && max != null) return `${marks} / ${max}`;
+  return formatMetric(cell);
 }
 
-function filterRows(
-  rows: StudentReportRow[],
-  search: string,
-  registrationStatus: string,
-  attendanceStatus: string,
-  hasSessions: boolean,
-) {
+function metricSortValue(cell: MetricCell) {
+  if (cell.kind === 'value') return cell.value ?? -1;
+  if (cell.kind === 'pending') return -2;
+  return -3;
+}
+
+function filterRows(rows: StudentReportRow[], search: string) {
   const term = search.trim().toLowerCase();
-  const attendance = hasSessions ? attendanceStatus : 'all';
-  return rows.filter((row) => {
-    if (registrationStatus === 'new' && !row.isNewInRange) return false;
-    if (registrationStatus === 'existing' && row.isNewInRange) return false;
-    if (attendance === 'present' && !row.presentInRange) return false;
-    if (attendance === 'absent' && row.presentInRange) return false;
-    if (!term) return true;
-    return `${row.name} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`.toLowerCase().includes(term);
-  });
+  if (!term) return rows;
+  return rows.filter((row) =>
+    `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`.toLowerCase().includes(term),
+  );
 }
 
 export function ReportsStudentTab({
@@ -119,11 +113,10 @@ export function ReportsStudentTab({
   exporting: boolean;
 }) {
   const [mentorId, setMentorId] = useState('');
-  const [registrationStatus, setRegistrationStatus] = useState('all');
-  const [attendanceStatus, setAttendanceStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [historyStudent, setHistoryStudent] = useState<{ id: string; name: string } | null>(null);
   const sort = useTableSort<StudentSort>();
 
   const q = useQuery({
@@ -131,25 +124,21 @@ export function ReportsStudentTab({
     queryFn: () => api<StudentReportPayload>(studentPath(timeline.from, timeline.to, groupId, mentorId)),
   });
   const d = q.data;
-  const filtered = useMemo(
-    () =>
-      filterRows(d?.students ?? [], search, registrationStatus, attendanceStatus, Boolean(d?.hasSessions)),
-    [d?.students, d?.hasSessions, search, registrationStatus, attendanceStatus],
-  );
+  const filtered = useMemo(() => filterRows(d?.students ?? [], search), [d?.students, search]);
   const sorted = useMemo(
     () =>
       sort.sortBy
         ? sortRecords(filtered, sort.sortBy, sort.sortDir, {
-            name: (s) => s.name,
+            name: (s) => s.studentName,
             group: (s) => s.groupName,
             mentor: (s) => s.mentorName,
             registered: (s) => s.registeredAt,
-            attendance: (s) => s.attendancePct,
-            quiz: (s) => s.periodQuizScore,
-            score: (s) => s.overallScore,
-            total: (s) => s.overallTotal,
-            percentage: (s) => s.percentage,
-            rank: (s) => s.rank,
+            attendance: (s) => metricSortValue(s.attendance),
+            reflection: (s) => metricSortValue(s.reflection),
+            quiz: (s) => metricSortValue(s.quiz),
+            activity: (s) => metricSortValue(s.activity),
+            total: (s) => metricSortValue(s.total),
+            status: (s) => s.status,
           })
         : filtered,
     [filtered, sort.sortBy, sort.sortDir],
@@ -157,7 +146,7 @@ export function ReportsStudentTab({
 
   useEffect(() => {
     setPage(1);
-  }, [timeline.from, timeline.to, groupId, mentorId, search, registrationStatus, attendanceStatus, pageSize]);
+  }, [timeline.from, timeline.to, groupId, mentorId, search, pageSize]);
 
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, pages);
@@ -165,8 +154,6 @@ export function ReportsStudentTab({
   const extra = {
     groupId: groupId || undefined,
     mentorId: mentorId || undefined,
-    registrationStatus: registrationStatus === 'all' ? undefined : registrationStatus,
-    attendanceStatus: attendanceStatus === 'all' ? undefined : attendanceStatus,
     q: search.trim() || undefined,
   };
 
@@ -174,23 +161,17 @@ export function ReportsStudentTab({
     onExportExtra?.({
       groupId: groupId || undefined,
       mentorId: mentorId || undefined,
-      registrationStatus: registrationStatus === 'all' ? undefined : registrationStatus,
-      attendanceStatus: attendanceStatus === 'all' ? undefined : attendanceStatus,
       q: search.trim() || undefined,
     });
-  }, [groupId, mentorId, registrationStatus, attendanceStatus, search, onExportExtra]);
+  }, [groupId, mentorId, search, onExportExtra]);
 
   function clearFilters() {
     onGroupId('');
     setMentorId('');
-    setRegistrationStatus('all');
-    setAttendanceStatus('all');
     setSearch('');
   }
 
-  const filtersActive = Boolean(
-    search.trim() || groupId || mentorId || registrationStatus !== 'all' || attendanceStatus !== 'all',
-  );
+  const filtersActive = Boolean(search.trim() || groupId || mentorId);
 
   if (q.isPending && !d) {
     return (
@@ -243,34 +224,7 @@ export function ReportsStudentTab({
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Select value={registrationStatus} onValueChange={setRegistrationStatus}>
-          <SelectTrigger className="w-full shrink-0 sm:w-44">
-            <SelectValue placeholder="Registration" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="all">All registrations</SelectItem>
-              <SelectItem value="new">New in range</SelectItem>
-              <SelectItem value="existing">Existing</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        <Select
-          value={attendanceStatus}
-          onValueChange={setAttendanceStatus}
-          disabled={!d?.hasSessions}
-        >
-          <SelectTrigger className="w-full shrink-0 sm:w-44">
-            <SelectValue placeholder="Attendance" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="all">All attendance</SelectItem>
-              <SelectItem value="present">Present in range</SelectItem>
-              <SelectItem value="absent">Absent in range</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        <GroupMatrixCalcInfo />
         <Button
           type="button"
           variant="outline"
@@ -305,57 +259,57 @@ export function ReportsStudentTab({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Sr. No.</TableHead>
-                      <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Group Name" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Student" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Mentor" column="mentor" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                       <SortableHead label="Attendance %" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Quiz score" column="quiz" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Total" column="total" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Score" column="score" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Percentage" column="percentage" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Rank" column="rank" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Reflection %" column="reflection" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Quiz" column="quiz" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Activity" column="activity" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Total %" column="total" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Status" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {pageRows.map((s, index) => (
-                      <TableRow key={s.studentId}>
-                        <TableCell>{(safePage - 1) * pageSize + index + 1}</TableCell>
+                    {pageRows.map((row) => (
+                      <TableRow
+                        key={row.studentId}
+                        className="cursor-pointer"
+                        onClick={() => setHistoryStudent({ id: row.studentId, name: row.studentName })}
+                      >
+                        <TableCell className="font-medium">{row.studentName}</TableCell>
+                        <TableCell className="text-primary">{row.groupName ?? '—'}</TableCell>
+                        <TableCell>{row.mentorName ?? '—'}</TableCell>
+                        <TableCell>{row.registeredAt}</TableCell>
+                        <TableCell>{formatMetric(row.attendance)}</TableCell>
+                        <TableCell>{formatMetric(row.reflection)}</TableCell>
+                        <TableCell>{marksLabel(row.quizMarks, row.quizMax, row.quiz)}</TableCell>
+                        <TableCell>{marksLabel(row.activityMarks, row.activityMax, row.activity)}</TableCell>
+                        <TableCell className="font-medium">{formatMetric(row.total)}</TableCell>
                         <TableCell>
-                          <div className="flex flex-col">
-                            <span className="font-medium">{s.name}</span>
-                            <span className="text-xs text-muted-foreground">{s.email}</span>
-                          </div>
+                          <StatusBadge status={row.status} />
                         </TableCell>
-                        <TableCell className="text-primary">{s.groupName ?? 'Unassigned'}</TableCell>
-                        <TableCell>{s.mentorName ?? '—'}</TableCell>
-                        <TableCell>{s.registeredAt}</TableCell>
-                        <TableCell className={cn('font-medium', attendanceTone(s.attendancePct))}>
-                          {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
-                        </TableCell>
-                        <TableCell>{s.periodQuizScore ?? '—'}</TableCell>
-                        <TableCell>{s.overallTotal}</TableCell>
-                        <TableCell className="font-medium">{s.overallScore}</TableCell>
-                        <TableCell>{s.percentage == null ? '—' : `${s.percentage}%`}</TableCell>
-                        <TableCell>{s.rank ?? '—'}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
             }
-            cards={pageRows.map((s) => (
-              <RecordCard key={s.studentId}>
+            cards={pageRows.map((row) => (
+              <RecordCard
+                key={row.studentId}
+                onClick={() => setHistoryStudent({ id: row.studentId, name: row.studentName })}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-medium">{s.name}</p>
-                    <p className="text-xs text-primary">{s.groupName ?? 'Unassigned'}</p>
+                    <p className="font-medium">{row.studentName}</p>
+                    <p className="text-xs text-primary">{row.groupName ?? 'Unassigned'}</p>
                   </div>
-                  <p className="font-semibold">{s.percentage == null ? s.overallScore : `${s.percentage}%`}</p>
+                  <StatusBadge status={row.status} />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Rank {s.rank ?? '—'} · {s.overallScore} / {s.overallTotal} · Quiz {s.periodQuizScore ?? '—'}
+                  {row.mentorName ?? 'No mentor'} · {row.registeredAt} · Total {formatMetric(row.total)}
                 </p>
               </RecordCard>
             ))}
@@ -369,6 +323,12 @@ export function ReportsStudentTab({
           />
         </CardContent>
       </Card>
+
+      <StudentPerformanceHistoryDialog
+        studentId={historyStudent?.id ?? null}
+        fallbackName={historyStudent?.name}
+        onClose={() => setHistoryStudent(null)}
+      />
     </div>
   );
 }

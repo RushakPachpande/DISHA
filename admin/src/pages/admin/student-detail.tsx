@@ -97,7 +97,8 @@ export function StudentDetailPage() {
         qc.invalidateQueries({ queryKey: ['att-status'] }),
         qc.invalidateQueries({ queryKey: ['att-status-roster'] }),
         qc.invalidateQueries({ queryKey: ['att-admin'] }),
-        qc.invalidateQueries({ queryKey: ['reports-overview'] }),
+        qc.invalidateQueries({ queryKey: ['reports-student'] }),
+        qc.invalidateQueries({ queryKey: ['reports-attendance'] }),
         qc.invalidateQueries({ queryKey: ['admin-dash'] }),
       ]);
     } catch (err) {
