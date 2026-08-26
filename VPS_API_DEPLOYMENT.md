@@ -463,9 +463,15 @@ docker exec induction-postgres pg_isready -U induction
 postgresql://induction:REPLACE_WITH_STRONG_PASSWORD@127.0.0.1:5433/induction?schema=public
 ```
 
-CloudBeaver is at `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/`. It is bound to `127.0.0.1:8978` only. Sign in with CloudBeaver’s own admin from the root `.env` (`CLOUDBEAVER_ADMIN_*`). Set:
+CloudBeaver is at `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/`. It is bound to `127.0.0.1:8978` only.
+
+**Auth:** CloudBeaver’s own admin login only (no API Basic Auth). Username / password = root `.env` `CLOUDBEAVER_ADMIN_USER` / `CLOUDBEAVER_ADMIN_PASSWORD` (from [`.env.prod.example`](.env.prod.example)). Those values are applied **once** when volume `induction-cloudbeaver-data` is first created; changing `.env` later does not rotate the password unless you recreate the volume. Do not use `POSTGRES_PASSWORD` on the CloudBeaver login screen.
+
+Set:
 
 ```env
+CLOUDBEAVER_ADMIN_USER=cbadmin
+CLOUDBEAVER_ADMIN_PASSWORD=ReplaceWith1StrongProdPassword
 CLOUDBEAVER_SERVER_URL=https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/
 ```
 

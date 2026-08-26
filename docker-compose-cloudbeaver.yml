@@ -22,12 +22,16 @@
 #
 #   CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8978   (optional; this is the default)
 #
-# CloudBeaver admin login comes from root .env:
-#   CLOUDBEAVER_ADMIN_USER / CLOUDBEAVER_ADMIN_PASSWORD
+# CloudBeaver admin login (own UI — no API Basic Auth):
+#   Root .env: CLOUDBEAVER_ADMIN_USER / CLOUDBEAVER_ADMIN_PASSWORD
+#   Local example after `copy .env.dev.example .env`:
+#     user cbadmin / password DevPassword1Example
+#   CB_ADMIN_* is written only when volume induction-cloudbeaver-data is first created.
 #   CLOUDBEAVER_SERVER_URL (public URL; required with CB_ADMIN_* to skip first-run wizard)
 #
 # Preconfigured connection "Induction Postgres" uses Docker hostname db:5432
-# and root .env POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB.
+# and root .env POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+# (that DB password is NOT the CloudBeaver login).
 #
 # Host 127.0.0.1:8978 is loopback-only; the API proxies /cloudbeaver to it.
 # Image: https://hub.docker.com/r/dbeaver/cloudbeaver
@@ -58,8 +62,9 @@ services:
       CLOUDBEAVER_QM_DB_URL: jdbc:h2:/opt/cloudbeaver/workspace/.data/cb-qm.h2.dat
       CB_SERVER_NAME: PGDM Induction
       CB_SERVER_URL: ${CLOUDBEAVER_SERVER_URL:-http://localhost:3001/cloudbeaver/}
+      # Defaults match .env.dev.example when root .env omits these keys.
       CB_ADMIN_NAME: ${CLOUDBEAVER_ADMIN_USER:-cbadmin}
-      CB_ADMIN_PASSWORD: ${CLOUDBEAVER_ADMIN_PASSWORD:-ReplaceWith1LongSecret}
+      CB_ADMIN_PASSWORD: ${CLOUDBEAVER_ADMIN_PASSWORD:-DevPassword1Example}
     volumes:
       - ./cloudbeaver/entrypoint.sh:/cloudbeaver-entrypoint.sh:ro
       - induction_cloudbeaver_data:/opt/cloudbeaver/workspace

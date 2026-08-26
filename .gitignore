@@ -34,3 +34,12 @@ reference-images
 prod-postgres
 to-do
 api/scripts/reset-student-passwords.ts
+
+# Screenshot automation auth dumps (tokens + cookies)
+scripts/screenshots/.auth/
+
+# Real / dummy SQL dumps (may contain PII or credentials)
+/dummy-data.sql
+/induction_*.sql
+/pg_backups/
+/scripts/*.sql

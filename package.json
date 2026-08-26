@@ -4,9 +4,16 @@
   "description": "Root helpers only. Install and run api/, student/ and admin/ separately — no npm workspaces.",
   "scripts": {
     "db:up": "docker compose up -d db",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "screenshots:install": "playwright install chromium",
+    "screenshots:auth": "node scripts/screenshots/auth-save.mjs",
+    "screenshots": "node scripts/screenshots/capture.mjs"
   },
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "bcryptjs": "^3.0.3",
+    "playwright": "^1.62.1"
   }
 }

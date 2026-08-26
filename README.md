@@ -75,17 +75,42 @@ Postgres is published on host **5433** (LevelUP may use **5432** on the same mac
 Postgres stays in [`docker-compose.yml`](docker-compose.yml). CloudBeaver overlay:
 
 ```bash
+# Root .env must exist first (Compose reads CLOUDBEAVER_ADMIN_* from it):
+copy .env.dev.example .env   # Windows; or: cp .env.dev.example .env
+
 docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d
 
 # If you previously used DbGate / Adminer / pgAdmin:
 # docker rm -f induction-dbgate induction-adminer induction-pgadmin
 ```
 
-Set CloudBeaver’s admin in the **root** `.env` — copy [`.env.dev.example`](.env.dev.example) to `.env` locally (use [`.env.prod.example`](.env.prod.example) on the VPS). The API proxies `/cloudbeaver/` to `http://127.0.0.1:8978` (override with `CLOUDBEAVER_UPSTREAM` if needed).
+**Auth (local):** CloudBeaver’s own login only — no API Basic Auth, no student/admin JWT.
 
-Open `http://localhost:3001/cloudbeaver/` (trailing slash). Sign in on CloudBeaver’s own login with `CLOUDBEAVER_ADMIN_USER` / `CLOUDBEAVER_ADMIN_PASSWORD`. Use the preconfigured **Induction Postgres** connection (host `db`, port `5432`). Apply/stop commands are in [`docker-compose-cloudbeaver.yml`](docker-compose-cloudbeaver.yml).
+| | Value |
+|---|---|
+| URL | `http://localhost:3001/cloudbeaver/` (trailing slash; API must be running) |
+| Username | `CLOUDBEAVER_ADMIN_USER` from **repo-root** `.env` (example: `cbadmin`) |
+| Password | `CLOUDBEAVER_ADMIN_PASSWORD` from **repo-root** `.env` (example after copying `.env.dev.example`: `DevPassword1Example`) |
 
-Production URL: `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/` (Nginx → API → CloudBeaver on `127.0.0.1:8978`).
+Do **not** use Postgres `POSTGRES_PASSWORD` (`induction`) or anything from `api/.env.dev` for this screen. The API only proxies; login lives in CloudBeaver’s volume.
+
+`CB_ADMIN_*` is applied **once**, when the `induction-cloudbeaver-data` volume is first created. Editing `.env` later does not change the password. To see what the running container was started with:
+
+```bash
+docker inspect induction-cloudbeaver --format "{{range .Config.Env}}{{println .}}{{end}}" | findstr CB_ADMIN
+```
+
+To reset admin to the current root `.env` values (wipes CloudBeaver’s own H2 metadata only — not induction Postgres):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml rm -sf cloudbeaver
+docker volume rm induction-cloudbeaver-data
+docker compose -f docker-compose.yml -f docker-compose-cloudbeaver.yml up -d cloudbeaver
+```
+
+After login, open the preconfigured **Induction Postgres** connection (host `db`, port `5432`). Apply/stop commands are in [`docker-compose-cloudbeaver.yml`](docker-compose-cloudbeaver.yml).
+
+Production URL: `https://api.pgdminduction.nextgeninnov8.com/cloudbeaver/` (Nginx → API → CloudBeaver on `127.0.0.1:8978`). Use root `.env` from [`.env.prod.example`](.env.prod.example) there.
 
 ## Mobile dev testing (attendance)
 
