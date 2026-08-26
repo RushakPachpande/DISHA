@@ -24,6 +24,8 @@ type IndividualRow = {
   fullName: string;
   groupName: string | null;
   score: number;
+  total?: number;
+  percentage?: number | null;
   attempted: boolean;
   rank: number;
 };
@@ -32,6 +34,8 @@ type GroupRow = {
   groupId: string;
   groupName: string;
   score: number;
+  total?: number;
+  percentage?: number | null;
   attempted?: boolean;
   rank: number;
 };
@@ -68,8 +72,8 @@ function boardPath(kind: LeaderboardDisplayKind, period: LeaderboardDisplayPerio
   const daily = kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
   const overall = kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
   if (period !== 'daily') return overall;
-  if (!quizId) return daily;
-  return `${daily}?quizId=${encodeURIComponent(quizId)}`;
+  const resolved = !quizId || quizId === 'auto' ? 'all' : quizId;
+  return `${daily}?quizId=${encodeURIComponent(resolved)}`;
 }
 
 function useForcedLightTheme() {
@@ -109,8 +113,7 @@ export function LeaderboardDisplayPage() {
     if (next.kind) params.set('kind', next.kind);
     if (next.period) params.set('period', next.period);
     if (next.quizId !== undefined) {
-      if (next.quizId && next.quizId !== 'auto') params.set('quizId', next.quizId);
-      else params.delete('quizId');
+      params.set('quizId', next.quizId === 'auto' || !next.quizId ? 'all' : next.quizId);
     }
     setSearchParams(params, { replace: true });
   }
@@ -187,7 +190,7 @@ export function LeaderboardDisplayPage() {
           </Tabs>
           {period === 'daily' ? (
             <Select
-              value={quizId || 'auto'}
+              value={quizId || 'all'}
               onValueChange={(value) => patchParams({ quizId: value })}
             >
               <SelectTrigger className={cn('h-11 w-full max-w-xs text-base sm:w-72')}>
@@ -195,7 +198,7 @@ export function LeaderboardDisplayPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="auto">All quizzes</SelectItem>
+                  <SelectItem value="all">All quizzes</SelectItem>
                   {(quizzes.data?.quizzes ?? []).map((quiz) => (
                     <SelectItem key={quiz.id} value={quiz.id}>
                       {quiz.name}

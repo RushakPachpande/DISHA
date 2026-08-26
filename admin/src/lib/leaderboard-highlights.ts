@@ -11,6 +11,8 @@ export interface HighlightRow {
   groupName: string | null;
   rank: number;
   score: number;
+  total?: number;
+  percentage?: number | null;
 }
 
 export function pickHighlights<T extends HighlightableRow>(
@@ -33,6 +35,8 @@ export function individualHighlight(row: {
   groupName: string | null;
   rank: number;
   score: number;
+  total?: number;
+  percentage?: number | null;
 }): HighlightRow {
   return {
     id: row.studentId,
@@ -40,6 +44,8 @@ export function individualHighlight(row: {
     groupName: row.groupName,
     rank: row.rank,
     score: row.score,
+    total: row.total,
+    percentage: row.percentage,
   };
 }
 
@@ -48,6 +54,8 @@ export function groupHighlight(row: {
   groupName: string;
   rank: number;
   score: number;
+  total?: number;
+  percentage?: number | null;
 }): HighlightRow {
   return {
     id: row.groupId,
@@ -55,5 +63,7 @@ export function groupHighlight(row: {
     groupName: null,
     rank: row.rank,
     score: row.score,
+    total: row.total,
+    percentage: row.percentage,
   };
 }

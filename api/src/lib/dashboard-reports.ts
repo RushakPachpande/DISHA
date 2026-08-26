@@ -1,6 +1,6 @@
 import { prisma } from './prisma.js';
 import { activityHasGroup, activityHasIndividual } from './activity-caps.js';
-import { overallBoardsAsOf } from './leaderboard.js';
+import { overallAsOfEndOfDay, overallBoardsAsOf } from './leaderboard.js';
 import {
   istDisplayDate,
   istInstantBounds,
@@ -60,6 +60,7 @@ export interface DashboardPayload {
     groupName: string | null;
     total: number;
     score: number;
+    percentage: number | null;
   }[];
 }
 
@@ -393,12 +394,8 @@ async function reflectionSnapshot(from: string, to: string, presentIds: Set<stri
   return { count, eligible: presentIds.size * reflections.length };
 }
 
-async function leaderboardSnippets(to: string, studentCreatedBefore: Date, groupId?: string) {
-  const { individuals, groups } = await overallBoardsAsOf({
-    eventEnd: ymdDayBounds(to).end,
-    studentCreatedBefore,
-    groupId,
-  });
+async function leaderboardSnippets(to: string, groupId?: string) {
+  const { individuals, groups } = await overallBoardsAsOf(overallAsOfEndOfDay(to, groupId));
   const individualRows = assignTopN(
     individuals.filter((r) => r.attempted).map((r) => ({
       studentId: r.studentId,
@@ -406,6 +403,7 @@ async function leaderboardSnippets(to: string, studentCreatedBefore: Date, group
       groupName: r.groupName,
       total: r.total,
       score: r.score,
+      percentage: r.percentage,
     })),
   );
   const groupRows = assignTopN(
@@ -490,6 +488,7 @@ export function dashboardExportSheets(payload: DashboardPayload) {
         group: row.groupName ?? '',
         total: row.total,
         score: row.score,
+        percentage: row.percentage ?? '',
       })),
     },
   ];
@@ -511,7 +510,7 @@ export async function loadDashboard(from: string, to: string, groupId?: string):
     }),
     prisma.student.count({ where: active }),
     prisma.student.count({ where: prevActive }),
-    leaderboardSnippets(to, instant.end, groupId),
+    leaderboardSnippets(to, groupId),
   ]);
 
   const [attendanceNow, attendancePrev, activitiesNow] = await Promise.all([

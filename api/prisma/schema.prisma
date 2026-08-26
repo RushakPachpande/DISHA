@@ -70,6 +70,21 @@ enum AdminRole {
   chairman
 }
 
+enum DailyScoreStatus {
+  good
+  caution
+  lagging
+  pending
+}
+
+enum DailyScoreScenario {
+  quiz_att_ref
+  quiz_att_act_ref
+  att_act_ref
+  att_ref
+  incomplete
+}
+
 model AdminUser {
   id                  String    @id @default(uuid())
   email               String    @unique
@@ -131,6 +146,7 @@ model Student {
   reattemptGrants  ReattemptGrant[]
   individualActivityScores IndividualActivityScore[]
   reflectionSubmissions    ReflectionSubmission[]
+  dailyPerformances        StudentDailyPerformance[]
 
   @@index([groupId])
   @@index([specializationId])
@@ -203,6 +219,7 @@ model Group {
   groupActivityScores GroupActivityScore[]
   mentor AdminUser?
   activityGroups ActivityGroup[]
+  dailyPerformances GroupDailyPerformance[]
 
   @@map("groups")
 }
@@ -565,4 +582,76 @@ model ReflectionAnswer {
   @@index([questionId])
   @@index([reviewStatus])
   @@map("reflection_answers")
+}
+
+model GroupDailyPerformance {
+  id                    String              @id @default(uuid())
+  groupId               String              @map("group_id")
+  date                  DateTime            @db.Date
+  quizScore             Float?              @map("quiz_score")
+  attendanceScore       Float?              @map("attendance_score")
+  activityScore         Float?              @map("activity_score")
+  reflectionScore       Float?              @map("reflection_score")
+  quizWeight            Int                 @map("quiz_weight")
+  attendanceWeight      Int                 @map("attendance_weight")
+  activityWeight        Int                 @map("activity_weight")
+  reflectionWeight      Int                 @map("reflection_weight")
+  dailyScore            Float?              @map("daily_score")
+  status                DailyScoreStatus
+  quizApplicable        Boolean             @map("quiz_applicable")
+  activityApplicable    Boolean             @map("activity_applicable")
+  reflectionApplicable  Boolean             @map("reflection_applicable")
+  attendanceApplicable  Boolean             @map("attendance_applicable")
+  activityPending       Boolean             @map("activity_pending")
+  calculationScenario   DailyScoreScenario  @map("calculation_scenario")
+  rank                  Int?
+  memberCount           Int                 @map("member_count")
+  finalizedAt           DateTime?           @map("finalized_at")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, date])
+  @@index([date])
+  @@map("group_daily_performances")
+}
+
+model StudentDailyPerformance {
+  id                    String              @id @default(uuid())
+  studentId             String              @map("student_id")
+  groupId               String              @map("group_id")
+  date                  DateTime            @db.Date
+  studentName           String              @map("student_name")
+  quizScore             Float?              @map("quiz_score")
+  quizMarks             Float?              @map("quiz_marks")
+  quizMax               Float?              @map("quiz_max")
+  attendanceScore       Float?              @map("attendance_score")
+  activityScore         Float?              @map("activity_score")
+  activityMarks         Float?              @map("activity_marks")
+  activityMax           Float?              @map("activity_max")
+  reflectionScore       Float?              @map("reflection_score")
+  quizWeight            Int                 @map("quiz_weight")
+  attendanceWeight      Int                 @map("attendance_weight")
+  activityWeight        Int                 @map("activity_weight")
+  reflectionWeight      Int                 @map("reflection_weight")
+  dailyScore            Float?              @map("daily_score")
+  status                DailyScoreStatus
+  quizApplicable        Boolean             @map("quiz_applicable")
+  activityApplicable    Boolean             @map("activity_applicable")
+  reflectionApplicable  Boolean             @map("reflection_applicable")
+  attendanceApplicable  Boolean             @map("attendance_applicable")
+  activityPending       Boolean             @map("activity_pending")
+  calculationScenario   DailyScoreScenario  @map("calculation_scenario")
+  rank                  Int?
+  finalizedAt           DateTime?           @map("finalized_at")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, date])
+  @@index([groupId, date])
+  @@index([date])
+  @@map("student_daily_performances")
 }

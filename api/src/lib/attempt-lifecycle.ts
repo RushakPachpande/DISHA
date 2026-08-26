@@ -2,6 +2,7 @@ import { prisma } from './prisma.js';
 import { shuffle } from './shuffle.js';
 import { scoreMcq } from './scoring.js';
 import { AppError } from './errors.js';
+import { scheduleDailyScoreRefresh } from './daily-score-engine.js';
 
 export function isTimeExpired(attempt: { deadlineAt: Date }) {
   return attempt.deadlineAt.getTime() <= Date.now();
@@ -52,7 +53,7 @@ export async function finalizeAttempt(attemptId: string, autoSubmitted: boolean)
 
   const score = scoreFromResponses(attempt.questionOrder, attempt.responses);
 
-  return prisma.quizAttempt.update({
+  const updated = await prisma.quizAttempt.update({
     where: { id: attemptId },
     data: {
       status: autoSubmitted ? 'auto_submitted' : 'submitted',
@@ -61,6 +62,8 @@ export async function finalizeAttempt(attemptId: string, autoSubmitted: boolean)
       maxScore: attempt.questionOrder.length,
     },
   });
+  scheduleDailyScoreRefresh(attempt.quiz.scheduledDate);
+  return updated;
 }
 
 export async function expireIfNeeded(attemptId: string) {

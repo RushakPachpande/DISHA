@@ -1,9 +1,9 @@
-import { ActivityType } from '../generated/prisma/client.js';
+﻿import { ActivityType } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
 import { activityHasGroup, activityHasIndividual, groupMax, individualMax } from './activity-caps.js';
 import { filterDateBounds, inclusiveDbBounds, resolveDashboardRange } from './dashboard-reports.js';
 import { AppError } from './errors.js';
-import { istDateOnly, istDisplayDate, shiftYmd } from './ist-date.js';
+import { istDateOnly, istDisplayDate, istYmd, shiftYmd } from './ist-date.js';
 import { realActiveStudentWhere } from './real-student.js';
 import { loadProgramWindow } from './settings.js';
 
@@ -60,7 +60,7 @@ function mean(values: number[]) {
 }
 
 function ymdKey(value: Date) {
-  return value.toISOString().slice(0, 10);
+  return istYmd(value);
 }
 
 function offsetLabel(offset: number) {

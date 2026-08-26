@@ -276,54 +276,54 @@ export function ReflectionsPage() {
         }
       />
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="pl-9"
+            className="w-full pl-9"
             placeholder="Search reflections"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-40">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="draft">Draft</SelectItem>
-                <SelectItem value="published">Published</SelectItem>
-                <SelectItem value="closed">Closed</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          {filtersActive ? (
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Clear filters"
-              onClick={() => {
-                setQ('');
-                setStatusFilter('all');
-              }}
-            >
-              <FilterX className="size-4" />
-            </Button>
-          ) : null}
-          <TableSortSelect
-            sortBy={sortBy}
-            sortDir={sortDir}
-            onSort={onSort}
-            onSetSort={setSort}
-            onClear={() => setSort('')}
-            options={SORT_OPTIONS}
-            defaultLabel="Window"
-            className="w-full sm:w-44 md:hidden"
-          />
-        </div>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full shrink-0 sm:w-40">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="draft">Draft</SelectItem>
+              <SelectItem value="published">Published</SelectItem>
+              <SelectItem value="closed">Closed</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={!filtersActive}
+          aria-label="Clear filters"
+          title="Clear filters"
+          onClick={() => {
+            setQ('');
+            setStatusFilter('all');
+          }}
+        >
+          <FilterX className="size-4" />
+        </Button>
+        <TableSortSelect
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSort={onSort}
+          onSetSort={setSort}
+          onClear={() => setSort('')}
+          options={SORT_OPTIONS}
+          defaultLabel="Window"
+          className="w-full sm:w-44 md:hidden"
+        />
       </div>
 
       {list.isPending ? (
@@ -355,7 +355,7 @@ export function ReflectionsPage() {
                       sortDir={sortDir}
                       onSort={onSort}
                     />
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

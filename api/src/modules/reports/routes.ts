@@ -4,10 +4,13 @@ import { sendTabularExport, sendWorkbookExport } from '../../lib/tabular-export.
 import { requireAdminOrChairman, requireAuth } from '../../middleware/auth.js';
 import {
   dailyGroup,
+  dailyGroupAll,
   dailyIndividual,
+  dailyIndividualAll,
+  isAllQuizzesQuery,
+  overallAsOfEndOfDay,
   overallBoardsAsOf,
-  overallGroup,
-  overallIndividual,
+  overallBoardsToday,
 } from '../../lib/leaderboard.js';
 import { AppError } from '../../lib/errors.js';
 import {
@@ -18,7 +21,6 @@ import {
   loadDashboard,
   parseDashboardGroupId,
   parseDashboardMentorId,
-  reportEventWindow,
   resolveDashboardRange,
 } from '../../lib/dashboard-reports.js';
 import { istDisplayDate, istDisplayDateTime } from '../../lib/ist-date.js';
@@ -28,12 +30,13 @@ import {
   attendanceReportTableRows,
   filterAttendanceReportRows,
   loadAttendanceReport,
+  loadAttendanceStudentHistory,
 } from '../../lib/attendance-report.js';
 import {
   filterStudentReportRows,
+  loadStudentPerformanceHistory,
   loadStudentReport,
   parseAttendanceFilter,
-  parseRegistrationStatus,
   studentReportExportSheets,
   studentReportTableRows,
 } from '../../lib/student-report.js';
@@ -42,6 +45,12 @@ import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 import { loadGroupDailyPerformance, parseHeatmapRange } from '../../lib/group-daily-performance.js';
 import { loadProgramWindow } from '../../lib/settings.js';
+import {
+  groupMatrixDetailExportRows,
+  groupMatrixExportRows,
+  loadGroupMatrix,
+  loadGroupMatrixDetail,
+} from '../../lib/daily-score-engine.js';
 
 export const reportsRouter = Router();
 
@@ -94,12 +103,8 @@ async function studentRows(range?: ExportRange) {
     orderBy: { fullName: 'asc' },
   });
   const ranks = range
-    ? (await overallBoardsAsOf({
-        ...reportEventWindow(range.from, range.to),
-        studentCreatedBefore: inclusiveInstantBounds(range.from, range.to).end,
-        groupId: range.groupId,
-      })).individuals
-    : await overallIndividual();
+    ? (await overallBoardsAsOf(overallAsOfEndOfDay(range.to, range.groupId))).individuals
+    : (await overallBoardsToday()).individuals;
   const rankById = new Map(ranks.map((r) => [r.studentId, r]));
   return students.map((s) => ({
     name: s.fullName ?? '',
@@ -245,15 +250,12 @@ async function groupRows(range?: ExportRange) {
   });
   const byId = range
     ? new Map(
-        (
-          await overallBoardsAsOf({
-            ...reportEventWindow(range.from, range.to),
-            studentCreatedBefore: inclusiveInstantBounds(range.from, range.to).end,
-            groupId: range.groupId,
-          })
-        ).groups.map((g) => [g.groupId, g]),
+        (await overallBoardsAsOf(overallAsOfEndOfDay(range.to, range.groupId))).groups.map((g) => [
+          g.groupId,
+          g,
+        ]),
       )
-    : new Map((await overallGroup()).map((g) => [g.groupId, g]));
+    : new Map((await overallBoardsToday()).groups.map((g) => [g.groupId, g]));
   return groups.map((g) => {
     const board = byId.get(g.id);
     const total = board && 'total' in board ? Number(board.total) : '';
@@ -319,28 +321,32 @@ async function activityMarksRows() {
 }
 
 async function studentPerformanceRows() {
-  const overall = await overallIndividual();
-  return overall.map((r) => ({
+  const { individuals } = await overallBoardsToday();
+  return individuals.map((r) => ({
     Student: r.fullName,
     Email: r.email,
     Group: r.groupName ?? '',
     'Quiz Points': r.quizPoints,
     'Individual Activity Points': r.activityPoints,
-    Total: r.score,
+    Total: r.total,
+    Score: r.score,
+    Percentage: r.percentage ?? '',
     Rank: r.rank,
   }));
 }
 
 async function groupPerformanceRows() {
-  const overall = await overallGroup();
-  return overall.map((r) => ({
+  const { groups } = await overallBoardsToday();
+  return groups.map((r) => ({
     Group: r.groupName,
+    Members: r.memberCount,
+    Total: r.total,
+    Score: r.score,
+    Percentage: r.percentage ?? '',
+    Rank: r.rank,
     'Students Points': r.memberPoints,
     'Quiz Points': r.quizPoints,
     'Group Activity Points': r.activityPoints,
-    Total: r.score,
-    Rank: r.rank,
-    Members: r.memberCount,
   }));
 }
 
@@ -479,12 +485,8 @@ function studentReportQuery(query: Record<string, unknown>) {
   return dashboardQuery(query).then((base) => {
     const mentorId = parseDashboardMentorId(query.mentorId);
     if (mentorId === null) throw new AppError(400, 'mentorId must be a UUID');
-    const registrationStatus = parseRegistrationStatus(query.registrationStatus);
-    if (registrationStatus === null) throw new AppError(400, 'registrationStatus is invalid');
-    const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
-    if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
     const q = String(query.q ?? '').trim();
-    return { ...base, mentorId, registrationStatus, attendanceStatus, q };
+    return { ...base, mentorId, q };
   });
 }
 
@@ -524,6 +526,24 @@ reportsRouter.get('/dashboard/group-performance', requireAuth, requireAdminOrCha
   }
 });
 
+reportsRouter.get('/group-matrix', requireAuth, requireAdminOrChairman, async (req, res, next) => {
+  try {
+    const page = Number(req.query.page ?? 1);
+    res.json(await loadGroupMatrix(Number.isFinite(page) ? page : 1));
+  } catch (err) {
+    next(err);
+  }
+});
+
+reportsRouter.get('/group-matrix/:groupId', requireAuth, requireAdminOrChairman, async (req, res, next) => {
+  try {
+    const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+    res.json(await loadGroupMatrixDetail(req.params.groupId, date));
+  } catch (err) {
+    next(err);
+  }
+});
+
 reportsRouter.get('/dashboard', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
     const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>);
@@ -544,6 +564,12 @@ reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, async (req, 
 
 reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
+    const studentId = parseDashboardGroupId(req.query.studentId);
+    if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
+    if (studentId) {
+      res.json(await loadStudentPerformanceHistory(studentId));
+      return;
+    }
     const q = await studentReportQuery(req.query as Record<string, unknown>);
     res.json(await loadStudentReport(q));
   } catch (err) {
@@ -553,6 +579,12 @@ reportsRouter.get('/student', requireAuth, requireAdminOrChairman, async (req, r
 
 reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, async (req, res, next) => {
   try {
+    const studentId = parseDashboardGroupId(req.query.studentId);
+    if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
+    if (studentId) {
+      res.json(await loadAttendanceStudentHistory(studentId));
+      return;
+    }
     const q = await attendanceReportQuery(req.query as Record<string, unknown>);
     res.json(await loadAttendanceReport(q));
   } catch (err) {
@@ -587,18 +619,26 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
       name = 'groups';
     } else if (type === 'daily-individual') {
       const quizId = String(req.query.quizId ?? '');
-      rows = quizId ? await dailyIndividual(quizId) : [];
+      if (isAllQuizzesQuery(quizId)) {
+        rows = (await dailyIndividualAll()).rows;
+      } else {
+        rows = quizId ? await dailyIndividual(quizId) : [];
+      }
       name = 'daily-individual';
     } else if (type === 'daily-group') {
       const quizId = String(req.query.quizId ?? '');
-      rows = quizId ? await dailyGroup(quizId) : [];
+      if (isAllQuizzesQuery(quizId)) {
+        rows = (await dailyGroupAll()).rows;
+      } else {
+        rows = quizId ? await dailyGroup(quizId) : [];
+      }
       name = 'daily-group';
     } else if (type === 'overall-individual') {
-      const overall = await overallIndividual();
-      rows = overall.map(({ groupQuizPoints: _groupQuizPoints, ...row }) => row);
+      const { individuals } = await overallBoardsToday();
+      rows = individuals.map(({ groupQuizPoints: _groupQuizPoints, ...row }) => row);
       name = 'overall-individual';
     } else if (type === 'overall-group') {
-      rows = await overallGroup();
+      rows = (await overallBoardsToday()).groups;
       name = 'overall-group';
     } else if (type === 'activity-marks') {
       rows = await activityMarksRows();
@@ -625,12 +665,7 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
     } else if (type === 'student-report') {
       const filters = await studentReportQuery(query);
       const payload = await loadStudentReport(filters);
-      const filtered = filterStudentReportRows(payload.students, {
-        registrationStatus: filters.registrationStatus,
-        attendanceStatus: filters.attendanceStatus,
-        q: filters.q,
-        hasSessions: payload.hasSessions,
-      });
+      const filtered = filterStudentReportRows(payload.students, { q: filters.q });
       const sheets = studentReportExportSheets(payload, filtered);
       if (format === 'csv') {
         await sendTabularExport(res, studentReportTableRows(filtered), 'student-report', format);
@@ -664,6 +699,15 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, async (req, re
       sheets.push({ name: 'Session matrix', rows: matrix });
       await sendWorkbookExport(res, sheets, 'attendance-report', format);
       return;
+    } else if (type === 'group-matrix') {
+      rows = await groupMatrixExportRows();
+      name = 'group-matrix';
+    } else if (type === 'group-matrix-detail') {
+      const groupId = String(req.query.groupId ?? '');
+      const date = String(req.query.date ?? '');
+      if (!groupId || !date) throw new AppError(400, 'groupId and date are required');
+      rows = await groupMatrixDetailExportRows(groupId, date);
+      name = 'group-matrix-detail';
     }
 
     await sendTabularExport(res, rows, name, format);

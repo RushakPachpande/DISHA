@@ -10,6 +10,7 @@ import {
   Search,
   Trash2,
   Upload,
+  FilterX,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -501,11 +502,11 @@ export function ActivityDetailPage() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative min-w-0 flex-1 sm:max-w-sm">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="pl-8"
+            className="w-full pl-9"
             placeholder={activity.type === 'group' ? 'Search groups…' : 'Search students…'}
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -515,7 +516,7 @@ export function ActivityDetailPage() {
           value={scoredFilter}
           onValueChange={(value) => setScoredFilter(value as typeof scoredFilter)}
         >
-          <SelectTrigger className="sm:w-44" aria-label="Filter by score status">
+          <SelectTrigger className="w-full shrink-0 sm:w-44" aria-label="Filter by score status">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -524,6 +525,21 @@ export function ActivityDetailPage() {
             <SelectItem value="unscored">Not scored</SelectItem>
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={!q.trim() && scoredFilter === 'all'}
+          aria-label="Clear filters"
+          title="Clear filters"
+          onClick={() => {
+            setQ('');
+            setScoredFilter('all');
+          }}
+        >
+          <FilterX className="size-4" />
+        </Button>
       </div>
 
       {scores.isPending ? (

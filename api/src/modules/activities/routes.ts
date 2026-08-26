@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ActivityStatus, ActivityType, Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
   assertMarksInRange,
@@ -584,6 +585,7 @@ activitiesRouter.put(
           metadata: { activityId: activity.id, studentId: student.id, marks: body.marks },
         });
         invalidateOverallIndividualCache();
+        scheduleDailyScoreRefresh(activity.activityDate);
         res.json({ score });
         return;
       }
@@ -615,6 +617,7 @@ activitiesRouter.put(
         metadata: { activityId: activity.id, groupId: group.id, marks: body.marks },
       });
       invalidateOverallIndividualCache();
+      scheduleDailyScoreRefresh(activity.activityDate);
       res.json({ score });
     } catch (err) {
       next(err);

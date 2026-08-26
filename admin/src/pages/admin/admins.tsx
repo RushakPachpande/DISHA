@@ -209,7 +209,7 @@ export function AdminsPage() {
                   <TableHead>Email</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last login</TableHead>
-                  <TableHead className="w-48 text-right">Actions</TableHead>
+                  <TableHead className="w-48">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

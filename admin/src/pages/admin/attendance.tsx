@@ -403,7 +403,7 @@ export function AttendancePage() {
                     <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

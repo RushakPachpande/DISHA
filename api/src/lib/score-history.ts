@@ -1,6 +1,7 @@
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import { istYmd } from './ist-date.js';
+import { groupMemberBoardPoints } from './leaderboard-math.js';
 
 const activitySelect = {
   id: true,
@@ -73,11 +74,13 @@ export async function buildStudentScoreHistory(
       maxMarks: a.maxScore,
       scoreHidden,
       countsForLeaderboard: true,
+      countsForGroupLeaderboard: a.quiz.countsForGroupLeaderboard,
       status: a.status,
       occurredAt,
       recordedAt: a.submittedAt ?? a.updatedAt,
       activityDate: istYmd(a.quiz.scheduledDate),
       groupName: null as string | null,
+      remarks: null as string | null,
     };
   });
 
@@ -121,6 +124,11 @@ export async function buildStudentScoreHistory(
     (sum, e) => sum + (e.scoreHidden || e.marks == null ? 0 : e.marks),
     0,
   );
+  const groupQuizPoints = quizEntries.reduce(
+    (sum, e) =>
+      sum + (e.scoreHidden || e.marks == null || !e.countsForGroupLeaderboard ? 0 : e.marks),
+    0,
+  );
   const activityPoints = individualEntries
     .filter((e) => e.countsForLeaderboard)
     .reduce((sum, e) => sum + (e.marks ?? 0), 0);
@@ -129,6 +137,7 @@ export async function buildStudentScoreHistory(
     student: { id: student.id, fullName: displayName(student.fullName, student.email), email: student.email },
     summary: {
       quizPoints,
+      groupQuizPoints,
       activityPoints,
       total: quizPoints + activityPoints,
     },
@@ -213,7 +222,11 @@ export async function buildGroupScoreHistory(groupId: string) {
     remarks: s.remarks,
   }));
 
-  const memberPoints = members.reduce((sum, member) => sum + member.summary.total, 0);
+  const memberPoints = members.reduce(
+    (sum, member) =>
+      sum + groupMemberBoardPoints(member.summary.groupQuizPoints, member.summary.activityPoints),
+    0,
+  );
   const activityPoints = groupActivities
     .filter((entry) => entry.countsForLeaderboard)
     .reduce((sum, entry) => sum + entry.marks, 0);
@@ -236,7 +249,7 @@ export async function buildGroupScoreHistory(groupId: string) {
   return {
     group: { id: group.id, name: group.name, code: group.code },
     summary: {
-      quizPoints: members.reduce((sum, member) => sum + member.summary.quizPoints, 0),
+      quizPoints: members.reduce((sum, member) => sum + member.summary.groupQuizPoints, 0),
       activityPoints,
       memberPoints,
       total: memberPoints + activityPoints,
@@ -245,9 +258,9 @@ export async function buildGroupScoreHistory(groupId: string) {
       studentId: member.student.id,
       fullName: member.student.fullName,
       email: member.student.email,
-      quizPoints: member.summary.quizPoints,
+      quizPoints: member.summary.groupQuizPoints,
       activityPoints: member.summary.activityPoints,
-      total: member.summary.total,
+      total: member.summary.groupQuizPoints + member.summary.activityPoints,
     })),
     attempts,
     activities,

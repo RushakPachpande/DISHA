@@ -61,6 +61,7 @@ type Dash = {
     groupName: string | null;
     total: number;
     score: number;
+    percentage: number | null;
   }[];
 };
 
@@ -267,9 +268,9 @@ export function AdminDashboardPage() {
                   <TableHead>Rank</TableHead>
                   <TableHead>Group</TableHead>
                   <TableHead>Members</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">Score</TableHead>
-                  <TableHead className="text-right">Percentage</TableHead>
+                  <TableHead>Total</TableHead>
+                  <TableHead>Score</TableHead>
+                  <TableHead>Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -280,9 +281,9 @@ export function AdminDashboardPage() {
                     </TableCell>
                     <TableCell className="font-medium">{row.groupName}</TableCell>
                     <TableCell>{row.members}</TableCell>
-                    <TableCell className="text-right">{row.total}</TableCell>
-                    <TableCell className="text-right font-medium">{row.score}</TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell>{row.total}</TableCell>
+                    <TableCell className="font-medium">{row.score}</TableCell>
+                    <TableCell className="font-medium">
                       {row.percentage == null ? '—' : `${row.percentage}%`}
                     </TableCell>
                   </TableRow>
@@ -320,8 +321,9 @@ export function AdminDashboardPage() {
                   <TableHead>Rank</TableHead>
                   <TableHead>Student</TableHead>
                   <TableHead>Group</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">Score</TableHead>
+                  <TableHead>Total</TableHead>
+                  <TableHead>Score</TableHead>
+                  <TableHead>Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -344,8 +346,11 @@ export function AdminDashboardPage() {
                       </div>
                     </TableCell>
                     <TableCell>{row.groupName ?? '—'}</TableCell>
-                    <TableCell className="text-right">{row.total}</TableCell>
-                    <TableCell className="text-right font-medium">{row.score}</TableCell>
+                    <TableCell>{row.total}</TableCell>
+                    <TableCell className="font-medium">{row.score}</TableCell>
+                    <TableCell className="font-medium">
+                      {row.percentage == null ? '—' : `${row.percentage}%`}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -371,7 +376,9 @@ export function AdminDashboardPage() {
                     </p>
                   </div>
                 </div>
-                <p className="font-display font-bold">{row.score}</p>
+                <p className="font-display font-bold">
+                  {row.percentage == null ? '—' : `${row.percentage}%`}
+                </p>
               </div>
             </RecordCard>
           ))}

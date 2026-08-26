@@ -87,7 +87,9 @@ function HighlightTable({
                   {showGroup ? (
                     <TableHead className={hall ? 'h-12 px-4' : undefined}>Group</TableHead>
                   ) : null}
-                  <TableHead className={cn('text-right', hall && 'h-12 px-4')}>Score</TableHead>
+                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Total</TableHead>
+                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Score</TableHead>
+                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -106,11 +108,27 @@ function HighlightTable({
                     ) : null}
                     <TableCell
                       className={cn(
-                        'text-right font-semibold tabular-nums',
+                        'tabular-nums',
+                        hall && 'p-4 text-xl md:text-2xl',
+                      )}
+                    >
+                      {row.total ?? '—'}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'font-semibold tabular-nums',
                         hall && 'p-4 text-xl md:text-2xl',
                       )}
                     >
                       {row.score}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'font-medium tabular-nums',
+                        hall && 'p-4 text-xl md:text-2xl',
+                      )}
+                    >
+                      {row.percentage == null ? '—' : `${row.percentage}%`}
                     </TableCell>
                   </TableRow>
                 ))}

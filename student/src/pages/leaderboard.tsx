@@ -320,7 +320,7 @@ function LeaderboardRowCells({
       </TableCell>
       <TableCell
         className={cn(
-          'whitespace-nowrap text-right align-middle font-semibold tabular-nums',
+          'whitespace-nowrap align-middle font-semibold tabular-nums',
           mine ? 'text-primary' : 'text-foreground',
         )}
       >
@@ -389,7 +389,7 @@ function RankList({
           <TableHead className="w-12 px-2 text-center">#</TableHead>
           <TableHead>{individual ? 'Student' : 'Group'}</TableHead>
           <TableHead>{individual ? 'Group' : 'Members'}</TableHead>
-          <TableHead className="text-right">Score</TableHead>
+          <TableHead>Score</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -598,7 +598,7 @@ export function LeaderboardPage() {
                         <TableHead>Quiz</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Score</TableHead>
+                        <TableHead>Score</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -608,7 +608,7 @@ export function LeaderboardPage() {
                             <TableCell className="font-medium">{attempt.quizName}</TableCell>
                             <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
                             <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
-                            <TableCell className="text-right">
+                            <TableCell>
                               {attempt.score == null ? 'Hidden' : `${attempt.score} / ${attempt.maxScore}`}
                             </TableCell>
                           </TableRow>
@@ -624,7 +624,7 @@ export function LeaderboardPage() {
                     <TableFooter>
                       <TableRow>
                         <TableCell colSpan={3}>Quiz points</TableCell>
-                        <TableCell className="text-right">{scoreHistory.data.summary.quizPoints}</TableCell>
+                        <TableCell>{scoreHistory.data.summary.quizPoints}</TableCell>
                       </TableRow>
                     </TableFooter>
                   </Table>
@@ -639,7 +639,7 @@ export function LeaderboardPage() {
                         <TableHead>Activity</TableHead>
                         <TableHead>Type</TableHead>
                         <TableHead>Date</TableHead>
-                        <TableHead className="text-right">Score</TableHead>
+                        <TableHead>Score</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -651,7 +651,7 @@ export function LeaderboardPage() {
                               <TableCell className="font-medium">{entry.name}</TableCell>
                               <TableCell>{entry.type}</TableCell>
                               <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
-                              <TableCell className="text-right">
+                              <TableCell>
                                 {entry.marks} / {entry.maxMarks}
                               </TableCell>
                             </TableRow>
@@ -668,11 +668,11 @@ export function LeaderboardPage() {
                     <TableFooter>
                       <TableRow>
                         <TableCell colSpan={3}>Leaderboard activity points</TableCell>
-                        <TableCell className="text-right">{scoreHistory.data.summary.activityPoints}</TableCell>
+                        <TableCell>{scoreHistory.data.summary.activityPoints}</TableCell>
                       </TableRow>
                       <TableRow>
                         <TableCell colSpan={3} className="font-bold">Combined total</TableCell>
-                        <TableCell className="text-right font-bold">{scoreHistory.data.summary.total}</TableCell>
+                        <TableCell className="font-bold">{scoreHistory.data.summary.total}</TableCell>
                       </TableRow>
                     </TableFooter>
                   </Table>
