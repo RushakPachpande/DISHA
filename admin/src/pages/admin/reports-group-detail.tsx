@@ -75,10 +75,11 @@ export function ReportsGroupDetailPage() {
         title={d ? `Group Detail — ${d.groupName}` : 'Group Detail'}
         description="Student-wise performance for the selected day. Totals match Group Matrix."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
               <Link to="/admin/reports/group-matrix">Back to Group Matrix</Link>
             </Button>
+            <GroupMatrixCalcInfo />
             <FormatExportButtons
               disabled={exporting || !d}
               onExport={async (format) => {
@@ -177,7 +178,6 @@ export function ReportsGroupDetailPage() {
               </TableBody>
             </Table>
           </div>
-          <GroupMatrixCalcInfo />
         </>
       ) : q.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading group detail…</p>

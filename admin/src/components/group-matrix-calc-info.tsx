@@ -62,7 +62,7 @@ export function GroupMatrixCalcInfo() {
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" className="shrink-0" onClick={() => setOpen(true)}>
         <Info data-icon="inline-start" />
         Calculation logic
       </Button>

@@ -64,17 +64,20 @@ export function ReportsGroupMatrixPage() {
         title="Group Matrix — Day-wise Overview"
         description="Ranked group performance for each reportable day. Today is excluded until it becomes T-1."
         actions={
-          <FormatExportButtons
-            disabled={exporting || !d?.days.length}
-            onExport={async (format) => {
-              setExporting(true);
-              try {
-                await downloadReportExport('group-matrix', format, 'group-matrix');
-              } finally {
-                setExporting(false);
-              }
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <GroupMatrixCalcInfo />
+            <FormatExportButtons
+              disabled={exporting || !d?.days.length}
+              onExport={async (format) => {
+                setExporting(true);
+                try {
+                  await downloadReportExport('group-matrix', format, 'group-matrix');
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            />
+          </div>
         }
       />
       <ReportsTabsNav value="group-matrix" />
@@ -151,7 +154,6 @@ export function ReportsGroupMatrixPage() {
           onPageChange={goTo}
         />
       ) : null}
-      <GroupMatrixCalcInfo />
     </div>
   );
 }

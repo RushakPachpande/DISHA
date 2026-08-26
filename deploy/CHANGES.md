@@ -1,4 +1,103 @@
-## 2026-08-25 — Restore live Day-wise Group Performance heatmap
+## 2026-08-26 — Group Attendance Summary visual polish
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Layout and position of the summary card are unchanged; only table styling
+
+---
+
+## 2026-08-26 — Attendance Exceptions list visual polish
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Layout and position of the exceptions card are unchanged; only list styling
+
+---
+
+## 2026-08-26 — Student performance dialog: full induction window, labels only
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Row-click dialog ignores report timeline; shows every day from induction start through today with Present/Absent-style labels only
+
+---
+
+## 2026-08-26 — Student performance dialog: categorical vs % by timeline
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Single-day Student Report filter shows Present/Absent-style labels in the row dialog; date ranges show daily % from `StudentDailyPerformance`
+
+---
+
+## 2026-08-26 — Student Summary: drop Rank; restore Mentor and Registration Date
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+
+---
+
+## 2026-08-26 — Student Report matrix table; remove Overview / Group / Quiz report tabs
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Student Report summary now range-averages `StudentDailyPerformance` (same columns as Group Detail + Group)
+- Row click opens day-wise performance dialog for the selected from–to range
+- Reports nav default is Student Report; Overview / Group Report / Quiz Report tabs removed from admin UI
+- `GET /api/reports/overview` remains on the API but is unused by admin after this change
+
+---
+
 
 **Apps affected:** api
 
