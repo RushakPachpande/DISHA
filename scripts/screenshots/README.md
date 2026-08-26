@@ -1,54 +1,72 @@
 # Automated LinkedIn Screenshots
 
-A free, root-level Playwright toolkit for capturing all PGDM Induction user roles in one run. Each role is saved into its own folder with numbered screenshots that match the order a user sees the pages.
+Capture all PGDM Induction roles into numbered PNG folders. Uses a **separate Docker Postgres on port 5434** so your normal local DB on **5433** stays untouched.
 
-## What it captures
+## Recommended workflow (keep main DB clean)
 
-| Role | App / Port | Viewport | Folder | Pages |
-| --- | --- | --- | --- | --- |
-| Student | student / 5173 | 390×844 phone | `student/` | login, register, home, attendance, history, quiz, reflection, leaderboard, profile |
-| Mentor | student / 5173 | 390×844 phone | `mentor/` | login, home, group, progress, leaderboard, profile |
-| Admin | admin / 5174 | 1440×900 desktop | `admin/` | login, dashboard, students, groups, quizzes, reports, matrix, settings, etc. |
-| Chairman | admin / 5174 | 1440×900 desktop | `chairman/` | login, dashboard, leaderboards, reports, profile |
-
-All shots are saved as PNGs to a directory you choose.
-
-## One-time setup
-
-1. Install Playwright Chromium (free, only once):
-
-   ```bash
-   npm run screenshots:install
-   ```
-
-2. Start your local stack:
-   - API on **3001**
-   - Student on **5173**
-   - Admin on **5174**
-
-## Save login sessions (do once per role)
-
-Auth is kept in `scripts/screenshots/.auth/` (gitignored). Each role is saved separately so you can use real users for each flow.
+### 1. One-time Chromium install
 
 ```bash
-npm run screenshots:auth -- --app student
-npm run screenshots:auth -- --app mentor
-npm run screenshots:auth -- --app admin
-npm run screenshots:auth -- --app chairman
+npm run screenshots:install
 ```
 
-A browser opens for each. Log in and wait until you reach the home/dashboard page. Press **Enter** in the terminal to save the session.
+### 2. Build / refresh the anonymized SQL dump
 
-Session files are saved as:
+Keep the real dump outside the repo, then:
 
-```text
-scripts/screenshots/.auth/{student,mentor,admin,chairman}.json
-scripts/screenshots/.auth/{student,mentor,admin,chairman}.session.json
+```bash
+node scripts/anonymize-dummy-sql.mjs \
+  --in C:\Users\DIVINE\pg_backups\induction_real.sql \
+  --out C:\Users\DIVINE\pg_backups\induction_dummy.sql
 ```
 
-Re-run these only when a session expires (about 7 days) or if you clear the `.auth/` folder.
+See [anonymize-dummy-sql.README.md](../anonymize-dummy-sql.README.md).
 
-For the dummy database, use these credentials:
+### 3. Start the screenshots database and load the dump
+
+```bash
+npm run db:screenshots:up
+npm run db:screenshots:load -- --sql C:\Users\DIVINE\pg_backups\induction_dummy.sql
+# load also applies pending Prisma migrations on 5434 (e.g. daily performance tables)
+```
+
+| | Main local DB | Screenshots DB |
+| --- | --- | --- |
+| Compose | `docker-compose.yml` | `docker-compose.screenshots.yml` |
+| Container | `induction-postgres` | `induction-postgres-screenshots` |
+| Host port | **5433** | **5434** |
+| Volume | `induction-postgres-data` | `induction-postgres-screenshots-data` |
+
+### 4. Point the API at 5434 (without editing `.env.dev`)
+
+Stop your normal API on port **3001**, then:
+
+```bash
+npm run api:screenshots
+```
+
+That starts `api/` with `DATABASE_URL` overridden to `127.0.0.1:5434`. Your `api/.env.dev` is not modified.
+
+Keep student (**https://localhost:5173**, mkcert) and admin (**http://localhost:5174**) running as usual.
+
+### 5. Capture
+
+```bash
+npm run screenshots -- --out "D:/LinkedIn/induction-shots" --date-range 2026-08-19,2026-08-25
+```
+
+### 6. Switch back to normal dev
+
+1. Stop `api:screenshots` (Ctrl+C).
+2. Start your normal API again (`cd api && npm run dev`) — it still uses **5433** from `.env.dev`.
+3. Optionally stop the screenshots DB: `npm run db:screenshots:down` (volume keeps data until you remove it).
+
+```bash
+# Optional: wipe screenshots volume entirely
+docker compose -f docker-compose.screenshots.yml down -v
+```
+
+## Default login credentials (dummy dump)
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -57,115 +75,75 @@ For the dummy database, use these credentials:
 | Admin | `admin1@example.local` | `Admin@1234` |
 | Chairman | `chairman@example.local` | `Admin@1234` |
 
-## Capture all screenshots
-
-```bash
-npm run screenshots -- --out "D:/LinkedIn/induction-shots"
-```
-
-This creates four numbered folders:
+## Capture output layout
 
 ```text
-D:/LinkedIn/induction-shots/
-  student/
-    01-login.png
-    02-register.png
-    03-home.png
-    04-attendance.png
-    05-attendance-history.png
-    06-score-history.png
-    07-quiz-list.png
-    08-reflection-list.png
-    09-leaderboard.png
-    10-profile.png
-  mentor/
-    01-login.png
-    02-home.png
-    03-mentor-students.png
-    04-mentor-progress.png
-    05-mentor-leaderboard.png
-    06-mentor-profile.png
-  admin/
-    01-login.png
-    02-dashboard.png
-    03-students.png
-    04-groups.png
-    05-attendance.png
-    06-quizzes.png
-    07-reflections.png
-    08-activities.png
-    09-leaderboards.png
-    10-specializations.png
-    11-colleges.png
-    12-chairman.png
-    13-reports-overview.png
-    14-reports-students.png
-    15-reports-groups.png
-    16-reports-attendance.png
-    17-reports-quizzes.png
-    18-reports-group-matrix.png
-    19-reports-group-detail.png
-    20-reattempt.png
-    21-settings.png
-    22-admins.png
-    23-mentors.png
-    24-chairmen.png
-    25-profile.png
-  chairman/
-    01-login.png
-    02-dashboard.png
-    03-leaderboards.png
-    04-reports-overview.png
-    05-reports-students.png
-    06-reports-groups.png
-    07-reports-attendance.png
-    08-reports-quizzes.png
-    09-reports-group-matrix.png
-    10-reports-group-detail.png
-    11-profile.png
+<out>/
+  student/   01-login … 10-profile
+  mentor/    01-login … 06-mentor-profile
+  admin/     01-login … 25-profile
+  chairman/  01-login … 11-profile
 ```
 
-### CLI options
+## Commands reference
 
-| Flag | Default | Description |
+### Database
+
+| Script | Purpose |
+| --- | --- |
+| `npm run db:screenshots:up` | Start screenshots Postgres on **5434** |
+| `npm run db:screenshots:down` | Stop screenshots Postgres (keeps volume) |
+| `npm run db:screenshots:load -- --sql <path>` | Recreate DB inside screenshots container and load SQL |
+| `npm run api:screenshots` | Run API against **5434** (stop normal API first) |
+
+### Capture
+
+```bash
+npm run screenshots -- --out <dir> [options]
+```
+
+| Flag | Default | Meaning |
 | --- | --- | --- |
-| `--out` | required | Output directory (absolute or relative) |
-| `--apps` | `student,mentor,admin,chairman` | Comma-separated roles to capture |
-| `--student-url` | `https://localhost:5173` | Override student/mentor app URL |
-| `--admin-url` | `http://localhost:5174` | Override admin/chairman app URL |
-| `--full-page` | `true` | Capture full page height (use `--no-full-page` for viewport only) |
-| `--headed` | `false` | Show the browser while capturing (debug) |
-| `--date-range` | page default | Preset or custom range for pages with a date filter (`today`, `yesterday`, `YYYY-MM-DD,YYYY-MM-DD`) |
+| `--out` | required | Output folder |
+| `--apps` | `student,mentor,admin,chairman` | Which roles to capture |
+| `--date-range` | (page default) | `today` \| `yesterday` \| `YYYY-MM-DD` \| `YYYY-MM-DD,YYYY-MM-DD` |
+| `--student-url` | `https://localhost:5173` | Student + mentor app |
+| `--admin-url` | `http://localhost:5174` | Admin + chairman app |
+| `--full-page` | `true` | Full scroll height (`--no-full-page` for viewport only) |
+| `--headed` | `false` | Show the browser (debug) |
+| `--student-email` / `--student-password` | dummy defaults | Student login |
+| `--mentor-email` / `--mentor-password` | dummy defaults | Mentor login |
+| `--admin-email` / `--admin-password` | dummy defaults | Admin login |
+| `--chairman-email` / `--chairman-password` | dummy defaults | Chairman login |
 
 Examples:
 
 ```bash
-# Only student and admin
-npm run screenshots -- --out ./shots --apps student,admin
+# All roles, custom date range for dashboard + reports
+npm run screenshots -- --out "D:/LinkedIn/induction-shots" --date-range 2026-08-19,2026-08-25
 
-# Only mentor, no full-page
-npm run screenshots -- --out ./shots --apps mentor --no-full-page
+# Only admin + chairman
+npm run screenshots -- --out ./shots --apps admin,chairman --date-range 2026-08-19,2026-08-25
 
-# Headed debug run
-npm run screenshots -- --out ./shots --headed
-
-# Custom date range for dashboard and reports
-npm run screenshots -- --out ./shots --date-range 2026-08-19,2026-08-25
+# Only student, headed debug
+npm run screenshots -- --out ./shots --apps student --headed
 ```
 
-## How it works
+## How capture works
 
-Both apps store the access token in **sessionStorage** and the refresh token in a **HttpOnly cookie** on the API. Playwright alone cannot save sessionStorage, so this script stores two files per role:
+1. **Guest pages** (login / register): clean browser context, no cookies.
+2. **Authenticated pages**: one browser context per role → UI login with credentials → visit each route in order.
+3. **Date filter**: for dashboard and report tabs, opens Filter Timeline and applies `--date-range`.
+4. **Bottom nav**: on full-page mobile shots, the fixed bottom nav is moved to the bottom of the image so it stays visible (not floating mid-page).
 
-- `scripts/screenshots/.auth/<role>.json` — Playwright `storageState` (cookies)
-- `scripts/screenshots/.auth/<role>.session.json` — dumped sessionStorage token
+## Troubleshooting
 
-When capturing, both are restored before each authenticated page visit. Login and register pages are captured with a clean, unauthenticated context so the `GuestOnly` guard does not redirect to the home page.
-
-When using `--full-page` (the default), fixed/sticky bottom navigation bars are automatically moved to the bottom of the full-page screenshot so they remain visible and do not appear floating in the middle of long mobile images.
-
-## Limitations
-
-- Pages that require dynamic IDs (e.g. `/admin/students/:id`, `/quiz/:attemptId`) are not captured by default.
-- One-shot interactive flows (camera QR, taking a live quiz, opening a dialog) are not captured.
-- Screenshots rely on local dev servers being up and seeded with realistic data.
+| Symptom | Fix |
+| --- | --- |
+| Login fails / every shot is login | API not on screenshots DB, or dump not loaded. Use `npm run api:screenshots` after `db:screenshots:load`. |
+| `ERR_EMPTY_RESPONSE` / student & mentor all fail | Student Vite is **HTTPS** (`vite-plugin-mkcert`). Capture uses `https://localhost:5173`. Do not use `http://`. Also restart Vite if it is wedged. |
+| API connects to wrong data | You still have the normal API on 3001. Stop it, then run `api:screenshots`. |
+| Port 5434 in use | `docker ps` and stop whatever is bound to 5434. |
+| Date filter errors | Pass `--date-range` inside the induction window after a successful login. |
+| Mentor/chairman empty | Use anonymized dump users (`mentor1@…`, `chairman@…`). |
+| Group matrix detail blank / warning | Dump may predate `group_daily_performances`. `db:screenshots:load` now runs `prisma migrate deploy` on **5434**. Re-load or run migrate, then re-capture. |

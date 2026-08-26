@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { chromium } from 'playwright';
+import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { APPS, AUTH_DIR } from './routes.mjs';
-import { applyDateFilter, openFirstGroupDetail } from './interactions.mjs';
+import { APPS } from './routes.mjs';
+import { applyDateFilter, openFirstGroupDetail, parseRange } from './interactions.mjs';
+import { loginViaUi, roleCredentials, successUrlPattern } from './login.mjs';
 import { forceLightTheme, hideToasts, moveBottomNavToFooter, settle, waitForPageReady } from './settle.mjs';
 
 const { values } = parseArgs({
@@ -16,6 +19,14 @@ const { values } = parseArgs({
     'full-page': { type: 'boolean', default: true },
     headed: { type: 'boolean', default: false },
     'date-range': { type: 'string' },
+    'student-email': { type: 'string' },
+    'student-password': { type: 'string' },
+    'mentor-email': { type: 'string' },
+    'mentor-password': { type: 'string' },
+    'admin-email': { type: 'string' },
+    'admin-password': { type: 'string' },
+    'chairman-email': { type: 'string' },
+    'chairman-password': { type: 'string' },
   },
 });
 
@@ -26,8 +37,24 @@ function die(message) {
 
 if (!values.out) {
   die(
-    'Usage: node capture.mjs --out <directory> [--apps student,mentor,admin,chairman] [--full-page] [--headed] [--date-range YYYY-MM-DD,YYYY-MM-DD|today|yesterday]',
+    [
+      'Usage:',
+      '  npm run screenshots -- --out <dir> [--apps student,mentor,admin,chairman]',
+      '    [--date-range YYYY-MM-DD,YYYY-MM-DD|today|yesterday]',
+      '    [--student-email ...] [--student-password ...]',
+      '    [--mentor-email ...] [--mentor-password ...]',
+      '    [--admin-email ...] [--admin-password ...]',
+      '    [--chairman-email ...] [--chairman-password ...]',
+    ].join('\n'),
   );
+}
+
+if (values['date-range']) {
+  try {
+    parseRange(values['date-range']);
+  } catch (err) {
+    die(err.message);
+  }
 }
 
 const outputDir = path.resolve(values.out);
@@ -36,127 +63,209 @@ fs.mkdirSync(outputDir, { recursive: true });
 const requestedApps = values.apps.split(',').map((s) => s.trim()).filter(Boolean);
 const invalidApps = requestedApps.filter((name) => !APPS[name]);
 if (invalidApps.length > 0) {
-  die(`Unknown apps: ${invalidApps.join(', ')}`);
+  die(`Unknown apps: ${invalidApps.join(', ')}. Use student, mentor, admin, chairman.`);
 }
 
 function resolveUrl(appName) {
-  const override = appName === 'student' ? values['student-url'] : values['admin-url'];
-  return override || APPS[appName].baseUrl;
+  if (appName === 'student' || appName === 'mentor') {
+    return values['student-url'] || APPS[appName].baseUrl;
+  }
+  return values['admin-url'] || APPS[appName].baseUrl;
 }
 
-function authFiles(appName) {
-  const prefix = path.join(AUTH_DIR, APPS[appName].authFileName);
-  return {
-    storageState: `${prefix}.json`,
-    sessionData: `${prefix}.session.json`,
-  };
-}
-
-function authExists(appName) {
-  const files = authFiles(appName);
-  return fs.existsSync(files.storageState) && fs.existsSync(files.sessionData);
-}
-
-async function createContext(browser, app, needsAuth) {
-  const files = authFiles(app.name);
-  const storageState = needsAuth && fs.existsSync(files.storageState) ? files.storageState : undefined;
-  const sessionData =
-    needsAuth && fs.existsSync(files.sessionData)
-      ? JSON.parse(fs.readFileSync(files.sessionData, 'utf-8'))
-      : null;
-
+async function createContext(browser, app) {
   const context = await browser.newContext({
-    storageState,
     viewport: app.viewport,
     deviceScaleFactor: app.deviceScaleFactor,
     locale: 'en-US',
     timezoneId: 'Asia/Kolkata',
+    ignoreHTTPSErrors: true,
   });
 
-  await context.addInitScript((payload) => {
-    if (payload?.key && payload?.data) {
-      sessionStorage.setItem(payload.key, JSON.stringify(payload.data));
-    }
+  await context.addInitScript(() => {
     localStorage.setItem('induction-theme', 'light');
-  }, { key: sessionData ? app.storageKey : null, data: sessionData });
+  });
 
   return context;
 }
 
-async function capturePage(browser, app, route, baseUrl) {
-  const context = await createContext(browser, app, route.auth);
+async function preparePage(page) {
+  await forceLightTheme(page);
+  await waitForPageReady(page).catch(() => undefined);
+  await hideToasts(page);
+  await settle(page, 600);
+}
+
+async function takeShot(page, appName, stem) {
+  if (values['full-page']) {
+    const moved = await moveBottomNavToFooter(page);
+    if (moved > 0) {
+      console.log(`    moved ${moved} bottom nav to footer`);
+    }
+  }
+
+  const outDir = path.join(outputDir, appName);
+  fs.mkdirSync(outDir, { recursive: true });
+  const filePath = path.join(outDir, `${stem}.png`);
+  await page.screenshot({
+    path: filePath,
+    fullPage: values['full-page'],
+    type: 'png',
+  });
+  console.log(`  [OK] ${appName}/${stem}.png`);
+}
+
+async function assertNotLogin(page, app, route) {
+  const url = page.url();
+  const onLogin =
+    url.includes(app.loginPath) ||
+    /\/login(?:\?|$)/.test(url) ||
+    /\/admin\/login(?:\?|$)/.test(url);
+  if (route.auth && onLogin) {
+    throw new Error(`Expected authenticated page ${route.path} but landed on login (${url})`);
+  }
+}
+
+async function captureGuestRoutes(browser, app, baseUrl, guestRoutes) {
+  let okCount = 0;
+  let failCount = 0;
+
+  for (const route of guestRoutes) {
+    const context = await createContext(browser, app);
+    const page = await context.newPage();
+    try {
+      await page.goto(`${baseUrl}${route.path}`, { waitUntil: 'domcontentloaded' });
+      await preparePage(page);
+      await takeShot(page, app.name, route.stem);
+      okCount += 1;
+    } catch (err) {
+      console.error(`  [FAIL] ${app.name}/${route.stem}: ${err.message}`);
+      failCount += 1;
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+
+  return { okCount, failCount };
+}
+
+async function captureAuthRoutes(browser, app, baseUrl, authRoutes) {
+  const creds = roleCredentials(values, app.name);
+  const context = await createContext(browser, app);
   const page = await context.newPage();
+  let okCount = 0;
+  let failCount = 0;
 
   try {
-    const url = `${baseUrl}${route.path}`;
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
-    await forceLightTheme(page);
-    await waitForPageReady(page);
-    await hideToasts(page);
-    await settle(page, 800);
+    console.log(`    logging in as ${creds.email}...`);
+    await loginViaUi(page, {
+      loginPath: `${baseUrl}${app.loginPath}`,
+      email: creds.email,
+      password: creds.password,
+      successUrlPattern: successUrlPattern(app.name),
+      roleLabel: app.name,
+    });
+    console.log(`    login OK`);
 
-    if (route.dateFilter && values['date-range']) {
-      console.log(`    applying date range: ${values['date-range']}`);
-      await applyDateFilter(page, values['date-range']);
-      await settle(page, 600);
-      await hideToasts(page);
-    }
+    for (const route of authRoutes) {
+      try {
+        await page.goto(`${baseUrl}${route.path}`, { waitUntil: 'domcontentloaded' });
+        await preparePage(page);
+        await assertNotLogin(page, app, route);
 
-    if (route.interactions?.includes('openFirstGroupDetail')) {
-      console.log('    opening first group detail');
-      await openFirstGroupDetail(page);
-      await settle(page, 600);
-      await hideToasts(page);
-    }
+        if (route.dateFilter && values['date-range']) {
+          console.log(`    applying date range: ${values['date-range']}`);
+          await applyDateFilter(page, values['date-range']);
+          await preparePage(page);
+        }
 
-    if (values['full-page']) {
-      const moved = await moveBottomNavToFooter(page);
-      if (moved > 0) {
-        console.log(`    moved ${moved} bottom nav to footer of full-page shot`);
+        if (route.interactions?.includes('openFirstGroupDetail')) {
+          console.log('    opening first group detail');
+          await openFirstGroupDetail(page);
+          await preparePage(page);
+        }
+
+        await takeShot(page, app.name, route.stem);
+        okCount += 1;
+      } catch (err) {
+        console.error(`  [FAIL] ${app.name}/${route.stem}: ${err.message}`);
+        failCount += 1;
       }
     }
-
-    const outDir = path.join(outputDir, app.name);
-    fs.mkdirSync(outDir, { recursive: true });
-    const filePath = path.join(outDir, `${route.stem}.png`);
-
-    await page.screenshot({
-      path: filePath,
-      fullPage: values['full-page'],
-      type: 'png',
-    });
-
-    console.log(`  [OK] ${app.name}/${route.stem}.png`);
-    return { ok: true };
   } catch (err) {
-    console.error(`  [FAIL] ${app.name}/${route.stem}: ${err.message}`);
-    return { ok: false, error: err.message };
+    console.error(`  [FAIL] ${app.name} login: ${err.message}`);
+    failCount += authRoutes.length;
   } finally {
-    await context.close();
+    await context.close().catch(() => undefined);
   }
+
+  return { okCount, failCount };
+}
+
+async function assertBaseUrlReachable(baseUrl, label) {
+  const probe = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  await new Promise((resolve, reject) => {
+    const url = new URL(probe);
+    const lib = url.protocol === 'https:' ? https : http;
+    const req = lib.get(
+      url,
+      {
+        rejectUnauthorized: false,
+        timeout: 8000,
+      },
+      (res) => {
+        res.resume();
+        resolve();
+      },
+    );
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('timeout'));
+    });
+  }).catch((err) => {
+    die(
+      [
+        `${label} at ${baseUrl} is not responding (${err.message}).`,
+        'Student/mentor need https://localhost:5173 (mkcert); admin/chairman need http://localhost:5174.',
+        'If the port is listening but returns ERR_EMPTY_RESPONSE, you are likely using http against an https Vite — or restart that Vite process.',
+      ].join('\n'),
+    );
+  });
+}
+
+const urlsToProbe = new Map();
+for (const appName of requestedApps) {
+  const baseUrl = resolveUrl(appName);
+  const label = appName === 'student' || appName === 'mentor' ? 'Student app' : 'Admin app';
+  urlsToProbe.set(baseUrl, label);
+}
+for (const [baseUrl, label] of urlsToProbe) {
+  await assertBaseUrlReachable(baseUrl, label);
 }
 
 const browser = await chromium.launch({ headless: !values.headed });
 
-let failures = 0;
 let successes = 0;
+let failures = 0;
 
 try {
   for (const appName of requestedApps) {
     const app = APPS[appName];
     const baseUrl = resolveUrl(appName);
-
-    if (app.routes.some((r) => r.auth) && !authExists(appName)) {
-      console.warn(`\nSkipping ${appName} authenticated routes: auth files missing.`);
-      console.warn(`Run: npm run screenshots:auth -- --app ${appName}`);
-      continue;
-    }
+    const guestRoutes = app.routes.filter((r) => !r.auth);
+    const authRoutes = app.routes.filter((r) => r.auth);
 
     console.log(`\nCapturing ${appName} at ${baseUrl}...`);
-    for (const route of app.routes) {
-      const result = await capturePage(browser, app, route, baseUrl);
-      if (result.ok) successes += 1;
-      else failures += 1;
+
+    const guest = await captureGuestRoutes(browser, app, baseUrl, guestRoutes);
+    successes += guest.okCount;
+    failures += guest.failCount;
+
+    if (authRoutes.length > 0) {
+      const auth = await captureAuthRoutes(browser, app, baseUrl, authRoutes);
+      successes += auth.okCount;
+      failures += auth.failCount;
     }
   }
 } finally {

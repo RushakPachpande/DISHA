@@ -1,0 +1,51 @@
+# Separate Postgres for LinkedIn / marketing screenshots.
+# Does not touch induction-postgres (host 5433) or its volume.
+#
+# Usage:
+#   npm run db:screenshots:up
+#   npm run db:screenshots:load -- --sql C:\Users\DIVINE\pg_backups\induction_dummy.sql
+#   npm run api:screenshots   # API on 3001 → this DB (stop your normal API first)
+#   npm run screenshots -- --out ...
+#   npm run db:screenshots:down
+
+services:
+  db-screenshots:
+    image: postgres:16.4-alpine
+    container_name: induction-postgres-screenshots
+
+    restart: unless-stopped
+
+    stop_grace_period: 60s
+
+    environment:
+      POSTGRES_USER: induction
+      POSTGRES_PASSWORD: induction
+      POSTGRES_DB: induction
+      TZ: Asia/Kolkata
+      PGDATA: /var/lib/postgresql/data/pgdata
+
+    # Host 5434 — keeps main local Induction DB on 5433 and LevelUP on 5432.
+    ports:
+      - "127.0.0.1:5434:5432"
+
+    volumes:
+      - induction_postgres_screenshots_data:/var/lib/postgresql/data
+
+    shm_size: 256mb
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U induction -d induction"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  induction_postgres_screenshots_data:
+    name: induction-postgres-screenshots-data

@@ -31,7 +31,7 @@ function die(message) {
 
 const appName = values.app;
 if (!appName || !APPS[appName]) {
-  die(`Usage: node auth-save.mjs --app <student|admin> [--url <baseUrl>] [--headless]`);
+  die(`Usage: node auth-save.mjs --app <student|mentor|admin|chairman> [--url <baseUrl>]`);
 }
 
 const app = APPS[appName];

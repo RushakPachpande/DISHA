@@ -5,6 +5,10 @@
   "scripts": {
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
+    "db:screenshots:up": "docker compose -f docker-compose.screenshots.yml up -d",
+    "db:screenshots:down": "docker compose -f docker-compose.screenshots.yml down",
+    "db:screenshots:load": "node scripts/screenshots/load-db.mjs",
+    "api:screenshots": "node scripts/screenshots/run-api.mjs",
     "screenshots:install": "playwright install chromium",
     "screenshots:auth": "node scripts/screenshots/auth-save.mjs",
     "screenshots": "node scripts/screenshots/capture.mjs"
