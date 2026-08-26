@@ -1,3 +1,22 @@
+## 2026-08-26 — Vite configs: prod-safe + full local-dev parity
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No new env vars and no Prisma migration
+- Sync `defineConfig` (no async LAN probe) so `tsc -b` / prod builds stay green
+- Local dev keeps `allowedHosts: true`, LAN `host`, proxy to `127.0.0.1:3001`, Windows-safe proxy agent; student keeps mkcert + wss HMR for `serve` only
+
+---
+
+
 ## 2026-08-26 — Group Attendance Summary visual polish
 
 **Apps affected:** admin
