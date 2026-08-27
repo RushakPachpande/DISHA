@@ -42,6 +42,12 @@ const QuizTakePage = lazy(() =>
 const LeaderboardPage = lazy(() =>
   import('@/pages/leaderboard').then((m) => ({ default: m.LeaderboardPage })),
 );
+const AssessmentListPage = lazy(() =>
+  import('@/pages/assessment-list').then((m) => ({ default: m.AssessmentListPage })),
+);
+const AssessmentTakePage = lazy(() =>
+  import('@/pages/assessment-take').then((m) => ({ default: m.AssessmentTakePage })),
+);
 const ReflectionListPage = lazy(() =>
   import('@/pages/reflection').then((m) => ({ default: m.ReflectionListPage })),
 );
@@ -154,6 +160,8 @@ export default function App() {
                 <Route path="/scores/history" element={<ScoreHistoryPage />} />
                 <Route path="/quiz" element={<QuizListPage />} />
                 <Route path="/quiz/:attemptId" element={<QuizTakePage />} />
+                <Route path="/assessment" element={<AssessmentListPage />} />
+                <Route path="/assessment/:attemptId" element={<AssessmentTakePage />} />
                 <Route path="/reflection" element={<ReflectionListPage />} />
                 <Route path="/reflection/:id" element={<ReflectionTakePage />} />
                 <Route

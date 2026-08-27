@@ -3,6 +3,7 @@ import {
   BookOpenCheck,
   ClipboardList,
   GraduationCap,
+  Hexagon,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -68,6 +69,7 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
       { to: '/admin/attendance', label: 'Attendance', icon: QrCode },
       { to: '/admin/quizzes', label: 'Quizzes', icon: ClipboardList },
       { to: '/admin/reflections', label: 'Reflections', icon: PenLine },
+      { to: '/admin/assessments', label: 'Assessments', icon: Hexagon },
       { to: '/admin/activities', label: 'Activities', icon: Target },
       { to: '/admin/leaderboards', label: 'Leaderboards', icon: Trophy },
     ],
@@ -103,6 +105,7 @@ const chairmanGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/admin/leaderboards', label: 'Leaderboards', icon: Trophy },
+      { to: '/admin/assessments', label: 'Assessments', icon: Hexagon },
     ],
   },
   {
@@ -117,7 +120,7 @@ const chairmanGroups: { label: string; items: NavItem[] }[] = [
 
 function chairmanCanAccess(pathname: string) {
   if (pathname === '/admin') return true;
-  return ['/admin/leaderboards', '/admin/reports', '/admin/profile'].some(
+  return ['/admin/leaderboards', '/admin/reports', '/admin/assessments', '/admin/profile'].some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 }

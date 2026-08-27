@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, QrCode, Trophy, Users } from 'lucide-react';
+import { ClipboardList, Hexagon, QrCode, Trophy, Users } from 'lucide-react';
 import { ActionCard } from '@/components/action-cards';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HomeSkeleton, PageError } from '@/components/page-state';
@@ -34,6 +34,15 @@ type Dashboard = {
     requireAttendance: boolean;
     attempt: { status: string; score: number | null } | null;
   } | null;
+  assessment: {
+    id: string;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    durationSeconds: number;
+    requireAttendance: boolean;
+    attempt: { id: string; status: string; complete?: boolean } | null;
+  } | null;
   ranks: { individualRank: number | null; groupRank: number | null };
   performance?: {
     quizPoints: number;
@@ -64,11 +73,15 @@ export function HomePage() {
 
   const att = d?.attendance;
   const quiz = d?.quiz;
+  const assessment = d?.assessment;
   const attPending = att?.status === 'pending';
   const quizInProgress = quiz?.attempt?.status === 'in_progress';
   const quizLive = quiz && (!quiz.attempt || quizInProgress);
   const quizNeedsAttendance =
     Boolean(quiz?.requireAttendance) && !quizInProgress && !d?.attendanceMarkedToday;
+  const assessmentInProgress = assessment?.attempt?.status === 'in_progress';
+  const assessmentNeedsAttendance =
+    Boolean(assessment?.requireAttendance) && !assessmentInProgress && !assessment?.attempt && !d?.attendanceMarkedToday;
 
   return (
     <div className="enter-up flex flex-col gap-4">
@@ -139,6 +152,35 @@ export function HomePage() {
           )}
         </ActionCard>
       </div>
+
+      {assessment ? (
+        <ActionCard icon={<Hexagon />} title="Today's assessment" description={assessment.name}>
+          <p className="text-sm text-muted-foreground">
+            {formatDisplayTimeRange(assessment.startsAt, assessment.endsAt)}
+            {' · '}
+            {Math.round(assessment.durationSeconds / 60)} min
+          </p>
+          {assessmentNeedsAttendance ? (
+            <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => setAttendanceBlock(true)}>
+              <Hexagon data-icon="inline-start" />
+              Open assessment
+            </Button>
+          ) : (
+            <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
+              <Link to={assessmentInProgress && assessment.attempt ? `/assessment/${assessment.attempt.id}` : '/assessment'}>
+                <Hexagon data-icon="inline-start" />
+                {assessmentInProgress
+                  ? 'Resume assessment'
+                  : assessment.attempt?.complete
+                    ? 'View report'
+                    : assessment.attempt
+                      ? 'View assessment'
+                      : 'Open assessment'}
+              </Link>
+            </Button>
+          )}
+        </ActionCard>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-2">
         <ActionCard icon={<Users />} title="Your group">
@@ -245,7 +287,7 @@ export function HomePage() {
         open={attendanceBlock}
         onOpenChange={setAttendanceBlock}
         title="Attendance required"
-        description="You must mark today's attendance before starting the quiz. Scan the QR displayed in the hall, then return here."
+        description="You must mark today's attendance before starting. Scan the QR displayed in the hall, then return here."
         confirmLabel="Mark attendance"
         cancelLabel="Close"
         variant="warning"

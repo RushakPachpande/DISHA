@@ -16,6 +16,7 @@ type PruneTarget =
   | 'leaderboards'
   | 'reattempts'
   | 'reflections'
+  | 'assessments'
   | 'all';
 
 type PruneResult = { target: PruneTarget; deleted: Record<string, number> };
@@ -88,13 +89,23 @@ const actions: {
     confirmLabel: 'Prune reflections',
   },
   {
+    target: 'assessments',
+    title: 'Prune assessment attempts',
+    description:
+      'Deletes all assessment attempts and Yes/No answers. Assessment definitions and statements stay.',
+    confirmTitle: 'Prune assessment attempts?',
+    confirmDescription:
+      'This deletes every assessment attempt and saved answer. Enneagram statements and assessment settings are kept. Students can take assessments again.',
+    confirmLabel: 'Prune assessments',
+  },
+  {
     target: 'all',
     title: 'Prune all',
     description:
-      'Runs students + attendance + leaderboards + re-attempts + reports. Keeps quizzes, groups, chairman mappings, admin users, specializations, and settings.',
+      'Runs students + attendance + leaderboards + re-attempts + reports + assessment attempts. Keeps quizzes, groups, chairman mappings, admin users, specializations, and settings.',
     confirmTitle: 'Prune all listed data?',
     confirmDescription:
-      'This deletes students, attendance sessions/records, quiz attempts/answers, re-attempt grants, and resets leaderboard flags. Quizzes, groups, chairman mappings, admin accounts, specializations, and system settings are kept.',
+      'This deletes students, attendance sessions/records, quiz attempts/answers, re-attempt grants, assessment attempts, and resets leaderboard flags. Quizzes, groups, chairman mappings, admin accounts, specializations, and system settings are kept.',
     confirmLabel: 'Prune all',
   },
 ];
@@ -143,6 +154,9 @@ export function DevToolsPage() {
         qc.invalidateQueries({ queryKey: ['reflections'] }),
         qc.invalidateQueries({ queryKey: ['reflection'] }),
         qc.invalidateQueries({ queryKey: ['reflection-responses'] }),
+        qc.invalidateQueries({ queryKey: ['assessments'] }),
+        qc.invalidateQueries({ queryKey: ['assessment'] }),
+        qc.invalidateQueries({ queryKey: ['assessment-results'] }),
       ]);
       setPending(null);
       setPassword('');
@@ -162,8 +176,8 @@ export function DevToolsPage() {
           <AlertTitle>Development only — destructive actions</AlertTitle>
           <AlertDescription>
             These buttons permanently delete data. Partial actions never remove quizzes, groups,
-            specializations, or chairman mappings. <strong>Prune all</strong> is only students,
-            attendance, leaderboards, re-attempts, and reports.
+            specializations, or chairman mappings. <strong>Prune all</strong> is students,
+            attendance, leaderboards, re-attempts, reports, and assessment attempts.
           </AlertDescription>
         </div>
       </Alert>

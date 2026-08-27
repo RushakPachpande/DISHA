@@ -22,6 +22,7 @@ import { reportsRouter } from './modules/reports/routes.js';
 import { activitiesRouter } from './modules/activities/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { reflectionsRouter } from './modules/reflections/routes.js';
+import { assessmentsRouter } from './modules/assessments/routes.js';
 import { mentorRouter } from './modules/mentor/routes.js';
 import { mountCloudBeaverProxy } from './modules/cloudbeaver/proxy.js';
 import { publicRouter } from './modules/public/routes.js';
@@ -92,6 +93,7 @@ export function createApp() {
   app.use('/api/leaderboards', leaderboardsRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/reflections', reflectionsRouter);
+  app.use('/api/assessments', assessmentsRouter);
   app.use('/api/mentor', mentorRouter);
   app.use('/api/admin', adminRouter);
   if (process.env.NODE_ENV !== 'production') {

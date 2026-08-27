@@ -5,6 +5,7 @@ import { AuthedRequest, requireAuth, requireMentor } from '../../middleware/auth
 import { requireMentorGroup } from '../../lib/portal-actor.js';
 import { activityHasGroup, activityHasIndividual, groupMax, individualMax } from '../../lib/activity-caps.js';
 import { calendarYmd, istDateOnly, istDayBounds, istYmd, serializeIstWindow } from '../../lib/ist-date.js';
+import { presentAssessmentAttempt, expireAssessmentIfNeeded, isAttemptComplete } from '../../lib/assessment-lifecycle.js';
 import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 
 export const mentorRouter = Router();
@@ -280,3 +281,105 @@ mentorRouter.get('/activities', async (req: AuthedRequest, res, next) => {
     next(err);
   }
 });
+
+mentorRouter.get('/assessments', async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = await requireMentorGroup(req);
+    const [students, assessments] = await Promise.all([
+      groupStudents(actor.groupId),
+      prisma.assessment.findMany({
+        where: { status: { in: ['published', 'closed'] } },
+        include: {
+          _count: { select: { questions: { where: { active: true } } } },
+          questions: { where: { active: true }, select: { id: true } },
+          attempts: {
+            where: { student: { groupId: actor.groupId, ...realStudentWhere } },
+            select: {
+              id: true,
+              studentId: true,
+              status: true,
+              submittedAt: true,
+              resultJson: true,
+              responses: { select: { questionId: true, answeredYes: true } },
+            },
+          },
+        },
+        orderBy: [{ scheduledDate: 'desc' }, { startsAt: 'desc' }],
+      }),
+    ]);
+    res.json({
+      assessments: assessments.map((row) => {
+        const byStudent = new Map(row.attempts.map((attempt) => [attempt.studentId, attempt]));
+        return {
+          id: row.id,
+          name: row.name,
+          type: row.type,
+          status: row.status,
+          questionCount: row._count.questions,
+          ...serializeIstWindow(row),
+          students: students.map((student) => {
+            const attempt = byStudent.get(student.id);
+            return {
+              id: student.id,
+              fullName: student.fullName,
+              email: student.email,
+              attemptId: attempt?.id ?? null,
+              attempted: Boolean(attempt),
+              status: attempt?.status ?? null,
+              submittedAt: attempt?.submittedAt ?? null,
+              complete: attempt
+                ? attempt.status !== 'in_progress' && isAttemptComplete(row.questions, attempt.responses)
+                : false,
+            };
+          }),
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+mentorRouter.get('/assessments/:id/students/:studentId', async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = await requireMentorGroup(req);
+    const student = await prisma.student.findFirst({
+      where: { id: req.params.studentId, groupId: actor.groupId, ...realStudentWhere },
+      select: { id: true, fullName: true, email: true },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+    const attempt = await prisma.assessmentAttempt.findFirst({
+      where: { assessmentId: req.params.id, studentId: student.id },
+      include: {
+        assessment: true,
+        responses: true,
+        student: { select: { fullName: true, email: true } },
+      },
+    });
+    if (!attempt || attempt.status === 'in_progress') {
+      throw new AppError(404, 'No completed report for this student');
+    }
+    await expireAssessmentIfNeeded(attempt.id);
+    const fresh = await prisma.assessmentAttempt.findUniqueOrThrow({
+      where: { id: attempt.id },
+      include: {
+        assessment: true,
+        responses: true,
+        student: { select: { fullName: true, email: true } },
+      },
+    });
+    const questions = await prisma.assessmentQuestion.findMany({
+      where: { assessmentId: fresh.assessmentId, active: true },
+      orderBy: { orderIndex: 'asc' },
+    });
+    if (!isAttemptComplete(questions, fresh.responses)) {
+      throw new AppError(404, 'No completed report for this student');
+    }
+    res.json({
+      attempt: presentAssessmentAttempt(fresh, questions, { includeResult: true }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+

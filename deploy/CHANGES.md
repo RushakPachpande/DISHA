@@ -1,4 +1,140 @@
-## 2026-08-26 — Vite configs: prod-safe + full local-dev parity
+## 2026-08-27 — Enneagram readings show Yes count only
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+6. In `admin/`: `npm ci && npm run build`
+7. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Readings cells show obtained Yes only (e.g. `19`), not obtained/total
+- No new env vars and no Prisma migration
+
+---
+
+## 2026-08-27 — Enneagram report polish and assessment Results UX
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+6. In `admin/`: `npm ci && npm run build`
+7. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Readings cells show Yes as obtained/total (e.g. `19/20`); radar still uses raw Yes counts
+- Admin Results: row click opens the report; search shrinks with a clear-filter button
+- No new env vars and no Prisma migration
+
+---
+
+## 2026-08-27 — Enneagram readings show numbers 1–9, not type names
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Readings table column is **Enneagram Number** (colored 1–9 badges); type names remain on the radar chart and analysis tables
+- No API, migration, or env changes
+
+---
+
+## 2026-08-27 — Assessment take polish (complete report, re-attempt, prune)
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New column: `assessments.allow_previous` (default false)
+- Reports are stored only when every statement is answered; incomplete timer expiry keeps answers
+- Admin re-attempt: continue vs start over (all / selected / one student)
+- No new env vars
+
+---
+
+## 2026-08-27 — Remove assessment Type column
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Statement import/template columns are **Set, No., Statement** only
+- Enneagram scoring still uses No. 1–9 internally; Type is no longer accepted or shown
+- No new env vars and no Prisma migration
+
+---
+
+## 2026-08-27 — Create Enneagram assessment (81 statements)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Seed the assessment: `npm run prisma:seed:enneagram`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Creates a published **Enneagram** assessment: 81 Yes/No statements (9 sets × 9), 20-minute overall timer
+- Question No. maps to Enneagram type 1–9; optional Type column still overrides
+- Seed is additive: skips replacing questions if attempts already exist; republishes today's IST window when 81 statements are already present
+- No new env vars and no Prisma migration
+
+---
+
+## 2026-08-27 — Assessment module (Enneagram first)
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (copy `dist/` to nginx root or reload)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New Prisma models: `assessments`, `assessment_questions`, `assessment_attempts`, `assessment_responses`
+- New npm dependency: `recharts` in `student/` and `admin/` (radar chart)
+- No new environment variables
+- Assessments do not affect leaderboards or daily scores
+- Import Enneagram statements from Excel (Set, Question No, Statement, optional Type)
+
+---
+
 
 **Apps affected:** admin, student
 
