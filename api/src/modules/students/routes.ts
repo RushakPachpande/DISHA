@@ -27,7 +27,7 @@ import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/at
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
 import { isAttemptComplete, resolveStudentTodayAssessmentId } from '../../lib/assessment-lifecycle.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
-import { buildStudentScoreHistory } from '../../lib/score-history.js';
+import { buildGroupScoreHistory, buildStudentScoreHistory } from '../../lib/score-history.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
@@ -364,6 +364,21 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
 studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const history = await buildStudentScoreHistory(req.auth!.sub);
+    res.json(history);
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/me/group-history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: req.auth!.sub },
+      select: { groupId: true },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+    if (!student.groupId) throw new AppError(404, 'You are not assigned to a group');
+    const history = await buildGroupScoreHistory(student.groupId);
     res.json(history);
   } catch (err) {
     next(err);

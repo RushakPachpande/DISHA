@@ -83,6 +83,10 @@ export interface StudentPerformanceDayRow {
   reflectionMark: ReflectionDayMark;
   quizMark: QuizDayMark;
   activityMark: ActivityDayMark;
+  attendanceScore: number | null;
+  reflectionScore: number | null;
+  quizScore: number | null;
+  activityScore: number | null;
 }
 
 export interface StudentPerformanceHistory {
@@ -260,6 +264,11 @@ function mapDayRow(ymd: string, row: DailyRow | undefined): StudentPerformanceDa
     reflectionMark: reflectionMark(row),
     quizMark: quizMark(row),
     activityMark: activityMark(row),
+    attendanceScore: row?.attendanceApplicable ? round1(row.attendanceScore ?? 0) : null,
+    reflectionScore: row?.reflectionApplicable ? round1(row.reflectionScore ?? 0) : null,
+    quizScore: row?.quizApplicable ? round1(row.quizScore ?? 0) : null,
+    activityScore:
+      row?.activityApplicable && !row.activityPending ? round1(row.activityScore ?? 0) : null,
   };
 }
 

@@ -1,3 +1,38 @@
+## 2026-08-27 — Portal Rank page matches admin leaderboard (no KPIs)
+
+**Apps affected:** api, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Student and mentor Rank pages now show Top 5, Bottom 5, and full table (same data as admin, without KPI cards)
+- New endpoint: `GET /api/students/me/group-history` for student own-group score breakdown
+- Row click opens score breakdown for self (student) or group members / own group (mentor)
+- No new env vars and no Prisma migration
+
+---
+
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `GET /api/reports/student?studentId=` now includes daily `attendanceScore`, `quizScore`, `reflectionScore`, and `activityScore` (0–100%) per day for the trend chart
+- No new env vars and no Prisma migration
+
+---
+
 ## 2026-08-27 — Enneagram readings show Yes count only
 
 **Apps affected:** api, student, admin
