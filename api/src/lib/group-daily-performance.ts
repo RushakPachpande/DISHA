@@ -174,14 +174,31 @@ function attendancePctForGroup(members: Member[], presentIds: Set<string>) {
   return (present / members.length) * 100;
 }
 
+function reflectionSubmissionPctForGroup(
+  members: Member[],
+  bundles: ReturnType<typeof buildReflectionBundles>,
+) {
+  if (members.length === 0 || bundles.length === 0) return 0;
+  let slots = 0;
+  let submitted = 0;
+  for (const member of members) {
+    for (const bundle of bundles) {
+      slots += 1;
+      if (bundle.byStudent.get(member.id)?.completed) submitted += 1;
+    }
+  }
+  return slots === 0 ? 0 : (submitted / slots) * 100;
+}
+
 function reflectionPctForGroup(
   members: Member[],
   bundles: ReturnType<typeof buildReflectionBundles>,
 ) {
   const memberIds = members.map((member) => member.id);
   const result = groupReflectionScore(memberIds, bundles);
-  if (result.pending) return null;
-  return result.score;
+  if (!result.pending && result.score != null) return result.score;
+  // Points not assigned yet — keep heatmap scores visible using submission rate.
+  return reflectionSubmissionPctForGroup(members, bundles);
 }
 
 function activityPctForGroup(
@@ -420,15 +437,12 @@ export async function loadGroupDailyPerformance(from: string, to: string): Promi
         activity: activityRaw == null ? null : round1(activityRaw),
         reflection: reflectionRaw == null ? null : round1(reflectionRaw),
       };
-      const scorePending = hasReflection && reflectionRaw == null;
       return {
         ymd: day.ymd,
-        dailyScore: scorePending
-          ? null
-          : weightedScore(
-              { quiz: quizRaw, attendance: attendanceRaw, activity: activityRaw, reflection: reflectionRaw },
-              weights,
-            ),
+        dailyScore: weightedScore(
+          { quiz: quizRaw, attendance: attendanceRaw, activity: activityRaw, reflection: reflectionRaw },
+          weights,
+        ),
         activityApplicable,
         components,
         weights,

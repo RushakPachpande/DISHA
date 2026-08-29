@@ -1,3 +1,18 @@
+## 2026-08-29 — Fix heatmap blank cells when reflection points pending
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Group performance heatmap no longer blanks entire cells when reflection submissions exist but points are not yet assigned
+- Uses submission-rate fallback for reflection until all points are imported; switches to points-based score once assigned
+
+---
+
 ## 2026-08-29 — Dashboard day-wise performance trend
 
 **Apps affected:** api, admin
