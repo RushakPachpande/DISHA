@@ -1656,7 +1656,25 @@
 
 ---
 
-## 2026-08-20 — Display shared ranks on the student podium
+## 2026-08-29 — Quiz answer review and reflection points scoring
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. In `admin/`: `npm ci && npm run build`
+7. Re-serve student and admin builds (copy each `dist/` to nginx root or reload)
+
+### Notes
+- Reflection submissions with no assigned points stay **pending** in daily scores until admin grades via the Responses table or Import points
+- Enable **Show answers after submit** on each quiz for students to review submitted vs correct answers
+- After deploy, trigger a daily score refresh if needed by re-saving reflection points or restarting API after migration
+
+---
 
 **Apps affected:** student
 

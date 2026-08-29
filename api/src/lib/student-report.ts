@@ -37,6 +37,8 @@ export interface StudentReportRow {
   activity: StudentReportMetricCell;
   activityMarks: number | null;
   activityMax: number | null;
+  reflectionMarks: number | null;
+  reflectionMax: number | null;
   total: StudentReportMetricCell;
   status: ScoreStatus;
 }
@@ -71,7 +73,7 @@ export interface StudentReportQuery {
 }
 
 export type AttendanceDayMark = 'present' | 'absent' | 'na';
-export type ReflectionDayMark = 'submitted' | 'not_submitted' | 'na';
+export type ReflectionDayMark = 'submitted' | 'not_submitted' | 'pending' | 'na';
 export type QuizDayMark = 'attempted' | 'not_attempted' | 'na';
 export type ActivityDayMark = 'participated' | 'not_participated' | 'pending' | 'na';
 
@@ -127,6 +129,9 @@ type DailyRow = {
   attendanceScore: number | null;
   reflectionApplicable: boolean;
   reflectionScore: number | null;
+  reflectionPending: boolean;
+  reflectionMarks: number | null;
+  reflectionMax: number | null;
   quizApplicable: boolean;
   quizScore: number | null;
   quizMarks: number | null;
@@ -183,7 +188,7 @@ function aggregateStudentDays(days: DailyRow[]) {
   const reflection = aggregateMetric(
     days,
     (row) => row.reflectionApplicable,
-    () => false,
+    (row) => row.reflectionPending,
     (row) => row.reflectionScore,
   );
   const quiz = aggregateMetric(
@@ -214,6 +219,11 @@ function aggregateStudentDays(days: DailyRow[]) {
     (row) => row.activityMarks,
     (row) => row.activityMax,
   );
+  const reflectionMarks = sumMarks(
+    days.filter((row) => row.reflectionApplicable && !row.reflectionPending),
+    (row) => row.reflectionMarks,
+    (row) => row.reflectionMax,
+  );
   const status = scoreStatus(total.kind === 'value' ? total.value : null);
   return {
     attendance,
@@ -224,6 +234,8 @@ function aggregateStudentDays(days: DailyRow[]) {
     activity,
     activityMarks: activityMarks.marks,
     activityMax: activityMarks.max,
+    reflectionMarks: reflectionMarks.marks,
+    reflectionMax: reflectionMarks.max,
     total,
     status,
     dailyScore: total.kind === 'value' ? total.value : null,
@@ -237,7 +249,10 @@ function attendanceMark(row: DailyRow | undefined): AttendanceDayMark {
 
 function reflectionMark(row: DailyRow | undefined): ReflectionDayMark {
   if (!row?.reflectionApplicable) return 'na';
-  return row.reflectionScore === 100 ? 'submitted' : 'not_submitted';
+  if (row.reflectionPending) return 'pending';
+  if (row.reflectionMarks != null && row.reflectionMarks > 0) return 'submitted';
+  if (row.reflectionScore != null && row.reflectionScore > 0) return 'submitted';
+  return 'not_submitted';
 }
 
 function quizMark(row: DailyRow | undefined): QuizDayMark {
@@ -297,6 +312,8 @@ function studentExportRow(row: StudentReportRow) {
     activityPct: exportMetric(row.activity),
     activityMarks: row.activityMarks ?? '',
     activityMax: row.activityMax ?? '',
+    reflectionMarks: row.reflectionMarks ?? '',
+    reflectionMax: row.reflectionMax ?? '',
     totalPct: exportMetric(row.total),
     status: row.status,
   };
@@ -448,6 +465,8 @@ export async function loadStudentReport(query: StudentReportQuery): Promise<Stud
       activity: agg.activity,
       activityMarks: agg.activityMarks,
       activityMax: agg.activityMax,
+      reflectionMarks: agg.reflectionMarks,
+      reflectionMax: agg.reflectionMax,
       total: agg.total,
       status: agg.status,
     };

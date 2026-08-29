@@ -6,6 +6,7 @@ import { AppError } from './errors.js';
 import { istDateOnly, istDisplayDate, istYmd, shiftYmd } from './ist-date.js';
 import { realActiveStudentWhere } from './real-student.js';
 import { loadProgramWindow } from './settings.js';
+import { buildReflectionBundles, groupReflectionScore } from './daily-group-score.js';
 
 export interface HeatmapWeights {
   quiz: number;
@@ -173,10 +174,14 @@ function attendancePctForGroup(members: Member[], presentIds: Set<string>) {
   return (present / members.length) * 100;
 }
 
-function reflectionPctForGroup(members: Member[], submittedIds: Set<string>) {
-  if (members.length === 0) return null;
-  const submitted = members.filter((member) => submittedIds.has(member.id)).length;
-  return (submitted / members.length) * 100;
+function reflectionPctForGroup(
+  members: Member[],
+  bundles: ReturnType<typeof buildReflectionBundles>,
+) {
+  const memberIds = members.map((member) => member.id);
+  const result = groupReflectionScore(memberIds, bundles);
+  if (result.pending) return null;
+  return result.score;
 }
 
 function activityPctForGroup(
@@ -277,9 +282,10 @@ export async function loadGroupDailyPerformance(from: string, to: string): Promi
       select: {
         id: true,
         scheduledDate: true,
+        maxPoints: true,
         submissions: {
-          where: { completedAt: { not: null }, student: realActiveStudentWhere },
-          select: { studentId: true },
+          where: { student: realActiveStudentWhere },
+          select: { studentId: true, points: true, completedAt: true },
         },
       },
     }),
@@ -340,15 +346,15 @@ export async function loadGroupDailyPerformance(from: string, to: string): Promi
   }
 
   const reflectionsByDay = new Map<string, typeof reflections>();
-  const submittedByDay = new Map<string, Set<string>>();
   for (const reflection of reflections) {
     const key = ymdKey(reflection.scheduledDate);
     const list = reflectionsByDay.get(key) ?? [];
     list.push(reflection);
     reflectionsByDay.set(key, list);
-    const submitted = submittedByDay.get(key) ?? new Set<string>();
-    for (const submission of reflection.submissions) submitted.add(submission.studentId);
-    submittedByDay.set(key, submitted);
+  }
+  const reflectionBundlesByDay = new Map<string, ReturnType<typeof buildReflectionBundles>>();
+  for (const [key, dayReflections] of reflectionsByDay) {
+    reflectionBundlesByDay.set(key, buildReflectionBundles(dayReflections));
   }
 
   const activitiesByDay = new Map<
@@ -403,7 +409,7 @@ export async function loadGroupDailyPerformance(from: string, to: string): Promi
       const quizRaw = hasQuiz ? (quizPctForGroup(members, quizzesByDay.get(day.ymd) ?? [], attemptsByQuizStudent) ?? 0) : null;
       const attendanceRaw = attendancePctForGroup(members, presentByDay.get(day.ymd) ?? new Set()) ?? 0;
       const reflectionRaw = hasReflection
-        ? (reflectionPctForGroup(members, submittedByDay.get(day.ymd) ?? new Set()) ?? 0)
+        ? reflectionPctForGroup(members, reflectionBundlesByDay.get(day.ymd) ?? [])
         : null;
       const activityRaw = activityApplicable
         ? activityPctForGroup(members, group.id, activitiesByDay.get(day.ymd) ?? [])
@@ -414,12 +420,15 @@ export async function loadGroupDailyPerformance(from: string, to: string): Promi
         activity: activityRaw == null ? null : round1(activityRaw),
         reflection: reflectionRaw == null ? null : round1(reflectionRaw),
       };
+      const scorePending = hasReflection && reflectionRaw == null;
       return {
         ymd: day.ymd,
-        dailyScore: weightedScore(
-          { quiz: quizRaw, attendance: attendanceRaw, activity: activityRaw, reflection: reflectionRaw },
-          weights,
-        ),
+        dailyScore: scorePending
+          ? null
+          : weightedScore(
+              { quiz: quizRaw, attendance: attendanceRaw, activity: activityRaw, reflection: reflectionRaw },
+              weights,
+            ),
         activityApplicable,
         components,
         weights,

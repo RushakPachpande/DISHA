@@ -105,6 +105,69 @@ export function reflectionPct(memberIds: string[], submittedIds: Set<string>) {
   return (submitted / memberIds.length) * 100;
 }
 
+export type ReflectionDayBundle = {
+  maxPoints: number;
+  byStudent: Map<string, { completed: boolean; points: number | null }>;
+};
+
+export function buildReflectionBundles(
+  reflections: {
+    maxPoints: number;
+    submissions: { studentId: string; points: number | null; completedAt: Date | null }[];
+  }[],
+): ReflectionDayBundle[] {
+  return reflections.map((reflection) => {
+    const byStudent = new Map<string, { completed: boolean; points: number | null }>();
+    for (const submission of reflection.submissions) {
+      byStudent.set(submission.studentId, {
+        completed: submission.completedAt != null,
+        points: submission.points,
+      });
+    }
+    return { maxPoints: reflection.maxPoints, byStudent };
+  });
+}
+
+export function studentReflectionScore(studentId: string, bundles: ReflectionDayBundle[]) {
+  if (bundles.length === 0) {
+    return { score: null as number | null, pending: false, marks: null as number | null, max: null as number | null };
+  }
+  let pending = false;
+  let marks = 0;
+  let max = 0;
+  const pcts: number[] = [];
+  for (const bundle of bundles) {
+    const entry = bundle.byStudent.get(studentId);
+    if (!entry?.completed) {
+      pcts.push(0);
+      max += bundle.maxPoints;
+      continue;
+    }
+    if (entry.points == null) {
+      pending = true;
+      break;
+    }
+    pcts.push((entry.points / bundle.maxPoints) * 100);
+    marks += entry.points;
+    max += bundle.maxPoints;
+  }
+  if (pending) return { score: null, pending: true, marks: null, max: null };
+  return { score: round1(mean(pcts)), pending: false, marks, max };
+}
+
+export function groupReflectionScore(memberIds: string[], bundles: ReflectionDayBundle[]) {
+  if (bundles.length === 0 || memberIds.length === 0) {
+    return { score: null as number | null, pending: false };
+  }
+  const results = memberIds.map((id) => studentReflectionScore(id, bundles));
+  if (results.some((result) => result.pending)) return { score: null, pending: true };
+  return { score: round1(mean(results.map((result) => result.score ?? 0))), pending: false };
+}
+
+export function reflectionPendingForGroup(memberIds: string[], bundles: ReflectionDayBundle[]) {
+  return groupReflectionScore(memberIds, bundles).pending;
+}
+
 export function sliceReportableDays(daysNewestFirst: string[], page: number, pageSize = 3) {
   const total = daysNewestFirst.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize) || 1);

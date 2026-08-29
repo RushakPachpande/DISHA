@@ -49,6 +49,7 @@ type Reflection = {
   startTime?: string;
   endTime?: string;
   evaluationEnabled: boolean;
+  maxPoints: number;
   questions: Question[];
   _count: { questions: number; submissions: number };
 };
@@ -66,8 +67,17 @@ type ResponseRow = {
   id: string;
   submittedAt: string;
   completedAt: string | null;
+  points: number | null;
   student: { id: string; fullName: string | null; email: string };
   answers: AnswerRow[];
+};
+
+type PointsImportPreview = {
+  reflection: { id: string; title: string; maxPoints: number };
+  validCount: number;
+  errorCount: number;
+  valid: { submissionId: string; email: string; displayName: string; points: number }[];
+  errors: { row: number; email: string; message: string }[];
 };
 
 function reviewBadge(status: ReviewStatus) {
@@ -111,6 +121,16 @@ async function downloadExport(id: string, title: string, formatType: 'xlsx' | 'c
   URL.revokeObjectURL(url);
 }
 
+async function downloadBlob(path: string, filename: string) {
+  const blob = await api<Blob>(path);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function ReflectionDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -123,7 +143,7 @@ export function ReflectionDetailPage() {
   const responses = useQuery({
     queryKey: ['reflection-responses', id],
     enabled: Boolean(id),
-    queryFn: () => api<{ reflection: { questions: Question[]; submissions: ResponseRow[] } }>(
+    queryFn: () => api<{ reflection: { maxPoints: number; questions: Question[]; submissions: ResponseRow[] } }>(
       `/api/reflections/admin/${id}/responses`,
     ),
   });
@@ -134,6 +154,7 @@ export function ReflectionDetailPage() {
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [evaluationEnabled, setEvaluationEnabled] = useState(true);
+  const [maxPoints, setMaxPoints] = useState('100');
   const [saving, setSaving] = useState(false);
   const [questionText, setQuestionText] = useState('');
   const [expectedAnswer, setExpectedAnswer] = useState('');
@@ -149,6 +170,10 @@ export function ReflectionDetailPage() {
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
   const [importing, setImporting] = useState(false);
+  const [pointsImportPreview, setPointsImportPreview] = useState<PointsImportPreview | null>(null);
+  const [committingPoints, setCommittingPoints] = useState(false);
+  const [pointDrafts, setPointDrafts] = useState<Record<string, string>>({});
+  const [savingPointsId, setSavingPointsId] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<{
     kind: 'success' | 'warning' | 'error';
     title: string;
@@ -164,6 +189,7 @@ export function ReflectionDetailPage() {
     setStartTime(reflection.startTime || formatTimeHm(reflection.startsAt));
     setEndTime(reflection.endTime || formatTimeHm(reflection.endsAt));
     setEvaluationEnabled(reflection.evaluationEnabled !== false);
+    setMaxPoints(String(reflection.maxPoints ?? 100));
   }, [reflection]);
 
   async function saveDetails(e: FormEvent) {
@@ -175,6 +201,8 @@ export function ReflectionDetailPage() {
     if (!parseTime(startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(endTime)) nextErrors.endTime = 'Select a valid end time.';
     if (parseTime(startTime) && parseTime(endTime) && endTime <= startTime) nextErrors.endTime = 'End time must be after start time.';
+    const maxPointsNum = Number(maxPoints);
+    if (!Number.isInteger(maxPointsNum) || maxPointsNum < 1) nextErrors.maxPoints = 'Max points must be at least 1.';
     setDetailErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     const startsAt = combineIstIso(scheduledDate, startTime);
@@ -195,6 +223,7 @@ export function ReflectionDetailPage() {
           startsAt,
           endsAt,
           evaluationEnabled,
+          maxPoints: Number(maxPoints),
         }),
       });
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
@@ -365,10 +394,81 @@ export function ReflectionDetailPage() {
     }
   }
 
+  async function saveSubmissionPoints(submissionId: string) {
+    if (!id) return;
+    const cap = responses.data?.reflection.maxPoints ?? reflection?.maxPoints ?? 100;
+    const raw = pointDrafts[submissionId] ?? '';
+    const trimmed = raw.trim();
+    const points = trimmed === '' ? null : Number(trimmed);
+    if (trimmed !== '' && (!Number.isInteger(points) || points! < 0)) {
+      toast.error('Points must be a non-negative whole number');
+      return;
+    }
+    if (points != null && points > cap) {
+      toast.error(`Points cannot exceed ${cap}`);
+      return;
+    }
+    setSavingPointsId(submissionId);
+    try {
+      await api(`/api/reflections/admin/${id}/submissions/${submissionId}/points`, {
+        method: 'PATCH',
+        body: JSON.stringify({ points }),
+      });
+      toast.success('Points saved');
+      await qc.invalidateQueries({ queryKey: ['reflection-responses', id] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save points');
+    } finally {
+      setSavingPointsId(null);
+    }
+  }
+
+  async function importPoints(file: File) {
+    if (!id) return;
+    setImporting(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const preview = await api<PointsImportPreview>(`/api/reflections/admin/${id}/points/import/validate`, {
+        method: 'POST',
+        body: form,
+      });
+      setPointsImportPreview(preview);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Import validation failed');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function commitPointsImport() {
+    if (!id || !pointsImportPreview?.valid.length) return;
+    setCommittingPoints(true);
+    try {
+      const result = await api<{ updated: number }>(`/api/reflections/admin/${id}/points/import/commit`, {
+        method: 'POST',
+        body: JSON.stringify({
+          rows: pointsImportPreview.valid.map((row) => ({
+            submissionId: row.submissionId,
+            points: row.points,
+          })),
+        }),
+      });
+      toast.success(`${result.updated} student${result.updated === 1 ? '' : 's'} updated`);
+      setPointsImportPreview(null);
+      await qc.invalidateQueries({ queryKey: ['reflection-responses', id] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Import failed');
+    } finally {
+      setCommittingPoints(false);
+    }
+  }
+
   if (q.isPending) return <Skeleton className="h-96" />;
   if (!reflection) return <p className="text-sm text-muted-foreground">Reflection not found.</p>;
 
   const submissions = responses.data?.reflection.submissions ?? [];
+  const responseMaxPoints = responses.data?.reflection.maxPoints ?? reflection.maxPoints ?? 100;
   const questions = reflection.questions;
   const pendingReviews = submissions.flatMap((row) =>
     row.answers
@@ -459,6 +559,21 @@ export function ReflectionDetailPage() {
                   aria-invalid={!!detailErrors.endTime}
                 />
                 {detailErrors.endTime ? <p className="text-sm text-destructive">{detailErrors.endTime}</p> : null}
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="max-points">Max points</Label>
+                <Input
+                  id="max-points"
+                  type="number"
+                  min={1}
+                  value={maxPoints}
+                  onChange={(e) => setMaxPoints(e.target.value)}
+                  disabled={saving}
+                  aria-invalid={!!detailErrors.maxPoints}
+                />
+                {detailErrors.maxPoints ? <p className="text-sm text-destructive">{detailErrors.maxPoints}</p> : null}
               </div>
             </div>
             <Button type="submit" disabled={saving} className="w-fit">
@@ -656,8 +771,33 @@ export function ReflectionDetailPage() {
       ) : null}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Responses</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={importing || committingPoints}
+              onClick={() =>
+                void pickFile(
+                  '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+                ).then((file) => {
+                  if (file) void importPoints(file);
+                })
+              }
+            >
+              {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+              Import points
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void downloadBlob(`/api/reflections/admin/${id}/points/sample.xlsx`, `reflection-${reflection.title}-points-template.xlsx`)}
+            >
+              <Download className="size-4" />
+              Points template
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {responses.isPending ? (
@@ -670,6 +810,7 @@ export function ReflectionDetailPage() {
                 <TableRow>
                   <TableHead>Student</TableHead>
                   <TableHead>Submitted</TableHead>
+                  <TableHead>Points</TableHead>
                   {questions.map((question, i) => (
                     <TableHead key={question.id}>Q{i + 1}</TableHead>
                   ))}
@@ -686,6 +827,40 @@ export function ReflectionDetailPage() {
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                         {formatDisplayDateTime(row.submittedAt)}
+                      </TableCell>
+                      <TableCell className="align-top">
+                        {row.completedAt ? (
+                          <div className="flex min-w-40 flex-col gap-2">
+                            <div className="flex items-center gap-2">
+                              <Input
+                                type="number"
+                                min={0}
+                                max={responseMaxPoints}
+                                className="h-9 w-20"
+                                value={pointDrafts[row.id] ?? (row.points != null ? String(row.points) : '')}
+                                placeholder="—"
+                                onChange={(e) =>
+                                  setPointDrafts((prev) => ({ ...prev, [row.id]: e.target.value }))
+                                }
+                              />
+                              <span className="text-xs text-muted-foreground">/ {responseMaxPoints}</span>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={savingPointsId === row.id}
+                              onClick={() => void saveSubmissionPoints(row.id)}
+                            >
+                              {savingPointsId === row.id ? <Spinner data-icon="inline-start" /> : null}
+                              Save
+                            </Button>
+                            {row.points == null ? (
+                              <span className="text-xs text-warning">Pending grading</span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">Incomplete</span>
+                        )}
                       </TableCell>
                       {questions.map((question) => {
                         const answer = byQuestion[question.id];
@@ -755,6 +930,66 @@ export function ReflectionDetailPage() {
         loading={bulkReviewing}
         onConfirm={() => void reviewAllAnswers()}
       />
+      <Dialog open={Boolean(pointsImportPreview)} onOpenChange={(open) => !open && !committingPoints && setPointsImportPreview(null)}>
+        <DialogContent className="max-w-2xl">
+          {pointsImportPreview ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Import reflection points</DialogTitle>
+                <DialogDescription>
+                  {pointsImportPreview.reflection.title} — max {pointsImportPreview.reflection.maxPoints} points
+                </DialogDescription>
+              </DialogHeader>
+              <p className="text-sm">
+                <span className="font-medium text-brand-green">{pointsImportPreview.validCount} valid</span>
+                {' · '}
+                <span className="font-medium text-destructive">{pointsImportPreview.errorCount} errors</span>
+              </p>
+              {pointsImportPreview.errors.length > 0 ? (
+                <ul className="max-h-40 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
+                  {pointsImportPreview.errors.map((e) => (
+                    <li key={`${e.row}-${e.email}`}>
+                      Row {e.row}: {e.email || '—'} — {e.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {pointsImportPreview.valid.length > 0 ? (
+                <div className="max-h-52 overflow-auto rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Student</TableHead>
+                        <TableHead>Points</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pointsImportPreview.valid.slice(0, 50).map((row) => (
+                        <TableRow key={row.submissionId}>
+                          <TableCell>{row.displayName}</TableCell>
+                          <TableCell>{row.points}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setPointsImportPreview(null)} disabled={committingPoints}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={!pointsImportPreview.valid.length || committingPoints}
+                  onClick={() => void commitPointsImport()}
+                >
+                  {committingPoints ? <Spinner data-icon="inline-start" /> : null}
+                  Import {pointsImportPreview.validCount} row{pointsImportPreview.validCount === 1 ? '' : 's'}
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!importResult} onOpenChange={(open) => !open && setImportResult(null)}>
         <DialogContent>
           {importResult ? (

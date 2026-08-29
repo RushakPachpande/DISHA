@@ -536,6 +536,7 @@ model Reflection {
   endsAt             DateTime         @map("ends_at")
   status             ReflectionStatus @default(draft)
   evaluationEnabled  Boolean          @default(true) @map("evaluation_enabled")
+  maxPoints          Int              @default(100) @map("max_points")
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @updatedAt @map("updated_at")
 
@@ -569,6 +570,7 @@ model ReflectionSubmission {
   studentId    String    @map("student_id")
   submittedAt  DateTime  @default(now()) @map("submitted_at")
   completedAt  DateTime? @map("completed_at")
+  points       Int?      @map("points")
 
   reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
   student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -618,6 +620,7 @@ model GroupDailyPerformance {
   reflectionApplicable  Boolean             @map("reflection_applicable")
   attendanceApplicable  Boolean             @map("attendance_applicable")
   activityPending       Boolean             @map("activity_pending")
+  reflectionPending     Boolean             @default(false) @map("reflection_pending")
   calculationScenario   DailyScoreScenario  @map("calculation_scenario")
   rank                  Int?
   memberCount           Int                 @map("member_count")
@@ -646,6 +649,8 @@ model StudentDailyPerformance {
   activityMarks         Float?              @map("activity_marks")
   activityMax           Float?              @map("activity_max")
   reflectionScore       Float?              @map("reflection_score")
+  reflectionMarks       Float?              @map("reflection_marks")
+  reflectionMax         Float?              @map("reflection_max")
   quizWeight            Int                 @map("quiz_weight")
   attendanceWeight      Int                 @map("attendance_weight")
   activityWeight        Int                 @map("activity_weight")
@@ -657,6 +662,7 @@ model StudentDailyPerformance {
   reflectionApplicable  Boolean             @map("reflection_applicable")
   attendanceApplicable  Boolean             @map("attendance_applicable")
   activityPending       Boolean             @map("activity_pending")
+  reflectionPending     Boolean             @default(false) @map("reflection_pending")
   calculationScenario   DailyScoreScenario  @map("calculation_scenario")
   rank                  Int?
   finalizedAt           DateTime?           @map("finalized_at")

@@ -352,6 +352,7 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
         window: quizWindow(q),
         questionCount: q._count.questions,
         scoreVisible: q.scoreVisible,
+        answersVisible: q.answersVisible,
         attempt: q.attempts.find((a) => a.isAuthoritative) ?? q.attempts[0] ?? null,
         reattemptAvailable: q.reattemptGrants.length > 0,
       })),

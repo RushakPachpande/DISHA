@@ -30,6 +30,7 @@ type QuizRow = {
   endsAt: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  answersVisible: boolean;
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
   attempt: { id: string; status: string; score: number | null } | null;
@@ -166,9 +167,20 @@ export function QuizListPage() {
               }
               footer={
                 completed ? (
-                  <p className="w-full text-sm text-muted-foreground">
-                    Completed · {quiz.attempt!.status.replace('_', ' ')}
-                  </p>
+                  quiz.answersVisible ? (
+                    <Button
+                      className="w-full sm:w-auto"
+                      variant="outline"
+                      size="lg"
+                      onClick={() => navigate(`/quiz/${quiz.attempt!.id}?review=1`)}
+                    >
+                      Review answers
+                    </Button>
+                  ) : (
+                    <p className="w-full text-sm text-muted-foreground">
+                      Completed · {quiz.attempt!.status.replace('_', ' ')}
+                    </p>
+                  )
                 ) : inProgress ? (
                   <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => void start(quiz)}>
                     Resume

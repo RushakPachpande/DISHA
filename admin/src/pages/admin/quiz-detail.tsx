@@ -1292,6 +1292,9 @@ export function QuizDetailPage() {
                   />
                   Show answers after submit
                 </label>
+                <p className="text-xs text-muted-foreground">
+                  When enabled, students can review submitted vs correct answers after completing the quiz.
+                </p>
                 <label className="flex items-start gap-2 text-sm">
                   <Checkbox
                     className="mt-0.5"

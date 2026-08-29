@@ -11,14 +11,17 @@ import {
   approvedWeights,
   assignRanks,
   attendancePct,
+  buildReflectionBundles,
   calculationScenario,
+  groupReflectionScore,
   mean,
   quizPctIncludingZeros,
-  reflectionPct,
+  reflectionPendingForGroup,
   round1,
   scenarioIsComplete,
   scoreStatus,
   sliceReportableDays,
+  studentReflectionScore,
   weightedTotal,
   ymdFromDate,
   type ScoreComponents,
@@ -91,6 +94,8 @@ export type GroupDetailStudentRow = {
   activity: MetricCell;
   activityMarks: number | null;
   activityMax: number | null;
+  reflectionMarks: number | null;
+  reflectionMax: number | null;
   total: MetricCell;
   status: ScoreStatus;
 };
@@ -139,6 +144,7 @@ type PersistedGroupRow = {
   reflectionApplicable: boolean;
   attendanceApplicable: boolean;
   activityPending: boolean;
+  reflectionPending: boolean;
   calculationScenario: ScoreScenario;
   group: { name: string; code: string; mentor: { name: string } | null };
 };
@@ -257,9 +263,10 @@ async function loadDaySource(ymd: string) {
     prisma.reflection.findMany({
       where: { scheduledDate: { gte: bounds.start, lt: bounds.end }, status: { in: ['published', 'closed'] } },
       select: {
+        maxPoints: true,
         submissions: {
-          where: { completedAt: { not: null }, student: realActiveStudentWhere },
-          select: { studentId: true },
+          where: { student: realActiveStudentWhere },
+          select: { studentId: true, points: true, completedAt: true },
         },
       },
     }),
@@ -308,14 +315,18 @@ async function loadDaySource(ymd: string) {
   }
   const submittedIds = new Set<string>();
   for (const reflection of reflections) {
-    for (const submission of reflection.submissions) submittedIds.add(submission.studentId);
+    for (const submission of reflection.submissions) {
+      if (submission.completedAt != null) submittedIds.add(submission.studentId);
+    }
   }
+  const reflectionBundles = buildReflectionBundles(reflections);
 
   return {
     groups,
     quizzes,
     presentIds,
     submittedIds,
+    reflectionBundles,
     attemptPct,
     attemptMarks,
     hasAttendance: sessions.length > 0,
@@ -344,13 +355,20 @@ export async function upsertDailyScoresForDate(ymd: string) {
     }));
     const memberIds = members.map((member) => member.id);
     const activityApplicable = src.activityBundles.some((activity) => activityApplies(activity, group.id));
-    const pending = activityPending(src.activityBundles, group.id, memberIds);
+    const activityPendingFlag = activityPending(src.activityBundles, group.id, memberIds);
+    const reflectionPendingFlag = src.hasReflection
+      ? reflectionPendingForGroup(memberIds, src.reflectionBundles)
+      : false;
+    const pending = activityPendingFlag || reflectionPendingFlag;
     const complete = scenarioIsComplete(src.hasAttendance, src.hasReflection);
     const weights = approvedWeights(src.hasQuiz, activityApplicable);
     const scenario = calculationScenario(src.hasQuiz, activityApplicable, complete);
     const quiz = src.hasQuiz ? quizPctIncludingZeros(memberIds, src.quizzes.map((quiz) => quiz.id), src.attemptPct) : null;
     const attendance = src.hasAttendance ? attendancePct(memberIds, src.presentIds) : null;
-    const reflection = src.hasReflection ? reflectionPct(memberIds, src.submittedIds) : null;
+    const reflectionResult = src.hasReflection
+      ? groupReflectionScore(memberIds, src.reflectionBundles)
+      : { score: null, pending: false };
+    const reflection = reflectionResult.pending ? null : reflectionResult.score;
     const activity =
       activityApplicable && !pending ? mean(members.map((member) => memberActivity(member.id, group.id, src.activityBundles)?.pct ?? 0)) : null;
     const components: ScoreComponents = {
@@ -367,6 +385,8 @@ export async function upsertDailyScoresForDate(ymd: string) {
       dailyScore,
       activityApplicable,
       pending,
+      activityPending: activityPendingFlag,
+      reflectionPending: reflectionPendingFlag,
       complete,
       weights,
       scenario,
@@ -394,7 +414,8 @@ export async function upsertDailyScoresForDate(ymd: string) {
         activityApplicable: row.activityApplicable,
         reflectionApplicable: src.hasReflection,
         attendanceApplicable: src.hasAttendance,
-        activityPending: row.pending,
+        activityPending: row.activityPending,
+        reflectionPending: row.reflectionPending,
         calculationScenario: row.scenario,
         rank: row.rank,
         memberCount: row.members.length,
@@ -412,13 +433,18 @@ export async function upsertDailyScoresForDate(ymd: string) {
           ? quizPctIncludingZeros([member.id], src.quizzes.map((quiz) => quiz.id), src.attemptPct)
           : null;
         const activity = row.activityApplicable ? memberActivity(member.id, row.group.id, src.activityBundles) : null;
+        const reflectionResult = src.hasReflection
+          ? studentReflectionScore(member.id, src.reflectionBundles)
+          : { score: null, pending: false, marks: null, max: null };
         const components: ScoreComponents = {
           quiz: quizScore == null ? null : round1(quizScore),
           attendance: src.hasAttendance ? (src.presentIds.has(member.id) ? 100 : 0) : null,
-          activity: row.pending || activity == null ? null : round1(activity.pct),
-          reflection: src.hasReflection ? (src.submittedIds.has(member.id) ? 100 : 0) : null,
+          activity: row.activityPending || activity == null ? null : round1(activity.pct),
+          reflection:
+            row.reflectionPending || reflectionResult.pending ? null : reflectionResult.score,
         };
-        const dailyScore = row.pending ? null : weightedTotal(components, row.weights, row.complete);
+        const dailyScore =
+          row.pending || reflectionResult.pending ? null : weightedTotal(components, row.weights, row.complete);
         return {
           member,
           name: member.name,
@@ -427,6 +453,7 @@ export async function upsertDailyScoresForDate(ymd: string) {
           status: scoreStatus(dailyScore),
           quizMarks,
           activity,
+          reflection: reflectionResult,
         };
       });
       const rankedStudents = assignRanks(studentPrepared);
@@ -442,6 +469,8 @@ export async function upsertDailyScoresForDate(ymd: string) {
           activityMarks: student.activity?.marks ?? null,
           activityMax: student.activity?.max ?? null,
           reflectionScore: student.components.reflection,
+          reflectionMarks: student.reflection.marks,
+          reflectionMax: student.reflection.max,
           quizWeight: row.weights.quiz,
           attendanceWeight: row.weights.attendance,
           activityWeight: row.weights.activity,
@@ -452,7 +481,8 @@ export async function upsertDailyScoresForDate(ymd: string) {
           activityApplicable: row.activityApplicable,
           reflectionApplicable: src.hasReflection,
           attendanceApplicable: src.hasAttendance,
-          activityPending: row.pending,
+          activityPending: row.activityPending,
+          reflectionPending: row.reflectionPending || student.reflection.pending,
           calculationScenario: row.scenario,
           rank: student.rank,
           finalizedAt,
@@ -533,7 +563,7 @@ function toGroupRow(row: PersistedGroupRow): GroupMatrixRow {
     mentorName: row.group.mentor?.name ?? null,
     memberCount: row.memberCount,
     attendance: metricCell(row.attendanceApplicable, false, row.attendanceScore),
-    reflection: metricCell(row.reflectionApplicable, false, row.reflectionScore),
+    reflection: metricCell(row.reflectionApplicable, row.reflectionPending, row.reflectionScore),
     quiz: metricCell(row.quizApplicable, false, row.quizScore),
     activity: metricCell(row.activityApplicable, row.activityPending, row.activityScore),
     total: metricCell(true, row.status === 'pending', row.dailyScore),
@@ -621,13 +651,15 @@ export async function loadGroupMatrixDetail(groupId: string, dateYmd?: string): 
       studentId: student.studentId,
       studentName: student.studentName,
       attendance: metricCell(student.attendanceApplicable, false, student.attendanceScore),
-      reflection: metricCell(student.reflectionApplicable, false, student.reflectionScore),
+      reflection: metricCell(student.reflectionApplicable, student.reflectionPending, student.reflectionScore),
       quiz: metricCell(student.quizApplicable, false, student.quizScore),
       quizMarks: student.quizMarks,
       quizMax: student.quizMax,
       activity: metricCell(student.activityApplicable, student.activityPending, student.activityScore),
       activityMarks: student.activityMarks,
       activityMax: student.activityMax,
+      reflectionMarks: student.reflectionMarks,
+      reflectionMax: student.reflectionMax,
       total: metricCell(true, student.status === 'pending', student.dailyScore),
       status: student.status,
     })),
@@ -686,6 +718,8 @@ export async function groupMatrixDetailExportRows(groupId: string, dateYmd: stri
     'Activity %': student.activity.kind === 'value' ? student.activity.value : student.activity.kind,
     'Activity marks': student.activityMarks ?? '',
     'Activity max': student.activityMax ?? '',
+    'Reflection marks': student.reflectionMarks ?? '',
+    'Reflection max': student.reflectionMax ?? '',
     'Total %': student.total.kind === 'value' ? student.total.value : student.total.kind,
     Status: student.status,
   }));

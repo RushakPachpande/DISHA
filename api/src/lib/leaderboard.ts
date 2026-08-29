@@ -323,7 +323,7 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
   };
   const eventDate = eventDateFilter(asOf);
 
-  const [students, attempts, activityScores] = await Promise.all([
+  const [students, attempts, activityScores, reflectionSubmissions] = await Promise.all([
     prisma.student.findMany({
       where: studentWhere,
       include: { group: true, specialization: true },
@@ -356,6 +356,18 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
       },
       select: { studentId: true, marks: true, updatedAt: true },
     }),
+    prisma.reflectionSubmission.findMany({
+      where: {
+        completedAt: { not: null },
+        points: { not: null },
+        reflection: {
+          status: { in: ['published', 'closed'] },
+          ...(eventDate ? { scheduledDate: eventDate } : {}),
+        },
+        student: { isActive: true, isGhost: false },
+      },
+      select: { studentId: true, points: true, submittedAt: true },
+    }),
   ]);
 
   const quizByStudent = new Map<
@@ -384,14 +396,25 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
     });
   }
 
+  const reflectionByStudent = new Map<string, { score: number; tieBreakAt: number }>();
+  for (const submission of reflectionSubmissions) {
+    const existing = reflectionByStudent.get(submission.studentId);
+    reflectionByStudent.set(submission.studentId, {
+      score: (existing?.score ?? 0) + (submission.points ?? 0),
+      tieBreakAt: Math.max(existing?.tieBreakAt ?? 0, submission.submittedAt.getTime()),
+    });
+  }
+
   const rows = students.map((s) => {
     const quizAgg = quizByStudent.get(s.id);
     const activityAgg = activityByStudent.get(s.id);
+    const reflectionAgg = reflectionByStudent.get(s.id);
     const quizPoints = quizAgg?.score ?? 0;
     const groupQuizPoints = quizAgg?.groupScore ?? 0;
     const activityPoints = activityAgg?.score ?? 0;
-    const score = quizPoints + activityPoints;
-    const attempted = Boolean(quizAgg) || activityByStudent.has(s.id);
+    const reflectionPoints = reflectionAgg?.score ?? 0;
+    const score = quizPoints + activityPoints + reflectionPoints;
+    const attempted = Boolean(quizAgg) || activityByStudent.has(s.id) || reflectionByStudent.has(s.id);
     return {
       studentId: s.id,
       fullName: displayName(s.fullName, s.email),
@@ -403,9 +426,14 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
       quizPoints,
       groupQuizPoints,
       activityPoints,
+      reflectionPoints,
       score,
       attempted,
-      tieBreakAt: latestTieBreakAt([quizAgg?.tieBreakAt ?? null, activityAgg?.tieBreakAt ?? null]),
+      tieBreakAt: latestTieBreakAt([
+        quizAgg?.tieBreakAt ?? null,
+        activityAgg?.tieBreakAt ?? null,
+        reflectionAgg?.tieBreakAt ?? null,
+      ]),
       quizzesAttempted: quizAgg?.quizzesAttempted ?? 0,
     };
   });
@@ -463,7 +491,10 @@ async function computeOverallGroup(
     // Quiz slice that counts toward group boards only.
     const quizPoints = members.reduce((sum, m) => sum + m.groupQuizPoints, 0);
     // Member contribution: group-counting quizzes + individual activity marks.
-    const memberPoints = members.reduce((sum, m) => sum + m.groupQuizPoints + m.activityPoints, 0);
+    const memberPoints = members.reduce(
+      (sum, m) => sum + m.groupQuizPoints + m.activityPoints + m.reflectionPoints,
+      0,
+    );
     // Group activity marks stay on the group only — not added to any student.
     const activityPoints = groupActivity?.score ?? 0;
     const attemptedCount = members.filter((m) => m.attempted).length;
