@@ -1,3 +1,24 @@
+## 2026-08-29 — Dashboard day-wise performance trend
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New endpoint: `GET /api/reports/dashboard/daywise-trend?from=&to=&groupId=`
+- Dashboard shows five metric lines (Attendance, Reflection, Quiz, Activity, Total) with group and date-range filters
+- Component lines (Attendance, Reflection, Quiz, Activity) plot **0** on days with no applicable data so lines stay continuous; tooltips still show N/A where not applicable
+- Chart shows clean lines without point labels; percentages appear only on hover
+- Student Report history dialog no longer includes the score trend chart
+- No new env vars and no Prisma migration
+
+---
+
 ## 2026-08-27 — Portal Rank page matches admin leaderboard (no KPIs)
 
 **Apps affected:** api, student
@@ -17,6 +38,7 @@
 
 ---
 
+## 2026-08-27 — Student Report day-wise score trend chart (superseded)
 
 **Apps affected:** api, admin
 
@@ -28,7 +50,7 @@
 5. Re-serve admin build (copy `dist/` to nginx root or reload)
 
 ### Notes
-- `GET /api/reports/student?studentId=` now includes daily `attendanceScore`, `quizScore`, `reflectionScore`, and `activityScore` (0–100%) per day for the trend chart
+- Superseded by Dashboard day-wise trend (2026-08-29); student history dialog is table-only again
 - No new env vars and no Prisma migration
 
 ---

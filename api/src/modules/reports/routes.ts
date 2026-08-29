@@ -44,6 +44,7 @@ import { attemptCorrectWrong } from '../../lib/quiz-export.js';
 import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 import { loadGroupDailyPerformance, parseHeatmapRange } from '../../lib/group-daily-performance.js';
+import { loadDaywisePerformanceTrend } from '../../lib/daywise-performance-trend.js';
 import { loadProgramWindow } from '../../lib/settings.js';
 import {
   groupMatrixDetailExportRows,
@@ -521,6 +522,21 @@ reportsRouter.get('/dashboard/group-performance', requireAuth, requireAdminOrCha
   try {
     const { from, to } = await parseHeatmapRange(req.query as Record<string, unknown>);
     res.json(await loadGroupDailyPerformance(from, to));
+  } catch (err) {
+    next(err);
+  }
+});
+
+reportsRouter.get('/dashboard/daywise-trend', requireAuth, requireAdminOrChairman, async (req, res, next) => {
+  try {
+    const groupId = parseDashboardGroupId(req.query.groupId);
+    if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
+    res.json(
+      await loadDaywisePerformanceTrend({
+        ...(req.query as Record<string, unknown>),
+        groupId: groupId ?? undefined,
+      }),
+    );
   } catch (err) {
     next(err);
   }

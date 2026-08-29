@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
-import { StudentScoreTrend } from '@/components/student-score-trend';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -29,10 +28,6 @@ export type StudentPerformanceHistory = {
     reflectionMark: ReflectionDayMark;
     quizMark: QuizDayMark;
     activityMark: ActivityDayMark;
-    attendanceScore: number | null;
-    reflectionScore: number | null;
-    quizScore: number | null;
-    activityScore: number | null;
   }[];
 };
 
@@ -121,7 +116,7 @@ export function StudentPerformanceHistoryDialog({
 
   return (
     <Dialog open={Boolean(studentId)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[min(90vh,calc(100vh-4rem))] max-w-4xl flex-col overflow-hidden">
+      <DialogContent className="flex max-h-[min(36rem,calc(100vh-4rem))] max-w-2xl flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -140,10 +135,8 @@ export function StudentPerformanceHistoryDialog({
           ) : (data?.days.length ?? 0) === 0 ? (
             <p className="text-sm text-muted-foreground">No days in the induction window yet.</p>
           ) : (
-            <div className="flex flex-col gap-4">
-              <StudentScoreTrend fromYmd={data!.from} days={data!.days} />
-              <div className="rounded-lg border">
-                <Table>
+            <div className="rounded-lg border">
+              <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Date</TableHead>
@@ -178,7 +171,6 @@ export function StudentPerformanceHistoryDialog({
                   ))}
                 </TableBody>
               </Table>
-            </div>
             </div>
           )}
         </div>

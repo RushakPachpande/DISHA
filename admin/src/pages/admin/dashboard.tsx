@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FilterTimeline, todayRange, timelineLabel, type TimelineValue } from '@/components/filter-timeline';
+import { DaywisePerformanceTrend } from '@/components/daywise-performance-trend';
 import { GroupPerformanceHeatmap } from '@/components/group-performance-heatmap';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
@@ -385,6 +386,8 @@ export function AdminDashboardPage() {
         />
       </div>
       ) : null}
+
+      <DaywisePerformanceTrend />
 
       <GroupPerformanceHeatmap />
     </div>
