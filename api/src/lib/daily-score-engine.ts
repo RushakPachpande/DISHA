@@ -13,15 +13,14 @@ import {
   attendancePct,
   buildReflectionBundles,
   calculationScenario,
-  groupReflectionScore,
   mean,
   quizPctIncludingZeros,
-  reflectionPendingForGroup,
+  resolveGroupReflectionPct,
+  resolveStudentReflectionScore,
   round1,
   scenarioIsComplete,
   scoreStatus,
   sliceReportableDays,
-  studentReflectionScore,
   weightedTotal,
   ymdFromDate,
   type ScoreComponents,
@@ -182,6 +181,42 @@ function activityPending(activities: ActivityBundle[], groupId: string, memberId
     const missingGroup = activityHasGroup(activity.type) && !activity.groupByGroup.has(groupId);
     return missingIndividual || missingGroup;
   });
+}
+
+function individualActivityApplicable(activities: ActivityBundle[], groupId: string) {
+  return activities.some((activity) => activityApplies(activity, groupId) && activityHasIndividual(activity.type));
+}
+
+function individualActivityPendingForMember(memberId: string, groupId: string, activities: ActivityBundle[]) {
+  const applicable = activities.filter(
+    (activity) => activityApplies(activity, groupId) && activityHasIndividual(activity.type),
+  );
+  if (applicable.length === 0) return false;
+  return applicable.some((activity) => !activity.individualByStudent.has(memberId));
+}
+
+function memberIndividualActivity(
+  memberId: string,
+  groupId: string,
+  activities: ActivityBundle[],
+): { pct: number; marks: number; max: number } | null {
+  const applicable = activities.filter(
+    (activity) => activityApplies(activity, groupId) && activityHasIndividual(activity.type),
+  );
+  if (applicable.length === 0) return null;
+  const pcts: number[] = [];
+  let marks = 0;
+  let max = 0;
+  for (const activity of applicable) {
+    const earned = activity.individualByStudent.get(memberId);
+    const cap = individualMax(activity);
+    if (earned != null && cap > 0) {
+      pcts.push((earned / cap) * 100);
+      marks += earned;
+      max += cap;
+    }
+  }
+  return { pct: pcts.length === 0 ? 0 : mean(pcts), marks, max };
 }
 
 function memberActivity(
@@ -356,37 +391,35 @@ export async function upsertDailyScoresForDate(ymd: string) {
     const memberIds = members.map((member) => member.id);
     const activityApplicable = src.activityBundles.some((activity) => activityApplies(activity, group.id));
     const activityPendingFlag = activityPending(src.activityBundles, group.id, memberIds);
-    const reflectionPendingFlag = src.hasReflection
-      ? reflectionPendingForGroup(memberIds, src.reflectionBundles)
-      : false;
-    const pending = activityPendingFlag || reflectionPendingFlag;
+    const reflectionResolved = src.hasReflection
+      ? resolveGroupReflectionPct(memberIds, src.reflectionBundles)
+      : { score: null as number | null, pointsPending: false };
     const complete = scenarioIsComplete(src.hasAttendance, src.hasReflection);
     const weights = approvedWeights(src.hasQuiz, activityApplicable);
     const scenario = calculationScenario(src.hasQuiz, activityApplicable, complete);
     const quiz = src.hasQuiz ? quizPctIncludingZeros(memberIds, src.quizzes.map((quiz) => quiz.id), src.attemptPct) : null;
     const attendance = src.hasAttendance ? attendancePct(memberIds, src.presentIds) : null;
-    const reflectionResult = src.hasReflection
-      ? groupReflectionScore(memberIds, src.reflectionBundles)
-      : { score: null, pending: false };
-    const reflection = reflectionResult.pending ? null : reflectionResult.score;
+    const reflection = reflectionResolved.score == null ? null : round1(reflectionResolved.score);
     const activity =
-      activityApplicable && !pending ? mean(members.map((member) => memberActivity(member.id, group.id, src.activityBundles)?.pct ?? 0)) : null;
+      activityApplicable && !activityPendingFlag
+        ? mean(members.map((member) => memberActivity(member.id, group.id, src.activityBundles)?.pct ?? 0))
+        : null;
     const components: ScoreComponents = {
       quiz: quiz == null ? null : round1(quiz),
       attendance: attendance == null ? null : round1(attendance),
       activity: activity == null ? null : round1(activity),
-      reflection: reflection == null ? null : round1(reflection),
+      reflection: reflection,
     };
-    const dailyScore = pending ? null : weightedTotal(components, weights, complete);
+    const dailyScore = activityPendingFlag ? null : weightedTotal(components, weights, complete);
     return {
       group,
       members,
       name: group.name,
       dailyScore,
       activityApplicable,
-      pending,
+      pending: activityPendingFlag,
       activityPending: activityPendingFlag,
-      reflectionPending: reflectionPendingFlag,
+      reflectionPending: reflectionResolved.pointsPending,
       complete,
       weights,
       scenario,
@@ -432,19 +465,30 @@ export async function upsertDailyScoresForDate(ymd: string) {
         const quizScore = src.hasQuiz
           ? quizPctIncludingZeros([member.id], src.quizzes.map((quiz) => quiz.id), src.attemptPct)
           : null;
-        const activity = row.activityApplicable ? memberActivity(member.id, row.group.id, src.activityBundles) : null;
-        const reflectionResult = src.hasReflection
-          ? studentReflectionScore(member.id, src.reflectionBundles)
-          : { score: null, pending: false, marks: null, max: null };
+        const studentActivityApplicable = individualActivityApplicable(src.activityBundles, row.group.id);
+        const studentActivityPending = individualActivityPendingForMember(
+          member.id,
+          row.group.id,
+          src.activityBundles,
+        );
+        const activity = studentActivityApplicable
+          ? memberIndividualActivity(member.id, row.group.id, src.activityBundles)
+          : null;
+        const reflectionResolved = src.hasReflection
+          ? resolveStudentReflectionScore(member.id, src.reflectionBundles)
+          : { score: null, pointsPending: false, marks: null, max: null };
+        const studentWeights = approvedWeights(src.hasQuiz, studentActivityApplicable);
+        const studentScenario = calculationScenario(src.hasQuiz, studentActivityApplicable, row.complete);
         const components: ScoreComponents = {
           quiz: quizScore == null ? null : round1(quizScore),
           attendance: src.hasAttendance ? (src.presentIds.has(member.id) ? 100 : 0) : null,
-          activity: row.activityPending || activity == null ? null : round1(activity.pct),
-          reflection:
-            row.reflectionPending || reflectionResult.pending ? null : reflectionResult.score,
+          activity:
+            studentActivityPending || activity == null ? null : round1(activity.pct),
+          reflection: reflectionResolved.score == null ? null : round1(reflectionResolved.score),
         };
-        const dailyScore =
-          row.pending || reflectionResult.pending ? null : weightedTotal(components, row.weights, row.complete);
+        const dailyScore = studentActivityPending
+          ? null
+          : weightedTotal(components, studentWeights, row.complete);
         return {
           member,
           name: member.name,
@@ -453,7 +497,11 @@ export async function upsertDailyScoresForDate(ymd: string) {
           status: scoreStatus(dailyScore),
           quizMarks,
           activity,
-          reflection: reflectionResult,
+          reflection: reflectionResolved,
+          studentActivityApplicable,
+          studentActivityPending,
+          studentWeights,
+          studentScenario,
         };
       });
       const rankedStudents = assignRanks(studentPrepared);
@@ -471,19 +519,19 @@ export async function upsertDailyScoresForDate(ymd: string) {
           reflectionScore: student.components.reflection,
           reflectionMarks: student.reflection.marks,
           reflectionMax: student.reflection.max,
-          quizWeight: row.weights.quiz,
-          attendanceWeight: row.weights.attendance,
-          activityWeight: row.weights.activity,
-          reflectionWeight: row.weights.reflection,
+          quizWeight: student.studentWeights.quiz,
+          attendanceWeight: student.studentWeights.attendance,
+          activityWeight: student.studentWeights.activity,
+          reflectionWeight: student.studentWeights.reflection,
           dailyScore: student.dailyScore,
           status: student.status,
           quizApplicable: src.hasQuiz,
-          activityApplicable: row.activityApplicable,
+          activityApplicable: student.studentActivityApplicable,
           reflectionApplicable: src.hasReflection,
           attendanceApplicable: src.hasAttendance,
-          activityPending: row.activityPending,
-          reflectionPending: row.reflectionPending || student.reflection.pending,
-          calculationScenario: row.scenario,
+          activityPending: student.studentActivityPending,
+          reflectionPending: student.reflection.pointsPending,
+          calculationScenario: student.studentScenario,
           rank: student.rank,
           finalizedAt,
         };

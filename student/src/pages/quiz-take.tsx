@@ -212,6 +212,20 @@ export function QuizTakePage() {
               Back to summary
             </Button>
           </div>
+          <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-brand-green" />
+              Correct pick
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-destructive" />
+              Wrong pick
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full border-2 border-dashed border-brand-green bg-brand-green/20" />
+              Correct answer missed
+            </span>
+          </div>
           <div className="flex flex-col gap-4">
             {attempt.questions.map((qItem, questionIndex) => {
               const status = questionStatusLabel(qItem);

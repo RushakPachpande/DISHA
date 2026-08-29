@@ -42,6 +42,7 @@ type TrendDay = {
   reflectionApplicable: boolean;
   attendanceApplicable: boolean;
   activityPending: boolean;
+  reflectionPending: boolean;
 };
 
 type TrendPayload = {
@@ -182,7 +183,7 @@ function TrendTooltip({
   const lines = [
     { key: 'attendanceScore' as const, label: 'Attendance', value: day.attendanceScore, applicable: day.attendanceApplicable },
     { key: 'quizScore' as const, label: 'Quiz', value: day.quizScore, applicable: day.quizApplicable },
-    { key: 'reflectionScore' as const, label: 'Reflection', value: day.reflectionScore, applicable: day.reflectionApplicable },
+    { key: 'reflectionScore' as const, label: 'Reflection', value: day.reflectionScore, applicable: day.reflectionApplicable, pending: day.reflectionPending },
     {
       key: 'activityScore' as const,
       label: 'Activity',
@@ -224,7 +225,7 @@ function TrendTooltip({
             Daily Performance
           </span>
           <span className="tabular-nums">
-            {day.status === 'pending' || day.totalScore == null ? 'Pending' : `${Math.round(day.totalScore)}%`}
+            {day.totalScore == null ? 'Pending' : `${Math.round(day.totalScore)}%`}
           </span>
         </li>
       </ul>

@@ -1,19 +1,4 @@
-## 2026-08-29 — Fix heatmap blank cells when reflection points pending
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Group performance heatmap no longer blanks entire cells when reflection submissions exist but points are not yet assigned
-- Uses submission-rate fallback for reflection until all points are imported; switches to points-based score once assigned
-
----
-
-## 2026-08-29 — Dashboard day-wise performance trend
+## 2026-08-29 — Unified daily performance scoring (production fix)
 
 **Apps affected:** api, admin
 
@@ -21,16 +6,37 @@
 1. Pull latest code on VPS: `git pull`
 2. In `api/`: `npm ci`
 3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-4. In `admin/`: `npm ci && npm run build`
-5. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. Recompute daily scores for all reportable days (from `api/`):
+   ```bash
+   node -e "import('./dist/lib/daily-score-engine.js').then(async m => { const y = await m.listReportableYmds(new Date().toISOString().slice(0,10)); await m.ensureDailyScoresForDates(y); console.log('Done', y.length); })"
+   ```
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
 
 ### Notes
-- New endpoint: `GET /api/reports/dashboard/daywise-trend?from=&to=&groupId=`
-- Dashboard shows five metric lines (Attendance, Reflection, Quiz, Activity, Total) with group and date-range filters
-- Component lines (Attendance, Reflection, Quiz, Activity) plot **0** on days with no applicable data so lines stay continuous; tooltips still show N/A where not applicable
-- Chart shows clean lines without point labels; percentages appear only on hover
-- Student Report history dialog no longer includes the score trend chart
+- **Single source of truth:** heatmap, group matrix, group detail, and dashboard trend all read from `GroupDailyPerformance` (same weights via `approvedWeights`)
+- **Reflection points pending:** uses submission-rate fallback for scoring; tooltip/matrix still show Pending until points are imported
+- **Daily total pending:** only when activity marks are missing (not reflection points)
+- **Trend chart:** Total and Reflection lines continuous; Total gaps only on true activity-pending days
+- **Student Report:** group activity marks excluded from individual student daily scores (individual marks only)
+- Includes dashboard day-wise trend feature and heatmap blank-cell fix from earlier today
 - No new env vars and no Prisma migration
+
+---
+
+## 2026-08-29 — Fix heatmap blank cells when reflection points pending (superseded)
+
+**Apps affected:** api
+
+Superseded by **Unified daily performance scoring** entry above.
+
+---
+
+## 2026-08-29 — Dashboard day-wise performance trend (superseded)
+
+**Apps affected:** api, admin
+
+Superseded by **Unified daily performance scoring** entry above.
 
 ---
 

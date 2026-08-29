@@ -29,6 +29,7 @@ export interface DaywiseTrendDay {
   reflectionApplicable: boolean;
   attendanceApplicable: boolean;
   activityPending: boolean;
+  reflectionPending: boolean;
 }
 
 export interface DaywiseTrendPayload {
@@ -56,6 +57,7 @@ type GroupRow = {
   reflectionApplicable: boolean;
   attendanceApplicable: boolean;
   activityPending: boolean;
+  reflectionPending: boolean;
 };
 
 function isSundayYmd(ymd: string) {
@@ -101,8 +103,9 @@ function componentScore(row: GroupRow, kind: 'attendance' | 'reflection' | 'quiz
 }
 
 function rowTotalScore(row: GroupRow): number | null {
-  if (row.status === 'pending' || row.dailyScore == null) return null;
-  return round1(row.dailyScore);
+  if (row.activityApplicable && row.activityPending) return null;
+  if (row.dailyScore != null) return round1(row.dailyScore);
+  return null;
 }
 
 function weightedMean(
@@ -126,8 +129,9 @@ function weightedTotalMean(rows: GroupRow[]): number | null {
   let weighted = 0;
   let totalMembers = 0;
   for (const row of rows) {
-    if (row.status === 'pending' || row.dailyScore == null) continue;
-    weighted += row.dailyScore * row.memberCount;
+    const total = rowTotalScore(row);
+    if (total == null) continue;
+    weighted += total * row.memberCount;
     totalMembers += row.memberCount;
   }
   if (totalMembers === 0) return null;
@@ -151,14 +155,16 @@ function mapSingleGroupDay(ymd: string, row: GroupRow | undefined): DaywiseTrend
     reflectionApplicable: row?.reflectionApplicable ?? false,
     attendanceApplicable: row?.attendanceApplicable ?? false,
     activityPending: row?.activityPending ?? false,
+    reflectionPending: row?.reflectionPending ?? false,
   };
 }
 
 function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
   const representative = rows.find((row) => row.attendanceApplicable) ?? rows[0];
-  const anyPending = rows.some((row) => row.status === 'pending');
-  const allPending = rows.length > 0 && rows.every((row) => row.status === 'pending');
+  const anyPending = rows.some((row) => row.activityApplicable && row.activityPending);
+  const allPending = rows.length > 0 && rows.every((row) => row.activityApplicable && row.activityPending);
   const activityPending = rows.some((row) => row.activityApplicable && row.activityPending);
+  const reflectionPending = rows.some((row) => row.reflectionApplicable && row.reflectionPending);
 
   return {
     ymd,
@@ -180,6 +186,7 @@ function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
     reflectionApplicable: rows.some((row) => row.reflectionApplicable),
     attendanceApplicable: rows.some((row) => row.attendanceApplicable),
     activityPending,
+    reflectionPending,
   };
 }
 
@@ -240,6 +247,7 @@ export async function loadDaywisePerformanceTrend(query: Record<string, unknown>
       reflectionApplicable: row.reflectionApplicable,
       attendanceApplicable: row.attendanceApplicable,
       activityPending: row.activityPending,
+      reflectionPending: row.reflectionPending,
     }));
 
     if (groupId) {
