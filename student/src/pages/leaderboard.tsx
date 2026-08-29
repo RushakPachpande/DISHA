@@ -3,7 +3,9 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Flame, Swords, Trophy, Zap } from 'lucide-react';
 import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
+import { RankHighlights } from '@/components/rank-highlights';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -20,10 +22,17 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
+import {
+  groupHighlight,
+  individualHighlight,
+  pickHighlights,
+  type HighlightRow,
+} from '@/lib/leaderboard-highlights';
 import { cn } from '@/lib/utils';
 
 type Kind = 'individual' | 'group';
 type Period = 'daily' | 'overall';
+type PortalRole = 'student' | 'mentor';
 
 type IndividualRow = {
   studentId: string;
@@ -33,10 +42,13 @@ type IndividualRow = {
   groupName: string | null;
   specializationName: string | null;
   score: number;
+  total?: number;
+  percentage?: number | null;
   quizPoints?: number;
   activityPoints?: number;
   attempted: boolean;
   status?: string;
+  quizzesAttempted?: number;
   rank: number;
 };
 
@@ -44,8 +56,11 @@ type GroupRow = {
   groupId: string;
   groupName: string;
   memberCount: number;
+  attemptedCount?: number;
   attempted?: boolean;
   score: number;
+  total?: number;
+  percentage?: number | null;
   quizPoints?: number;
   memberPoints?: number;
   activityPoints?: number;
@@ -63,7 +78,11 @@ type Board = {
   rows: IndividualRow[] | GroupRow[];
 };
 
-type ScoreHistory = {
+type BreakdownTarget =
+  | { kind: 'individual'; id: string; name: string; useMeHistory?: boolean }
+  | { kind: 'group'; id: string; name: string; useMeGroupHistory?: boolean };
+
+type StudentHistory = {
   summary: { quizPoints: number; activityPoints: number; total: number };
   attempts: {
     id: string;
@@ -90,6 +109,22 @@ type ScoreHistory = {
   }[];
 };
 
+type GroupHistory = {
+  group: { name: string; code: string };
+  summary: { quizPoints: number; activityPoints: number; memberPoints: number; total: number };
+  members: {
+    studentId: string;
+    fullName: string;
+    email: string;
+    quizPoints: number;
+    activityPoints: number;
+    total: number;
+  }[];
+  attempts: (StudentHistory['attempts'][number] & { studentId: string; studentName: string })[];
+  activities: (StudentHistory['activities'][number] & { studentId: string; studentName: string })[];
+  groupActivities: StudentHistory['groupActivities'];
+};
+
 function isForbidden(err: unknown) {
   return err instanceof ApiError && err.status === 403;
 }
@@ -105,20 +140,24 @@ function rowName(row: IndividualRow | GroupRow) {
   return 'fullName' in row ? row.fullName : row.groupName;
 }
 
-function rowKey(row: IndividualRow | GroupRow) {
-  return 'studentId' in row ? row.studentId : row.groupId;
-}
-
-function isSelf(row: IndividualRow | GroupRow, userId: string | undefined, groupId: string | null | undefined) {
-  if ('studentId' in row) return row.studentId === userId;
-  return Boolean(groupId) && row.groupId === groupId;
-}
-
 function rankChipClass(rank: number) {
   if (rank === 1) return 'bg-medal-gold text-medal-gold-foreground';
   if (rank === 2) return 'bg-medal-silver text-medal-silver-foreground';
   if (rank === 3) return 'bg-medal-bronze text-medal-bronze-foreground';
   return 'bg-muted text-muted-foreground';
+}
+
+function RankBadge({ rank }: { rank: number }) {
+  return (
+    <span
+      className={cn(
+        'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+        rankChipClass(rank),
+      )}
+    >
+      {rank}
+    </span>
+  );
 }
 
 function formatUpdated(iso?: string | null) {
@@ -129,6 +168,100 @@ function formatUpdated(iso?: string | null) {
   const today = formatDisplayDate(new Date());
   if (formatDisplayDate(d) === today) return `Today, ${time}`;
   return `${formatDisplayDate(d)} - ${time}`;
+}
+
+function scoreLabel(score: number | null, maxScore: number) {
+  return score == null ? 'Hidden' : `${score} / ${maxScore}`;
+}
+
+function isStudentSelf(row: IndividualRow | GroupRow, userId?: string, groupId?: string | null) {
+  if ('studentId' in row) return row.studentId === userId;
+  return Boolean(groupId) && row.groupId === groupId;
+}
+
+function isHighlighted(
+  row: IndividualRow | GroupRow,
+  role: PortalRole | undefined,
+  userId?: string,
+  groupId?: string | null,
+) {
+  if (role === 'student') return isStudentSelf(row, userId, groupId);
+  if (role === 'mentor') {
+    if ('studentId' in row) return Boolean(groupId) && row.groupId === groupId;
+    return Boolean(groupId) && row.groupId === groupId;
+  }
+  return false;
+}
+
+function isClickable(
+  row: IndividualRow | GroupRow,
+  kind: Kind,
+  role: PortalRole | undefined,
+  userId?: string,
+  groupId?: string | null,
+) {
+  if (role === 'student') {
+    if (kind === 'individual') return 'studentId' in row && row.studentId === userId;
+    return 'groupId' in row && Boolean(groupId) && row.groupId === groupId;
+  }
+  if (role === 'mentor') {
+    if (kind === 'individual') return 'studentId' in row && Boolean(groupId) && row.groupId === groupId;
+    return 'groupId' in row && Boolean(groupId) && row.groupId === groupId;
+  }
+  return false;
+}
+
+function breakdownTargetForRow(
+  row: IndividualRow | GroupRow,
+  role: PortalRole | undefined,
+  userId?: string,
+): BreakdownTarget {
+  if ('studentId' in row) {
+    return {
+      kind: 'individual',
+      id: row.studentId,
+      name: row.fullName,
+      useMeHistory: role === 'student' && row.studentId === userId,
+    };
+  }
+  return {
+    kind: 'group',
+    id: row.groupId,
+    name: row.groupName,
+    useMeGroupHistory: role === 'student',
+  };
+}
+
+function breakdownRowProps(open: () => void) {
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    onClick: open,
+    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        open();
+      }
+    },
+  };
+}
+
+function highlightBadge(
+  row: HighlightRow,
+  kind: Kind,
+  role: PortalRole | undefined,
+  userId?: string,
+  groupId?: string | null,
+) {
+  if (role === 'student') {
+    if (kind === 'individual' && row.id === userId) return 'You';
+    if (kind === 'group' && row.id === groupId) return 'Your group';
+  }
+  if (role === 'mentor') {
+    if (kind === 'group' && row.id === groupId) return 'Your group';
+    if (kind === 'individual' && row.groupId === groupId) return 'Member';
+  }
+  return null;
 }
 
 const ARENA_ICONS = [Trophy, Swords, Flame] as const;
@@ -190,175 +323,332 @@ function pendingCopy(reason?: string) {
   return 'Leaderboard is pending.';
 }
 
-function Podium({ rows }: { rows: (IndividualRow | GroupRow)[] }) {
-  const top = rows.filter((r) => r.attempted !== false).slice(0, 3);
-  if (top.length === 0) return null;
-  const order = [top[1], top[0], top[2]].filter((row): row is IndividualRow | GroupRow => row !== undefined);
-
-  return (
-    <div className="mb-2 flex items-end justify-center gap-3 px-2 pt-4">
-      {order.map((r, i) => {
-        const rank = r.rank;
-        const name = rowName(r);
-        const size = rank === 1 ? 'size-16 sm:size-20' : 'size-12 sm:size-14';
-        return (
-          <div
-            key={rowKey(r)}
-            className={cn(
-              'flex flex-col items-center gap-2',
-              rank === 1 ? 'w-28 sm:w-36' : 'w-24 sm:w-28',
-            )}
-            style={{ animationDelay: `${i * 60}ms` }}
-          >
-            <div className="relative">
-              <div
-                className={cn(
-                  'flex items-center justify-center rounded-full bg-muted text-sm font-semibold',
-                  size,
-                  rank === 1 && 'ring-2 ring-medal-gold',
-                  rank === 2 && 'ring-2 ring-medal-silver',
-                  rank === 3 && 'ring-2 ring-medal-bronze',
-                )}
-              >
-                {initials(name)}
-              </div>
-              <span
-                className={cn(
-                  'absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full text-xs font-bold shadow-sm',
-                  rankChipClass(rank),
-                )}
-              >
-                {rank}
-              </span>
-            </div>
-            <p className="w-full truncate text-center text-sm font-semibold">{name}</p>
-            <p className="text-xs font-medium text-muted-foreground">{r.score} pts</p>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function scoreBreakdown(row: IndividualRow | GroupRow, period: Period) {
-  if (period !== 'overall') return null;
-  if ('studentId' in row) {
-    if (row.quizPoints == null && row.activityPoints == null) return null;
-    return `Quiz ${row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
+function attemptedLabel(row: IndividualRow, period: Period, quizCount?: number) {
+  if (period === 'daily') {
+    if (row.status === 'in_progress') return 'In progress';
+    return row.attempted ? 'Submitted' : '—';
   }
-  if (row.memberPoints == null && row.activityPoints == null && row.quizPoints == null) return null;
-  return `Students ${row.memberPoints ?? row.quizPoints ?? 0} · Activities ${row.activityPoints ?? 0}`;
+  return `${row.quizzesAttempted ?? 0}/${quizCount ?? 0}`;
 }
 
-function rankMeta(row: IndividualRow | GroupRow, individual: boolean) {
-  if (individual) return 'studentId' in row ? (row.groupName ?? '—') : '—';
-  return 'memberCount' in row ? `${row.memberCount}` : '—';
-}
-
-function rowStatusNote(row: IndividualRow | GroupRow, period: Period) {
-  return (
-    scoreBreakdown(row, period) ??
-    ('studentId' in row && row.status === 'in_progress' ? 'In progress' : null)
-  );
-}
-
-function leaderboardColgroup(individual: boolean) {
-  return (
-    <colgroup>
-      <col className="w-12" />
-      <col />
-      <col className={individual ? 'w-28 sm:w-36' : 'w-24 sm:w-28'} />
-      <col className="w-20" />
-    </colgroup>
-  );
-}
-
-function LeaderboardRowCells({
-  row,
-  period,
-  mine,
-  individual,
+function ScoreBreakdownDialog({
+  target,
+  onOpenChange,
 }: {
-  row: IndividualRow | GroupRow;
-  period: Period;
-  mine: boolean;
-  individual: boolean;
+  target: BreakdownTarget | null;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const name = rowName(row);
-  const statusNote = rowStatusNote(row, period);
+  const studentHistoryPath =
+    target?.kind === 'individual'
+      ? target.useMeHistory
+        ? '/api/students/me/history'
+        : `/api/students/${target.id}/history`
+      : null;
+  const groupHistoryPath =
+    target?.kind === 'group'
+      ? target.useMeGroupHistory
+        ? '/api/students/me/group-history'
+        : `/api/groups/${target.id}/history`
+      : null;
+
+  const studentHistory = useQuery({
+    queryKey: ['portal-student-history', studentHistoryPath],
+    queryFn: () => api<StudentHistory>(studentHistoryPath!),
+    enabled: Boolean(studentHistoryPath),
+  });
+  const groupHistory = useQuery({
+    queryKey: ['portal-group-history', groupHistoryPath],
+    queryFn: () => api<GroupHistory>(groupHistoryPath!),
+    enabled: Boolean(groupHistoryPath),
+  });
+
+  const pending = target?.kind === 'individual' ? studentHistory.isPending : groupHistory.isPending;
+  const error = target?.kind === 'individual' ? studentHistory.isError : groupHistory.isError;
+  const student = studentHistory.data;
+  const group = groupHistory.data;
+  const memberActivityPoints = group?.members.reduce((sum, member) => sum + member.activityPoints, 0) ?? 0;
+
   return (
-    <>
-      <TableCell className="px-2 text-center align-middle">
-        <span
-          className={cn(
-            'mx-auto flex size-7 items-center justify-center rounded-full text-xs font-bold',
-            row.rank <= 3 ? rankChipClass(row.rank) : 'text-sm font-semibold text-muted-foreground',
-            mine && row.rank > 3 && 'bg-primary text-primary-foreground',
-          )}
-        >
-          {row.rank}
-        </span>
-      </TableCell>
-      <TableCell className="align-middle">
-        <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              'flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold',
-              mine && 'bg-primary/15 text-primary',
-            )}
-          >
-            {initials(name)}
+    <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[88svh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{target ? `${target.name} — score breakdown` : 'Score breakdown'}</DialogTitle>
+          <DialogDescription>
+            Quiz-wise and activity-wise points that explain this leaderboard total.
+          </DialogDescription>
+        </DialogHeader>
+        {pending ? (
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-28 w-full" />
           </div>
-          <div className="min-w-0">
-            <p className={cn('font-medium wrap-break-word', mine && 'font-semibold text-foreground')}>{name}</p>
-            {statusNote ? <p className="text-xs text-muted-foreground wrap-break-word">{statusNote}</p> : null}
+        ) : error ? (
+          <Alert variant="destructive">
+            <AlertDescription>Could not load the score breakdown.</AlertDescription>
+          </Alert>
+        ) : student && target?.kind === 'individual' ? (
+          <div className="flex flex-col gap-5">
+            <section>
+              <h3 className="mb-2 font-display font-semibold">Quiz scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quiz</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {student.attempts.length ? (
+                      student.attempts.map((attempt) => (
+                        <TableRow key={attempt.id}>
+                          <TableCell className="font-medium">{attempt.quizName}</TableCell>
+                          <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                          <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                          <TableCell>{scoreLabel(attempt.score, attempt.maxScore)}</TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+                          No quiz attempts yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3}>Quiz points</TableCell>
+                      <TableCell>{student.summary.quizPoints}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-2 font-display font-semibold">Activity scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Activity</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...student.activities, ...student.groupActivities].length ? (
+                      [
+                        ...student.activities.map((entry) => ({ ...entry, type: 'Individual' as const })),
+                        ...student.groupActivities.map((entry) => ({ ...entry, type: 'Group' as const })),
+                      ].map((entry) => (
+                        <TableRow key={`${entry.type}-${entry.id}`}>
+                          <TableCell className="font-medium">{entry.name}</TableCell>
+                          <TableCell>{entry.type}</TableCell>
+                          <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell>
+                            {entry.marks} / {entry.maxMarks}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+                          No activity scores yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3}>Leaderboard activity points</TableCell>
+                      <TableCell>{student.summary.activityPoints}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={3} className="font-bold">
+                        Combined total
+                      </TableCell>
+                      <TableCell className="font-bold">{student.summary.total}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
           </div>
-        </div>
-      </TableCell>
-      <TableCell className="align-middle text-muted-foreground wrap-break-word">
-        {rankMeta(row, individual)}
-      </TableCell>
-      <TableCell
-        className={cn(
-          'whitespace-nowrap align-middle font-semibold tabular-nums',
-          mine ? 'text-primary' : 'text-foreground',
-        )}
-      >
-        {row.score} pts
-      </TableCell>
-    </>
+        ) : group && target?.kind === 'group' ? (
+          <div className="flex flex-col gap-5">
+            <section>
+              <h3 className="mb-2 font-display font-semibold">Quiz scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quiz</TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {group.attempts.length ? (
+                      group.attempts.map((attempt) => (
+                        <TableRow key={attempt.id}>
+                          <TableCell className="font-medium">{attempt.quizName}</TableCell>
+                          <TableCell>{attempt.studentName}</TableCell>
+                          <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                          <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                          <TableCell>{scoreLabel(attempt.score, attempt.maxScore)}</TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                          No quiz attempts yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4}>Quiz points</TableCell>
+                      <TableCell>{group.summary.quizPoints}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-2 font-display font-semibold">Activity scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Activity</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...group.activities, ...group.groupActivities].length ? (
+                      [
+                        ...group.activities.map((entry) => ({
+                          ...entry,
+                          type: 'Individual' as const,
+                          studentName: entry.studentName,
+                        })),
+                        ...group.groupActivities.map((entry) => ({
+                          ...entry,
+                          type: 'Group' as const,
+                          studentName: '—',
+                        })),
+                      ].map((entry) => (
+                        <TableRow key={`${entry.type}-${entry.id}`}>
+                          <TableCell className="font-medium">{entry.name}</TableCell>
+                          <TableCell>{entry.type}</TableCell>
+                          <TableCell>{entry.studentName}</TableCell>
+                          <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell>
+                            {entry.marks} / {entry.maxMarks}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                          No activity scores yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4}>Member activity points</TableCell>
+                      <TableCell>{memberActivityPoints}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={4}>Group activity points</TableCell>
+                      <TableCell>{group.summary.activityPoints}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={4} className="font-bold">
+                        Combined total
+                      </TableCell>
+                      <TableCell className="font-bold">{group.summary.total}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function YouBar({
+function StickySelfBar({
   row,
+  kind,
   period,
+  quizCount,
   onOpen,
 }: {
   row: IndividualRow | GroupRow;
+  kind: Kind;
   period: Period;
+  quizCount?: number;
   onOpen: () => void;
 }) {
-  const individual = 'studentId' in row;
+  const label = kind === 'group' ? 'Your group' : 'You';
+
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
-      className="sticky top-0 z-10 w-full cursor-pointer overflow-hidden rounded-xl border border-primary/25 bg-primary/8 shadow-xs backdrop-blur-sm transition hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="View your score breakdown"
+      {...breakdownRowProps(onOpen)}
+      className="sticky top-0 z-10 w-full cursor-pointer overflow-x-auto rounded-xl border border-primary/25 bg-primary/8 shadow-xs backdrop-blur-sm transition hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`View ${label.toLowerCase()} score breakdown`}
     >
-      <Table className="table-fixed">
-        {leaderboardColgroup(individual)}
+      <Table>
         <TableBody>
           <TableRow className="border-0 bg-transparent shadow-[inset_3px_0_0_0_var(--primary)] hover:bg-transparent">
-            <LeaderboardRowCells row={row} period={period} mine individual={individual} />
+            <TableCell>
+              <RankBadge rank={row.rank} />
+            </TableCell>
+            <TableCell>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                    {initials(rowName(row))}
+                  </div>
+                  <p className="font-semibold">{rowName(row)}</p>
+                </div>
+                <Badge variant="secondary">{label}</Badge>
+              </div>
+            </TableCell>
+            {kind === 'individual' ? (
+              <>
+                <TableCell className="text-muted-foreground">
+                  {'groupName' in row ? (row.groupName ?? '—') : '—'}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {'studentId' in row ? attemptedLabel(row, period, quizCount) : '—'}
+                </TableCell>
+              </>
+            ) : (
+              <TableCell className="text-muted-foreground">
+                {'memberCount' in row ? row.memberCount : '—'}
+              </TableCell>
+            )}
+            <TableCell className="tabular-nums">{row.total ?? '—'}</TableCell>
+            <TableCell className="font-semibold tabular-nums text-primary">{row.score}</TableCell>
+            <TableCell className="font-medium tabular-nums text-primary">
+              {row.percentage == null ? '—' : `${row.percentage}%`}
+            </TableCell>
           </TableRow>
         </TableBody>
       </Table>
@@ -366,58 +656,132 @@ function YouBar({
   );
 }
 
-function RankList({
+function LeaderboardTable({
   rows,
+  kind,
+  period,
+  quizCount,
+  role,
   userId,
   groupId,
-  period,
-  onOpenSelf,
+  onOpenRow,
 }: {
   rows: (IndividualRow | GroupRow)[];
+  kind: Kind;
+  period: Period;
+  quizCount?: number;
+  role: PortalRole | undefined;
   userId?: string;
   groupId?: string | null;
-  period: Period;
-  onOpenSelf: () => void;
+  onOpenRow: (row: IndividualRow | GroupRow) => void;
 }) {
-  const individual = rows.some((r) => 'studentId' in r);
-
   return (
-    <Table className="table-fixed">
-      {leaderboardColgroup(individual)}
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className="w-12 px-2 text-center">#</TableHead>
-          <TableHead>{individual ? 'Student' : 'Group'}</TableHead>
-          <TableHead>{individual ? 'Group' : 'Members'}</TableHead>
-          <TableHead>Score</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => {
-          const mine = isSelf(r, userId, groupId);
-          return (
-            <TableRow
-              key={rowKey(r)}
-              className={cn(
-                mine &&
-                  'cursor-pointer bg-primary/8 shadow-[inset_3px_0_0_0_var(--primary)] hover:bg-primary/12',
-              )}
-              onClick={mine ? onOpenSelf : undefined}
-              onKeyDown={
-                mine
-                  ? (event) => {
-                      if (event.key === 'Enter' || event.key === ' ') onOpenSelf();
-                    }
-                  : undefined
-              }
-              tabIndex={mine ? 0 : undefined}
-            >
-              <LeaderboardRowCells row={r} period={period} mine={mine} individual={individual} />
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <div className="overflow-x-auto rounded-lg border">
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Rank</TableHead>
+            <TableHead>{kind === 'individual' ? 'Student' : 'Group'}</TableHead>
+            {kind === 'individual' ? (
+              <>
+                <TableHead>Group</TableHead>
+                <TableHead>Specialization</TableHead>
+                <TableHead>Attempted</TableHead>
+              </>
+            ) : (
+              <TableHead>Members</TableHead>
+            )}
+            <TableHead>Total</TableHead>
+            <TableHead>Score</TableHead>
+            <TableHead>Percentage</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {kind === 'individual'
+            ? (rows as IndividualRow[]).map((row) => {
+                const highlighted = isHighlighted(row, role, userId, groupId);
+                const clickable = isClickable(row, kind, role, userId, groupId);
+                const badge =
+                  role === 'student' && row.studentId === userId
+                    ? 'You'
+                    : role === 'mentor' && row.groupId === groupId
+                      ? 'Member'
+                      : null;
+                return (
+                  <TableRow
+                    key={row.studentId}
+                    className={cn(
+                      !row.attempted && 'text-muted-foreground',
+                      highlighted && 'bg-primary/8 shadow-[inset_3px_0_0_0_var(--primary)]',
+                      clickable && 'cursor-pointer hover:bg-primary/12',
+                    )}
+                    {...(clickable ? breakdownRowProps(() => onOpenRow(row)) : {})}
+                  >
+                    <TableCell>
+                      <RankBadge rank={row.rank} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={cn(
+                              'flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold',
+                              highlighted && 'bg-primary/15 text-primary',
+                            )}
+                          >
+                            {initials(row.fullName)}
+                          </div>
+                          <p className={cn('font-medium', highlighted && 'font-semibold')}>{row.fullName}</p>
+                        </div>
+                        {badge ? <Badge variant="secondary">{badge}</Badge> : null}
+                      </div>
+                    </TableCell>
+                    <TableCell>{row.groupName ?? '—'}</TableCell>
+                    <TableCell>{row.specializationName ?? '—'}</TableCell>
+                    <TableCell>{attemptedLabel(row, period, quizCount)}</TableCell>
+                    <TableCell className="tabular-nums">{row.total ?? '—'}</TableCell>
+                    <TableCell className="font-semibold tabular-nums">{row.score}</TableCell>
+                    <TableCell className="font-medium tabular-nums">
+                      {row.percentage == null ? '—' : `${row.percentage}%`}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            : (rows as GroupRow[]).map((row) => {
+                const highlighted = isHighlighted(row, role, userId, groupId);
+                const clickable = isClickable(row, kind, role, userId, groupId);
+                const badge = highlighted ? 'Your group' : null;
+                return (
+                  <TableRow
+                    key={row.groupId}
+                    className={cn(
+                      !row.attempted && 'text-muted-foreground',
+                      highlighted && 'bg-primary/8 shadow-[inset_3px_0_0_0_var(--primary)]',
+                      clickable && 'cursor-pointer hover:bg-primary/12',
+                    )}
+                    {...(clickable ? breakdownRowProps(() => onOpenRow(row)) : {})}
+                  >
+                    <TableCell>
+                      <RankBadge rank={row.rank} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className={cn('font-medium', highlighted && 'font-semibold')}>{row.groupName}</p>
+                        {badge ? <Badge variant="secondary">{badge}</Badge> : null}
+                      </div>
+                    </TableCell>
+                    <TableCell>{row.memberCount}</TableCell>
+                    <TableCell className="tabular-nums">{row.total ?? '—'}</TableCell>
+                    <TableCell className="font-semibold tabular-nums">{row.score}</TableCell>
+                    <TableCell className="font-medium tabular-nums">
+                      {row.percentage == null ? '—' : `${row.percentage}%`}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 
@@ -426,7 +790,11 @@ export function LeaderboardPage() {
   const groupVisible = features.groupLeaderboardEnabled;
   const [kind, setKind] = useState<Kind>(groupVisible ? 'group' : 'individual');
   const [period, setPeriod] = useState<Period>('daily');
-  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const [breakdownTarget, setBreakdownTarget] = useState<BreakdownTarget | null>(null);
+
+  const role = user?.role as PortalRole | undefined;
+  const userId = user?.id;
+  const groupId = user?.groupId;
 
   useEffect(() => {
     if (!groupVisible && kind === 'group') setKind('individual');
@@ -449,11 +817,6 @@ export function LeaderboardPage() {
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
   });
-  const scoreHistory = useQuery({
-    queryKey: ['student-score-history'],
-    queryFn: () => api<ScoreHistory>('/api/students/me/history'),
-    enabled: breakdownOpen && user?.role === 'student',
-  });
 
   const overallVisible = !isForbidden(overall.error);
 
@@ -464,8 +827,33 @@ export function LeaderboardPage() {
   const boardQuery = period === 'daily' ? daily : overall;
   const board = boardQuery.data;
   const rows = useMemo(() => (board?.rows ?? []) as (IndividualRow | GroupRow)[], [board]);
-  const selfRow = rows.find((r) => isSelf(r, user?.id, user?.groupId));
   const updated = formatUpdated(board?.updatedAt ?? board?.releasedAt);
+
+  const highlights = useMemo(() => {
+    if (kind === 'individual') {
+      return pickHighlights(rows as IndividualRow[], individualHighlight);
+    }
+    return pickHighlights(rows as GroupRow[], groupHighlight);
+  }, [rows, kind]);
+
+  const highlightEmptyLabel =
+    period === 'daily'
+      ? 'No attempts yet — rankings appear as students start the quiz.'
+      : 'No rankings yet.';
+
+  const stickyRow = useMemo(() => {
+    if (role === 'student') {
+      return rows.find((row) => isStudentSelf(row, userId, groupId));
+    }
+    if (role === 'mentor' && kind === 'group') {
+      return rows.find((row) => 'groupId' in row && row.groupId === groupId);
+    }
+    return undefined;
+  }, [rows, role, kind, userId, groupId]);
+
+  function openBreakdown(row: IndividualRow | GroupRow) {
+    setBreakdownTarget(breakdownTargetForRow(row, role, userId));
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -520,7 +908,7 @@ export function LeaderboardPage() {
       {boardQuery.isPending ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-36 w-full" />
-          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-36 w-full" />
           <Skeleton className="h-48 w-full" />
         </div>
       ) : boardQuery.isError ? (
@@ -539,29 +927,42 @@ export function LeaderboardPage() {
         </Alert>
       ) : (
         <div className="flex flex-col gap-3">
-          {rows.some((r) => r.rank <= 3 && r.attempted !== false) ? (
-            <Card>
-              <CardContent className="pt-4">
-                <Podium rows={rows} />
-              </CardContent>
-            </Card>
+          <RankHighlights
+            kind={kind}
+            top={highlights.top}
+            bottom={highlights.bottom}
+            emptyLabel={highlightEmptyLabel}
+            rowBadge={(row) => highlightBadge(row, kind, role, userId, groupId)}
+          />
+
+          {stickyRow && isClickable(stickyRow, kind, role, userId, groupId) ? (
+            <StickySelfBar
+              row={stickyRow}
+              kind={kind}
+              period={period}
+              quizCount={board?.quizCount}
+              onOpen={() => openBreakdown(stickyRow)}
+            />
           ) : null}
-          {selfRow ? <YouBar row={selfRow} period={period} onOpen={() => setBreakdownOpen(true)} /> : null}
+
           <Card>
             <CardContent className="pt-4">
               {rows.length === 0 ? (
                 <EmptyLeaderboardArena period={period} kind={kind} />
               ) : (
                 <>
-                  <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                     Full leaderboard
                   </p>
-                  <RankList
+                  <LeaderboardTable
                     rows={rows}
-                    userId={user?.id}
-                    groupId={user?.groupId}
+                    kind={kind}
                     period={period}
-                    onOpenSelf={() => setBreakdownOpen(true)}
+                    quizCount={board?.quizCount}
+                    role={role}
+                    userId={userId}
+                    groupId={groupId}
+                    onOpenRow={openBreakdown}
                   />
                 </>
               )}
@@ -570,118 +971,12 @@ export function LeaderboardPage() {
         </div>
       )}
 
-      <Dialog open={breakdownOpen} onOpenChange={setBreakdownOpen}>
-        <DialogContent className="max-h-[88svh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Your score breakdown</DialogTitle>
-            <DialogDescription>
-              Quiz-wise and activity-wise points used to explain your leaderboard total.
-            </DialogDescription>
-          </DialogHeader>
-          {scoreHistory.isPending ? (
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
-            </div>
-          ) : scoreHistory.isError ? (
-            <Alert variant="destructive">
-              <AlertDescription>Could not load your score breakdown.</AlertDescription>
-            </Alert>
-          ) : scoreHistory.data ? (
-            <div className="flex flex-col gap-5">
-              <section>
-                <h3 className="mb-2 font-display font-semibold">Quiz scores</h3>
-                <div className="overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Quiz</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Score</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {scoreHistory.data.attempts.length ? (
-                        scoreHistory.data.attempts.map((attempt) => (
-                          <TableRow key={attempt.id}>
-                            <TableCell className="font-medium">{attempt.quizName}</TableCell>
-                            <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
-                            <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
-                            <TableCell>
-                              {attempt.score == null ? 'Hidden' : `${attempt.score} / ${attempt.maxScore}`}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      ) : (
-                        <TableRow>
-                          <TableCell colSpan={4} className="text-center text-muted-foreground">
-                            No quiz attempts yet.
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </TableBody>
-                    <TableFooter>
-                      <TableRow>
-                        <TableCell colSpan={3}>Quiz points</TableCell>
-                        <TableCell>{scoreHistory.data.summary.quizPoints}</TableCell>
-                      </TableRow>
-                    </TableFooter>
-                  </Table>
-                </div>
-              </section>
-              <section>
-                <h3 className="mb-2 font-display font-semibold">Activity scores</h3>
-                <div className="overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Activity</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Score</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {[...scoreHistory.data.activities, ...scoreHistory.data.groupActivities].length ? (
-                        [...scoreHistory.data.activities.map((entry) => ({ ...entry, type: 'Individual' })),
-                          ...scoreHistory.data.groupActivities.map((entry) => ({ ...entry, type: 'Group' }))].map(
-                          (entry) => (
-                            <TableRow key={`${entry.type}-${entry.id}`}>
-                              <TableCell className="font-medium">{entry.name}</TableCell>
-                              <TableCell>{entry.type}</TableCell>
-                              <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
-                              <TableCell>
-                                {entry.marks} / {entry.maxMarks}
-                              </TableCell>
-                            </TableRow>
-                          ),
-                        )
-                      ) : (
-                        <TableRow>
-                          <TableCell colSpan={4} className="text-center text-muted-foreground">
-                            No activity scores yet.
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </TableBody>
-                    <TableFooter>
-                      <TableRow>
-                        <TableCell colSpan={3}>Leaderboard activity points</TableCell>
-                        <TableCell>{scoreHistory.data.summary.activityPoints}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell colSpan={3} className="font-bold">Combined total</TableCell>
-                        <TableCell className="font-bold">{scoreHistory.data.summary.total}</TableCell>
-                      </TableRow>
-                    </TableFooter>
-                  </Table>
-                </div>
-              </section>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <ScoreBreakdownDialog
+        target={breakdownTarget}
+        onOpenChange={(open) => {
+          if (!open) setBreakdownTarget(null);
+        }}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ build
 *.njsproj
 *.sln
 *.sw?
+.cursor/skills
 
 # Environment
 .env

@@ -1,5 +1,6 @@
 import { prisma } from './prisma.js';
 import { finalizeAttempt } from './attempt-lifecycle.js';
+import { finalizeAssessmentAttempt } from './assessment-lifecycle.js';
 import { invalidateOverallIndividualCache } from './leaderboard.js';
 
 const INTERVAL_MS = 15_000;
@@ -26,6 +27,18 @@ async function tick() {
       await finalizeAttempt(row.id, true);
     }
     if (expired.length > 0) invalidateOverallIndividualCache();
+
+    const expiredAssessments = await prisma.assessmentAttempt.findMany({
+      where: {
+        status: 'in_progress',
+        deadlineAt: { lte: now },
+      },
+      select: { id: true },
+      take: 100,
+    });
+    for (const row of expiredAssessments) {
+      await finalizeAssessmentAttempt(row.id, true);
+    }
   } catch (err) {
     console.error('attempt sweeper failed', err);
   }

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { QuizOption, QuizProgress, QuizTimer } from '@/components/quiz-kit';
+import { optionReviewState, QuizOption, QuizProgress, QuizTimer } from '@/components/quiz-kit';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,8 +16,9 @@ type Question = {
   type: string;
   text: string;
   imagePath: string | null;
-  options: { id: string; text: string }[];
+  options: { id: string; text: string; isCorrect?: boolean }[];
   selectedOptionIds: string[];
+  isCorrect?: boolean | null;
 };
 
 type Attempt = {
@@ -29,11 +31,20 @@ type Attempt = {
   score: number | null;
   maxScore: number;
   scoreVisible: boolean;
+  answersVisible: boolean;
   quizName: string;
 };
 
+function questionStatusLabel(question: Question) {
+  if (question.selectedOptionIds.length === 0) return { label: 'Unanswered', variant: 'secondary' as const };
+  if (question.isCorrect === true) return { label: 'Correct', variant: 'success' as const };
+  if (question.isCorrect === false) return { label: 'Incorrect', variant: 'warning' as const };
+  return { label: 'Answered', variant: 'default' as const };
+}
+
 export function QuizTakePage() {
   const { attemptId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { features } = useAuth();
   const queryClient = useQueryClient();
@@ -42,6 +53,7 @@ export function QuizTakePage() {
   const [clockOffset, setClockOffset] = useState(0);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showReview, setShowReview] = useState(() => searchParams.get('review') === '1');
   const expiryLock = useRef(false);
 
   const q = useQuery({
@@ -92,6 +104,14 @@ export function QuizTakePage() {
   }, [attemptStatus, queryClient]);
 
   useEffect(() => {
+    if (!attempt || attempt.status === 'in_progress') return;
+    if (searchParams.get('review') === '1' && attempt.answersVisible) {
+      setShowReview(true);
+    }
+  }, [attempt, searchParams]);
+
+  useEffect(() => {
+    if (!attempt || attempt.status !== 'in_progress') return;
     const onVis = () => {
       if (document.hidden) toast.warning('Leaving the quiz is monitored.');
     };
@@ -108,7 +128,7 @@ export function QuizTakePage() {
       document.removeEventListener('paste', prevent);
       document.removeEventListener('contextmenu', prevent);
     };
-  }, []);
+  }, [attempt?.status, attempt]);
 
   const question = attempt?.questions[index];
   const timerLabel = useMemo(() => {
@@ -155,6 +175,16 @@ export function QuizTakePage() {
     }
   }
 
+  function openReview() {
+    setShowReview(true);
+    setSearchParams({ review: '1' }, { replace: true });
+  }
+
+  function closeReview() {
+    setShowReview(false);
+    setSearchParams({}, { replace: true });
+  }
+
   const answered = useMemo(
     () => attempt?.questions.filter((x) => x.selectedOptionIds.length > 0).length ?? 0,
     [attempt],
@@ -170,6 +200,76 @@ export function QuizTakePage() {
   }
 
   if (attempt.status !== 'in_progress') {
+    if (showReview && attempt.answersVisible) {
+      return (
+        <div className="mx-auto flex max-w-2xl flex-col gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="font-display text-2xl font-bold">Review answers</h1>
+              <p className="text-sm text-muted-foreground">{attempt.quizName}</p>
+            </div>
+            <Button variant="outline" onClick={closeReview}>
+              Back to summary
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-brand-green" />
+              Correct pick
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-destructive" />
+              Wrong pick
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full border-2 border-dashed border-brand-green bg-brand-green/20" />
+              Correct answer missed
+            </span>
+          </div>
+          <div className="flex flex-col gap-4">
+            {attempt.questions.map((qItem, questionIndex) => {
+              const status = questionStatusLabel(qItem);
+              return (
+                <Card key={qItem.id}>
+                  <CardContent className="flex flex-col gap-4 pt-6">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="font-display text-lg font-semibold">
+                        {questionIndex + 1}. {qItem.text}
+                      </p>
+                      <Badge variant={status.variant}>{status.label}</Badge>
+                    </div>
+                    {qItem.imagePath ? (
+                      <img src={assetUrl(qItem.imagePath) ?? ''} alt="" className="rounded-lg" />
+                    ) : null}
+                    <div className="flex flex-col gap-2">
+                      {qItem.options.map((option) => (
+                        <QuizOption
+                          key={option.id}
+                          mode="review"
+                          selected={qItem.selectedOptionIds.includes(option.id)}
+                          reviewState={optionReviewState(option, qItem.selectedOptionIds)}
+                        >
+                          {option.text}
+                        </QuizOption>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <Button size="lg" variant="outline" onClick={() => navigate('/quiz')}>
+              All quizzes
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => navigate('/')}>
+              Back to Home
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
     const pct =
       attempt.scoreVisible && attempt.score != null && attempt.maxScore > 0
         ? Math.round((attempt.score / attempt.maxScore) * 100)
@@ -215,11 +315,16 @@ export function QuizTakePage() {
             </p>
           )}
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+            {attempt.answersVisible ? (
+              <Button size="lg" onClick={openReview}>
+                Review answers
+              </Button>
+            ) : null}
             <Button size="lg" variant="outline" onClick={() => navigate('/')}>
               Back to Home
             </Button>
             {features.leaderboardEnabled ? (
-              <Button size="lg" onClick={() => navigate('/leaderboard')}>
+              <Button size="lg" variant={attempt.answersVisible ? 'outline' : 'default'} onClick={() => navigate('/leaderboard')}>
                 View leaderboard
               </Button>
             ) : null}

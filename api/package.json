@@ -9,7 +9,7 @@
     "build": "tsc",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
-    "test": "node --import tsx --test src/lib/daily-group-score.test.ts src/lib/leaderboard.test.ts src/lib/attendance-report.test.ts src/lib/cors-origin.test.ts",
+    "test": "node --import tsx --test src/lib/daily-group-score.test.ts src/lib/leaderboard.test.ts src/lib/attendance-report.test.ts src/lib/cors-origin.test.ts src/lib/assessment-engines/enneagram.test.ts",
     "prisma:migrate": "prisma migrate dev && prisma generate",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:wipe:seed": "tsx prisma/seed.ts",
@@ -18,6 +18,7 @@
     "prisma:seed:groups": "tsx prisma/seeds/groups.ts",
     "prisma:seed:settings": "tsx prisma/seeds/settings.ts",
     "prisma:seed:quiz": "tsx prisma/seeds/practice-quiz.ts",
+    "prisma:seed:enneagram": "tsx prisma/seeds/enneagram-assessment.ts",
     "prisma:seed:ghost": "tsx prisma/seeds/ghost-student.ts",
     "prisma:restore-backup": "tsx prisma/restore-from-backup.ts",
     "db:reset": "prisma migrate reset --force && npm run prisma:wipe:seed",
@@ -30,6 +31,7 @@
     "prune:leaderboards": "tsx scripts/prune-leaderboards.ts",
     "prune:reattempts": "tsx scripts/prune-reattempts.ts",
     "prune:reflections": "tsx scripts/prune-reflections.ts",
+    "prune:assessments": "tsx scripts/prune-assessments.ts",
     "prune:all": "tsx scripts/prune-all.ts"
   },
   "engines": {

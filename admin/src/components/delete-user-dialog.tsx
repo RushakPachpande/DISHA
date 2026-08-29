@@ -19,6 +19,7 @@ export type DeleteUserKind =
   | 'mentor'
   | 'quiz'
   | 'reflection'
+  | 'assessment'
   | 'activity'
   | 'attendance'
   | 'specialization'
@@ -50,6 +51,9 @@ function consequences(kind: DeleteUserKind) {
   if (kind === 'reflection') {
     return 'This removes all questions, student submissions, answers, and review decisions.';
   }
+  if (kind === 'assessment') {
+    return 'This removes all statements, student attempts, answers, and personality reports.';
+  }
   if (kind === 'attendance') {
     return 'This removes the session and all of its attendance records. Reports and Excel/CSV exports will no longer include them.';
   }
@@ -68,6 +72,7 @@ function subjectLabel(kind: DeleteUserKind) {
   if (kind === 'admin') return 'admin';
   if (kind === 'quiz') return 'quiz';
   if (kind === 'reflection') return 'reflection';
+  if (kind === 'assessment') return 'assessment';
   if (kind === 'attendance') return 'attendance session';
   if (kind === 'specialization') return 'specialization';
   if (kind === 'group') return 'group';

@@ -1,30 +1,16 @@
-import { useEffect, useState } from 'react';
-import { type DateRange } from 'react-day-picker';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
+import {
+  calendarLast7Range,
+  PerformanceRangeFilter,
+  type PerformanceRange,
+} from '@/components/performance-range-filter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { formatDisplayDate, shiftYmd, todayYmd } from '@/lib/format-datetime';
-import { clampRange, filterDateBounds, useProgramWindow, type ProgramWindow } from '@/lib/program-window';
 import { cn } from '@/lib/utils';
-
-const MAX_SPAN_DAYS = 92;
-
-type HeatmapPreset = 'last7' | 'custom';
-
-type HeatmapRange = {
-  preset: HeatmapPreset;
-  from: string;
-  to: string;
-};
 
 type HeatmapWeights = {
   quiz: number;
@@ -75,43 +61,6 @@ type Breakdown = {
   cell: HeatmapCell;
 };
 
-function last7Range(window?: ProgramWindow): HeatmapRange {
-  const today = todayYmd();
-  const clamped = clampRange(shiftYmd(today, -6), today, window);
-  return { preset: 'last7', from: clamped.from, to: clamped.to };
-}
-
-function ymdFromPicker(day: Date) {
-  const y = day.getFullYear();
-  const m = String(day.getMonth() + 1).padStart(2, '0');
-  const d = String(day.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function pickerDate(ymd: string) {
-  return new Date(`${ymd}T12:00:00`);
-}
-
-function daysInclusive(from: string, to: string) {
-  const start = new Date(`${from}T00:00:00.000Z`).getTime();
-  const end = new Date(`${to}T00:00:00.000Z`).getTime();
-  return Math.round((end - start) / 86_400_000) + 1;
-}
-
-function customValid(from: string, to: string, minFrom: string, maxTo: string, programLocked: boolean) {
-  if (!from || !to) return false;
-  if (from >= to) return false;
-  if (to > maxTo) return false;
-  if (from < minFrom) return false;
-  if (!programLocked && daysInclusive(from, to) > MAX_SPAN_DAYS) return false;
-  return true;
-}
-
-function rangeLabel(value: HeatmapRange) {
-  if (value.preset === 'last7') return 'Last 7 Days';
-  return `${formatDisplayDate(value.from)} – ${formatDisplayDate(value.to)}`;
-}
-
 function shortDayLabel(ymd: string) {
   const d = new Date(`${ymd}T00:00:00.000Z`);
   if (Number.isNaN(d.getTime())) return ymd;
@@ -145,128 +94,6 @@ function cellTone(score: number | null) {
   if (score >= 70) return 'bg-brand-green/25 text-brand-green';
   if (score >= 50) return 'bg-warning-muted text-warning-muted-foreground';
   return 'bg-destructive/15 text-destructive';
-}
-
-function HeatmapRangeFilter({
-  value,
-  onApply,
-}: {
-  value: HeatmapRange;
-  onApply: (next: HeatmapRange) => void;
-}) {
-  const windowQ = useProgramWindow();
-  const bounds = filterDateBounds(windowQ.data);
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(value);
-
-  useEffect(() => {
-    if (!windowQ.isSuccess) return;
-    const next = clampRange(value.from, value.to, windowQ.data);
-    if (next.from !== value.from || next.to !== value.to) {
-      onApply({ ...value, from: next.from, to: next.to });
-    }
-  }, [windowQ.isSuccess, windowQ.data, value, onApply]);
-
-  useEffect(() => {
-    if (open) setDraft(value);
-  }, [open, value]);
-
-  const applyEnabled = draft.preset !== 'custom' || customValid(draft.from, draft.to, bounds.minFrom, bounds.maxTo, bounds.programLocked);
-
-  function customRange(current: HeatmapRange): DateRange | undefined {
-    if (!current.from) return undefined;
-    return {
-      from: pickerDate(current.from),
-      to: current.to ? pickerDate(current.to) : pickerDate(current.from),
-    };
-  }
-
-  function applyCustomRange(range: DateRange | undefined) {
-    if (!range?.from) {
-      setDraft((current) => ({ ...current, from: '', to: '' }));
-      return;
-    }
-    const from = ymdFromPicker(range.from);
-    const to = range.to ? ymdFromPicker(range.to) : from;
-    setDraft({ preset: 'custom', from, to });
-  }
-
-  function selectPreset(preset: HeatmapPreset) {
-    if (preset === 'custom') {
-      setDraft((current) => ({ ...current, preset: 'custom' }));
-      return;
-    }
-    setDraft(last7Range(windowQ.data));
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" className="w-full justify-start text-left font-normal sm:w-56">
-          <CalendarIcon className="size-4" />
-          <span className="truncate">{rangeLabel(value)}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className={cn('p-0', draft.preset === 'custom' ? 'w-auto' : 'w-85')}>
-        <div className="border-b bg-muted/40 px-4 py-2.5">
-          <p className="text-center text-sm font-medium">Heatmap range</p>
-        </div>
-        <div className="flex flex-col gap-3 px-4 py-3">
-          <RadioGroup value={draft.preset} onValueChange={(next) => selectPreset(next as HeatmapPreset)} className="gap-2.5">
-            <div className="flex items-center gap-2">
-              <RadioGroupItem value="last7" id="heatmap-last7" />
-              <Label htmlFor="heatmap-last7" className="font-normal">
-                Last 7 Days
-              </Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <RadioGroupItem value="custom" id="heatmap-custom" />
-              <Label htmlFor="heatmap-custom" className="font-normal">
-                Custom
-              </Label>
-            </div>
-          </RadioGroup>
-          {draft.preset === 'custom' ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-xs text-muted-foreground">
-                {bounds.programLocked
-                  ? 'Choose at least two days within the induction start and end dates.'
-                  : 'Choose at least two days. Maximum span is 92 days, and the end date cannot be in the future.'}
-              </p>
-              <Calendar
-                mode="range"
-                numberOfMonths={2}
-                defaultMonth={draft.from ? pickerDate(draft.from) : pickerDate(bounds.maxTo)}
-                selected={customRange(draft)}
-                onSelect={(range) => applyCustomRange(range)}
-                disabled={{
-                  after: pickerDate(bounds.maxTo),
-                  before: pickerDate(bounds.minFrom),
-                }}
-                className="rounded-lg border"
-              />
-            </div>
-          ) : null}
-        </div>
-        <div className="flex justify-end gap-2 border-t px-4 py-3">
-          <Button type="button" variant="secondary" onClick={() => setDraft(last7Range(windowQ.data))}>
-            Reset
-          </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              if (!applyEnabled) return;
-              onApply(draft);
-              setOpen(false);
-            }}
-            disabled={!applyEnabled}
-          >
-            Apply
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 function BreakdownDialog({
@@ -332,7 +159,7 @@ function BreakdownDialog({
 }
 
 export function GroupPerformanceHeatmap() {
-  const [range, setRange] = useState<HeatmapRange>(last7Range);
+  const [range, setRange] = useState<PerformanceRange>(() => calendarLast7Range());
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
 
   const q = useQuery({
@@ -351,7 +178,12 @@ export function GroupPerformanceHeatmap() {
           <CardTitle>Day-wise Group Performance</CardTitle>
           <p className="text-xs text-muted-foreground">Live scores for the selected range. Newest day is on the left.</p>
         </div>
-        <HeatmapRangeFilter value={range} onApply={setRange} />
+        <PerformanceRangeFilter
+          value={range}
+          onApply={setRange}
+          title="Heatmap range"
+          resetRange={calendarLast7Range}
+        />
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

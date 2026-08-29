@@ -29,6 +29,7 @@
     "react-dom": "^19.2.8",
     "react-player": "^3.4.0",
     "react-router": "^8.3.0",
+    "recharts": "^3.10.1",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0"
   },
@@ -38,6 +39,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
+    "code-inspector-plugin": "^2.0.8",
     "prettier": "^3.9.6",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",

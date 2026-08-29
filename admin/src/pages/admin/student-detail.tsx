@@ -55,6 +55,12 @@ type Detail = {
     college: { name: string } | null;
     attendanceRecords: { id: string; status: string; createdAt: string; session: { name: string } }[];
     attempts: { id: string; status: string; score: number | null; startedAt: string; quiz: { name: string } }[];
+    assessmentAttempts?: {
+      id: string;
+      status: string;
+      submittedAt: string | null;
+      assessment: { id: string; name: string; type: string };
+    }[];
   };
   attendanceSessions?: AttendanceSessionRow[];
 };
@@ -168,6 +174,7 @@ export function StudentDetailPage() {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="attendance">Attendance</TabsTrigger>
           <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
+          <TabsTrigger value="assessments">Assessments</TabsTrigger>
           <TabsTrigger value="group">Group</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
@@ -254,6 +261,30 @@ export function StudentDetailPage() {
                   <div key={a.id} className="flex justify-between text-sm">
                     <span>{a.quiz.name}</span>
                     <span>{a.score != null ? a.score : a.status}</span>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="assessments">
+          <Card>
+            <CardContent className="flex flex-col gap-2 pt-4">
+              {(s.assessmentAttempts ?? []).length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Inbox />
+                    </EmptyMedia>
+                    <EmptyTitle>No assessments</EmptyTitle>
+                    <EmptyDescription>Attempts will appear here after this student starts an assessment.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                (s.assessmentAttempts ?? []).map((row) => (
+                  <div key={row.id} className="flex justify-between gap-2 text-sm">
+                    <span>{row.assessment.name}</span>
+                    <span className="shrink-0 text-muted-foreground">{row.status.replace('_', ' ')}</span>
                   </div>
                 ))
               )}

@@ -10,6 +10,7 @@ export const PRUNE_TARGETS = [
   'leaderboards',
   'reattempts',
   'reflections',
+  'assessments',
   'all',
 ] as const;
 export type PruneTarget = (typeof PRUNE_TARGETS)[number];
@@ -129,9 +130,10 @@ export async function pruneReports(): Promise<PruneResult> {
   return prisma.$transaction(async (tx) => {
     const activity = await wipeQuizActivity(tx);
     const attendance = await wipeAttendance(tx);
+    const assessments = await wipeAssessmentAttempts(tx);
     return {
       target: 'reports',
-      deleted: { ...activity, ...attendance },
+      deleted: { ...activity, ...attendance, ...assessments },
     };
   });
 }
@@ -147,6 +149,17 @@ export async function pruneReflections(): Promise<PruneResult> {
   });
 }
 
+export async function pruneAssessments(): Promise<PruneResult> {
+  assertDevMode();
+  return prisma.$transaction(async (tx) => {
+    const assessments = await wipeAssessmentAttempts(tx);
+    return {
+      target: 'assessments',
+      deleted: assessments,
+    };
+  });
+}
+
 /**
  * Union of students + attendance + leaderboards + reattempts + reports.
  * Keeps quizzes, groups, chairman mappings, AdminUser, Specialization, SystemSetting.
@@ -157,6 +170,7 @@ export async function pruneAll(): Promise<PruneResult> {
   return prisma.$transaction(async (tx) => {
     const activity = await wipeQuizActivity(tx);
     const attendance = await wipeAttendance(tx);
+    const assessments = await wipeAssessmentAttempts(tx);
     const students = await tx.student.deleteMany();
     const quizzes = await resetLeaderboardMetadata(tx);
 
@@ -165,6 +179,7 @@ export async function pruneAll(): Promise<PruneResult> {
       deleted: {
         ...activity,
         ...attendance,
+        ...assessments,
         students: students.count,
         quizzesReset: quizzes.count,
       },
@@ -187,6 +202,8 @@ export async function runPrune(target: PruneTarget): Promise<PruneResult> {
       return pruneReattempts();
     case 'reflections':
       return pruneReflections();
+    case 'assessments':
+      return pruneAssessments();
     case 'all':
       return pruneAll();
   }
@@ -211,6 +228,15 @@ async function wipeAttendance(tx: Tx) {
   return {
     attendanceRecords: records.count,
     attendanceSessions: sessions.count,
+  };
+}
+
+async function wipeAssessmentAttempts(tx: Tx) {
+  const responses = await tx.assessmentResponse.deleteMany();
+  const attempts = await tx.assessmentAttempt.deleteMany();
+  return {
+    assessmentResponses: responses.count,
+    assessmentAttempts: attempts.count,
   };
 }
 

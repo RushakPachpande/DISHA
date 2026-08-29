@@ -85,6 +85,20 @@ enum DailyScoreScenario {
   incomplete
 }
 
+enum AssessmentType {
+  enneagram
+}
+
+enum AssessmentStatus {
+  draft
+  published
+  closed
+}
+
+enum AssessmentItemKind {
+  yes_no
+}
+
 model AdminUser {
   id                  String    @id @default(uuid())
   email               String    @unique
@@ -146,6 +160,7 @@ model Student {
   reattemptGrants  ReattemptGrant[]
   individualActivityScores IndividualActivityScore[]
   reflectionSubmissions    ReflectionSubmission[]
+  assessmentAttempts       AssessmentAttempt[]
   dailyPerformances        StudentDailyPerformance[]
 
   @@index([groupId])
@@ -521,6 +536,7 @@ model Reflection {
   endsAt             DateTime         @map("ends_at")
   status             ReflectionStatus @default(draft)
   evaluationEnabled  Boolean          @default(true) @map("evaluation_enabled")
+  maxPoints          Int              @default(100) @map("max_points")
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @updatedAt @map("updated_at")
 
@@ -554,6 +570,7 @@ model ReflectionSubmission {
   studentId    String    @map("student_id")
   submittedAt  DateTime  @default(now()) @map("submitted_at")
   completedAt  DateTime? @map("completed_at")
+  points       Int?      @map("points")
 
   reflection Reflection         @relation(fields: [reflectionId], references: [id], onDelete: Cascade)
   student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -603,6 +620,7 @@ model GroupDailyPerformance {
   reflectionApplicable  Boolean             @map("reflection_applicable")
   attendanceApplicable  Boolean             @map("attendance_applicable")
   activityPending       Boolean             @map("activity_pending")
+  reflectionPending     Boolean             @default(false) @map("reflection_pending")
   calculationScenario   DailyScoreScenario  @map("calculation_scenario")
   rank                  Int?
   memberCount           Int                 @map("member_count")
@@ -631,6 +649,8 @@ model StudentDailyPerformance {
   activityMarks         Float?              @map("activity_marks")
   activityMax           Float?              @map("activity_max")
   reflectionScore       Float?              @map("reflection_score")
+  reflectionMarks       Float?              @map("reflection_marks")
+  reflectionMax         Float?              @map("reflection_max")
   quizWeight            Int                 @map("quiz_weight")
   attendanceWeight      Int                 @map("attendance_weight")
   activityWeight        Int                 @map("activity_weight")
@@ -642,6 +662,7 @@ model StudentDailyPerformance {
   reflectionApplicable  Boolean             @map("reflection_applicable")
   attendanceApplicable  Boolean             @map("attendance_applicable")
   activityPending       Boolean             @map("activity_pending")
+  reflectionPending     Boolean             @default(false) @map("reflection_pending")
   calculationScenario   DailyScoreScenario  @map("calculation_scenario")
   rank                  Int?
   finalizedAt           DateTime?           @map("finalized_at")
@@ -654,4 +675,83 @@ model StudentDailyPerformance {
   @@index([groupId, date])
   @@index([date])
   @@map("student_daily_performances")
+}
+
+model Assessment {
+  id                String           @id @default(uuid())
+  name              String
+  type              AssessmentType   @default(enneagram)
+  scheduledDate     DateTime         @map("scheduled_date") @db.Date
+  startsAt          DateTime         @map("starts_at")
+  endsAt            DateTime         @map("ends_at")
+  durationSeconds   Int              @map("duration_seconds")
+  status            AssessmentStatus @default(draft)
+  requireAttendance Boolean          @default(false) @map("require_attendance")
+  resultVisible     Boolean          @default(true) @map("result_visible")
+  allowPrevious     Boolean          @default(false) @map("allow_previous")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  questions AssessmentQuestion[]
+  attempts  AssessmentAttempt[]
+
+  @@index([scheduledDate, status])
+  @@map("assessments")
+}
+
+model AssessmentQuestion {
+  id            String             @id @default(uuid())
+  assessmentId  String             @map("assessment_id")
+  text          String
+  setKey        String             @map("set_key")
+  questionNo    Int                @map("question_no")
+  dimensionKey  String             @map("dimension_key")
+  kind          AssessmentItemKind @default(yes_no)
+  orderIndex    Int                @map("order_index")
+  active        Boolean            @default(true)
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  assessment Assessment             @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  responses  AssessmentResponse[]
+
+  @@index([assessmentId, orderIndex])
+  @@map("assessment_questions")
+}
+
+model AssessmentAttempt {
+  id          String        @id @default(uuid())
+  studentId   String        @map("student_id")
+  assessmentId String       @map("assessment_id")
+  startedAt   DateTime      @map("started_at")
+  deadlineAt  DateTime      @map("deadline_at")
+  submittedAt DateTime?     @map("submitted_at")
+  status      AttemptStatus @default(in_progress)
+  resultJson  Json?         @map("result_json")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  student     Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessment  Assessment            @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  responses   AssessmentResponse[]
+
+  @@unique([studentId, assessmentId])
+  @@index([assessmentId, status])
+  @@index([deadlineAt, status])
+  @@map("assessment_attempts")
+}
+
+model AssessmentResponse {
+  id          String    @id @default(uuid())
+  attemptId   String    @map("attempt_id")
+  questionId  String    @map("question_id")
+  answeredYes Boolean?  @map("answered_yes")
+  answeredAt  DateTime  @default(now()) @map("answered_at")
+
+  attempt  AssessmentAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question AssessmentQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+  @@map("assessment_responses")
 }

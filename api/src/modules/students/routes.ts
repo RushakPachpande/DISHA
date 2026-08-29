@@ -25,8 +25,9 @@ import { signMediaToken } from '../../lib/jwt.js';
 import { dailyGroup, dailyIndividual, invalidateOverallIndividualCache, overallIndividual } from '../../lib/leaderboard.js';
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
+import { isAttemptComplete, resolveStudentTodayAssessmentId } from '../../lib/assessment-lifecycle.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
-import { buildStudentScoreHistory } from '../../lib/score-history.js';
+import { buildGroupScoreHistory, buildStudentScoreHistory } from '../../lib/score-history.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
@@ -226,6 +227,22 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
         })
       : null;
 
+    const studentTodayAssessmentId = await resolveStudentTodayAssessmentId();
+    const todayAssessment = studentTodayAssessmentId
+      ? await prisma.assessment.findUnique({
+          where: { id: studentTodayAssessmentId },
+          include: {
+            attempts: {
+              where: { studentId: student.id },
+              take: 1,
+              include: { responses: { select: { questionId: true, answeredYes: true } } },
+            },
+            questions: { where: { active: true }, select: { id: true } },
+            _count: { select: { questions: { where: { active: true } } } },
+          },
+        })
+      : null;
+
     const rankQuizId = await resolveDailyQuizId(studentTodayQuizId ?? undefined);
     const settings = await getSettings();
     let individualRank: number | null = null;
@@ -312,6 +329,29 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
             attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
           }
         : null,
+      assessment: todayAssessment
+        ? {
+            id: todayAssessment.id,
+            name: todayAssessment.name,
+            type: todayAssessment.type,
+            startsAt: todayAssessment.startsAt,
+            endsAt: todayAssessment.endsAt,
+            durationSeconds: todayAssessment.durationSeconds,
+            requireAttendance: todayAssessment.requireAttendance,
+            resultVisible: todayAssessment.resultVisible,
+            questionCount: todayAssessment._count.questions,
+            attempt: todayAssessment.attempts[0]
+              ? {
+                  id: todayAssessment.attempts[0].id,
+                  status: todayAssessment.attempts[0].status,
+                  submittedAt: todayAssessment.attempts[0].submittedAt,
+                  complete:
+                    todayAssessment.attempts[0].status !== 'in_progress' &&
+                    isAttemptComplete(todayAssessment.questions, todayAssessment.attempts[0].responses),
+                }
+              : null,
+          }
+        : null,
       attendanceMarkedToday: await hasTodayAttendanceMarked(student.id),
       ranks: { individualRank, groupRank },
       performance,
@@ -324,6 +364,21 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
 studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const history = await buildStudentScoreHistory(req.auth!.sub);
+    res.json(history);
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentsRouter.get('/me/group-history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: req.auth!.sub },
+      select: { groupId: true },
+    });
+    if (!student) throw new AppError(404, 'Student not found');
+    if (!student.groupId) throw new AppError(404, 'You are not assigned to a group');
+    const history = await buildGroupScoreHistory(student.groupId);
     res.json(history);
   } catch (err) {
     next(err);
@@ -658,6 +713,10 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
         group: true,
         attendanceRecords: { include: { session: true } },
         attempts: { include: { quiz: true }, orderBy: { startedAt: 'desc' } },
+        assessmentAttempts: {
+          include: { assessment: { select: { id: true, name: true, type: true } } },
+          orderBy: { startedAt: 'desc' },
+        },
       },
     });
     if (!student) throw new AppError(404, 'Student not found');
@@ -667,7 +726,12 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
     });
     const recordBySession = new Map(student.attendanceRecords.map((record) => [record.sessionId, record]));
     res.json({
-      student: { ...publicStudent(student), attendanceRecords: student.attendanceRecords, attempts: student.attempts },
+      student: {
+        ...publicStudent(student),
+        attendanceRecords: student.attendanceRecords,
+        attempts: student.attempts,
+        assessmentAttempts: student.assessmentAttempts,
+      },
       attendanceSessions: sessions.map((session) => {
         const record = recordBySession.get(session.id);
         return {

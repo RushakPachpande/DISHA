@@ -13,6 +13,12 @@ import { gradeReflectionAnswer, reviewStatusLabel } from '../../lib/reflection-g
 import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
+import {
+  commitReflectionPointsRows,
+  parseReflectionPointsFile,
+  validateReflectionPointsRows,
+  writeReflectionPointsSample,
+} from '../../lib/reflection-points-import.js';
 import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
@@ -29,6 +35,7 @@ const reflectionSchema = z.object({
   endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   status: z.enum(['draft', 'published', 'closed']).optional(),
   evaluationEnabled: z.boolean().optional(),
+  maxPoints: z.number().int().min(1).max(1000).optional(),
 });
 
 const questionSchema = z.object({
@@ -54,6 +61,19 @@ const reviewSchema = z.object({
   reviewNotes: z.string().trim().max(1000).optional(),
 });
 const bulkReviewSchema = reviewSchema.pick({ decision: true });
+
+const submissionPointsSchema = z.object({
+  points: z.number().int().min(0).nullable(),
+});
+
+const pointsImportCommitSchema = z.object({
+  rows: z.array(
+    z.object({
+      submissionId: z.string().uuid(),
+      points: z.number().int().min(0),
+    }),
+  ),
+});
 
 const importUpload = multer({
   storage: multer.memoryStorage(),
@@ -226,6 +246,7 @@ reflectionsRouter.post('/', requireAuth, requireAdmin, validateBody(reflectionSc
         endsAt,
         status: body.status ?? 'draft',
         evaluationEnabled: body.evaluationEnabled ?? true,
+        maxPoints: body.maxPoints ?? 100,
       },
     });
     res.status(201).json({ reflection: withIstWindow(reflection) });
@@ -259,16 +280,58 @@ reflectionsRouter.get(
         reflection: {
           id: reflection.id,
           title: reflection.title,
+          maxPoints: reflection.maxPoints,
           questions: reflection.questions,
           submissions: reflection.submissions.map((sub) => ({
             id: sub.id,
             submittedAt: sub.submittedAt,
             completedAt: sub.completedAt,
+            points: sub.points,
             student: sub.student,
             answers: sub.answers,
           })),
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.patch(
+  '/admin/:id/submissions/:submissionId/points',
+  requireAuth,
+  requireAdmin,
+  validateBody(submissionPointsSchema),
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        select: { id: true, maxPoints: true, scheduledDate: true },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+
+      const submission = await prisma.reflectionSubmission.findFirst({
+        where: {
+          id: req.params.submissionId,
+          reflectionId: reflection.id,
+          completedAt: { not: null },
+          student: realStudentWhere,
+        },
+      });
+      if (!submission) throw new AppError(404, 'Completed submission not found');
+
+      const body = req.body as z.infer<typeof submissionPointsSchema>;
+      if (body.points != null && body.points > reflection.maxPoints) {
+        throw new AppError(400, `Points cannot exceed maximum ${reflection.maxPoints}`);
+      }
+
+      const updated = await prisma.reflectionSubmission.update({
+        where: { id: submission.id },
+        data: { points: body.points },
+      });
+      scheduleDailyScoreRefresh(reflection.scheduledDate);
+      res.json({ submission: updated });
     } catch (err) {
       next(err);
     }
@@ -357,6 +420,8 @@ reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req
       const row: Record<string, unknown> = {
         Student: sub.student.fullName ?? '',
         Email: sub.student.email,
+        Reflection: reflection.title,
+        Points: sub.points ?? '',
         Phone: sub.student.phone,
         SubmittedAt: istDisplayDateTime(sub.submittedAt),
         CompletedAt: sub.completedAt ? istDisplayDateTime(sub.completedAt) : '',
@@ -379,6 +444,77 @@ reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req
     next(err);
   }
 });
+
+reflectionsRouter.get('/admin/:id/points/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const reflection = await prisma.reflection.findUnique({
+      where: { id: req.params.id },
+      select: { title: true, maxPoints: true },
+    });
+    if (!reflection) throw new AppError(404, 'Reflection not found');
+    const workbook = await writeReflectionPointsSample(reflection);
+    const safe = reflection.title.replace(/[^\w.-]+/g, '_').slice(0, 40);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${safe}-points-template.xlsx"`);
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+reflectionsRouter.post(
+  '/admin/:id/points/import/validate',
+  requireAuth,
+  requireAdmin,
+  importUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) throw new AppError(400, 'File is required');
+      const parsed = await parseReflectionPointsFile(req.file);
+      if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');
+      const { valid, errors, reflection } = await validateReflectionPointsRows(req.params.id, parsed);
+      res.json({
+        reflection: {
+          id: reflection.id,
+          title: reflection.title,
+          maxPoints: reflection.maxPoints,
+        },
+        validCount: valid.length,
+        errorCount: errors.length,
+        valid,
+        errors,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.post(
+  '/admin/:id/points/import/commit',
+  requireAuth,
+  requireAdmin,
+  validateBody(pointsImportCommitSchema),
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        select: { id: true, scheduledDate: true },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const body = req.body as z.infer<typeof pointsImportCommitSchema>;
+      const updated = await commitReflectionPointsRows(reflection.id, body.rows);
+      scheduleDailyScoreRefresh(reflection.scheduledDate);
+      res.json({ updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next) => {
   try {

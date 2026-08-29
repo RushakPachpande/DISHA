@@ -93,8 +93,11 @@ export function GroupMatrixCalcInfo() {
                 left out of the total.
               </p>
               <p>
-                Missing activity marks are <span className="font-medium text-foreground">Pending</span> and are never
-                treated as 0%.
+                Missing activity or reflection points are <span className="font-medium text-foreground">Pending</span>{' '}
+                and are never treated as 0%.
+              </p>
+              <p>
+                Reflection scores use admin-assigned points out of each reflection&apos;s max points.
               </p>
               <p>
                 Status is <span className="font-medium text-foreground">Good</span> at 70%+,{' '}

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { Check, Timer } from 'lucide-react';
+import { Check, Timer, X } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+
+export type QuizReviewState = 'default' | 'correct-selected' | 'incorrect-selected' | 'correct-missed';
 
 export function QuizTimer({
   label,
@@ -47,11 +49,89 @@ export function QuizOption({
   selected,
   onSelect,
   children,
+  mode = 'take',
+  reviewState = 'default',
 }: {
   selected: boolean;
-  onSelect: () => void;
+  onSelect?: () => void;
   children: ReactNode;
+  mode?: 'take' | 'review';
+  reviewState?: QuizReviewState;
 }) {
+  const isReview = mode === 'review';
+
+  const reviewLabel =
+    reviewState === 'correct-selected'
+      ? 'Your answer · Correct'
+      : reviewState === 'incorrect-selected'
+        ? 'Your answer · Incorrect'
+        : reviewState === 'correct-missed'
+          ? 'Correct answer'
+          : null;
+
+  const reviewClasses =
+    reviewState === 'correct-selected'
+      ? 'border-2 border-brand-green bg-brand-green/15 font-medium text-foreground shadow-sm ring-2 ring-brand-green/20'
+      : reviewState === 'incorrect-selected'
+        ? 'border-2 border-destructive bg-destructive/15 font-semibold text-destructive shadow-sm ring-2 ring-destructive/25'
+        : reviewState === 'correct-missed'
+          ? 'border-2 border-dashed border-brand-green bg-brand-green/5 text-foreground'
+          : 'border border-border/80 bg-muted/20 text-muted-foreground';
+
+  const iconClasses =
+    reviewState === 'correct-selected'
+      ? 'border-brand-green bg-brand-green text-brand-green-foreground'
+      : reviewState === 'incorrect-selected'
+        ? 'border-destructive bg-destructive text-destructive-foreground'
+        : reviewState === 'correct-missed'
+          ? 'border-brand-green bg-brand-green/20 text-brand-green'
+          : 'border-muted-foreground/30 bg-muted/40 text-muted-foreground';
+
+  const content = (
+    <>
+      <span
+        className={cn(
+          'flex size-6 shrink-0 items-center justify-center rounded-full border-2',
+          isReview ? iconClasses : selected ? 'border-brand-green bg-brand-green text-brand-green-foreground' : 'border-input',
+        )}
+      >
+        {isReview && reviewState === 'incorrect-selected' ? (
+          <X className="size-3.5 stroke-[2.5]" />
+        ) : (isReview && reviewState === 'correct-selected') || (isReview && reviewState === 'correct-missed') || (!isReview && selected) ? (
+          <Check className="size-3.5 stroke-[2.5]" />
+        ) : null}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="min-w-0">{children}</span>
+        {isReview && reviewLabel ? (
+          <span
+            className={cn(
+              'text-xs font-medium',
+              reviewState === 'incorrect-selected' && 'text-destructive',
+              reviewState === 'correct-selected' && 'text-brand-green',
+              reviewState === 'correct-missed' && 'text-brand-green',
+            )}
+          >
+            {reviewLabel}
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+
+  if (isReview) {
+    return (
+      <div
+        className={cn(
+          'flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-base',
+          reviewClasses,
+        )}
+      >
+        {content}
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -61,15 +141,19 @@ export function QuizOption({
         selected ? 'ring-brand-gradient bg-brand-green/10 font-medium' : 'hover:border-primary/30',
       )}
     >
-      <span
-        className={cn(
-          'flex size-5 shrink-0 items-center justify-center rounded-full border',
-          selected ? 'border-brand-green bg-brand-green text-brand-green-foreground' : 'border-input',
-        )}
-      >
-        {selected ? <Check className="size-3" /> : null}
-      </span>
-      <span className="min-w-0 flex-1">{children}</span>
+      {content}
     </button>
   );
+}
+
+export function optionReviewState(
+  option: { id: string; isCorrect?: boolean },
+  selectedOptionIds: string[],
+): QuizReviewState {
+  const selected = selectedOptionIds.includes(option.id);
+  const correct = option.isCorrect === true;
+  if (selected && correct) return 'correct-selected';
+  if (selected && !correct) return 'incorrect-selected';
+  if (!selected && correct) return 'correct-missed';
+  return 'default';
 }
