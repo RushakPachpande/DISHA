@@ -510,6 +510,52 @@ assessmentsRouter.get('/:id/attempts/:attemptId', requireAuth, requireAdminOrCha
   }
 });
 
+assessmentsRouter.delete(
+  '/:id/attempts/:attemptId',
+  requireAuth,
+  requireAdmin,
+  validateBody(confirmAdminPasswordSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      const attempt = await prisma.assessmentAttempt.findFirst({
+        where: {
+          id: req.params.attemptId,
+          assessmentId: req.params.id,
+          student: realStudentWhere,
+        },
+        include: {
+          assessment: { select: { id: true, name: true } },
+          student: { select: { id: true, fullName: true, email: true } },
+          _count: { select: { responses: true } },
+        },
+      });
+      if (!attempt) throw new AppError(404, 'Attempt not found');
+
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'assessment.attempt.delete',
+        entityType: 'AssessmentAttempt',
+        entityId: attempt.id,
+        metadata: {
+          assessmentId: attempt.assessment.id,
+          assessmentName: attempt.assessment.name,
+          studentId: attempt.student.id,
+          studentName: attempt.student.fullName,
+          studentEmail: attempt.student.email,
+          status: attempt.status,
+          responseCount: attempt._count.responses,
+        },
+      });
+      await prisma.assessmentAttempt.delete({ where: { id: attempt.id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 assessmentsRouter.post('/:id/start', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });

@@ -20,6 +20,7 @@ export type DeleteUserKind =
   | 'quiz'
   | 'reflection'
   | 'assessment'
+  | 'assessmentAttempt'
   | 'activity'
   | 'attendance'
   | 'specialization'
@@ -54,6 +55,9 @@ function consequences(kind: DeleteUserKind) {
   if (kind === 'assessment') {
     return 'This removes all statements, student attempts, answers, and personality reports.';
   }
+  if (kind === 'assessmentAttempt') {
+    return 'This removes the student\'s answers and personality report for this assessment. They can start again if the assessment window is still open.';
+  }
   if (kind === 'attendance') {
     return 'This removes the session and all of its attendance records. Reports and Excel/CSV exports will no longer include them.';
   }
@@ -73,6 +77,7 @@ function subjectLabel(kind: DeleteUserKind) {
   if (kind === 'quiz') return 'quiz';
   if (kind === 'reflection') return 'reflection';
   if (kind === 'assessment') return 'assessment';
+  if (kind === 'assessmentAttempt') return 'attempt report';
   if (kind === 'attendance') return 'attendance session';
   if (kind === 'specialization') return 'specialization';
   if (kind === 'group') return 'group';

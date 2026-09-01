@@ -120,8 +120,15 @@ export function AssessmentDetailPage() {
   const [qForm, setQForm] = useState({ text: '', setKey: 'SET I', questionNo: 1 });
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [report, setReport] = useState<{ name: string; analyzedAt?: string; result: EnneagramResult } | null>(null);
+  const [report, setReport] = useState<{
+    attemptId: string;
+    name: string;
+    analyzedAt?: string;
+    result: EnneagramResult;
+  } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteAttemptRow, setDeleteAttemptRow] = useState<ResultRow | null>(null);
+  const [deletingAttempt, setDeletingAttempt] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [name, setName] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
@@ -302,6 +309,31 @@ export function AssessmentDetailPage() {
     }
   }
 
+  async function deleteAttempt(password: string) {
+    if (!id || !deleteAttemptRow) return;
+    setDeletingAttempt(true);
+    try {
+      await api(`/api/assessments/${id}/attempts/${deleteAttemptRow.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      toast.success('Attempt deleted');
+      if (report?.attemptId === deleteAttemptRow.id) {
+        setReport(null);
+      }
+      attemptSelection.toggleOne(deleteAttemptRow.id, false);
+      setDeleteAttemptRow(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['assessment-results', id] }),
+        qc.invalidateQueries({ queryKey: ['assessment', id] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeletingAttempt(false);
+    }
+  }
+
   async function saveSettings(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
@@ -344,6 +376,7 @@ export function AssessmentDetailPage() {
   function openReport(row: ResultRow) {
     if (!row.result) return;
     setReport({
+      attemptId: row.id,
       name: row.student.fullName ?? row.student.email,
       analyzedAt: row.submittedAt ? formatDisplayDate(row.submittedAt) : undefined,
       result: row.result,
@@ -603,19 +636,30 @@ export function AssessmentDetailPage() {
                         </TableCell>
                         {isAdmin ? (
                           <TableCell onClick={(e) => e.stopPropagation()}>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setReattempt({
-                                  mode: row.complete ? 'restart' : 'continue',
-                                  scope: 'one',
-                                  studentId: row.student.id,
-                                })
-                              }
-                            >
-                              Re-attempt
-                            </Button>
+                            <div className="flex flex-wrap justify-end gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setReattempt({
+                                    mode: row.complete ? 'restart' : 'continue',
+                                    scope: 'one',
+                                    studentId: row.student.id,
+                                  })
+                                }
+                              >
+                                Re-attempt
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-destructive"
+                                onClick={() => setDeleteAttemptRow(row)}
+                                aria-label={`Delete attempt for ${row.student.fullName ?? row.student.email}`}
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         ) : null}
                       </TableRow>
@@ -637,7 +681,7 @@ export function AssessmentDetailPage() {
                   Answered {row.answeredCount}/{questionCount}
                 </p>
                 {isAdmin ? (
-                  <div onClick={(e) => e.stopPropagation()}>
+                  <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
                     <Button
                       size="sm"
                       variant="outline"
@@ -650,6 +694,15 @@ export function AssessmentDetailPage() {
                       }
                     >
                       Re-attempt
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive"
+                      onClick={() => setDeleteAttemptRow(row)}
+                    >
+                      <Trash2 className="size-4" />
+                      Delete
                     </Button>
                   </div>
                 ) : null}
@@ -780,6 +833,16 @@ export function AssessmentDetailPage() {
         variant="destructive"
         loading={deletingStatements}
         onConfirm={() => void confirmDeleteStatements()}
+      />
+
+      <DeleteUserDialog
+        open={Boolean(deleteAttemptRow)}
+        onOpenChange={(open) => { if (!open && !deletingAttempt) setDeleteAttemptRow(null); }}
+        kind="assessmentAttempt"
+        name={deleteAttemptRow?.student.fullName ?? deleteAttemptRow?.student.email ?? 'Student'}
+        email={deleteAttemptRow?.student.email}
+        loading={deletingAttempt}
+        onConfirm={(password) => void deleteAttempt(password)}
       />
 
       <DeleteUserDialog

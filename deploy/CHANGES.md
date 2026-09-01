@@ -1,3 +1,16 @@
+## 2026-09-01 — Delete assessment attempt from admin results
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
 ## 2026-08-29 — Unified daily performance scoring (production fix)
 
 **Apps affected:** api, admin

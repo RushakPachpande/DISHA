@@ -18,6 +18,7 @@ build
 *.sln
 *.sw?
 .cursor/skills
+.agents
 
 # Environment
 .env
