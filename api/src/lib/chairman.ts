@@ -169,8 +169,14 @@ function fileStemToFirstNameKey(filename: string) {
   return path.parse(filename).name.toLowerCase().replace(/[^a-z]/g, '');
 }
 
-export async function resolveChairmanVideo(nameForMapping: string): Promise<ResolvedChairmanVideo> {
-  const settings = await getSettings();
+export async function resolveChairmanVideo(
+  nameForMapping: string,
+  courseId?: string | null,
+): Promise<ResolvedChairmanVideo> {
+  if (!courseId) {
+    return { filename: null, url: null, source: 'disabled' };
+  }
+  const settings = await getSettings(courseId);
   if (!settings.chairmanVideoEnabled) {
     return { filename: null, url: null, source: 'disabled' };
   }
@@ -209,6 +215,7 @@ export async function ensureStudentChairmanAssignment<
     id: string;
     firstName: string | null;
     fullName: string | null;
+    courseId?: string | null;
     chairmanVideoFilename: string | null;
     chairmanVideoUrl: string | null;
     chairmanVideoViewed?: boolean;
@@ -218,7 +225,7 @@ export async function ensureStudentChairmanAssignment<
   if (student.chairmanVideoViewed) return student;
   const mappingName = mappingNameFromStudent(student);
   if (!mappingName) return student;
-  const resolved = await resolveChairmanVideo(mappingName);
+  const resolved = await resolveChairmanVideo(mappingName, student.courseId);
   if (!resolved.filename && !resolved.url) return student;
   const assignment = chairmanAssignment(resolved);
   const same =
@@ -374,8 +381,9 @@ async function persistAutoMap(
 
 export async function autoMapChairmanVideos(opts: {
   mode: ChairmanAutoMapMode;
+  courseId: string;
 }): Promise<ChairmanAutoMapResult> {
-  const settings = await getSettings();
+  const settings = await getSettings(opts.courseId);
   const generic = settings.genericVideoFilename.toLowerCase();
   const files = listChairmanVideoFiles().filter((name) => name.toLowerCase() !== generic);
 

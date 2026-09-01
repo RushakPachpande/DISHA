@@ -1,0 +1,66 @@
+# CloudBeaver UI for disha-induction-postgres (multi-file Compose).
+#
+# Apply (DISHA Postgres + CloudBeaver):
+#   docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d
+#   npm run db:disha:stack:up
+#
+# Postgres only:
+#   npm run db:disha:up
+#
+# CloudBeaver only (db must already be healthy):
+#   npm run db:disha:cloudbeaver:up
+#
+# API proxy (api/.env.disha) — open while `npm run dev:disha` is running:
+#   http://localhost:3001/cloudbeaver/
+#
+#   CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979
+#
+# Legacy induction CloudBeaver stays on port 8978 (docker-compose-cloudbeaver.yml).
+# Host 127.0.0.1:8979 is loopback-only; the API proxies /cloudbeaver to it.
+
+name: disha-induction
+
+services:
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:26.1.4
+    container_name: disha-induction-cloudbeaver
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8979:8978"
+    environment:
+      POSTGRES_USER: disha
+      POSTGRES_PASSWORD: disha
+      POSTGRES_DB: disha_induction
+      CLOUDBEAVER_ROOT_URI: /cloudbeaver/
+      CLOUDBEAVER_APP_ANONYMOUS_ACCESS_ENABLED: "false"
+      CLOUDBEAVER_APP_SUPPORTS_CUSTOM_CONNECTIONS: "false"
+      CLOUDBEAVER_APP_FORWARD_PROXY: "true"
+      CLOUDBEAVER_DB_DRIVER: h2_embedded
+      CLOUDBEAVER_DB_URL: jdbc:h2:/opt/cloudbeaver/workspace/.data/cb.h2.dat
+      CLOUDBEAVER_QM_DB_DRIVER: h2_embedded
+      CLOUDBEAVER_QM_DB_URL: jdbc:h2:/opt/cloudbeaver/workspace/.data/cb-qm.h2.dat
+      CB_SERVER_NAME: DISHA Induction
+      CB_SERVER_URL: http://localhost:3001/cloudbeaver/
+      CB_ADMIN_NAME: cbadmin
+      CB_ADMIN_PASSWORD: supersecurepasswordforCLOUDBEAVER
+    volumes:
+      - ./cloudbeaver/disha-entrypoint.sh:/cloudbeaver-entrypoint.sh:ro
+      - disha_induction_cloudbeaver_data:/opt/cloudbeaver/workspace
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        sed 's/\r$$//' /cloudbeaver-entrypoint.sh > /tmp/cb-entrypoint.sh
+        exec /bin/sh /tmp/cb-entrypoint.sh
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  disha_induction_cloudbeaver_data:
+    name: disha-induction-cloudbeaver-data

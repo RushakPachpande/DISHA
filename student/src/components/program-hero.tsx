@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 
 export function ProgramHero({
   name,
+  programLabel = 'DISHA Induction',
   groupName,
   individualRank,
   groupRank,
@@ -11,6 +12,7 @@ export function ProgramHero({
   showGroupRank = true,
 }: {
   name: string;
+  programLabel?: string;
   groupName?: string | null;
   individualRank?: number | null;
   groupRank?: number | null;
@@ -24,7 +26,7 @@ export function ProgramHero({
     <Card>
       <CardContent className="flex flex-col gap-6 pt-6 md:pt-8">
         <div>
-          <p className="text-sm font-semibold tracking-[0.18em] text-brand-green uppercase md:text-base">PGDM Induction</p>
+          <p className="text-sm font-semibold tracking-[0.18em] text-brand-green uppercase md:text-base">{programLabel}</p>
           <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-foreground md:text-4xl">
             {greeting}, {name}
           </h1>

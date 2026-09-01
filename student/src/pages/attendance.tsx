@@ -50,20 +50,22 @@ interface AttendanceQrPayload {
   scheduledDate: string;
   startTime: string;
   endTime: string;
+  courseId: string;
 }
 
 function parseAttendanceQr(raw: string): AttendanceQrPayload | null {
   const parts = raw.trim().split('|');
-  if (parts[0] !== 'PGDM1' || parts.length < 6) return null;
-  const scheduledDate = parts[1] ?? '';
-  const startTime = parts[2] ?? '';
-  const endTime = parts[3] ?? '';
-  const token = parts[4] ?? '';
-  const name = parts.slice(5).join('|').trim();
-  if (token.length < 8 || name.length < 2) return null;
+  if (parts[0] !== 'DISHA1' || parts.length < 7) return null;
+  const courseId = parts[1] ?? '';
+  const scheduledDate = parts[2] ?? '';
+  const startTime = parts[3] ?? '';
+  const endTime = parts[4] ?? '';
+  const token = parts[5] ?? '';
+  const name = parts.slice(6).join('|').trim();
+  if (!courseId || token.length < 8 || name.length < 2) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) return null;
   if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) return null;
-  return { token, name, scheduledDate, startTime, endTime };
+  return { courseId, token, name, scheduledDate, startTime, endTime };
 }
 
 function failureFromError(err: unknown): FailureState {

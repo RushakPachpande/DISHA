@@ -3,6 +3,7 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { AuthedRequest, requireAuth, requireMentor } from '../../middleware/auth.js';
 import { requireMentorGroup } from '../../lib/portal-actor.js';
+import { contentWhere, resolveMentorProgramScope } from '../../lib/program-scope.js';
 import { activityHasGroup, activityHasIndividual, groupMax, individualMax } from '../../lib/activity-caps.js';
 import { calendarYmd, istDateOnly, istDayBounds, istYmd, serializeIstWindow } from '../../lib/ist-date.js';
 import { presentAssessmentAttempt, expireAssessmentIfNeeded, isAttemptComplete } from '../../lib/assessment-lifecycle.js';
@@ -28,11 +29,12 @@ mentorRouter.use(requireAuth, requireMentor);
 mentorRouter.get('/home', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const { start, end, ymd } = istDayBounds();
     const [memberCount, sessions] = await Promise.all([
       prisma.student.count({ where: { ...realActiveStudentWhere, groupId: actor.groupId } }),
       prisma.attendanceSession.findMany({
-        where: { date: { gte: start, lt: end } },
+        where: { date: { gte: start, lt: end }, ...contentWhere(scope) },
         include: {
           records: {
             where: { student: { groupId: actor.groupId, ...realStudentWhere } },
@@ -91,6 +93,7 @@ mentorRouter.get('/students', async (req: AuthedRequest, res, next) => {
 mentorRouter.get('/attendance', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const dateRaw = typeof req.query.date === 'string' ? req.query.date : istYmd();
     const ymd = calendarYmd(dateRaw);
     if (!ymd) throw new AppError(400, 'Enter a valid date');
@@ -100,7 +103,7 @@ mentorRouter.get('/attendance', async (req: AuthedRequest, res, next) => {
     const [students, sessions] = await Promise.all([
       groupStudents(actor.groupId),
       prisma.attendanceSession.findMany({
-        where: { date: { gte: day, lt: nextDay } },
+        where: { date: { gte: day, lt: nextDay }, ...contentWhere(scope) },
         include: {
           records: {
             where: { student: { groupId: actor.groupId, ...realStudentWhere } },
@@ -146,10 +149,11 @@ mentorRouter.get('/attendance', async (req: AuthedRequest, res, next) => {
 mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const [students, quizzes] = await Promise.all([
       groupStudents(actor.groupId),
       prisma.quiz.findMany({
-        where: { status: { in: ['published', 'closed'] } },
+        where: { status: { in: ['published', 'closed'] }, ...contentWhere(scope) },
         include: {
           attempts: {
             where: { student: { groupId: actor.groupId, ...realStudentWhere }, isAuthoritative: true },
@@ -190,10 +194,11 @@ mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
 mentorRouter.get('/reflections', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const [students, reflections] = await Promise.all([
       groupStudents(actor.groupId),
       prisma.reflection.findMany({
-        where: { status: { in: ['published', 'closed'] } },
+        where: { status: { in: ['published', 'closed'] }, ...contentWhere(scope) },
         include: {
           _count: { select: { questions: true } },
           submissions: {
@@ -234,10 +239,11 @@ mentorRouter.get('/reflections', async (req: AuthedRequest, res, next) => {
 mentorRouter.get('/activities', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const [students, activities] = await Promise.all([
       groupStudents(actor.groupId),
       prisma.activity.findMany({
-        where: { status: { not: 'draft' } },
+        where: { status: { not: 'draft' }, ...contentWhere(scope) },
         include: {
           applicableGroups: true,
           groupScores: { where: { groupId: actor.groupId } },
@@ -285,10 +291,11 @@ mentorRouter.get('/activities', async (req: AuthedRequest, res, next) => {
 mentorRouter.get('/assessments', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const [students, assessments] = await Promise.all([
       groupStudents(actor.groupId),
       prisma.assessment.findMany({
-        where: { status: { in: ['published', 'closed'] } },
+        where: { status: { in: ['published', 'closed'] }, ...contentWhere(scope) },
         include: {
           _count: { select: { questions: { where: { active: true } } } },
           questions: { where: { active: true }, select: { id: true } },
@@ -343,11 +350,17 @@ mentorRouter.get('/assessments', async (req: AuthedRequest, res, next) => {
 mentorRouter.get('/assessments/:id/students/:studentId', async (req: AuthedRequest, res, next) => {
   try {
     const actor = await requireMentorGroup(req);
+    const scope = await resolveMentorProgramScope(actor.groupId);
     const student = await prisma.student.findFirst({
       where: { id: req.params.studentId, groupId: actor.groupId, ...realStudentWhere },
       select: { id: true, fullName: true, email: true },
     });
     if (!student) throw new AppError(404, 'Student not found');
+    const assessment = await prisma.assessment.findFirst({
+      where: { id: req.params.id, ...contentWhere(scope) },
+      select: { id: true },
+    });
+    if (!assessment) throw new AppError(404, 'Assessment not found');
     const attempt = await prisma.assessmentAttempt.findFirst({
       where: { assessmentId: req.params.id, studentId: student.id },
       include: {

@@ -10,17 +10,16 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import { useProgramScope } from '@/lib/program-scope';
 
 type PolicySourceType = 'FILE' | 'URL';
 
 type Settings = {
-  chairmanVideoEnabled: boolean;
   genericFallbackEnabled: boolean;
   genericVideoFilename: string;
   defaultGroupCapacity: number;
@@ -158,6 +157,7 @@ function toForm(settings: Settings): SettingsForm {
 
 export function SettingsPage() {
   const qc = useQueryClient();
+  const { scopeLabel } = useProgramScope();
   const [saving, setSaving] = useState(false);
   const [uploadingPolicy, setUploadingPolicy] = useState(false);
   const [signOutAllOpen, setSignOutAllOpen] = useState(false);
@@ -165,10 +165,6 @@ export function SettingsPage() {
   const [signOutPassword, setSignOutPassword] = useState('');
   const [signOutAllBusy, setSignOutAllBusy] = useState(false);
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ settings: Settings }>('/api/admin/settings') });
-  const files = useQuery({
-    queryKey: ['chairman-files'],
-    queryFn: () => api<{ files: string[] }>('/api/chairman/files'),
-  });
   const [form, setForm] = useState<SettingsForm | null>(null);
   useEffect(() => {
     if (q.data) setForm(toForm(q.data.settings));
@@ -191,15 +187,16 @@ export function SettingsPage() {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
 
-  const videoFiles = files.data?.files ?? [];
-  const genericOptions =
-    form.genericVideoFilename && !videoFiles.includes(form.genericVideoFilename)
-      ? [form.genericVideoFilename, ...videoFiles]
-      : videoFiles;
-
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description="Induction dates, campus geofence, group defaults, student leaderboard, terms and conditions, and chairman video fallback." />
+      <PageHeader
+        title="Settings"
+        description={
+          scopeLabel
+            ? `Course settings for ${scopeLabel}. Induction dates, campus geofence, group defaults, student leaderboard, and terms and conditions apply to this course only.`
+            : 'Induction dates, campus geofence, group defaults, student leaderboard, and terms and conditions for the selected course.'
+        }
+      />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card className="md:col-span-2 xl:col-span-3">
           <CardHeader>
@@ -273,41 +270,6 @@ export function SettingsPage() {
                 Sign out all
               </Button>
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Video</CardTitle>
-            <CardDescription>Chairman welcome playback.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup className="gap-4">
-              <Field orientation="horizontal">
-                <FieldLabel>Chairman video enabled</FieldLabel>
-                <Switch checked={form.chairmanVideoEnabled} onCheckedChange={(v) => set('chairmanVideoEnabled', v)} />
-              </Field>
-              <Field orientation="horizontal">
-                <FieldLabel>Generic video fallback</FieldLabel>
-                <Switch checked={form.genericFallbackEnabled} onCheckedChange={(v) => set('genericFallbackEnabled', v)} />
-              </Field>
-              <Field>
-                <FieldLabel>Generic video filename</FieldLabel>
-                <Select value={form.genericVideoFilename || undefined} onValueChange={(value) => set('genericVideoFilename', value)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select fallback video" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {genericOptions.map((file) => (
-                        <SelectItem key={file} value={file}>
-                          {file}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
           </CardContent>
         </Card>
         <Card>

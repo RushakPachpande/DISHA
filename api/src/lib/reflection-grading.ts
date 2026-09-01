@@ -12,7 +12,7 @@ export type GradeResult = {
 
 const GRADE_TIMEOUT_MS = 15_000;
 const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_APP_TITLE = 'ASM PGDM Induction';
+const OPENROUTER_APP_TITLE = 'DISHA';
 
 function clampScore(value: number) {
   if (!Number.isFinite(value)) return 0;

@@ -8,7 +8,7 @@ import {
   scoreStatus,
   sliceReportableDays,
   weightedTotal,
-} from './daily-group-score.js';
+} from '../lib/daily-group-score.js';
 
 test('approved weights match the four fixed scenarios', () => {
   assert.deepEqual(approvedWeights(true, false), { quiz: 40, attendance: 30, activity: 0, reflection: 30 });

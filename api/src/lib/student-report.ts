@@ -15,6 +15,7 @@ import { AppError } from './errors.js';
 import { istDateOnly, istDisplayDate, istYmd, shiftYmd, ymdDayBounds } from './ist-date.js';
 import { overallAttendanceRange } from './attendance-report-math.js';
 import { loadProgramWindow } from './settings.js';
+import { type ProgramScope } from './program-scope.js';
 
 export type AttendanceFilter = 'all' | 'present' | 'absent';
 
@@ -346,8 +347,8 @@ export function studentReportTableRows(filtered: StudentReportRow[]) {
   return filtered.map(studentExportRow);
 }
 
-async function reportableYmdsInRange(from: string, to: string) {
-  const all = await listReportableYmds(to);
+async function reportableYmdsInRange(from: string, to: string, courseId: string) {
+  const all = await listReportableYmds(to, courseId);
   return all.filter((ymd) => ymd >= from && ymd <= to).sort();
 }
 
@@ -365,15 +366,16 @@ function calendarYmdsDescending(from: string, to: string) {
 export async function loadStudentPerformanceHistory(studentId: string): Promise<StudentPerformanceHistory> {
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    include: { group: { select: { name: true } } },
+    select: { id: true, fullName: true, email: true, courseId: true, createdAt: true, group: { select: { name: true } } },
   });
   if (!student) throw new AppError(404, 'Student not found');
+  if (!student.courseId) throw new AppError(400, 'Student program is not configured');
 
   const today = istYmd();
-  const programWindow = await loadProgramWindow();
+  const programWindow = await loadProgramWindow(student.courseId);
   const range = overallAttendanceRange(programWindow, null, today);
-  const reportable = await reportableYmdsInRange(range.from, range.to);
-  if (reportable.length > 0) await ensureDailyScoresForDates(reportable);
+  const reportable = await reportableYmdsInRange(range.from, range.to, student.courseId);
+  if (reportable.length > 0) await ensureDailyScoresForDates(reportable, student.courseId);
 
   const dailyRows =
     reportable.length === 0
@@ -409,13 +411,13 @@ export async function loadStudentPerformanceHistory(studentId: string): Promise<
   };
 }
 
-export async function loadStudentReport(query: StudentReportQuery): Promise<StudentReportPayload> {
+export async function loadStudentReport(query: StudentReportQuery, scope: ProgramScope): Promise<StudentReportPayload> {
   const { from, to, groupId, mentorId } = query;
-  const registered = registeredScope(groupId, mentorId);
+  const registered = registeredScope(scope, groupId, mentorId);
   const instant = inclusiveInstantBounds(from, to);
   const asOfTo = { ...registered, createdAt: { lt: instant.end } };
-  const ymds = await reportableYmdsInRange(from, to);
-  if (ymds.length > 0) await ensureDailyScoresForDates(ymds);
+  const ymds = await reportableYmdsInRange(from, to, scope.courseId);
+  if (ymds.length > 0) await ensureDailyScoresForDates(ymds, scope.courseId);
 
   const [students, mentors, dailyRows] = await Promise.all([
     prisma.student.findMany({
@@ -424,7 +426,12 @@ export async function loadStudentReport(query: StudentReportQuery): Promise<Stud
       orderBy: { fullName: 'asc' },
     }),
     prisma.adminUser.findMany({
-      where: { role: 'mentor', isActive: true, groupId: { not: null } },
+      where: {
+        role: 'mentor',
+        isActive: true,
+        groupId: { not: null },
+        group: { courseId: scope.courseId },
+      },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),

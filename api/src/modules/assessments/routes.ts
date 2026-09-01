@@ -27,6 +27,15 @@ import {
 } from '../../lib/ist-date.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import {
+  assertCourseResource,
+  contentWhere,
+  requireProgramScope,
+  resolveStudentProgramScope,
+  scopeQuery,
+  type ProgramScope,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
+import {
   expireAssessmentIfNeeded,
   finalizeAssessmentAttempt,
   isAttemptComplete,
@@ -174,6 +183,14 @@ async function loadAttemptForStudent(attemptId: string, studentId: string) {
   return attempt;
 }
 
+async function loadAssessment(id: string, scope: ProgramScope) {
+  const assessment = await prisma.assessment.findFirst({
+    where: { id, ...contentWhere(scope) },
+  });
+  if (!assessment) throw new AppError(404, 'Assessment not found');
+  return assessment;
+}
+
 async function activeQuestions(assessmentId: string) {
   return prisma.assessmentQuestion.findMany({
     where: { assessmentId, active: true },
@@ -186,9 +203,10 @@ export const assessmentsRouter = Router();
 assessmentsRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const studentId = req.auth!.sub;
+    const scope = await resolveStudentProgramScope(studentId);
     const attendanceMarkedToday = await hasTodayAttendanceMarked(studentId);
     const rows = await prisma.assessment.findMany({
-      where: { status: { in: ['published', 'closed'] } },
+      where: { ...contentWhere(scope), status: { in: ['published', 'closed'] } },
       include: {
         attempts: {
           where: { studentId },
@@ -295,9 +313,11 @@ assessmentsRouter.post(
   },
 );
 
-assessmentsRouter.get('/', requireAuth, requireAdminOrChairman, async (_req, res, next) => {
+assessmentsRouter.get('/', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const rows = await prisma.assessment.findMany({
+      where: contentWhere(scope),
       include: {
         _count: {
           select: {
@@ -314,13 +334,15 @@ assessmentsRouter.get('/', requireAuth, requireAdminOrChairman, async (_req, res
   }
 });
 
-assessmentsRouter.post('/', requireAuth, requireAdmin, validateBody(assessmentSchema), async (req, res, next) => {
+assessmentsRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(assessmentSchema), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const body = req.body as z.infer<typeof assessmentSchema>;
     const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
     assertWindow(ymd, startsAt, endsAt);
     const assessment = await prisma.assessment.create({
       data: {
+        courseId: scope.courseId,
         name: body.name,
         type: body.type ?? 'enneagram',
         scheduledDate: date,
@@ -339,10 +361,9 @@ assessmentsRouter.post('/', requireAuth, requireAdmin, validateBody(assessmentSc
   }
 });
 
-assessmentsRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
+assessmentsRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-    if (!assessment) throw new AppError(404, 'Assessment not found');
+    await loadAssessment(req.params.id, scopeQuery(req));
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Questions');
     sheet.addRow(['Set', 'No.', 'Statement']);
@@ -360,11 +381,11 @@ assessmentsRouter.post(
   '/:id/import',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   importUpload.single('file'),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
-      const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-      if (!assessment) throw new AppError(404, 'Assessment not found');
+      const assessment = await loadAssessment(req.params.id, scopeQuery(req));
       if (!req.file?.buffer) throw new AppError(400, 'Upload an Excel or CSV file');
       const workbook = new ExcelJS.Workbook();
       if (req.file.originalname.toLowerCase().endsWith('.csv')) {
@@ -422,8 +443,10 @@ assessmentsRouter.post(
   },
 );
 
-assessmentsRouter.get('/:id/results', requireAuth, requireAdminOrChairman, async (req, res, next) => {
+assessmentsRouter.get('/:id/results', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    await loadAssessment(req.params.id, scope);
     const assessment = await prisma.assessment.findUnique({
       where: { id: req.params.id },
       include: {
@@ -479,8 +502,10 @@ assessmentsRouter.get('/:id/results', requireAuth, requireAdminOrChairman, async
   }
 });
 
-assessmentsRouter.get('/:id/attempts/:attemptId', requireAuth, requireAdminOrChairman, async (req, res, next) => {
+assessmentsRouter.get('/:id/attempts/:attemptId', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    await loadAssessment(req.params.id, scope);
     const attempt = await prisma.assessmentAttempt.findFirst({
       where: { id: req.params.attemptId, assessmentId: req.params.id },
       include: {
@@ -514,10 +539,12 @@ assessmentsRouter.delete(
   '/:id/attempts/:attemptId',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
+      await loadAssessment(req.params.id, scopeQuery(req));
       const attempt = await prisma.assessmentAttempt.findFirst({
         where: {
           id: req.params.attemptId,
@@ -620,11 +647,11 @@ assessmentsRouter.post(
   '/:id/reset',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(resetSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
-      const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-      if (!assessment) throw new AppError(404, 'Assessment not found');
+      const assessment = await loadAssessment(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof resetSchema>;
       const attempts = await prisma.assessmentAttempt.findMany({
         where: {
@@ -752,11 +779,11 @@ assessmentsRouter.patch(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(assessmentSchema.partial()),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const existing = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-      if (!existing) throw new AppError(404, 'Assessment not found');
+      const existing = await loadAssessment(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof assessmentSchema>;
       const nextWindow = {
         scheduledDate: body.scheduledDate ?? calendarYmd(existing.scheduledDate),
@@ -792,16 +819,17 @@ assessmentsRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
       const id = req.params.id;
-      const assessment = await prisma.assessment.findUnique({
-        where: { id },
-        include: { _count: { select: { questions: true, attempts: true } } },
-      });
-      if (!assessment) throw new AppError(404, 'Assessment not found');
+      const assessment = await loadAssessment(id, scopeQuery(req));
+      const [questionCount, attemptCount] = await Promise.all([
+        prisma.assessmentQuestion.count({ where: { assessmentId: id } }),
+        prisma.assessmentAttempt.count({ where: { assessmentId: id } }),
+      ]);
       await writeAudit({
         actorId: req.auth!.sub,
         actorRole: 'admin',
@@ -811,8 +839,8 @@ assessmentsRouter.delete(
         metadata: {
           name: assessment.name,
           status: assessment.status,
-          questionCount: assessment._count.questions,
-          attemptCount: assessment._count.attempts,
+          questionCount,
+          attemptCount,
         },
       });
       await prisma.assessment.delete({ where: { id } });
@@ -827,11 +855,11 @@ assessmentsRouter.post(
   '/:id/questions',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(questionSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-      if (!assessment) throw new AppError(404, 'Assessment not found');
+      const assessment = await loadAssessment(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof questionSchema>;
       const dimensionKey = dimensionFromQuestionNo(body.questionNo);
       const count = await prisma.assessmentQuestion.count({ where: { assessmentId: assessment.id } });
@@ -857,9 +885,11 @@ assessmentsRouter.patch(
   '/:id/questions/:questionId',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(questionSchema.partial()),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
+      await loadAssessment(req.params.id, scopeQuery(req));
       const question = await prisma.assessmentQuestion.findFirst({
         where: { id: req.params.questionId, assessmentId: req.params.id },
       });
@@ -890,11 +920,11 @@ assessmentsRouter.post(
   '/:id/questions/bulk-delete',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(bulkDeleteSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-      if (!assessment) throw new AppError(404, 'Assessment not found');
+      const assessment = await loadAssessment(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof bulkDeleteSchema>;
       const deleted = await prisma.assessmentQuestion.deleteMany({
         where:
@@ -909,8 +939,9 @@ assessmentsRouter.post(
   },
 );
 
-assessmentsRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, async (req, res, next) => {
+assessmentsRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    await loadAssessment(req.params.id, scopeQuery(req));
     const question = await prisma.assessmentQuestion.findFirst({
       where: { id: req.params.questionId, assessmentId: req.params.id },
     });

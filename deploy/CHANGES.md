@@ -1,3 +1,20 @@
+## 2026-09-02 — DISHA multi-college transition (schema, UI, cutover runbook)
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. **Follow full procedure:** [`deploy/DISHA_MULTI_COLLEGE_CUTOVER.md`](DISHA_MULTI_COLLEGE_CUTOVER.md)
+3. Summary: create `disha-induction` DB → `npx prisma migrate deploy` → `npx tsx prisma/backfill-multi-course.ts` → switch `DATABASE_URL` → restart API → rebuild admin + student
+4. Regenerate attendance QR sessions after deploy (prefix `DISHA1` + `courseId`)
+
+### Notes
+- Old production database preserved for rollback; see runbook section 8
+- No new env var names; `DATABASE_URL` target changes only during cutover
+- Chairman onboarding archived; attendance QR format breaking change — plan maintenance window
+
+---
+
 ## 2026-09-01 — Delete assessment attempt from admin results
 
 **Apps affected:** api, admin
@@ -1733,3 +1750,122 @@ Superseded by **Unified daily performance scoring** entry above.
 ### Notes
 - No new environment variables, dependencies, Prisma migration, or frontend rebuild
 - Leaderboards recalculate as sequential ranks on the next request
+
+---
+
+## 2026-09-02 — Thread courseId / ProgramScope through report and leaderboard libs
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Route handlers must pass `ProgramScope` / `courseId` into updated lib functions (admin reports, leaderboards, daily score refresh)
+- No new Prisma migration or environment variables
+
+---
+
+## 2026-09-02 — Admin multi-course program scope UI
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Admins must select college + course in the header before scoped pages load; scope is stored in browser `localStorage` key `disha.admin.programScope`
+- Chairman video nav/settings removed from admin UI; courses CRUD added under Colleges
+- No new API env vars or migrations
+
+---
+
+## 2026-09-02 — Phase 4 API program scope enforcement
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Admin API calls now require `collegeId` and `courseId` query params on scoped routes (settings, reports, content CRUD, attendance, etc.)
+- Student registration requires `courseId`; public `/colleges` and registration-policy endpoints updated
+- No new Prisma migration or env vars
+
+---
+
+## 2026-09-01 — Multi-course schema (DISHA Phases 1–5 API foundation)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. On new/cutover DB only: `npx tsx prisma/backfill-multi-course.ts`
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Adds `courses`, `course_program_settings`, and nullable `course_id` FKs on students, groups, content, specializations, attendance
+- Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
+- Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
+- Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
+
+---
+
+## 2026-09-02 — Admin multi-course program scope UI
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Admins must select college + course in the header before scoped pages load; scope is stored in browser `localStorage` key `disha.admin.programScope`
+- Chairman video nav/settings removed from admin UI; courses CRUD added under Colleges
+- No new API env vars or migrations
+
+---
+
+## 2026-09-02 — Phase 4 API program scope enforcement
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Admin API calls now require `collegeId` and `courseId` query params on scoped routes (settings, reports, content CRUD, attendance, etc.)
+- Student registration requires `courseId`; public `/colleges` and registration-policy endpoints updated
+- No new Prisma migration or env vars
+
+---
+
+## 2026-09-01 — Multi-course schema (DISHA Phases 1–5 API foundation)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. On new/cutover DB only: `npx tsx prisma/backfill-multi-course.ts`
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Adds `courses`, `course_program_settings`, and nullable `course_id` FKs on students, groups, content, specializations, attendance
+- Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
+- Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
+- Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
+
+---

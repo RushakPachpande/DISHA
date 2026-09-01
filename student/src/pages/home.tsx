@@ -87,6 +87,9 @@ export function HomePage() {
     <div className="enter-up flex flex-col gap-4">
       <ProgramHero
         name={student?.fullName ?? 'student'}
+        programLabel={
+          student?.course?.name ? `${student.course.name} Induction` : 'DISHA Induction'
+        }
         groupName={d?.group?.name}
         individualRank={d?.ranks.individualRank}
         groupRank={d?.ranks.groupRank}

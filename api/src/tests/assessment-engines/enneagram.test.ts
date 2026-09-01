@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { computeEnneagramResult } from './enneagram.js';
+import { computeEnneagramResult } from '../../lib/assessment-engines/enneagram.js';
 
 function answersForCounts(counts: number[]) {
   const answers: { dimensionKey: string; answeredYes: boolean | null }[] = [];

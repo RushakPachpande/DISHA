@@ -22,6 +22,7 @@ import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normaliz
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
 import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
 import { getSettings, studentLeaderboardFeatures, assertNonAdminLoginsAllowed } from '../../lib/settings.js';
+import { resolveProgramScopePair, resolveStudentProgramScope } from '../../lib/program-scope.js';
 import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
@@ -36,6 +37,7 @@ const registerSchema = z
     phone: z.string().min(10),
     specializationId: z.string().uuid(),
     collegeId: z.string().uuid(),
+    courseId: z.string().uuid(),
     agreedToPolicy: z.boolean().optional(),
     hasMedicalCondition: z.boolean(),
     medicalCondition: z.string().max(2000).optional(),
@@ -143,12 +145,13 @@ const changePasswordSchema = z.object({
 
 authRouter.post('/register', validateBody(registerSchema), async (req, res, next) => {
   try {
-    await assertNonAdminLoginsAllowed();
     const body = req.body as z.infer<typeof registerSchema>;
+    await resolveProgramScopePair(body.collegeId, body.courseId);
+    await assertNonAdminLoginsAllowed(body.courseId);
     if (body.password !== body.confirmPassword) {
       throw new AppError(400, 'Passwords do not match', 'PASSWORD_MISMATCH');
     }
-    const settings = await getSettings();
+    const settings = await getSettings(body.courseId);
     if (settings.registrationPolicyEnabled && body.agreedToPolicy !== true) {
       throw new AppError(400, 'You must agree to the policy to register');
     }
@@ -159,7 +162,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     }
 
     const spec = await prisma.specialization.findFirst({
-      where: { id: body.specializationId, active: true },
+      where: { id: body.specializationId, active: true, courseId: body.courseId },
     });
     if (!spec) throw new AppError(400, 'Select a valid specialization');
     const college = await prisma.college.findFirst({
@@ -179,7 +182,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     const fullName = `${firstName} ${lastName}`.trim();
     const medicalCondition = body.hasMedicalCondition ? (body.medicalCondition ?? '').trim() : null;
     const emergencyContactPhone = normalizePhone(body.emergencyContact.phone);
-    const resolved = await resolveChairmanVideo(firstName);
+    const resolved = await resolveChairmanVideo(firstName, body.courseId);
 
     const student = await prisma.student.create({
       data: {
@@ -190,6 +193,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
         fullName,
         specializationId: spec.id,
         collegeId: college.id,
+        courseId: body.courseId,
         passwordHash: await bcrypt.hash(body.password, 10),
         medicalCondition,
         emergencyContactName: body.emergencyContact.name.trim(),
@@ -213,7 +217,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     const token = issueStudentToken(updated, session.id);
     setRefreshCookie(res, rawRefresh, 'student');
     const onboarding = await onboardingState(updated);
-    const features = studentLeaderboardFeatures(await getSettings());
+    const features = studentLeaderboardFeatures(await getSettings(body.courseId));
     res.status(201).json({
       token,
       user: publicStudent(updated),
@@ -237,7 +241,8 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       if (!student.isActive) throw new AppError(401, 'Invalid email or password');
       const ok = await bcrypt.compare(password, student.passwordHash);
       if (!ok) throw new AppError(401, 'Invalid email or password');
-      await assertNonAdminLoginsAllowed();
+      if (!student.courseId) throw new AppError(400, 'Student program is not configured');
+      await assertNonAdminLoginsAllowed(student.courseId);
 
       const updated = await prisma.student.update({
         where: { id: student.id },
@@ -256,26 +261,27 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
         token,
         user: publicStudent(assigned),
         onboarding: await onboardingState(assigned),
-        features: studentLeaderboardFeatures(await getSettings()),
+        features: studentLeaderboardFeatures(await getSettings(student.courseId)),
       });
       return;
     }
 
     const mentor = await prisma.adminUser.findUnique({
       where: { email: normalized },
-      include: { group: { select: { name: true, code: true } } },
+      include: { group: { select: { name: true, code: true, courseId: true } } },
     });
     if (!mentor || !mentor.isActive || mentor.role !== 'mentor') {
       throw new AppError(401, 'Invalid email or password');
     }
     const mentorOk = await bcrypt.compare(password, mentor.passwordHash);
     if (!mentorOk) throw new AppError(401, 'Invalid email or password');
-    await assertNonAdminLoginsAllowed();
+    if (!mentor.group?.courseId) throw new AppError(400, 'Mentor group program is not configured');
+    await assertNonAdminLoginsAllowed(mentor.group.courseId);
 
     const updatedMentor = await prisma.adminUser.update({
       where: { id: mentor.id },
       data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
-      include: { group: { select: { name: true, code: true } } },
+      include: { group: { select: { name: true, code: true, courseId: true } } },
     });
     const mentorSession = await createAuthSession({
       adminUserId: updatedMentor.id,
@@ -293,7 +299,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     res.json({
       token: issueMentorToken(updatedMentor, mentorSession.session.id),
       user: portalUserFromAdmin(updatedMentor),
-      features: studentLeaderboardFeatures(await getSettings()),
+      features: studentLeaderboardFeatures(await getSettings(mentor.group!.courseId!)),
     });
   } catch (err) {
     next(err);
@@ -312,7 +318,6 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     }
     const ok = await bcrypt.compare(password, admin.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
-    if (admin.role === 'chairman') await assertNonAdminLoginsAllowed();
 
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
@@ -374,8 +379,12 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
+      if (!student.courseId) {
+        clearRefreshCookie(res, audience);
+        return res.status(204).end();
+      }
       try {
-        await assertNonAdminLoginsAllowed();
+        await assertNonAdminLoginsAllowed(student.courseId);
       } catch (err) {
         await revokeSessionById(rotated.session.id);
         clearRefreshCookie(res, audience);
@@ -387,21 +396,25 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
         token,
         user: publicStudent(assigned),
         onboarding: await onboardingState(assigned),
-        features: studentLeaderboardFeatures(await getSettings()),
+        features: studentLeaderboardFeatures(await getSettings(student.courseId)),
       });
     }
 
     if (audience === 'student' && rotated.session.adminUserId) {
       const mentor = await prisma.adminUser.findUnique({
         where: { id: rotated.session.adminUserId },
-        include: { group: { select: { name: true, code: true } } },
+        include: { group: { select: { name: true, code: true, courseId: true } } },
       });
       if (!mentor || !mentor.isActive || mentor.role !== 'mentor') {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
+      if (!mentor.group?.courseId) {
+        clearRefreshCookie(res, audience);
+        return res.status(204).end();
+      }
       try {
-        await assertNonAdminLoginsAllowed();
+        await assertNonAdminLoginsAllowed(mentor.group.courseId);
       } catch (err) {
         await revokeSessionById(rotated.session.id);
         clearRefreshCookie(res, audience);
@@ -410,7 +423,7 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
       return res.json({
         token: issueMentorToken(mentor, rotated.session.id),
         user: portalUserFromAdmin(mentor),
-        features: studentLeaderboardFeatures(await getSettings()),
+        features: studentLeaderboardFeatures(await getSettings(mentor.group.courseId)),
       });
     }
 
@@ -422,15 +435,6 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
       if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
-      }
-      if (admin.role === 'chairman') {
-        try {
-          await assertNonAdminLoginsAllowed();
-        } catch (err) {
-          await revokeSessionById(rotated.session.id);
-          clearRefreshCookie(res, audience);
-          throw err;
-        }
       }
       const token = issuePortalToken(admin, rotated.session.id);
       return res.json({
@@ -513,14 +517,14 @@ authRouter.post(
           token: issueStudentToken(updated, session.id),
           user: publicStudent(updated),
           onboarding: await onboardingState(updated),
-          features: studentLeaderboardFeatures(await getSettings()),
+          features: studentLeaderboardFeatures(await getSettings(updated.courseId!)),
         });
         return;
       }
 
       const admin = await prisma.adminUser.findUnique({
         where: { id: req.auth!.sub },
-        include: { group: { select: { name: true, code: true } } },
+        include: { group: { select: { name: true, code: true, courseId: true } } },
       });
       if (!admin || !admin.isActive) throw new AppError(401, 'Unauthorized');
       if (!admin.mustChangePassword) {
@@ -564,9 +568,13 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
     if (req.auth?.role === 'mentor' || req.auth?.typ === 'admin') {
       const actor = await loadPortalActor(req);
       if (req.auth?.role === 'mentor') {
+        const group = actor.groupId
+          ? await prisma.group.findUnique({ where: { id: actor.groupId }, select: { courseId: true } })
+          : null;
+        const courseId = group?.courseId;
         return res.json({
           user: publicPortalUser(actor),
-          features: studentLeaderboardFeatures(await getSettings()),
+          features: courseId ? studentLeaderboardFeatures(await getSettings(courseId)) : null,
         });
       }
       return res.json({ user: publicPortalUser(actor) });
@@ -577,10 +585,11 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
     });
     if (!student) throw new AppError(401, 'Unauthorized');
     const assigned = await ensureStudentChairmanAssignment(student);
+    const courseId = student.courseId;
     res.json({
       user: publicStudent(assigned),
       onboarding: await onboardingState(assigned),
-      features: studentLeaderboardFeatures(await getSettings()),
+      features: courseId ? studentLeaderboardFeatures(await getSettings(courseId)) : null,
     });
   } catch (err) {
     next(err);

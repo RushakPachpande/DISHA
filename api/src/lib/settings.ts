@@ -18,7 +18,7 @@ export type AppSettings = {
   registrationPolicyMessage: string | null;
   registrationPolicySourceType: PolicySourceType;
   registrationPolicySourceUrl: string | null;
-    studentLeaderboardEnabled: boolean;
+  studentLeaderboardEnabled: boolean;
   studentGroupLeaderboardEnabled: boolean;
   nonAdminLoginsFrozen: boolean;
   inductionStartDate: string | null;
@@ -74,8 +74,8 @@ function ymdSetting(value: unknown): string | null {
 
 export type ProgramWindow = { start: string | null; end: string | null };
 
-export async function loadProgramWindow(): Promise<ProgramWindow> {
-  const settings = await getSettings();
+export async function loadProgramWindow(courseId: string): Promise<ProgramWindow> {
+  const settings = await getSettings(courseId);
   return { start: settings.inductionStartDate, end: settings.inductionEndDate };
 }
 
@@ -83,9 +83,7 @@ function policySourceType(value: unknown): PolicySourceType {
   return value === 'URL' ? 'URL' : 'FILE';
 }
 
-export async function getSettings(): Promise<AppSettings> {
-  const rows = await prisma.systemSetting.findMany();
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, unknown>;
+function mapSettingsRows(map: Record<string, unknown>): AppSettings {
   return {
     chairmanVideoEnabled: Boolean(map.chairmanVideoEnabled ?? DEFAULT_SETTINGS.chairmanVideoEnabled),
     genericFallbackEnabled: Boolean(map.genericFallbackEnabled ?? DEFAULT_SETTINGS.genericFallbackEnabled),
@@ -118,27 +116,41 @@ export async function getSettings(): Promise<AppSettings> {
   };
 }
 
-export async function upsertSettings(patch: Partial<AppSettings>) {
+async function loadCourseSettingsMap(courseId: string): Promise<Record<string, unknown>> {
+  const rows = await prisma.courseProgramSetting.findMany({ where: { courseId } });
+  if (rows.length > 0) {
+    return Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, unknown>;
+  }
+  const legacy = await prisma.systemSetting.findMany();
+  return Object.fromEntries(legacy.map((r) => [r.key, r.value])) as Record<string, unknown>;
+}
+
+export async function getSettings(courseId: string): Promise<AppSettings> {
+  const map = await loadCourseSettingsMap(courseId);
+  return mapSettingsRows(map);
+}
+
+export async function upsertSettings(courseId: string, patch: Partial<AppSettings>) {
   const entries = Object.entries(patch) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
   for (const [key, value] of entries) {
     if (value === undefined) continue;
     const jsonValue = value === null ? '' : value;
-    await prisma.systemSetting.upsert({
-      where: { key },
-      create: { key, value: jsonValue },
+    await prisma.courseProgramSetting.upsert({
+      where: { courseId_key: { courseId, key } },
+      create: { courseId, key, value: jsonValue },
       update: { value: jsonValue },
     });
   }
-  return getSettings();
+  return getSettings(courseId);
 }
 
-export async function seedDefaultSettings() {
-  const current = await getSettings();
-  await upsertSettings(current);
+export async function seedDefaultSettings(courseId: string) {
+  const current = await getSettings(courseId);
+  await upsertSettings(courseId, current);
 }
 
-export async function assertNonAdminLoginsAllowed() {
-  const settings = await getSettings();
+export async function assertNonAdminLoginsAllowed(courseId: string) {
+  const settings = await getSettings(courseId);
   if (settings.nonAdminLoginsFrozen) {
     throw new AppError(
       403,

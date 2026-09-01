@@ -1,0 +1,52 @@
+# DISHA multi-college local Postgres — separate from induction DB (docker-compose.yml on 5433).
+# Host port 5435 (5434 = screenshots DB; induction keeps 5433; LevelUP keeps 5432).
+#
+# Isolated compose project name so `docker compose up` here never touches induction-postgres.
+
+name: disha-induction
+
+services:
+  db:
+    image: postgres:16.4-alpine
+    container_name: disha-induction-postgres
+
+    restart: unless-stopped
+
+    stop_grace_period: 60s
+
+    environment:
+      # Fixed credentials — do not use ${POSTGRES_*} here; root .env would override defaults.
+      POSTGRES_USER: disha
+      POSTGRES_PASSWORD: disha
+      POSTGRES_DB: disha_induction
+      TZ: Asia/Kolkata
+      PGDATA: /var/lib/postgresql/data/pgdata
+
+    ports:
+      - "127.0.0.1:5435:5432"
+
+    volumes:
+      - disha_induction_postgres_data:/var/lib/postgresql/data
+
+    shm_size: 256mb
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+volumes:
+  disha_induction_postgres_data:
+    name: disha-induction-postgres-data

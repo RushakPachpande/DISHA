@@ -29,6 +29,14 @@ import { sendTabularExport } from '../../lib/tabular-export.js';
 import { realPresentAttendanceWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  assertCourseResource,
+  contentWhere,
+  requireProgramScope,
+  scopeQuery,
+  studentWhere,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
@@ -90,9 +98,11 @@ attendanceRouter.post(
   },
 );
 
-attendanceRouter.get('/admin', requireAuth, requireAdmin, async (_req, res, next) => {
+attendanceRouter.get('/admin', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const sessions = await prisma.attendanceSession.findMany({
+      where: contentWhere(scope),
       include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
       orderBy: [{ date: 'desc' }, { startsAt: 'asc' }],
     });
@@ -102,14 +112,16 @@ attendanceRouter.get('/admin', requireAuth, requireAdmin, async (_req, res, next
   }
 });
 
-attendanceRouter.post('/admin', requireAuth, requireAdmin, validateBody(sessionSchema), async (req, res, next) => {
+attendanceRouter.post('/admin', requireAuth, requireAdmin, requireProgramScope(), validateBody(sessionSchema), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const body = req.body as z.infer<typeof sessionSchema>;
-    const settings = await getSettings();
+    const settings = await getSettings(scope.courseId);
     const { date, startsAt, endsAt } = sessionTimesFromInput(body);
     const token = newAttendanceToken();
     const session = await prisma.attendanceSession.create({
       data: {
+        courseId: scope.courseId,
         name: body.name,
         date,
         startsAt,
@@ -128,13 +140,16 @@ attendanceRouter.post('/admin', requireAuth, requireAdmin, validateBody(sessionS
   }
 });
 
-attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, validateBody(sessionSchema), async (req, res, next) => {
+attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, requireProgramScope(), validateBody(sessionSchema), async (req: ScopedRequest, res, next) => {
   try {
-    const existing = await prisma.attendanceSession.findUnique({
-      where: { id: req.params.id },
-      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
-    });
-    if (!existing) throw new AppError(404, 'Session not found');
+    const scope = scopeQuery(req);
+    const existing = await assertCourseResource(
+      scope,
+      await prisma.attendanceSession.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
+        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+      }),
+    );
     const body = req.body as z.infer<typeof sessionSchema>;
     const { date, startsAt, endsAt } = sessionTimesFromInput(body);
     const deactivateOffDay = !sessionIsToday(date) && existing.active;
@@ -180,11 +195,17 @@ attendanceRouter.post(
   '/admin/:id/activate',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(activateSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const sessionId = req.params.id;
       if (!sessionId) throw new AppError(400, 'Session id is required');
+      const session = await prisma.attendanceSession.findFirst({
+        where: { id: sessionId, ...contentWhere(scope) },
+      });
+      await assertCourseResource(scope, session);
       const rotate = Boolean((req.body as { rotate?: boolean }).rotate);
       const issued = await issueAttendanceQrDisplay({
         sessionId,
@@ -198,10 +219,15 @@ attendanceRouter.post(
   },
 );
 
-attendanceRouter.post('/admin/:id/deactivate', requireAuth, requireAdmin, async (req, res, next) => {
+attendanceRouter.post('/admin/:id/deactivate', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const sessionId = req.params.id;
     if (!sessionId) throw new AppError(400, 'Session id is required');
+    const session = await prisma.attendanceSession.findFirst({
+      where: { id: sessionId, ...contentWhere(scope) },
+    });
+    await assertCourseResource(scope, session);
     const updated = await deactivateAttendanceSession(sessionId);
     res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
@@ -213,17 +239,21 @@ attendanceRouter.delete(
   '/admin/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Session id is required');
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
-      const session = await prisma.attendanceSession.findUnique({
-        where: { id },
-        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
-      });
-      if (!session) throw new AppError(404, 'Session not found');
+      const session = await assertCourseResource(
+        scope,
+        await prisma.attendanceSession.findFirst({
+          where: { id, ...contentWhere(scope) },
+          include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+        }),
+      );
       await writeAudit({
         actorId: req.auth!.sub,
         actorRole: 'admin',
@@ -243,8 +273,13 @@ attendanceRouter.delete(
   },
 );
 
-attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req, res, next) => {
+attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    const session = await prisma.attendanceSession.findFirst({
+      where: { id: String(req.params.id), ...contentWhere(scope) },
+    });
+    await assertCourseResource(scope, session);
     const roster = req.query.roster === '1' || req.query.roster === 'true';
     res.json(await attendanceAdminStatus(String(req.params.id), { roster }));
   } catch (err) {
@@ -252,8 +287,13 @@ attendanceRouter.get('/admin/:id/status', requireAuth, requireAdmin, async (req,
   }
 });
 
-attendanceRouter.get('/admin/:id/records', requireAuth, requireAdmin, async (req, res, next) => {
+attendanceRouter.get('/admin/:id/records', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    const session = await prisma.attendanceSession.findFirst({
+      where: { id: req.params.id, ...contentWhere(scope) },
+    });
+    await assertCourseResource(scope, session);
     const records = await prisma.attendanceRecord.findMany({
       where: { sessionId: req.params.id, ...realPresentAttendanceWhere },
       include: { student: { select: { id: true, fullName: true, email: true, phone: true, group: true } } },
@@ -265,8 +305,13 @@ attendanceRouter.get('/admin/:id/records', requireAuth, requireAdmin, async (req
   }
 });
 
-attendanceRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req, res, next) => {
+attendanceRouter.get('/admin/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    const session = await prisma.attendanceSession.findFirst({
+      where: { id: req.params.id, ...contentWhere(scope) },
+    });
+    await assertCourseResource(scope, session);
     const format = String(req.query.format ?? 'xlsx');
     if (format !== 'xlsx' && format !== 'csv') {
       throw new AppError(400, 'Format must be xlsx or csv');
@@ -282,12 +327,22 @@ attendanceRouter.put(
   '/admin/:id/records/:studentId',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(z.object({ status: z.enum(['present', 'absent']) })),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const sessionId = req.params.id;
       const studentId = req.params.studentId;
       if (!sessionId || !studentId) throw new AppError(400, 'Session and student are required');
+      const session = await prisma.attendanceSession.findFirst({
+        where: { id: sessionId, ...contentWhere(scope) },
+      });
+      await assertCourseResource(scope, session);
+      const student = await prisma.student.findFirst({
+        where: { id: studentId, ...studentWhere(scope) },
+      });
+      if (!student) throw new AppError(404, 'Student not found');
       const status = (req.body as { status: 'present' | 'absent' }).status;
       const result = await adminMarkAttendance({
         sessionId,
@@ -309,11 +364,11 @@ attendanceRouter.put(
           source: 'admin',
         },
       });
-      const session = await prisma.attendanceSession.findUnique({
+      const scopedSession = await prisma.attendanceSession.findUnique({
         where: { id: sessionId },
         select: { date: true },
       });
-      scheduleDailyScoreRefresh(session?.date);
+      scheduleDailyScoreRefresh(scopedSession?.date, scope.courseId);
       res.json(result.roster);
     } catch (err) {
       next(err);
@@ -325,16 +380,22 @@ attendanceRouter.delete(
   '/admin/:id/records/:recordId',
   requireAuth,
   requireAdmin,
-  async (req, res, next) => {
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       assertDevMode();
+      const session = await prisma.attendanceSession.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
+      });
+      await assertCourseResource(scope, session);
       const record = await prisma.attendanceRecord.findFirst({
         where: { id: req.params.recordId, sessionId: req.params.id },
         include: { session: { select: { date: true } } },
       });
       if (!record) throw new AppError(404, 'Attendance record not found');
       await prisma.attendanceRecord.delete({ where: { id: record.id } });
-      scheduleDailyScoreRefresh(record.session.date);
+      scheduleDailyScoreRefresh(record.session.date, scope.courseId);
       res.json({ ok: true });
     } catch (err) {
       next(err);

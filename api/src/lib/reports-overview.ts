@@ -7,6 +7,7 @@ import {
   reportEventWindow,
 } from './dashboard-reports.js';
 import { istYmd } from './ist-date.js';
+import { type ProgramScope, contentWhere, groupWhere, studentWhere } from './program-scope.js';
 import { realPresentAttendanceWhere, realStudentWhere } from './real-student.js';
 
 export interface OverviewStudent {
@@ -116,8 +117,8 @@ function meanAttemptPct(attempts: { score: number; maxScore: number }[]) {
   return round1((sum / attempts.length) * 100);
 }
 
-function studentScope(groupId?: string) {
-  return groupId ? { ...realStudentWhere, groupId } : realStudentWhere;
+function studentScope(scope: ProgramScope, groupId?: string) {
+  return groupId ? { ...realStudentWhere, ...studentWhere(scope), groupId } : { ...realStudentWhere, ...studentWhere(scope) };
 }
 
 function rankedStudents(rows: OverviewStudent[]): OverviewStudentTop[] {
@@ -186,16 +187,17 @@ function activitySection(
   };
 }
 
-export async function loadReportsOverview(from: string, to: string, groupId?: string) {
+export async function loadReportsOverview(from: string, to: string, scope: ProgramScope, groupId?: string) {
   const instant = inclusiveInstantBounds(from, to);
   const events = reportEventWindow(from, to);
-  const registered = registeredScope(groupId);
-  const scopedStudent = studentScope(groupId);
+  const registered = registeredScope(scope, groupId);
+  const scopedStudent = studentScope(scope, groupId);
+  const content = contentWhere(scope);
 
   const [registeredCount, sessionRows, students, quizzes, reflections, activities, boards, groups] = await Promise.all([
     prisma.student.count({ where: { ...registered, createdAt: { lt: instant.end } } }),
     prisma.attendanceSession.findMany({
-      where: { date: { gte: events.eventStart, lt: events.eventEnd } },
+      where: { ...content, date: { gte: events.eventStart, lt: events.eventEnd } },
       include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
       orderBy: { startsAt: 'asc' },
     }),
@@ -218,6 +220,7 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     }),
     prisma.quiz.findMany({
       where: {
+        ...content,
         status: { in: ['published', 'closed'] },
         scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
       },
@@ -234,6 +237,7 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     }),
     prisma.reflection.findMany({
       where: {
+        ...content,
         status: { in: ['published', 'closed'] },
         scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
       },
@@ -247,6 +251,7 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     }),
     prisma.activity.findMany({
       where: {
+        ...content,
         status: { not: 'draft' },
         activityDate: { gte: events.eventStart, lt: events.eventEnd },
       },
@@ -256,9 +261,9 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
       },
       orderBy: { activityDate: 'asc' },
     }),
-    overallBoardsAsOf(overallAsOfEndOfDay(to, groupId)),
+    overallBoardsAsOf(overallAsOfEndOfDay(to, scope.courseId, groupId)),
     prisma.group.findMany({
-      where: { ...(groupId ? { id: groupId } : {}), active: true },
+      where: { ...groupWhere(scope), ...(groupId ? { id: groupId } : {}), active: true },
       include: {
         mentor: { select: { name: true } },
         _count: { select: { students: { where: { ...realStudentWhere, createdAt: { lt: instant.end } } } } },
@@ -271,6 +276,7 @@ export async function loadReportsOverview(from: string, to: string, groupId?: st
     from,
     to,
     students.map((s) => s.id),
+    scope.courseId,
   );
   const rangeSessions = attendanceNow.sessions;
   const attendance = {

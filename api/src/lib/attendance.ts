@@ -46,12 +46,18 @@ export function formatSessionHm(value: Date) {
   return istHm(value);
 }
 
+export const ATTENDANCE_QR_VERSION = 'DISHA1';
+
 export function encodeAttendanceQrPayload(
-  session: { name: string; date: Date; startsAt: Date; endsAt: Date },
+  session: { name: string; date: Date; startsAt: Date; endsAt: Date; courseId: string | null },
   token: string,
 ) {
+  if (!session.courseId) {
+    throw new AppError(500, 'Attendance session is missing course binding');
+  }
   return [
-    'PGDM1',
+    ATTENDANCE_QR_VERSION,
+    session.courseId,
     istYmd(session.date),
     formatSessionHm(session.startsAt),
     formatSessionHm(session.endsAt),
@@ -118,12 +124,12 @@ async function loadAdminAttendanceSession(sessionId: string) {
   return session;
 }
 
-async function makeSoleActiveSession(sessionId: string) {
+export async function makeSoleActiveSession(sessionId: string, courseId: string) {
   await prisma.attendanceSession.updateMany({
-    where: { id: { not: sessionId }, active: true },
+    where: { id: { not: sessionId }, active: true, courseId },
     data: { active: false },
   });
-  await prisma.attendanceQrToken.deleteMany({ where: { session: { active: false } } });
+  await prisma.attendanceQrToken.deleteMany({ where: { session: { active: false, courseId } } });
 }
 
 async function assertQrTokenCapacity(sessionId: string) {
@@ -177,7 +183,8 @@ export async function issueAttendanceQrDisplay(input: {
 }) {
   const session = await loadAdminAttendanceSession(input.sessionId);
   assertSessionIsToday(session.date, 'activated');
-  await makeSoleActiveSession(session.id);
+  if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
+  await makeSoleActiveSession(session.id, session.courseId);
   if (input.rotate || !session.active) return replaceSessionQrToken(session, input.adminId);
   return addSessionQrToken(session, input.adminId);
 }
@@ -495,9 +502,15 @@ export async function sessionAttendanceExport(sessionId: string) {
 }
 
 export async function studentAttendanceContext(studentId: string) {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { courseId: true },
+  });
+  if (!student?.courseId) return unavailableContext();
+
   const { start, end } = istDayBounds();
   const sessions = await prisma.attendanceSession.findMany({
-    where: { date: { gte: start, lt: end } },
+    where: { date: { gte: start, lt: end }, courseId: student.courseId },
     include: { records: { where: { studentId } } },
     orderBy: { startsAt: 'asc' },
   });
@@ -540,9 +553,19 @@ export async function validateAndMark(
   },
 ) {
   const { token, latitude, longitude, accuracy } = input;
-  const settings = await getSettings();
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { courseId: true },
+  });
+  if (!student?.courseId) {
+    throw new AppError(400, 'Student program is not configured');
+  }
+  const settings = await getSettings(student.courseId);
   const session = await findSessionByQrToken(token);
   if (!session) throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+  if (session.courseId !== student.courseId) {
+    throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+  }
   assertQrPayloadMatchesSession(session, input);
 
   assertSessionIsToday(session.date, 'marked');

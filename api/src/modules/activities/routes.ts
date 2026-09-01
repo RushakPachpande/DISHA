@@ -32,6 +32,15 @@ import {
   individualMax,
   resolveActivityCaps,
 } from '../../lib/activity-caps.js';
+import {
+  contentWhere,
+  groupWhere,
+  requireProgramScope,
+  scopeQuery,
+  studentWhere,
+  type ProgramScope,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
 
 const createSchema = z
   .object({
@@ -137,9 +146,9 @@ function headerKey(raw: string) {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-async function loadActivity(id: string) {
-  const activity = await prisma.activity.findUnique({
-    where: { id },
+async function loadActivity(id: string, scope: ProgramScope) {
+  const activity = await prisma.activity.findFirst({
+    where: { id, ...contentWhere(scope) },
     include: {
       _count: { select: { individualScores: true, groupScores: true } },
       applicableGroups: true,
@@ -200,12 +209,13 @@ function serializeActivity(activity: {
   };
 }
 
-activitiesRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.get('/', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const q = String(req.query.q ?? '').trim();
     const type = String(req.query.type ?? '').trim();
     const status = String(req.query.status ?? '').trim();
-    const where: Prisma.ActivityWhereInput = {};
+    const where: Prisma.ActivityWhereInput = { ...contentWhere(scope) };
     if (q) {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
@@ -226,8 +236,9 @@ activitiesRouter.get('/', requireAuth, requireAdmin, async (req, res, next) => {
   }
 });
 
-activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema), async (req, res, next) => {
+activitiesRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(createSchema), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const body = req.body as z.infer<typeof createSchema>;
     let caps;
     try {
@@ -242,6 +253,7 @@ activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema)
     }
     const created = await prisma.activity.create({
       data: {
+        courseId: scope.courseId,
         name: body.name,
         description: body.description || null,
         type: body.type,
@@ -264,9 +276,9 @@ activitiesRouter.post('/', requireAuth, requireAdmin, validateBody(createSchema)
   }
 });
 
-activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.get('/:id', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const activity = await loadActivity(req.params.id);
+    const activity = await loadActivity(req.params.id, scopeQuery(req));
     let eligibleCount = 0;
     if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
       const [students, groups] = await Promise.all([
@@ -289,9 +301,9 @@ activitiesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) =
   }
 });
 
-activitiesRouter.put('/:id', requireAuth, requireAdmin, validateBody(updateSchema), async (req, res, next) => {
+activitiesRouter.put('/:id', requireAuth, requireAdmin, requireProgramScope(), validateBody(updateSchema), async (req: ScopedRequest, res, next) => {
   try {
-    const existing = await loadActivity(req.params.id);
+    const existing = await loadActivity(req.params.id, scopeQuery(req));
     const body = req.body as z.infer<typeof updateSchema>;
     const hasScores = scoreCount(existing) > 0;
 
@@ -380,13 +392,14 @@ activitiesRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Activity id is required');
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
-      const existing = await loadActivity(id);
+      const existing = await loadActivity(id, scopeQuery(req));
       await writeAudit({
         actorId: req.auth!.sub,
         actorRole: 'admin',
@@ -401,7 +414,7 @@ activitiesRouter.delete(
         },
       });
       await prisma.activity.delete({ where: { id: existing.id } });
-      invalidateOverallIndividualCache();
+      invalidateOverallIndividualCache(scopeQuery(req).courseId);
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -409,9 +422,9 @@ activitiesRouter.delete(
   },
 );
 
-activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const activity = await loadActivity(req.params.id);
+    const activity = await loadActivity(req.params.id, scopeQuery(req));
     const q = String(req.query.q ?? '').trim().toLowerCase();
     const scoredFilter = String(req.query.scored ?? 'all');
 
@@ -549,10 +562,12 @@ activitiesRouter.put(
   '/:id/scores/:entityId',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(scoreSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
-      const activity = await loadActivity(req.params.id);
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
       const body = req.body as z.infer<typeof scoreSchema>;
       const remarks = body.remarks?.trim() || null;
       const target = String(req.query.target ?? '');
@@ -584,8 +599,8 @@ activitiesRouter.put(
           entityId: score.id,
           metadata: { activityId: activity.id, studentId: student.id, marks: body.marks },
         });
-        invalidateOverallIndividualCache();
-        scheduleDailyScoreRefresh(activity.activityDate);
+        invalidateOverallIndividualCache(scope.courseId);
+        scheduleDailyScoreRefresh(activity.activityDate, scope.courseId);
         res.json({ score });
         return;
       }
@@ -616,8 +631,8 @@ activitiesRouter.put(
         entityId: score.id,
         metadata: { activityId: activity.id, groupId: group.id, marks: body.marks },
       });
-      invalidateOverallIndividualCache();
-      scheduleDailyScoreRefresh(activity.activityDate);
+      invalidateOverallIndividualCache(scope.courseId);
+      scheduleDailyScoreRefresh(activity.activityDate, scope.courseId);
       res.json({ score });
     } catch (err) {
       next(err);
@@ -625,9 +640,9 @@ activitiesRouter.put(
   },
 );
 
-activitiesRouter.delete('/:id/scores/:entityId', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.delete('/:id/scores/:entityId', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const activity = await loadActivity(req.params.id);
+    const activity = await loadActivity(req.params.id, scopeQuery(req));
     if (activityHasIndividual(activity.type)) {
       await prisma.individualActivityScore.deleteMany({
         where: { activityId: activity.id, studentId: req.params.entityId },
@@ -638,7 +653,7 @@ activitiesRouter.delete('/:id/scores/:entityId', requireAuth, requireAdmin, asyn
         where: { activityId: activity.id, groupId: req.params.entityId },
       });
     }
-    invalidateOverallIndividualCache();
+    invalidateOverallIndividualCache(scopeQuery(req).courseId);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -875,9 +890,9 @@ async function writeTemplate(activity: Awaited<ReturnType<typeof loadActivity>>,
   return workbook;
 }
 
-activitiesRouter.get('/:id/template.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.get('/:id/template.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const activity = await loadActivity(req.params.id);
+    const activity = await loadActivity(req.params.id, scopeQuery(req));
     const workbook = await writeTemplate(activity, 'xlsx');
     const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
     res.setHeader(
@@ -895,9 +910,9 @@ activitiesRouter.get('/:id/template.xlsx', requireAuth, requireAdmin, async (req
   }
 });
 
-activitiesRouter.get('/:id/template.csv', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.get('/:id/template.csv', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const activity = await loadActivity(req.params.id);
+    const activity = await loadActivity(req.params.id, scopeQuery(req));
     const workbook = await writeTemplate(activity, 'csv');
     const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -913,11 +928,12 @@ activitiesRouter.post(
   '/:id/import/validate',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   importUpload.single('file'),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
       if (!req.file) throw new AppError(400, 'File is required');
-      const activity = await loadActivity(req.params.id);
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
       const parsed = await parseScoreImportFile(req.file, activity.type);
       if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');
       const { valid, errors } = await validateImportRows(activity, parsed);
@@ -943,10 +959,12 @@ activitiesRouter.post(
   '/:id/import/commit',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(commitSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const activity = await loadActivity(req.params.id);
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
       const body = req.body as z.infer<typeof commitSchema>;
       const entityIds = body.rows.map((r) => r.entityId);
       if (new Set(entityIds).size !== entityIds.length) {
@@ -1024,7 +1042,7 @@ activitiesRouter.post(
         }
       });
 
-      invalidateOverallIndividualCache();
+      invalidateOverallIndividualCache(scopeQuery(req).courseId);
       res.json({ created, updated, errors: 0 });
     } catch (err) {
       next(err);
@@ -1032,9 +1050,9 @@ activitiesRouter.post(
   },
 );
 
-activitiesRouter.get('/:id/export', requireAuth, requireAdmin, async (req, res, next) => {
+activitiesRouter.get('/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const activity = await loadActivity(req.params.id);
+    const activity = await loadActivity(req.params.id, scopeQuery(req));
     const format = String(req.query.format ?? 'xlsx');
     if (format !== 'xlsx' && format !== 'csv') {
       throw new AppError(400, 'Format must be xlsx or csv');

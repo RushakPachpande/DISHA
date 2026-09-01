@@ -156,7 +156,7 @@ export function StudentsPage() {
     errors: string[];
   } | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const columnConfig = useColumnConfig('pgdm.admin.columns.students', STUDENT_COLUMNS, STUDENT_COLUMN_DEFAULTS);
+  const columnConfig = useColumnConfig('disha.admin.columns.students', STUDENT_COLUMNS, STUDENT_COLUMN_DEFAULTS);
   const col = columnConfig.isVisible;
 
   useEffect(() => {

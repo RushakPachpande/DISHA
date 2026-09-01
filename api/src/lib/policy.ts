@@ -53,8 +53,8 @@ export function resolvePolicyPublicUrl(settings: AppSettings) {
   return `/api/public/policies/${encodeURIComponent(filename)}`;
 }
 
-export async function publicRegistrationPolicy() {
-  const settings = await getSettings();
+export async function publicRegistrationPolicy(courseId: string) {
+  const settings = await getSettings(courseId);
   return {
     enabled: settings.registrationPolicyEnabled,
     label: settings.registrationPolicyLabel,

@@ -14,6 +14,15 @@ import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeI
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import {
+  assertCourseResource,
+  contentWhere,
+  requireProgramScope,
+  resolveStudentProgramScope,
+  scopeQuery,
+  type ProgramScope,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
+import {
   commitReflectionPointsRows,
   parseReflectionPointsFile,
   validateReflectionPointsRows,
@@ -135,10 +144,18 @@ async function markCompleteIfReady(submissionId: string, reflectionId: string) {
   });
   const reflection = await prisma.reflection.findUnique({
     where: { id: reflectionId },
-    select: { scheduledDate: true },
+    select: { scheduledDate: true, courseId: true },
   });
-  scheduleDailyScoreRefresh(reflection?.scheduledDate);
+  scheduleDailyScoreRefresh(reflection?.scheduledDate, reflection?.courseId ?? '');
   return true;
+}
+
+async function loadReflection(id: string, scope: ProgramScope) {
+  const reflection = await prisma.reflection.findFirst({
+    where: { id, ...contentWhere(scope) },
+  });
+  if (!reflection) throw new AppError(404, 'Reflection not found');
+  return reflection;
 }
 
 function answerTextByQuestionId(answers: { questionId: string; text: string }[]) {
@@ -183,8 +200,9 @@ export const reflectionsRouter = Router();
 reflectionsRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const studentId = req.auth!.sub;
+    const scope = await resolveStudentProgramScope(studentId);
     const rows = await prisma.reflection.findMany({
-      where: { status: { in: ['published', 'closed'] } },
+      where: { ...contentWhere(scope), status: { in: ['published', 'closed'] } },
       include: {
         questions: { select: { id: true } },
         submissions: { where: { studentId }, take: 1, select: { id: true, submittedAt: true, completedAt: true } },
@@ -214,9 +232,11 @@ reflectionsRouter.get('/active', requireAuth, requireStudent, async (req: Authed
   }
 });
 
-reflectionsRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) => {
+reflectionsRouter.get('/', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const reflections = await prisma.reflection.findMany({
+      where: contentWhere(scope),
       include: {
         _count: {
           select: {
@@ -233,13 +253,15 @@ reflectionsRouter.get('/', requireAuth, requireAdmin, async (_req, res, next) =>
   }
 });
 
-reflectionsRouter.post('/', requireAuth, requireAdmin, validateBody(reflectionSchema), async (req, res, next) => {
+reflectionsRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(reflectionSchema), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const body = req.body as z.infer<typeof reflectionSchema>;
     const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
     assertWindow(ymd, startsAt, endsAt);
     const reflection = await prisma.reflection.create({
       data: {
+        courseId: scope.courseId,
         title: body.title,
         scheduledDate: date,
         startsAt,
@@ -259,8 +281,10 @@ reflectionsRouter.get(
   '/admin/:id/responses',
   requireAuth,
   requireAdmin,
-  async (req, res, next) => {
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
     try {
+      await loadReflection(req.params.id, scopeQuery(req));
       const reflection = await prisma.reflection.findUnique({
         where: { id: req.params.id },
         include: {
@@ -302,14 +326,16 @@ reflectionsRouter.patch(
   '/admin/:id/submissions/:submissionId/points',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(submissionPointsSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const reflection = await prisma.reflection.findUnique({
-        where: { id: req.params.id },
-        select: { id: true, maxPoints: true, scheduledDate: true },
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
+      const reflectionMeta = await prisma.reflection.findUnique({
+        where: { id: reflection.id },
+        select: { id: true, maxPoints: true, scheduledDate: true, courseId: true },
       });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      if (!reflectionMeta) throw new AppError(404, 'Reflection not found');
 
       const submission = await prisma.reflectionSubmission.findFirst({
         where: {
@@ -322,15 +348,15 @@ reflectionsRouter.patch(
       if (!submission) throw new AppError(404, 'Completed submission not found');
 
       const body = req.body as z.infer<typeof submissionPointsSchema>;
-      if (body.points != null && body.points > reflection.maxPoints) {
-        throw new AppError(400, `Points cannot exceed maximum ${reflection.maxPoints}`);
+      if (body.points != null && body.points > reflectionMeta.maxPoints) {
+        throw new AppError(400, `Points cannot exceed maximum ${reflectionMeta.maxPoints}`);
       }
 
       const updated = await prisma.reflectionSubmission.update({
         where: { id: submission.id },
         data: { points: body.points },
       });
-      scheduleDailyScoreRefresh(reflection.scheduledDate);
+      scheduleDailyScoreRefresh(reflectionMeta.scheduledDate, reflectionMeta.courseId!);
       res.json({ submission: updated });
     } catch (err) {
       next(err);
@@ -342,9 +368,11 @@ reflectionsRouter.patch(
   '/admin/:id/answers/:answerId/review',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(reviewSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
+      await loadReflection(req.params.id, scopeQuery(req));
       const answer = await prisma.reflectionAnswer.findFirst({
         where: { id: req.params.answerId, submission: { reflectionId: req.params.id } },
       });
@@ -372,14 +400,11 @@ reflectionsRouter.post(
   '/admin/:id/reviews/bulk',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(bulkReviewSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const reflection = await prisma.reflection.findUnique({
-        where: { id: req.params.id },
-        select: { id: true },
-      });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof bulkReviewSchema>;
       const result = await prisma.reflectionAnswer.updateMany({
         where: {
@@ -398,8 +423,9 @@ reflectionsRouter.post(
   },
 );
 
-reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req, res, next) => {
+reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    await loadReflection(req.params.id, scopeQuery(req));
     const reflection = await prisma.reflection.findUnique({
       where: { id: req.params.id },
       include: {
@@ -445,10 +471,11 @@ reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req
   }
 });
 
-reflectionsRouter.get('/admin/:id/points/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
+reflectionsRouter.get('/admin/:id/points/sample.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scoped = await loadReflection(req.params.id, scopeQuery(req));
     const reflection = await prisma.reflection.findUnique({
-      where: { id: req.params.id },
+      where: { id: scoped.id },
       select: { title: true, maxPoints: true },
     });
     if (!reflection) throw new AppError(404, 'Reflection not found');
@@ -470,10 +497,12 @@ reflectionsRouter.post(
   '/admin/:id/points/import/validate',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   importUpload.single('file'),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
       if (!req.file) throw new AppError(400, 'File is required');
+      await loadReflection(req.params.id, scopeQuery(req));
       const parsed = await parseReflectionPointsFile(req.file);
       if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');
       const { valid, errors, reflection } = await validateReflectionPointsRows(req.params.id, parsed);
@@ -498,17 +527,19 @@ reflectionsRouter.post(
   '/admin/:id/points/import/commit',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(pointsImportCommitSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const reflection = await prisma.reflection.findUnique({
-        where: { id: req.params.id },
-        select: { id: true, scheduledDate: true },
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
+      const reflectionMeta = await prisma.reflection.findUnique({
+        where: { id: reflection.id },
+        select: { id: true, scheduledDate: true, courseId: true },
       });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      if (!reflectionMeta) throw new AppError(404, 'Reflection not found');
       const body = req.body as z.infer<typeof pointsImportCommitSchema>;
-      const updated = await commitReflectionPointsRows(reflection.id, body.rows);
-      scheduleDailyScoreRefresh(reflection.scheduledDate);
+      const updated = await commitReflectionPointsRows(reflectionMeta.id, body.rows);
+      scheduleDailyScoreRefresh(reflectionMeta.scheduledDate, reflectionMeta.courseId!);
       res.json({ updated });
     } catch (err) {
       next(err);
@@ -583,11 +614,12 @@ reflectionsRouter.patch(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(reflectionSchema.partial()),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const existing = await prisma.reflection.findUnique({
-        where: { id: req.params.id },
+      const existing = await prisma.reflection.findFirst({
+        where: { id: req.params.id, ...contentWhere(scopeQuery(req)) },
         include: { questions: true, _count: { select: { questions: true } } },
       });
       if (!existing) throw new AppError(404, 'Reflection not found');
@@ -651,17 +683,18 @@ reflectionsRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Reflection id is required');
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
-      const reflection = await prisma.reflection.findUnique({
-        where: { id },
-        include: { _count: { select: { questions: true, submissions: true } } },
-      });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const reflection = await loadReflection(id, scopeQuery(req));
+      const [questionCount, submissionCount] = await Promise.all([
+        prisma.reflectionQuestion.count({ where: { reflectionId: id } }),
+        prisma.reflectionSubmission.count({ where: { reflectionId: id } }),
+      ]);
       await writeAudit({
         actorId: req.auth!.sub,
         actorRole: 'admin',
@@ -671,8 +704,8 @@ reflectionsRouter.delete(
         metadata: {
           title: reflection.title,
           status: reflection.status,
-          questionCount: reflection._count.questions,
-          submissionCount: reflection._count.submissions,
+          questionCount,
+          submissionCount,
         },
       });
       await prisma.reflection.delete({ where: { id } });
@@ -687,11 +720,11 @@ reflectionsRouter.post(
   '/:id/questions',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(questionSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof questionSchema>;
       const count = await prisma.reflectionQuestion.count({ where: { reflectionId: reflection.id } });
       const question = await prisma.reflectionQuestion.create({

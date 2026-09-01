@@ -16,6 +16,10 @@ import {
 } from './leaderboard-math.js';
 import { LEADERBOARD_ATTEMPT_STATUSES } from './resolve-quiz.js';
 
+function courseFilter(courseId?: string) {
+  return courseId ? { courseId } : {};
+}
+
 export {
   ALL_QUIZZES_ID,
   assignRanks,
@@ -98,8 +102,10 @@ function attemptScore(
   return score;
 }
 
-export async function publishedQuizCount() {
-  return prisma.quiz.count({ where: { status: { in: ['published', 'closed'] } } });
+export async function publishedQuizCount(courseId: string) {
+  return prisma.quiz.count({
+    where: { courseId, status: { in: ['published', 'closed'] } },
+  });
 }
 
 function quizQuestionMax(questions: { marks: number }[]) {
@@ -124,10 +130,11 @@ export async function latestDailyUpdateForQuizzes(quizIds: string[]) {
   return latest?.submittedAt ?? latest?.updatedAt ?? null;
 }
 
-export async function publishedQuizzesOnDay(ymd = istYmd()) {
+export async function publishedQuizzesOnDay(ymd = istYmd(), courseId: string) {
   const { start, end } = ymdDayBounds(ymd);
   return prisma.quiz.findMany({
     where: {
+      courseId,
       status: { in: ['published', 'closed'] },
       scheduledDate: { gte: start, lt: end },
     },
@@ -206,14 +213,14 @@ function dailyIndividualFromAttempts(
   return assignRanks(rows);
 }
 
-async function dailyAttemptsForQuizIds(quizIds: string[]) {
+async function dailyAttemptsForQuizIds(quizIds: string[], courseId?: string) {
   if (quizIds.length === 0) return [];
   return prisma.quizAttempt.findMany({
     where: {
       quizId: { in: quizIds },
       isAuthoritative: true,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
-      student: { isActive: true, isGhost: false },
+      student: { isActive: true, isGhost: false, ...courseFilter(courseId) },
     },
     include: attemptInclude,
   });
@@ -222,17 +229,23 @@ async function dailyAttemptsForQuizIds(quizIds: string[]) {
 export async function dailyIndividual(quizId: string) {
   const quiz = await prisma.quiz.findUnique({
     where: { id: quizId },
-    select: { questions: { where: { active: true }, select: { marks: true } } },
+    select: {
+      courseId: true,
+      questions: { where: { active: true }, select: { marks: true } },
+    },
   });
   const total = quiz ? quizQuestionMax(quiz.questions) : 0;
-  const attempts = await dailyAttemptsForQuizIds([quizId]);
+  const attempts = await dailyAttemptsForQuizIds([quizId], quiz?.courseId ?? undefined);
   return dailyIndividualFromAttempts(attempts, total);
 }
 
-export async function dailyIndividualAll(ymd = istYmd()) {
-  const quizzes = await publishedQuizzesOnDay(ymd);
+export async function dailyIndividualAll(courseId: string, ymd = istYmd()) {
+  const quizzes = await publishedQuizzesOnDay(ymd, courseId);
   const total = quizzes.reduce((sum, q) => sum + quizQuestionMax(q.questions), 0);
-  const attempts = await dailyAttemptsForQuizIds(quizzes.map((q) => q.id));
+  const attempts = await dailyAttemptsForQuizIds(
+    quizzes.map((q) => q.id),
+    courseId,
+  );
   return {
     quizzes,
     rows: dailyIndividualFromAttempts(attempts, total),
@@ -242,10 +255,11 @@ export async function dailyIndividualAll(ymd = istYmd()) {
 async function dailyGroupFromIndividuals(
   individuals: Awaited<ReturnType<typeof dailyIndividual>>,
   perMemberQuizMax: number,
+  courseId: string,
 ) {
   const groups = await prisma.group.findMany({
-    where: { active: true },
-    include: { _count: { select: { students: { where: { isActive: true, isGhost: false } } } } },
+    where: { active: true, courseId },
+    include: { _count: { select: { students: { where: { isActive: true, isGhost: false, courseId } } } } },
   });
   const totals = groups
     .map((g) => {
@@ -273,39 +287,45 @@ export async function dailyGroup(quizId: string) {
   const quiz = await prisma.quiz.findUnique({
     where: { id: quizId },
     select: {
+      courseId: true,
       countsForGroupLeaderboard: true,
       questions: { where: { active: true }, select: { marks: true } },
     },
   });
-  if (quiz && !quiz.countsForGroupLeaderboard) return [];
+  if (!quiz?.courseId) return [];
+  if (!quiz.countsForGroupLeaderboard) return [];
   const individuals = await dailyIndividual(quizId);
-  const quizMax = quiz ? quizQuestionMax(quiz.questions) : 0;
-  return dailyGroupFromIndividuals(individuals, quizMax);
+  const quizMax = quizQuestionMax(quiz.questions);
+  return dailyGroupFromIndividuals(individuals, quizMax, quiz.courseId);
 }
 
-export async function dailyGroupAll(ymd = istYmd()) {
-  const quizzes = await publishedQuizzesOnDay(ymd);
+export async function dailyGroupAll(courseId: string, ymd = istYmd()) {
+  const quizzes = await publishedQuizzesOnDay(ymd, courseId);
   const groupQuizzes = quizzes.filter((q) => q.countsForGroupLeaderboard);
   if (groupQuizzes.length === 0) return { quizzes, rows: [] as Awaited<ReturnType<typeof dailyGroup>> };
   const perMemberQuizMax = groupQuizzes.reduce((sum, q) => sum + quizQuestionMax(q.questions), 0);
-  const attempts = await dailyAttemptsForQuizIds(groupQuizzes.map((q) => q.id));
+  const attempts = await dailyAttemptsForQuizIds(
+    groupQuizzes.map((q) => q.id),
+    courseId,
+  );
   const individuals = dailyIndividualFromAttempts(attempts, perMemberQuizMax);
-  const rows = await dailyGroupFromIndividuals(individuals, perMemberQuizMax);
+  const rows = await dailyGroupFromIndividuals(individuals, perMemberQuizMax, courseId);
   return { quizzes, rows };
 }
 
 const OVERALL_TTL_MS = 30_000;
-let overallIndividualCache: {
-  at: number;
-  rows: Awaited<ReturnType<typeof computeOverallIndividual>>;
-} | null = null;
+const overallIndividualCaches = new Map<
+  string,
+  { at: number; rows: Awaited<ReturnType<typeof computeOverallIndividual>> }
+>();
 
-export function invalidateOverallIndividualCache() {
-  overallIndividualCache = null;
+export function invalidateOverallIndividualCache(courseId?: string) {
+  if (courseId) overallIndividualCaches.delete(courseId);
+  else overallIndividualCaches.clear();
 }
 
-export async function overallBoardsToday(groupId?: string) {
-  return overallBoardsAsOf(overallAsOfEndOfDay(istYmd(), groupId));
+export async function overallBoardsToday(courseId: string, groupId?: string) {
+  return overallBoardsAsOf(overallAsOfEndOfDay(istYmd(), courseId, groupId));
 }
 
 function eventDateFilter(asOf?: OverallAsOf) {
@@ -314,14 +334,16 @@ function eventDateFilter(asOf?: OverallAsOf) {
   return { lt: asOf.eventEnd };
 }
 
-async function computeOverallIndividual(asOf?: OverallAsOf) {
+async function computeOverallIndividual(asOf: OverallAsOf) {
   const studentWhere = {
     isActive: true,
     isGhost: false,
-    ...(asOf?.groupId ? { groupId: asOf.groupId } : {}),
-    ...(asOf ? { createdAt: { lt: asOf.studentCreatedBefore } } : {}),
+    courseId: asOf.courseId,
+    ...(asOf.groupId ? { groupId: asOf.groupId } : {}),
+    createdAt: { lt: asOf.studentCreatedBefore },
   };
   const eventDate = eventDateFilter(asOf);
+  const courseFilter = { courseId: asOf.courseId };
 
   const [students, attempts, activityScores, reflectionSubmissions] = await Promise.all([
     prisma.student.findMany({
@@ -333,10 +355,11 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
         isAuthoritative: true,
         status: { in: [...submittedStatuses] },
         quiz: {
+          ...courseFilter,
           status: { in: ['published', 'closed'] },
           ...(eventDate ? { scheduledDate: eventDate } : {}),
         },
-        student: { isGhost: false },
+        student: { isGhost: false, courseId: asOf.courseId },
       },
       select: {
         studentId: true,
@@ -348,11 +371,12 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
     prisma.individualActivityScore.findMany({
       where: {
         activity: {
+          ...courseFilter,
           type: { in: ['individual', 'both'] },
           countsForLeaderboard: true,
           ...(eventDate ? { activityDate: eventDate } : {}),
         },
-        student: { isActive: true, isGhost: false },
+        student: { isActive: true, isGhost: false, courseId: asOf.courseId },
       },
       select: { studentId: true, marks: true, updatedAt: true },
     }),
@@ -361,10 +385,11 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
         completedAt: { not: null },
         points: { not: null },
         reflection: {
+          ...courseFilter,
           status: { in: ['published', 'closed'] },
           ...(eventDate ? { scheduledDate: eventDate } : {}),
         },
-        student: { isActive: true, isGhost: false },
+        student: { isActive: true, isGhost: false, courseId: asOf.courseId },
       },
       select: { studentId: true, points: true, submittedAt: true },
     }),
@@ -441,16 +466,18 @@ async function computeOverallIndividual(asOf?: OverallAsOf) {
   return assignRanks(rows);
 }
 
-export async function overallIndividual() {
-  if (overallIndividualCache && Date.now() - overallIndividualCache.at < OVERALL_TTL_MS) {
-    return overallIndividualCache.rows;
+export async function overallIndividual(courseId: string) {
+  const cached = overallIndividualCaches.get(courseId);
+  if (cached && Date.now() - cached.at < OVERALL_TTL_MS) {
+    return cached.rows;
   }
-  const rows = await computeOverallIndividual();
-  overallIndividualCache = { at: Date.now(), rows };
+  const rows = await computeOverallIndividual(overallAsOfEndOfDay(istYmd(), courseId));
+  overallIndividualCaches.set(courseId, { at: Date.now(), rows });
   return rows;
 }
 
 export async function overallIndividualAsOf(asOf: OverallAsOf) {
+  if (!asOf.courseId) throw new Error('courseId is required for overallIndividualAsOf');
   return computeOverallIndividual(asOf);
 }
 
@@ -459,18 +486,28 @@ async function computeOverallGroup(
   asOf?: OverallAsOf,
 ) {
   const eventDate = eventDateFilter(asOf);
+  const courseId = asOf?.courseId;
   const [groups, groupActivityScores] = await Promise.all([
     prisma.group.findMany({
-      where: { active: true, ...(asOf?.groupId ? { id: asOf.groupId } : {}) },
+      where: {
+        active: true,
+        ...(courseId ? { courseId } : {}),
+        ...(asOf?.groupId ? { id: asOf.groupId } : {}),
+      },
     }),
     prisma.groupActivityScore.findMany({
       where: {
         activity: {
+          ...(courseId ? { courseId } : {}),
           type: { in: ['group', 'both'] },
           countsForLeaderboard: true,
           ...(eventDate ? { activityDate: eventDate } : {}),
         },
-        group: { active: true, ...(asOf?.groupId ? { id: asOf.groupId } : {}) },
+        group: {
+          active: true,
+          ...(courseId ? { courseId } : {}),
+          ...(asOf?.groupId ? { id: asOf.groupId } : {}),
+        },
       },
       select: { groupId: true, marks: true, updatedAt: true },
     }),
@@ -519,8 +556,9 @@ async function computeOverallGroup(
   return assignRanks(totals);
 }
 
-export async function overallGroup() {
-  return computeOverallGroup(await overallIndividual());
+export async function overallGroup(courseId: string) {
+  const asOf = overallAsOfEndOfDay(istYmd(), courseId);
+  return computeOverallGroup(await overallIndividual(courseId), asOf);
 }
 
 export async function overallGroupAsOf(asOf: OverallAsOf) {
@@ -548,16 +586,25 @@ function activityAppliesToGroup(groupIds: string[], groupId: string | null) {
 
 async function loadAsOfMaxima(asOf: OverallAsOf): Promise<AsOfMaxima> {
   const eventDate = eventDateFilter(asOf);
+  const courseFilter = asOf.courseId ? { courseId: asOf.courseId } : {};
   const [quizzes, activities] = await Promise.all([
     prisma.quiz.findMany({
-      where: { status: { in: ['published', 'closed'] }, ...(eventDate ? { scheduledDate: eventDate } : {}) },
+      where: {
+        ...courseFilter,
+        status: { in: ['published', 'closed'] },
+        ...(eventDate ? { scheduledDate: eventDate } : {}),
+      },
       select: {
         countsForGroupLeaderboard: true,
         questions: { where: { active: true }, select: { marks: true } },
       },
     }),
     prisma.activity.findMany({
-      where: { countsForLeaderboard: true, ...(eventDate ? { activityDate: eventDate } : {}) },
+      where: {
+        ...courseFilter,
+        countsForLeaderboard: true,
+        ...(eventDate ? { activityDate: eventDate } : {}),
+      },
       select: {
         type: true,
         maxMarks: true,
@@ -605,6 +652,7 @@ function groupMaxTotal(groupId: string, members: number, maxima: AsOfMaxima) {
 }
 
 export async function overallBoardsAsOf(asOf: OverallAsOf) {
+  if (!asOf.courseId) throw new Error('courseId is required for overallBoardsAsOf');
   const [individuals, maxima] = await Promise.all([
     overallIndividualAsOf(asOf),
     loadAsOfMaxima(asOf),

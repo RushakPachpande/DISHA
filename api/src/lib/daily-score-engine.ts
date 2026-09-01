@@ -265,48 +265,61 @@ function ymdsInclusive(from: string, to: string) {
   return days;
 }
 
-async function loadDaySource(ymd: string) {
+async function loadDaySource(ymd: string, courseId: string) {
   const bounds = inclusiveDbBounds(ymd, ymd);
+  const studentScope = { ...realActiveStudentWhere, courseId };
   const [groups, quizzes, sessions, reflections, activities] = await Promise.all([
     prisma.group.findMany({
-      where: { active: true },
+      where: { active: true, courseId },
       select: {
         id: true,
         code: true,
         name: true,
         mentor: { select: { name: true } },
         students: {
-          where: realActiveStudentWhere,
+          where: studentScope,
           select: { id: true, fullName: true, firstName: true, lastName: true },
         },
       },
       orderBy: { name: 'asc' },
     }),
     prisma.quiz.findMany({
-      where: { scheduledDate: { gte: bounds.start, lt: bounds.end }, status: { in: ['published', 'closed'] } },
+      where: {
+        courseId,
+        scheduledDate: { gte: bounds.start, lt: bounds.end },
+        status: { in: ['published', 'closed'] },
+      },
       select: { id: true },
     }),
     prisma.attendanceSession.findMany({
-      where: { date: { gte: bounds.start, lt: bounds.end } },
+      where: { courseId, date: { gte: bounds.start, lt: bounds.end } },
       select: {
         records: {
-          where: { status: 'present', student: realActiveStudentWhere },
+          where: { status: 'present', student: studentScope },
           select: { studentId: true },
         },
       },
     }),
     prisma.reflection.findMany({
-      where: { scheduledDate: { gte: bounds.start, lt: bounds.end }, status: { in: ['published', 'closed'] } },
+      where: {
+        courseId,
+        scheduledDate: { gte: bounds.start, lt: bounds.end },
+        status: { in: ['published', 'closed'] },
+      },
       select: {
         maxPoints: true,
         submissions: {
-          where: { student: realActiveStudentWhere },
+          where: { student: studentScope },
           select: { studentId: true, points: true, completedAt: true },
         },
       },
     }),
     prisma.activity.findMany({
-      where: { activityDate: { gte: bounds.start, lt: bounds.end }, status: { not: 'draft' } },
+      where: {
+        courseId,
+        activityDate: { gte: bounds.start, lt: bounds.end },
+        status: { not: 'draft' },
+      },
       select: {
         type: true,
         maxMarks: true,
@@ -328,7 +341,7 @@ async function loadDaySource(ymd: string) {
             quizId: { in: quizIds },
             isAuthoritative: true,
             status: { in: ['submitted', 'auto_submitted'] },
-            student: realActiveStudentWhere,
+            student: studentScope,
           },
           select: { quizId: true, studentId: true, score: true, maxScore: true },
         });
@@ -379,8 +392,8 @@ async function loadDaySource(ymd: string) {
   };
 }
 
-export async function upsertDailyScoresForDate(ymd: string) {
-  const src = await loadDaySource(ymd);
+export async function upsertDailyScoresForDate(ymd: string, courseId: string) {
+  const src = await loadDaySource(ymd, courseId);
   const date = istDateOnly(ymd);
   const today = istYmd();
   const prepared = src.groups.map((group) => {
@@ -545,7 +558,7 @@ export async function upsertDailyScoresForDate(ymd: string) {
   });
 }
 
-export function scheduleDailyScoreRefresh(ymd: string | Date | null | undefined) {
+export function scheduleDailyScoreRefresh(ymd: string | Date | null | undefined, courseId: string) {
   const key =
     typeof ymd === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ymd)
       ? ymd
@@ -553,32 +566,44 @@ export function scheduleDailyScoreRefresh(ymd: string | Date | null | undefined)
         ? ymdFromDate(ymd)
         : null;
   if (!key) return;
-  void upsertDailyScoresForDate(key).catch((err) => {
+  void upsertDailyScoresForDate(key, courseId).catch((err) => {
     console.error('daily score refresh failed', key, err);
   });
 }
 
-export async function listReportableYmds(untilYmd: string) {
-  const window = await loadProgramWindow();
+export async function listReportableYmds(untilYmd: string, courseId: string) {
+  const window = await loadProgramWindow(courseId);
   const from = window.start ?? shiftYmd(untilYmd, -120);
   const to = [untilYmd, window.end ?? untilYmd].sort()[0]!;
   if (from > to) return [];
   const bounds = inclusiveDbBounds(from, to);
   const [sessions, quizzes, reflections, activities] = await Promise.all([
     prisma.attendanceSession.findMany({
-      where: { date: { gte: bounds.start, lt: bounds.end } },
+      where: { courseId, date: { gte: bounds.start, lt: bounds.end } },
       select: { date: true },
     }),
     prisma.quiz.findMany({
-      where: { scheduledDate: { gte: bounds.start, lt: bounds.end }, status: { in: ['published', 'closed'] } },
+      where: {
+        courseId,
+        scheduledDate: { gte: bounds.start, lt: bounds.end },
+        status: { in: ['published', 'closed'] },
+      },
       select: { scheduledDate: true },
     }),
     prisma.reflection.findMany({
-      where: { scheduledDate: { gte: bounds.start, lt: bounds.end }, status: { in: ['published', 'closed'] } },
+      where: {
+        courseId,
+        scheduledDate: { gte: bounds.start, lt: bounds.end },
+        status: { in: ['published', 'closed'] },
+      },
       select: { scheduledDate: true },
     }),
     prisma.activity.findMany({
-      where: { activityDate: { gte: bounds.start, lt: bounds.end }, status: { not: 'draft' } },
+      where: {
+        courseId,
+        activityDate: { gte: bounds.start, lt: bounds.end },
+        status: { not: 'draft' },
+      },
       select: { activityDate: true },
     }),
   ]);
@@ -590,9 +615,9 @@ export async function listReportableYmds(untilYmd: string) {
   return [...days].filter((ymd) => ymd >= from && ymd <= to).sort((a, b) => (a < b ? 1 : -1));
 }
 
-export async function ensureDailyScoresForDates(ymds: string[]) {
+export async function ensureDailyScoresForDates(ymds: string[], courseId: string) {
   for (const ymd of ymds) {
-    await upsertDailyScoresForDate(ymd);
+    await upsertDailyScoresForDate(ymd, courseId);
   }
 }
 
@@ -621,15 +646,15 @@ function toGroupRow(row: PersistedGroupRow): GroupMatrixRow {
   };
 }
 
-export async function loadGroupMatrix(page = 1): Promise<GroupMatrixPayload> {
+export async function loadGroupMatrix(page = 1, courseId: string): Promise<GroupMatrixPayload> {
   const yesterday = shiftYmd(istYmd(), -1);
-  const reportable = await listReportableYmds(yesterday);
+  const reportable = await listReportableYmds(yesterday, courseId);
   const sliced = sliceReportableDays(reportable, page, 3);
-  await ensureDailyScoresForDates(sliced.ymds);
+  await ensureDailyScoresForDates(sliced.ymds, courseId);
   const days: GroupMatrixDay[] = [];
   for (const ymd of sliced.ymds) {
     const rows = await prisma.groupDailyPerformance.findMany({
-      where: { date: istDateOnly(ymd) },
+      where: { date: istDateOnly(ymd), group: { courseId } },
       include: { group: { select: { name: true, code: true, mentor: { select: { name: true } } } } },
     });
     const ranked = [...rows].sort(
@@ -654,16 +679,20 @@ export async function loadGroupMatrix(page = 1): Promise<GroupMatrixPayload> {
   };
 }
 
-export async function loadGroupMatrixDetail(groupId: string, dateYmd?: string): Promise<GroupDetailPayload> {
-  const group = await prisma.group.findUnique({
-    where: { id: groupId },
+export async function loadGroupMatrixDetail(
+  groupId: string,
+  courseId: string,
+  dateYmd?: string,
+): Promise<GroupDetailPayload> {
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, courseId },
     select: { id: true, name: true, code: true, mentor: { select: { name: true } } },
   });
   if (!group) throw new AppError(404, 'Group not found');
-  const tabs = await listReportableYmds(istYmd());
+  const tabs = await listReportableYmds(istYmd(), courseId);
   const ymd = dateYmd && tabs.includes(dateYmd) ? dateYmd : tabs[0];
   if (!ymd) throw new AppError(404, 'No reportable days yet');
-  await upsertDailyScoresForDate(ymd);
+  await upsertDailyScoresForDate(ymd, courseId);
   const groupRow = await prisma.groupDailyPerformance.findUnique({
     where: { groupId_date: { groupId, date: istDateOnly(ymd) } },
     include: { group: { select: { name: true, code: true, mentor: { select: { name: true } } } } },
@@ -721,13 +750,13 @@ export async function loadGroupMatrixDetail(groupId: string, dateYmd?: string): 
   };
 }
 
-export async function groupMatrixExportRows() {
-  const days = await listReportableYmds(shiftYmd(istYmd(), -1));
-  await ensureDailyScoresForDates(days);
+export async function groupMatrixExportRows(courseId: string) {
+  const days = await listReportableYmds(shiftYmd(istYmd(), -1), courseId);
+  await ensureDailyScoresForDates(days, courseId);
   const rows: Record<string, unknown>[] = [];
   for (const ymd of [...days].reverse()) {
     const payload = await prisma.groupDailyPerformance.findMany({
-      where: { date: istDateOnly(ymd) },
+      where: { date: istDateOnly(ymd), group: { courseId } },
       include: { group: { select: { name: true, code: true, mentor: { select: { name: true } } } } },
       orderBy: [{ rank: 'asc' }, { group: { name: 'asc' } }],
     });
@@ -751,8 +780,8 @@ export async function groupMatrixExportRows() {
   return rows;
 }
 
-export async function groupMatrixDetailExportRows(groupId: string, dateYmd: string) {
-  const detail = await loadGroupMatrixDetail(groupId, dateYmd);
+export async function groupMatrixDetailExportRows(groupId: string, dateYmd: string, courseId: string) {
+  const detail = await loadGroupMatrixDetail(groupId, courseId, dateYmd);
   return detail.students.map((student) => ({
     Date: detail.displayDate,
     Group: detail.groupName,
@@ -773,10 +802,13 @@ export async function groupMatrixDetailExportRows(groupId: string, dateYmd: stri
   }));
 }
 
-export async function heatmapStoreRows(from: string, to: string) {
-  await ensureDailyScoresForDates(ymdsInclusive(from, to));
+export async function heatmapStoreRows(from: string, to: string, courseId: string) {
+  await ensureDailyScoresForDates(ymdsInclusive(from, to), courseId);
   return prisma.groupDailyPerformance.findMany({
-    where: { date: { gte: istDateOnly(from), lt: istDateOnly(shiftYmd(to, 1)) } },
+    where: {
+      date: { gte: istDateOnly(from), lt: istDateOnly(shiftYmd(to, 1)) },
+      group: { courseId },
+    },
     include: { group: { select: { id: true, name: true } } },
   });
 }

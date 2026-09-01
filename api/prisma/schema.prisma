@@ -131,6 +131,7 @@ model Student {
   fullName               String?   @map("full_name")
   specializationId       String?   @map("specialization_id")
   collegeId              String?   @map("college_id")
+  courseId               String?   @map("course_id")
   groupId                String?   @map("group_id")
   groupSelectionLocked   Boolean   @default(false) @map("group_selection_locked")
   groupSelectedAt        DateTime? @map("group_selected_at")
@@ -153,6 +154,7 @@ model Student {
 
   specialization   Specialization?    @relation(fields: [specializationId], references: [id])
   college          College?           @relation(fields: [collegeId], references: [id])
+  course           Course?            @relation(fields: [courseId], references: [id])
   group            Group?             @relation(fields: [groupId], references: [id])
   authSessions     AuthSession[]
   attendanceRecords AttendanceRecord[]
@@ -166,6 +168,7 @@ model Student {
   @@index([groupId])
   @@index([specializationId])
   @@index([collegeId])
+  @@index([courseId])
   @@index([isGhost])
   @@map("students")
 }
@@ -199,13 +202,17 @@ model AuthSession {
 
 model Specialization {
   id        String    @id @default(uuid())
-  name      String    @unique
+  courseId  String?   @map("course_id")
+  name      String
   active    Boolean   @default(true)
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
 
+  course   Course?   @relation(fields: [courseId], references: [id])
   students Student[]
 
+  @@unique([courseId, name])
+  @@index([courseId])
   @@map("specializations")
 }
 
@@ -217,25 +224,70 @@ model College {
   updatedAt DateTime  @updatedAt @map("updated_at")
 
   students Student[]
+  courses  Course[]
 
   @@map("colleges")
 }
 
+model Course {
+  id        String   @id @default(uuid())
+  collegeId String   @map("college_id")
+  name      String
+  code      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  college              College               @relation(fields: [collegeId], references: [id])
+  students             Student[]
+  groups               Group[]
+  specializations      Specialization[]
+  quizzes              Quiz[]
+  activities           Activity[]
+  reflections          Reflection[]
+  assessments          Assessment[]
+  attendanceSessions   AttendanceSession[]
+  programSettings      CourseProgramSetting[]
+
+  @@unique([collegeId, code])
+  @@unique([collegeId, name])
+  @@index([collegeId])
+  @@map("courses")
+}
+
+model CourseProgramSetting {
+  courseId  String   @map("course_id")
+  key       String
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, key])
+  @@map("course_program_settings")
+}
+
 model Group {
   id        String   @id @default(uuid())
-  code      String   @unique
-  name      String   @unique
+  courseId  String?  @map("course_id")
+  code      String
+  name      String
   capacity  Int      @default(8)
   active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  course Course? @relation(fields: [courseId], references: [id])
   students Student[]
   groupActivityScores GroupActivityScore[]
   mentor AdminUser?
   activityGroups ActivityGroup[]
   dailyPerformances GroupDailyPerformance[]
 
+  @@unique([courseId, code])
+  @@unique([courseId, name])
+  @@index([courseId])
+  @@index([courseId, active])
   @@map("groups")
 }
 
@@ -262,6 +314,7 @@ model SystemSetting {
 
 model AttendanceSession {
   id           String   @id @default(uuid())
+  courseId     String?  @map("course_id")
   date         DateTime @db.Date
   name         String
   startsAt     DateTime @map("starts_at")
@@ -278,9 +331,12 @@ model AttendanceSession {
 
   records AttendanceRecord[]
   qrTokens AttendanceQrToken[]
+  course    Course? @relation(fields: [courseId], references: [id])
 
-  @@unique([date, name])
+  @@unique([courseId, date, name])
   @@index([date])
+  @@index([courseId])
+  @@index([courseId, date])
   @@map("attendance_sessions")
 }
 
@@ -324,6 +380,7 @@ model AttendanceRecord {
 
 model Quiz {
   id                           String     @id @default(uuid())
+  courseId                     String?    @map("course_id")
   name                         String
   scheduledDate                DateTime   @map("scheduled_date") @db.Date
   startsAt                     DateTime   @map("starts_at")
@@ -347,8 +404,11 @@ model Quiz {
   questions       Question[]
   attempts        QuizAttempt[]
   reattemptGrants ReattemptGrant[]
+  course          Course? @relation(fields: [courseId], references: [id])
 
   @@index([scheduledDate, status])
+  @@index([courseId])
+  @@index([courseId, scheduledDate, status])
   @@map("quizzes")
 }
 
@@ -445,6 +505,7 @@ model ReattemptGrant {
 
 model Activity {
   id                   String         @id @default(uuid())
+  courseId             String?        @map("course_id")
   name                 String
   description          String?
   type                 ActivityType
@@ -461,9 +522,12 @@ model Activity {
   individualScores IndividualActivityScore[]
   groupScores      GroupActivityScore[]
   applicableGroups ActivityGroup[]
+  course           Course? @relation(fields: [courseId], references: [id])
 
   @@index([type, status])
   @@index([activityDate])
+  @@index([courseId])
+  @@index([courseId, activityDate])
   @@map("activities")
 }
 
@@ -530,6 +594,7 @@ model GroupActivityScore {
 
 model Reflection {
   id                 String           @id @default(uuid())
+  courseId           String?          @map("course_id")
   title              String
   scheduledDate      DateTime         @map("scheduled_date") @db.Date
   startsAt           DateTime         @map("starts_at")
@@ -542,8 +607,11 @@ model Reflection {
 
   questions   ReflectionQuestion[]
   submissions ReflectionSubmission[]
+  course      Course? @relation(fields: [courseId], references: [id])
 
   @@index([scheduledDate, status])
+  @@index([courseId])
+  @@index([courseId, scheduledDate, status])
   @@map("reflections")
 }
 
@@ -679,6 +747,7 @@ model StudentDailyPerformance {
 
 model Assessment {
   id                String           @id @default(uuid())
+  courseId          String?          @map("course_id")
   name              String
   type              AssessmentType   @default(enneagram)
   scheduledDate     DateTime         @map("scheduled_date") @db.Date
@@ -694,8 +763,11 @@ model Assessment {
 
   questions AssessmentQuestion[]
   attempts  AssessmentAttempt[]
+  course    Course? @relation(fields: [courseId], references: [id])
 
   @@index([scheduledDate, status])
+  @@index([courseId])
+  @@index([courseId, scheduledDate, status])
   @@map("assessments")
 }
 

@@ -12,13 +12,14 @@ function boardAttemptWhere() {
   };
 }
 
-export async function resolveDailyQuizId(explicitQuizId?: string) {
+export async function resolveDailyQuizId(courseId: string, explicitQuizId?: string) {
   if (explicitQuizId) return explicitQuizId;
 
   const { start, end } = istDayBounds();
 
   const todayQuizzes = await prisma.quiz.findMany({
     where: {
+      courseId,
       status: { in: [...publishedStatuses] },
       scheduledDate: { gte: start, lt: end },
     },
@@ -44,6 +45,7 @@ export async function resolveDailyQuizId(explicitQuizId?: string) {
 
   const latestWithAttempts = await prisma.quiz.findFirst({
     where: {
+      courseId,
       status: { in: [...publishedStatuses] },
       attempts: { some: boardAttemptWhere() },
     },
@@ -52,7 +54,7 @@ export async function resolveDailyQuizId(explicitQuizId?: string) {
   if (latestWithAttempts) return latestWithAttempts.id;
 
   const latest = await prisma.quiz.findFirst({
-    where: { status: { in: [...publishedStatuses] } },
+    where: { courseId, status: { in: [...publishedStatuses] } },
     orderBy: { scheduledDate: 'desc' },
   });
   return latest?.id ?? null;

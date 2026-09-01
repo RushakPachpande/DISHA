@@ -6,6 +6,7 @@ export type OverallAsOf = {
   eventEnd: Date;
   eventStart?: Date;
   studentCreatedBefore: Date;
+  courseId?: string;
   groupId?: string;
 };
 
@@ -18,10 +19,11 @@ export function scorePercentage(score: number, total: number): number | null {
   return Math.round((score / total) * 100);
 }
 
-export function overallAsOfEndOfDay(ymd: string, groupId?: string): OverallAsOf {
+export function overallAsOfEndOfDay(ymd: string, courseId?: string, groupId?: string): OverallAsOf {
   return {
     eventEnd: ymdDayBounds(ymd).end,
     studentCreatedBefore: istInstantBounds(ymd).end,
+    ...(courseId ? { courseId } : {}),
     ...(groupId ? { groupId } : {}),
   };
 }

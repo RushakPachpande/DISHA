@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-const STORAGE_KEY = 'pgdm.attendanceQr';
-export const ATTENDANCE_QR_WINDOW_NAME = 'pgdm-attendance-qr';
+const STORAGE_KEY = 'disha.attendanceQr';
+export const ATTENDANCE_QR_WINDOW_NAME = 'disha-attendance-qr';
 
 export interface StoredAttendanceQr {
   sessionId: string;

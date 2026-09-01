@@ -4,10 +4,17 @@ import { stdin, stdout } from 'node:process';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '../src/lib/prisma.js';
-import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
+import { DEFAULT_SETTINGS, seedDefaultSettings } from '../src/lib/settings.js';
 import { combineIstDateTime, istDateOnly, istYmd } from '../src/lib/ist-date.js';
 import { SAMPLE_QUESTIONS } from './seeds/constants.js';
 import { seedGhostStudent } from './seeds/ghost-student.js';
+
+const COLLEGE_NAME = 'ASM';
+
+const COURSES = [
+  { code: 'PGDM', name: 'PGDM', groupCount: 10 },
+  { code: 'MBA', name: 'MBA', groupCount: 5 },
+] as const;
 
 const GROUP_NAMES = [
   ['G01', 'Phoenix'],
@@ -157,15 +164,32 @@ async function promptValidated<T>(
   }
 }
 
+function nonInteractiveAdminDetails() {
+  return {
+    name: process.env.SEED_ADMIN_NAME ?? 'DISHA Admin',
+    email: (process.env.SEED_ADMIN_EMAIL ?? 'admin@disha.local').toLowerCase(),
+    password: process.env.SEED_ADMIN_PASSWORD ?? 'Admin@1234',
+  };
+}
+
 async function promptAdminDetails() {
+  if (process.env.SEED_NONINTERACTIVE === '1') {
+    const admin = nonInteractiveAdminDetails();
+    console.log('');
+    console.log('DISHA Induction — database seed (non-interactive)');
+    console.log(`  Admin: ${admin.email}`);
+    return admin;
+  }
+
   assertInteractiveTty();
 
   console.log('');
-  console.log('PGDM Induction — database seed');
+  console.log('DISHA Induction — database seed');
   console.log('This will DELETE all existing data, then create:');
   console.log('  • one admin account (you will enter details)');
-  console.log('  • 10 groups, 5 specializations, default settings');
-  console.log('  • one draft Practice Quiz with sample questions');
+  console.log(`  • college ${COLLEGE_NAME} with PGDM + MBA courses`);
+  console.log('  • scoped groups, specializations, and settings per course');
+  console.log('  • one draft Practice Quiz (PGDM) with sample questions');
   console.log('  • one ghost/test student (excluded from reports)');
   console.log('');
 
@@ -212,6 +236,14 @@ async function seedCatalog(admin: { name: string; email: string; password: strin
   await prisma.adminUser.deleteMany();
   await prisma.systemSetting.deleteMany();
 
+  await prisma.group.deleteMany();
+  await prisma.specialization.deleteMany();
+  await prisma.courseProgramSetting.deleteMany();
+  await prisma.course.deleteMany();
+  await prisma.college.deleteMany();
+  await prisma.adminUser.deleteMany();
+  await prisma.systemSetting.deleteMany();
+
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     await prisma.systemSetting.create({ data: { key, value } });
   }
@@ -225,18 +257,38 @@ async function seedCatalog(admin: { name: string; email: string; password: strin
     },
   });
 
-  for (const name of SPECIALIZATIONS) {
-    await prisma.specialization.create({ data: { name } });
+  const college = await prisma.college.create({
+    data: { name: COLLEGE_NAME, active: true },
+  });
+
+  let pgdmCourseId = '';
+  for (const courseDef of COURSES) {
+    const course = await prisma.course.create({
+      data: {
+        collegeId: college.id,
+        name: courseDef.name,
+        code: courseDef.code,
+        active: true,
+      },
+    });
+    if (courseDef.code === 'PGDM') pgdmCourseId = course.id;
+    await seedDefaultSettings(course.id);
+    for (const name of SPECIALIZATIONS) {
+      await prisma.specialization.create({ data: { name, courseId: course.id } });
+    }
+    for (let i = 0; i < courseDef.groupCount; i += 1) {
+      const [code, name] = GROUP_NAMES[i]!;
+      await prisma.group.create({ data: { code, name, capacity: 8, courseId: course.id } });
+    }
   }
 
-  for (const [code, name] of GROUP_NAMES) {
-    await prisma.group.create({ data: { code, name, capacity: 8 } });
-  }
+  if (!pgdmCourseId) throw new Error('PGDM course was not created');
 
   const startsAt = dateAt(0, 12);
   const endsAt = dateAt(0, 15);
   const quiz = await prisma.quiz.create({
     data: {
+      courseId: pgdmCourseId,
       name: 'Practice Quiz',
       scheduledDate: dateOnly(startsAt),
       startsAt,
@@ -288,7 +340,8 @@ async function main() {
   console.log('');
   console.log('Seed complete.');
   console.log(`Admin: ${admin.email} (${admin.name})`);
-  console.log(`Groups: ${GROUP_NAMES.length}`);
+  console.log(`College: ${COLLEGE_NAME} (PGDM + MBA)`);
+  console.log(`Groups: ${COURSES[0].groupCount} per PGDM, ${COURSES[1].groupCount} per MBA`);
   console.log(`Specializations: ${SPECIALIZATIONS.join(', ')}`);
   console.log(`Practice Quiz: ${quizId} (draft, ${SAMPLE_QUESTIONS.length} questions)`);
   console.log('Ghost student seeded (excluded from reports; credentials from GHOST_STUDENT_EMAIL / GHOST_STUDENT_PASSWORD)');

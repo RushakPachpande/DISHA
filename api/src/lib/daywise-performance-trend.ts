@@ -190,13 +190,13 @@ function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
   };
 }
 
-async function resolveTrendRange(query: Record<string, unknown>) {
+async function resolveTrendRange(query: Record<string, unknown>, courseId: string) {
   const from = typeof query.from === 'string' ? query.from : '';
   const to = typeof query.to === 'string' ? query.to : '';
-  if (from && to) return parseHeatmapRange(query);
+  if (from && to) return parseHeatmapRange(query, courseId);
 
   const yesterday = shiftYmd(istYmd(), -1);
-  const reportable = (await listReportableYmds(yesterday)).filter((ymd) => !isSundayYmd(ymd));
+  const reportable = (await listReportableYmds(yesterday, courseId)).filter((ymd) => !isSundayYmd(ymd));
   const selected = reportable.slice(0, 7);
   if (selected.length === 0) return { from: yesterday, to: yesterday };
   return { from: selected[selected.length - 1]!, to: selected[0]! };
@@ -206,27 +206,34 @@ function reportableDaysInRange(from: string, to: string, reportable: string[]) {
   return reportable.filter((ymd) => ymd >= from && ymd <= to && !isSundayYmd(ymd));
 }
 
-export async function loadDaywisePerformanceTrend(query: Record<string, unknown>): Promise<DaywiseTrendPayload> {
-  const range = await resolveTrendRange(query);
+export async function loadDaywisePerformanceTrend(
+  query: Record<string, unknown>,
+  courseId: string,
+): Promise<DaywiseTrendPayload> {
+  const range = await resolveTrendRange(query, courseId);
   const groupId = typeof query.groupId === 'string' && query.groupId ? query.groupId : null;
 
   let groupName: string | null = null;
   if (groupId) {
-    const group = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } });
+    const group = await prisma.group.findFirst({
+      where: { id: groupId, courseId },
+      select: { name: true },
+    });
     if (!group) throw new AppError(404, 'Group not found');
     groupName = group.name;
   }
 
   const yesterday = shiftYmd(istYmd(), -1);
-  const allReportable = (await listReportableYmds(yesterday)).filter((ymd) => !isSundayYmd(ymd));
+  const allReportable = (await listReportableYmds(yesterday, courseId)).filter((ymd) => !isSundayYmd(ymd));
   const ymds = reportableDaysInRange(range.from, range.to, allReportable);
-  if (ymds.length > 0) await ensureDailyScoresForDates(ymds);
+  if (ymds.length > 0) await ensureDailyScoresForDates(ymds, courseId);
 
   const days: DaywiseTrendDay[] = [];
   for (const ymd of ymds) {
     const rows = await prisma.groupDailyPerformance.findMany({
       where: {
         date: istDateOnly(ymd),
+        group: { courseId },
         ...(groupId ? { groupId } : {}),
       },
     });

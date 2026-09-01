@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ymdDayBounds } from './ist-date.js';
+import { ymdDayBounds } from '../lib/ist-date.js';
 import {
   groupMemberBoardPoints,
   isAllQuizzesQuery,
   overallAsOfEndOfDay,
   rankGroupsByPercentage,
   scorePercentage,
-} from './leaderboard-math.js';
+} from '../lib/leaderboard-math.js';
 
 test('score percentage is null when total is zero', () => {
   assert.equal(scorePercentage(10, 0), null);

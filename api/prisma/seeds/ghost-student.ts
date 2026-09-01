@@ -45,24 +45,43 @@ function resolveGhostCredentials() {
 
 async function ensureCollege() {
   const existing = await prisma.college.findFirst({
-    where: { active: true },
+    where: { name: GHOST_COLLEGE_NAME, active: true },
     orderBy: { createdAt: 'asc' },
   });
   if (existing) return existing;
   return prisma.college.create({ data: { name: GHOST_COLLEGE_NAME, active: true } });
 }
 
-async function ensureSpecialization() {
-  const name = PRODUCTION_SPECIALIZATIONS[0];
-  const existing = await prisma.specialization.findUnique({ where: { name } });
+async function ensureCourse(collegeId: string) {
+  const existing = await prisma.course.findFirst({
+    where: { collegeId, code: 'PGDM', active: true },
+    orderBy: { createdAt: 'asc' },
+  });
   if (existing) return existing;
-  return prisma.specialization.create({ data: { name, active: true } });
+  return prisma.course.create({
+    data: { collegeId, name: 'PGDM', code: 'PGDM', active: true },
+  });
 }
 
-async function resolveGroupId() {
-  const named = await prisma.group.findUnique({ where: { name: 'Group 1' } });
+async function ensureSpecialization(courseId: string) {
+  const name = PRODUCTION_SPECIALIZATIONS[0];
+  const existing = await prisma.specialization.findFirst({
+    where: { courseId, name },
+  });
+  if (existing) return existing;
+  return prisma.specialization.create({ data: { name, active: true, courseId } });
+}
+
+async function resolveGroupId(courseId: string) {
+  const named = await prisma.group.findFirst({
+    where: { courseId, name: 'Phoenix' },
+    orderBy: { code: 'asc' },
+  });
   if (named) return named.id;
-  const first = await prisma.group.findFirst({ where: { active: true }, orderBy: { code: 'asc' } });
+  const first = await prisma.group.findFirst({
+    where: { active: true, courseId },
+    orderBy: { code: 'asc' },
+  });
   return first?.id ?? null;
 }
 
@@ -83,8 +102,9 @@ async function findGhostRecord(email: string) {
 export async function seedGhostStudent() {
   const { email, password } = resolveGhostCredentials();
   const college = await ensureCollege();
-  const specialization = await ensureSpecialization();
-  const groupId = await resolveGroupId();
+  const course = await ensureCourse(college.id);
+  const specialization = await ensureSpecialization(course.id);
+  const groupId = await resolveGroupId(course.id);
   const existing = await findGhostRecord(email);
   const passwordHash = await bcrypt.hash(password, 10);
 
@@ -98,6 +118,7 @@ export async function seedGhostStudent() {
     fullName: GHOST_FULL_NAME,
     phone: GHOST_PHONE,
     collegeId: college.id,
+    courseId: course.id,
     specializationId: specialization.id,
     chairmanVideoViewed: true,
     chairmanVideoPlaybackEnded: true,

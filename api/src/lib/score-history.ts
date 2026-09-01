@@ -25,16 +25,17 @@ export async function buildStudentScoreHistory(
 ) {
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    select: { id: true, fullName: true, email: true, groupId: true },
+    select: { id: true, fullName: true, email: true, groupId: true, courseId: true },
   });
   if (!student) throw new AppError(404, 'Student not found');
 
+  const courseFilter = student.courseId ? { courseId: student.courseId } : {};
   const activityWhere = options.includeHiddenActivities
-    ? { type: { in: ['individual' as const, 'both' as const] } }
-    : { type: { in: ['individual' as const, 'both' as const] }, visibleToStudents: true };
+    ? { ...courseFilter, type: { in: ['individual' as const, 'both' as const] } }
+    : { ...courseFilter, type: { in: ['individual' as const, 'both' as const] }, visibleToStudents: true };
   const groupActivityWhere = options.includeHiddenActivities
-    ? { type: { in: ['group' as const, 'both' as const] } }
-    : { type: { in: ['group' as const, 'both' as const] }, visibleToStudents: true };
+    ? { ...courseFilter, type: { in: ['group' as const, 'both' as const] } }
+    : { ...courseFilter, type: { in: ['group' as const, 'both' as const] }, visibleToStudents: true };
 
   const [attempts, individualScores, groupScores] = await Promise.all([
     prisma.quizAttempt.findMany({
@@ -42,6 +43,7 @@ export async function buildStudentScoreHistory(
         studentId,
         isAuthoritative: true,
         status: { in: ['submitted', 'auto_submitted', 'in_progress'] },
+        quiz: courseFilter,
       },
       include: { quiz: true },
       orderBy: { startedAt: 'desc' },
@@ -188,6 +190,7 @@ export async function buildGroupScoreHistory(groupId: string) {
       id: true,
       name: true,
       code: true,
+      courseId: true,
       students: {
         where: { isActive: true, isGhost: false },
         select: { id: true, fullName: true, email: true },
@@ -204,7 +207,13 @@ export async function buildGroupScoreHistory(groupId: string) {
       ),
     ),
     prisma.groupActivityScore.findMany({
-      where: { groupId, activity: { type: { in: ['group', 'both'] } } },
+      where: {
+        groupId,
+        activity: {
+          ...(group.courseId ? { courseId: group.courseId } : {}),
+          type: { in: ['group', 'both'] },
+        },
+      },
       include: { activity: { select: activitySelect } },
       orderBy: { updatedAt: 'desc' },
     }),

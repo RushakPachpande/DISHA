@@ -1,6 +1,7 @@
 import type { Student } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
 import { getSettings } from './settings.js';
+import { CHAIRMAN_MODULE_ENABLED } from './chairman-module.js';
 
 export type OnboardingStep = 'profile' | 'chairman' | 'group' | 'dashboard';
 
@@ -17,11 +18,15 @@ async function healGroupSelectionLock(student: Student) {
 
 export async function onboardingState(student: Student) {
   const current = await healGroupSelectionLock(student);
-  const settings = await getSettings();
+  const settings = student.courseId ? await getSettings(student.courseId) : null;
   const profileComplete = Boolean(
-    current.fullName && current.specializationId && current.collegeId && current.phone,
+    current.fullName && current.specializationId && current.collegeId && current.courseId && current.phone,
   );
-  const chairmanNeeded = settings.chairmanVideoEnabled && profileComplete && !current.chairmanVideoViewed;
+  const chairmanNeeded =
+    CHAIRMAN_MODULE_ENABLED &&
+    Boolean(settings?.chairmanVideoEnabled) &&
+    profileComplete &&
+    !current.chairmanVideoViewed;
   const groupNeeded = !current.groupId;
 
   let nextStep: OnboardingStep = 'dashboard';
@@ -41,6 +46,7 @@ export async function onboardingState(student: Student) {
 export const studentPublicInclude = {
   specialization: true,
   college: true,
+  course: true,
   group: {
     include: {
       mentor: { select: { name: true, email: true, role: true } },
@@ -51,6 +57,7 @@ export const studentPublicInclude = {
 export function publicStudent(student: Student & {
   specialization?: { id: string; name: string } | null;
   college?: { id: string; name: string } | null;
+  course?: { id: string; name: string; code: string } | null;
   group?: {
     id: string;
     name: string;
@@ -74,6 +81,8 @@ export function publicStudent(student: Student & {
     specialization: student.specialization ?? null,
     collegeId: student.collegeId,
     college: student.college ?? null,
+    courseId: student.courseId,
+    course: student.course ?? null,
     groupId: student.groupId,
     group: student.group
       ? { id: student.group.id, name: student.group.name, code: student.group.code }

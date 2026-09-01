@@ -15,6 +15,14 @@ import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import {
+  assertCourseResource,
+  contentWhere,
+  requireProgramScope,
+  resolveStudentProgramScope,
+  scopeQuery,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
+import {
   ensureQuestionsMediaDir,
   questionMediaPublicPath,
   questionsMediaDir,
@@ -317,9 +325,11 @@ function quizWindow(quiz: { startsAt: Date; endsAt: Date }) {
 quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
     const studentId = req.auth!.sub;
+    const scope = await resolveStudentProgramScope(studentId);
     const attendanceMarkedToday = await hasTodayAttendanceMarked(studentId);
     const quizzes = await prisma.quiz.findMany({
       where: {
+        ...contentWhere(scope),
         OR: [
           { status: 'published' },
           {
@@ -362,9 +372,11 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
   }
 });
 
-quizzesRouter.get('/', requireAuth, requireAdminOrChairman, async (_req, res, next) => {
+quizzesRouter.get('/', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const quizzes = await prisma.quiz.findMany({
+      where: contentWhere(scope),
       include: { _count: { select: { questions: true, attempts: true } } },
       orderBy: { scheduledDate: 'desc' },
     });
@@ -374,13 +386,15 @@ quizzesRouter.get('/', requireAuth, requireAdminOrChairman, async (_req, res, ne
   }
 });
 
-quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), async (req, res, next) => {
+quizzesRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(quizSchema), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const body = req.body as z.infer<typeof quizSchema>;
     const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
     assertQuizWindow(ymd, startsAt, endsAt);
     const quiz = await prisma.quiz.create({
       data: {
+        courseId: scope.courseId,
         name: body.name,
         scheduledDate: date,
         startsAt,
@@ -405,8 +419,13 @@ quizzesRouter.post('/', requireAuth, requireAdmin, validateBody(quizSchema), asy
   }
 });
 
-quizzesRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req, res, next) => {
+quizzesRouter.get('/admin/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+    );
     const format = String(req.query.format ?? 'xlsx');
     if (format !== 'xlsx' && format !== 'csv') {
       throw new AppError(400, 'Format must be xlsx or csv');
@@ -418,30 +437,34 @@ quizzesRouter.get('/admin/:id/export', requireAuth, requireAdmin, async (req, re
   }
 });
 
-quizzesRouter.get('/:id', requireAuth, requireAdmin, async (req, res, next) => {
+quizzesRouter.get('/:id', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const quiz = await prisma.quiz.findUnique({
-      where: { id: req.params.id },
-      include: {
-        questions: {
-          where: { quizId: req.params.id },
-          include: { options: true },
-          orderBy: { orderIndex: 'asc' },
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
+        include: {
+          questions: {
+            where: { quizId: req.params.id },
+            include: { options: true },
+            orderBy: { orderIndex: 'asc' },
+          },
+          _count: { select: { attempts: true } },
         },
-        _count: { select: { attempts: true } },
-      },
-    });
-    if (!quiz) throw new AppError(404, 'Quiz not found');
+      }),
+    );
     res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
   }
 });
 
-quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.partial()), async (req, res, next) => {
+quizzesRouter.patch('/:id', requireAuth, requireAdmin, requireProgramScope(), validateBody(quizSchema.partial()), async (req: ScopedRequest, res, next) => {
   try {
-    const existing = await prisma.quiz.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw new AppError(404, 'Quiz not found');
+    const scope = scopeQuery(req);
+    const found = await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } });
+    const existing = await assertCourseResource(scope, found);
     const body = req.body as z.infer<typeof quizSchema>;
     const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
     const windowTouched =
@@ -473,7 +496,7 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(quizSchema.p
         ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
       },
     });
-    invalidateOverallIndividualCache();
+    invalidateOverallIndividualCache(scope.courseId);
     res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
@@ -484,17 +507,21 @@ quizzesRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Quiz id is required');
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
-      const quiz = await prisma.quiz.findUnique({
-        where: { id },
-        include: { _count: { select: { questions: true, attempts: true } } },
-      });
-      if (!quiz) throw new AppError(404, 'Quiz not found');
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id, ...contentWhere(scope) },
+          include: { _count: { select: { questions: true, attempts: true } } },
+        }),
+      );
       await writeAudit({
         actorId: req.auth!.sub,
         actorRole: 'admin',
@@ -512,7 +539,7 @@ quizzesRouter.delete(
         await tx.studentResponse.deleteMany({ where: { question: { quizId: id } } });
         await tx.quiz.delete({ where: { id } });
       });
-      invalidateOverallIndividualCache();
+      invalidateOverallIndividualCache(scope.courseId);
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -520,10 +547,13 @@ quizzesRouter.delete(
   },
 );
 
-quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, validateBody(questionSchema), async (req, res, next) => {
+quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, requireProgramScope(), validateBody(questionSchema), async (req: ScopedRequest, res, next) => {
   try {
-    const quiz = await prisma.quiz.findUnique({ where: { id: req.params.id } });
-    if (!quiz) throw new AppError(404, 'Quiz not found');
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+    );
     const body = req.body as z.infer<typeof questionSchema>;
     if (!body.options.some((o) => o.isCorrect)) {
       throw new AppError(400, 'At least one option must be marked correct');
@@ -554,8 +584,13 @@ quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, validateBody(que
   }
 });
 
-quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, validateBody(questionSchema.partial()), async (req, res, next) => {
+quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, requireProgramScope(), validateBody(questionSchema.partial()), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+    );
     const question = await prisma.question.findFirst({
       where: { id: req.params.questionId, quizId: req.params.id },
     });
@@ -599,8 +634,13 @@ quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, val
   }
 });
 
-quizzesRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, async (req, res, next) => {
+quizzesRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+    );
     const question = await prisma.question.findFirst({
       where: { id: req.params.questionId, quizId: req.params.id },
     });
@@ -621,10 +661,13 @@ quizzesRouter.post('/upload-image', requireAuth, requireAdmin, upload.single('fi
   }
 });
 
-quizzesRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
+quizzesRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    const quiz = await prisma.quiz.findUnique({ where: { id: req.params.id } });
-    if (!quiz) throw new AppError(404, 'Quiz not found');
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+    );
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Questions');
     sheet.columns = [
@@ -704,11 +747,15 @@ quizzesRouter.post(
   '/:id/import',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   importUpload.single('file'),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const quiz = await prisma.quiz.findUnique({ where: { id: req.params.id } });
-      if (!quiz) throw new AppError(404, 'Quiz not found');
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
 
       let rows: ImportRow[];
       if (req.file) {
@@ -723,7 +770,7 @@ quizzesRouter.post(
       if (rows.length === 0) {
         throw new AppError(400, 'No questions found in the import');
       }
-      const result = await importQuestionRows({ id: quiz.id, name: quiz.name }, rows);
+      const result = await importQuestionRows({ id: quiz!.id, name: quiz!.name }, rows);
       res.json(result);
     } catch (err) {
       next(err);

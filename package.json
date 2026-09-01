@@ -1,10 +1,21 @@
 {
-  "name": "asm-pgdm-induction",
+  "name": "disha-induction",
   "private": true,
   "description": "Root helpers only. Install and run api/, student/ and admin/ separately — no npm workspaces.",
   "scripts": {
     "db:up": "docker compose up -d db",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:disha:up": "docker compose -f docker-compose-disha.yml up -d db",
+    "db:disha:down": "docker compose -f docker-compose-disha.yml down",
+    "db:disha:cloudbeaver:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d cloudbeaver",
+    "db:disha:stack:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d",
+    "db:disha:stack:down": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml down",
+    "db:disha:setup": "npm run db:disha:up && npm run db:disha:wait && npm run db:disha:migrate && npm run db:disha:seed",
+    "db:disha:wait": "node scripts/wait-for-disha-db.mjs",
+    "db:disha:migrate": "npm run prisma:deploy:disha --prefix api",
+    "db:disha:seed": "npm run prisma:seed:disha --prefix api",
+    "db:disha:reset": "docker compose -f docker-compose-disha.yml down -v && npm run db:disha:setup",
+    "db:disha:import-legacy": "node scripts/clone-legacy-to-disha.mjs"
   },
   "engines": {
     "node": ">=24"

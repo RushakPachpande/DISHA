@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { collectAllowedOrigins, expandOriginVariants, toOrigin } from './cors-origin.js';
+import { collectAllowedOrigins, expandOriginVariants, toOrigin } from '../lib/cors-origin.js';
 
 test('toOrigin strips path and default ports', () => {
   assert.equal(toOrigin('https://admin.example.com/path'), 'https://admin.example.com');

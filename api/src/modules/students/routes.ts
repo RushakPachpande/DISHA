@@ -31,6 +31,14 @@ import { buildGroupScoreHistory, buildStudentScoreHistory } from '../../lib/scor
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import { CHAIRMAN_MODULE_ENABLED } from '../../lib/chairman-module.js';
+import {
+  contentWhere,
+  requireProgramScope,
+  scopeQuery,
+  studentWhere,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
 
 const profileSchema = z
   .object({
@@ -95,9 +103,15 @@ function studentListWhere(req: Request) {
 async function scopedStudentListWhere(req: AuthedRequest) {
   const actor = await loadPortalActor(req);
   const base = studentListWhere(req);
-  if (actor.role !== 'mentor') return base;
-  if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
-  return { ...base, groupId: actor.groupId, isGhost: false };
+  if (actor.role === 'mentor') {
+    if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
+    return { ...base, groupId: actor.groupId, isGhost: false };
+  }
+  if (actor.role === 'admin' || actor.role === 'chairman') {
+    const scope = (req as ScopedRequest).programScope;
+    if (scope) return { ...base, ...studentWhere(scope) };
+  }
+  return base;
 }
 
 async function assertMentorCanViewStudent(req: AuthedRequest, studentId: string) {
@@ -243,8 +257,8 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
         })
       : null;
 
-    const rankQuizId = await resolveDailyQuizId(studentTodayQuizId ?? undefined);
-    const settings = await getSettings();
+    const rankQuizId = await resolveDailyQuizId(student.courseId!, studentTodayQuizId ?? undefined);
+    const settings = await getSettings(student.courseId!);
     let individualRank: number | null = null;
     let groupRank: number | null = null;
     if (rankQuizId && settings.studentLeaderboardEnabled) {
@@ -260,7 +274,7 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
     }
 
     const [overallRows, visibleActivityScores] = await Promise.all([
-      overallIndividual(),
+      overallIndividual(student.courseId!),
       prisma.individualActivityScore.findMany({
         where: {
           studentId: student.id,
@@ -425,8 +439,8 @@ studentsRouter.post(
         throw new AppError(400, 'Complete your profile first', 'PROFILE_INCOMPLETE');
       }
       const assigned = await ensureStudentChairmanAssignment(student);
-      const settings = await getSettings();
-      if (settings.chairmanVideoEnabled && !assigned.chairmanVideoViewed) {
+      const settings = await getSettings(student.courseId!);
+      if (CHAIRMAN_MODULE_ENABLED && settings.chairmanVideoEnabled && !assigned.chairmanVideoViewed) {
         throw new AppError(400, 'Watch the chairman welcome video first', 'CHAIRMAN_REQUIRED');
       }
     if (assigned.groupSelectionLocked && assigned.groupId) {
@@ -479,7 +493,7 @@ studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req
     const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
     if (!student) throw new AppError(404, 'Student not found');
     const assigned = await ensureStudentChairmanAssignment(student);
-    const settings = await getSettings();
+    const settings = await getSettings(student.courseId!);
     const playback = chairmanPlaybackForStudent(assigned);
     const mediaToken =
       playback?.mode === 'file' && assigned.chairmanVideoFilename
@@ -546,7 +560,7 @@ studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, 
 });
 
 // --- admin student management ---
-studentsRouter.get('/', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+studentsRouter.get('/', requireAuth, requireStaff, requireProgramScope(), async (req: AuthedRequest & ScopedRequest, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page ?? 1));
     const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
@@ -576,7 +590,7 @@ studentsRouter.get('/', requireAuth, requireStaff, async (req: AuthedRequest, re
   }
 });
 
-studentsRouter.get('/ids', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
+studentsRouter.get('/ids', requireAuth, requireStaff, requireProgramScope(), async (req: AuthedRequest & ScopedRequest, res, next) => {
   try {
     const where = await scopedStudentListWhere(req);
     const rows = await prisma.student.findMany({ where, select: { id: true } });

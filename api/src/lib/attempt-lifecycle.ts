@@ -62,7 +62,7 @@ export async function finalizeAttempt(attemptId: string, autoSubmitted: boolean)
       maxScore: attempt.questionOrder.length,
     },
   });
-  scheduleDailyScoreRefresh(attempt.quiz.scheduledDate);
+  scheduleDailyScoreRefresh(attempt.quiz.scheduledDate, attempt.quiz.courseId!);
   return updated;
 }
 

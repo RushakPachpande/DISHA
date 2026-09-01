@@ -2,6 +2,33 @@ const API_URL = import.meta.env.VITE_API_URL || '';
 
 export const AUTH_AUDIENCE = 'admin' as const;
 
+export type ApiProgramScope = { collegeId: string; courseId: string };
+
+type ProgramScopeGetter = () => ApiProgramScope | null;
+let getProgramScope: ProgramScopeGetter = () => null;
+
+export function bindProgramScope(getter: ProgramScopeGetter) {
+  getProgramScope = getter;
+}
+
+function shouldAttachProgramScope(path: string): boolean {
+  if (path.startsWith('/api/auth/')) return false;
+  if (path === '/api/colleges' || path.startsWith('/api/colleges/')) return false;
+  return true;
+}
+
+function withProgramScopeParams(path: string): string {
+  if (!shouldAttachProgramScope(path)) return path;
+  const scope = getProgramScope();
+  if (!scope) return path;
+  const [pathname, search = ''] = path.split('?');
+  const params = new URLSearchParams(search);
+  if (!params.has('collegeId')) params.set('collegeId', scope.collegeId);
+  if (!params.has('courseId')) params.set('courseId', scope.courseId);
+  const qs = params.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -115,10 +142,11 @@ export async function api<T>(
   path: string,
   options: RequestInit & { token?: string | null; skipAuthRetry?: boolean } = {},
 ): Promise<T> {
+  const scopedPath = withProgramScopeParams(path);
   const { token, headers, skipAuthRetry, ...rest } = options;
-  const access = await resolveAccessToken(token, skipAuthRetry, path);
+  const access = await resolveAccessToken(token, skipAuthRetry, scopedPath);
   const doFetch = (bearer: string | null) =>
-    fetch(`${API_URL}${path}`, {
+    fetch(`${API_URL}${scopedPath}`, {
       ...rest,
       credentials: 'include',
       headers: {

@@ -18,6 +18,7 @@ import {
   sanitizePolicyFilename,
   tryParsePolicyUrl,
 } from '../../lib/policy.js';
+import { requireProgramScope, scopeQuery, type ScopedRequest } from '../../lib/program-scope.js';
 
 ensurePoliciesDir();
 
@@ -208,22 +209,31 @@ async function assertGroupAvailable(groupId: string, exceptUserId?: string) {
 
 export const adminRouter = Router();
 
-adminRouter.get('/settings', requireAuth, requireAdmin, async (_req, res, next) => {
+adminRouter.get('/settings', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
-    res.json({ settings: await getSettings() });
+    const scope = scopeQuery(req);
+    res.json({ settings: await getSettings(scope.courseId) });
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.put('/settings', requireAuth, requireAdmin, validateBody(settingsSchema), async (req, res, next) => {
-  try {
-    const settings = await upsertSettings(req.body);
-    res.json({ settings });
-  } catch (err) {
-    next(err);
-  }
-});
+adminRouter.put(
+  '/settings',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(settingsSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const settings = await upsertSettings(scope.courseId, req.body);
+      res.json({ settings });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 const signOutAllSchema = z.object({
   freezeLogins: z.boolean(),
@@ -234,9 +244,11 @@ adminRouter.post(
   '/emergency/sign-out-all',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(signOutAllSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const sid = req.auth?.sid;
       const adminId = req.auth?.sub;
       if (!sid || !adminId) throw new AppError(401, 'Unauthorized');
@@ -245,7 +257,7 @@ adminRouter.post(
       await revokeAllSessionsExcept(sid);
       await bumpSessionVersionsExcept(adminId);
       if (freezeLogins) {
-        await upsertSettings({ nonAdminLoginsFrozen: true });
+        await upsertSettings(scope.courseId, { nonAdminLoginsFrozen: true });
       }
       await writeAudit({
         actorId: adminId,
@@ -266,11 +278,13 @@ adminRouter.post(
   '/settings/policy',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   policyUpload.single('file'),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       if (!req.file) throw new AppError(400, 'PDF file is required');
-      const previous = await getSettings();
+      const previous = await getSettings(scope.courseId);
       if (
         previous.registrationPolicyFilename &&
         previous.registrationPolicyFilename !== req.file.filename
@@ -278,7 +292,7 @@ adminRouter.post(
         const oldPath = `${policiesDir()}/${previous.registrationPolicyFilename}`;
         fs.unlink(oldPath, () => undefined);
       }
-      const settings = await upsertSettings({
+      const settings = await upsertSettings(scope.courseId, {
         registrationPolicyFilename: req.file.filename,
         registrationPolicySourceType: 'FILE',
       });

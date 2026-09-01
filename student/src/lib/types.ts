@@ -28,6 +28,8 @@ export type StudentUser = {
   specialization?: { id: string; name: string } | null;
   collegeId: string | null;
   college?: { id: string; name: string } | null;
+  courseId: string | null;
+  course?: { id: string; name: string; code: string } | null;
   groupId: string | null;
   group?: { id: string; name: string; code: string } | null;
   mentor: { name: string; email: string } | null;

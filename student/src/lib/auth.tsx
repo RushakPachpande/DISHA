@@ -35,6 +35,7 @@ type AuthState = {
     phone: string;
     specializationId: string;
     collegeId: string;
+    courseId: string;
     agreedToPolicy?: boolean;
     hasMedicalCondition: boolean;
     medicalCondition?: string;

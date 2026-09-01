@@ -29,7 +29,6 @@ export function GuestOnly({ children }: { children: ReactNode }) {
     if (isMentorUser(user)) return <Navigate to="/mentor" replace />;
     const step = onboarding?.nextStep ?? 'dashboard';
     if (step === 'profile') return <Navigate to="/onboarding/profile" replace />;
-    if (step === 'chairman') return <Navigate to="/onboarding/chairman" replace />;
     if (step === 'group') return <Navigate to="/onboarding/group" replace />;
     return <Navigate to="/" replace />;
   }

@@ -1,16 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { shiftYmd, todayYmd } from '@/lib/format-datetime';
+import { getProgramScopeSnapshot } from '@/lib/program-scope';
 
 const MAX_SPAN_DAYS = 92;
 
 export type ProgramWindow = { start: string | null; end: string | null };
 
 export function useProgramWindow() {
+  const scope = getProgramScopeSnapshot();
   return useQuery({
-    queryKey: ['program-window'],
+    queryKey: ['program-window', scope?.collegeId, scope?.courseId],
     queryFn: () => api<ProgramWindow>('/api/reports/program-window'),
     staleTime: 60_000,
+    enabled: Boolean(scope?.collegeId && scope?.courseId),
   });
 }
 

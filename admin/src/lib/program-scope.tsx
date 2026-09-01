@@ -1,0 +1,350 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { GraduationCap } from 'lucide-react';
+import { BrandLoading } from '@/components/brand';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { bindProgramScope, api } from '@/lib/api';
+
+export const PROGRAM_SCOPE_STORAGE_KEY = 'disha.admin.programScope';
+
+export type ProgramScope = {
+  collegeId: string;
+  courseId: string;
+};
+
+export type CourseOption = {
+  id: string;
+  name: string;
+  code: string;
+  active: boolean;
+};
+
+export type CollegeOption = {
+  id: string;
+  name: string;
+  active: boolean;
+  courses: CourseOption[];
+};
+
+type StoredScope = ProgramScope;
+
+let scopeSnapshot: ProgramScope | null = null;
+
+export function getProgramScopeSnapshot(): ProgramScope | null {
+  return scopeSnapshot;
+}
+
+function readStoredScope(): StoredScope | null {
+  try {
+    const raw = localStorage.getItem(PROGRAM_SCOPE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredScope;
+    if (!parsed?.collegeId || !parsed?.courseId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredScope(scope: ProgramScope | null) {
+  if (!scope) {
+    localStorage.removeItem(PROGRAM_SCOPE_STORAGE_KEY);
+    return;
+  }
+  localStorage.setItem(PROGRAM_SCOPE_STORAGE_KEY, JSON.stringify(scope));
+}
+
+function setScopeSnapshot(scope: ProgramScope | null) {
+  scopeSnapshot = scope;
+}
+
+const bootScope = readStoredScope();
+setScopeSnapshot(bootScope);
+bindProgramScope(getProgramScopeSnapshot);
+
+function findValidScope(
+  colleges: CollegeOption[],
+  candidate: ProgramScope | null,
+): ProgramScope | null {
+  if (!candidate) return null;
+  const college = colleges.find((c) => c.id === candidate.collegeId && c.active);
+  if (!college) return null;
+  const course = college.courses.find((c) => c.id === candidate.courseId && c.active);
+  if (!course) return null;
+  return { collegeId: college.id, courseId: course.id };
+}
+
+type ProgramScopeState = {
+  colleges: CollegeOption[];
+  collegesLoading: boolean;
+  collegesError: boolean;
+  scope: ProgramScope | null;
+  scopeReady: boolean;
+  collegeId: string;
+  courseId: string;
+  scopeLabel: string;
+  setCollegeId: (collegeId: string) => void;
+  setCourseId: (courseId: string) => void;
+  applyScope: () => void;
+  refreshColleges: () => void;
+};
+
+const ProgramScopeContext = createContext<ProgramScopeState | null>(null);
+
+export function ProgramScopeProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const initialized = useRef(false);
+  const [draftCollegeId, setDraftCollegeId] = useState('');
+  const [draftCourseId, setDraftCourseId] = useState('');
+  const [scope, setScope] = useState<ProgramScope | null>(() => {
+    const stored = readStoredScope();
+    setScopeSnapshot(stored);
+    return stored;
+  });
+
+  const collegesQuery = useQuery({
+    queryKey: ['colleges-scope'],
+    queryFn: () => api<{ colleges: CollegeOption[] }>('/api/colleges/all'),
+    staleTime: 30_000,
+  });
+
+  const colleges = collegesQuery.data?.colleges ?? [];
+
+  useEffect(() => {
+    bindProgramScope(getProgramScopeSnapshot);
+  }, []);
+
+  useEffect(() => {
+    if (collegesQuery.isLoading) return;
+    const valid = findValidScope(colleges, scope);
+    if (valid?.collegeId !== scope?.collegeId || valid?.courseId !== scope?.courseId) {
+      setScope(valid);
+      setScopeSnapshot(valid);
+      writeStoredScope(valid);
+    }
+  }, [colleges, collegesQuery.isLoading, scope]);
+
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+    const stored = readStoredScope();
+    const valid = findValidScope(colleges, stored);
+    if (valid) {
+      setScope(valid);
+      setScopeSnapshot(valid);
+      setDraftCollegeId(valid.collegeId);
+      setDraftCourseId(valid.courseId);
+    } else if (colleges.length > 0) {
+      const firstCollege = colleges.find((c) => c.active) ?? colleges[0];
+      const firstCourse = firstCollege?.courses.find((c) => c.active);
+      if (firstCollege && firstCourse) {
+        setDraftCollegeId(firstCollege.id);
+        setDraftCourseId(firstCourse.id);
+      }
+    }
+  }, [colleges]);
+
+  useEffect(() => {
+    if (scope) {
+      setDraftCollegeId(scope.collegeId);
+      setDraftCourseId(scope.courseId);
+    }
+  }, [scope]);
+
+  const applyScope = useCallback(() => {
+    const next = findValidScope(colleges, { collegeId: draftCollegeId, courseId: draftCourseId });
+    if (!next) return;
+    setScope(next);
+    setScopeSnapshot(next);
+    writeStoredScope(next);
+    void qc.invalidateQueries();
+  }, [colleges, draftCollegeId, draftCourseId, qc]);
+
+  const setCollegeId = useCallback(
+    (collegeId: string) => {
+      setDraftCollegeId(collegeId);
+      const college = colleges.find((c) => c.id === collegeId);
+      const firstCourse = college?.courses.find((c) => c.active) ?? college?.courses[0];
+      setDraftCourseId(firstCourse?.id ?? '');
+    },
+    [colleges],
+  );
+
+  const scopeLabel = useMemo(() => {
+    if (!scope) return '';
+    const college = colleges.find((c) => c.id === scope.collegeId);
+    const course = college?.courses.find((c) => c.id === scope.courseId);
+    if (!college || !course) return '';
+    return `${college.name} · ${course.name}`;
+  }, [colleges, scope]);
+
+  const value = useMemo<ProgramScopeState>(
+    () => ({
+      colleges,
+      collegesLoading: collegesQuery.isLoading,
+      collegesError: collegesQuery.isError,
+      scope,
+      scopeReady: Boolean(scope),
+      collegeId: draftCollegeId,
+      courseId: draftCourseId,
+      scopeLabel,
+      setCollegeId,
+      setCourseId: setDraftCourseId,
+      applyScope,
+      refreshColleges: () => {
+        void collegesQuery.refetch();
+      },
+    }),
+    [
+      colleges,
+      collegesQuery.isLoading,
+      collegesQuery.isError,
+      scope,
+      draftCollegeId,
+      draftCourseId,
+      scopeLabel,
+      setCollegeId,
+      applyScope,
+      collegesQuery,
+    ],
+  );
+
+  return <ProgramScopeContext.Provider value={value}>{children}</ProgramScopeContext.Provider>;
+}
+
+export function useProgramScope() {
+  const ctx = useContext(ProgramScopeContext);
+  if (!ctx) throw new Error('useProgramScope must be used within ProgramScopeProvider');
+  return ctx;
+}
+
+function activeCourses(college: CollegeOption | undefined) {
+  return college?.courses.filter((c) => c.active) ?? college?.courses ?? [];
+}
+
+export function ProgramScopeSelector({ compact = false }: { compact?: boolean }) {
+  const {
+    colleges,
+    collegesLoading,
+    collegeId,
+    courseId,
+    scopeLabel,
+    setCollegeId,
+    setCourseId,
+    applyScope,
+    scope,
+  } = useProgramScope();
+
+  const selectedCollege = colleges.find((c) => c.id === collegeId);
+  const courses = activeCourses(selectedCollege);
+  const pending = scope?.collegeId !== collegeId || scope?.courseId !== courseId;
+
+  if (collegesLoading) {
+    return compact ? null : <BrandLoading />;
+  }
+
+  return (
+    <div className={compact ? 'flex min-w-0 flex-wrap items-end gap-2' : 'flex flex-col gap-3 sm:flex-row sm:items-end'}>
+      {!compact ? (
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Program scope</p>
+          {scopeLabel ? <p className="text-xs text-muted-foreground">{scopeLabel}</p> : null}
+        </div>
+      ) : null}
+      <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {!compact ? <Label htmlFor="program-college">College</Label> : null}
+          <Select value={collegeId || undefined} onValueChange={setCollegeId}>
+            <SelectTrigger id="program-college" className={compact ? 'h-9 w-full min-w-[8rem] sm:w-40' : undefined}>
+              <SelectValue placeholder="College" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {colleges
+                  .filter((c) => c.active)
+                  .map((college) => (
+                    <SelectItem key={college.id} value={college.id}>
+                      {college.name}
+                    </SelectItem>
+                  ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {!compact ? <Label htmlFor="program-course">Course</Label> : null}
+          <Select value={courseId || undefined} onValueChange={setCourseId} disabled={!collegeId || courses.length === 0}>
+            <SelectTrigger id="program-course" className={compact ? 'h-9 w-full min-w-[8rem] sm:w-40' : undefined}>
+              <SelectValue placeholder="Course" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {courses.map((course) => (
+                  <SelectItem key={course.id} value={course.id}>
+                    {course.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      {pending ? (
+        <Button type="button" size={compact ? 'sm' : 'default'} className={compact ? 'h-9 shrink-0' : undefined} onClick={applyScope}>
+          Apply
+        </Button>
+      ) : compact && scopeLabel ? (
+        <span className="hidden max-w-[12rem] truncate text-xs text-muted-foreground lg:inline">{scopeLabel}</span>
+      ) : null}
+    </div>
+  );
+}
+
+export function ProgramScopeGate({ children }: { children: ReactNode }) {
+  const { scopeReady, collegesLoading, colleges, collegesError } = useProgramScope();
+
+  if (collegesLoading) return <BrandLoading />;
+
+  if (scopeReady) return <>{children}</>;
+
+  const hasCourses = colleges.some((c) => c.courses.some((course) => course.active));
+
+  return (
+    <Card className="mx-auto max-w-lg">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <GraduationCap className="size-5" />
+          Select program scope
+        </CardTitle>
+        <CardDescription>
+          Choose a college and course before managing induction data. Settings, students, groups, and reports are scoped
+          to the selected course.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {collegesError ? (
+          <p className="text-sm text-destructive">Could not load colleges. Refresh and try again.</p>
+        ) : null}
+        {!hasCourses ? (
+          <p className="text-sm text-muted-foreground">
+            No active courses yet. Add courses under Colleges before selecting a program scope.
+          </p>
+        ) : (
+          <ProgramScopeSelector />
+        )}
+      </CardContent>
+    </Card>
+  );
+}

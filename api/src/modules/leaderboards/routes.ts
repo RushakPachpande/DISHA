@@ -17,6 +17,14 @@ import {
 } from '../../lib/leaderboard.js';
 import { resolveDailyQuizId } from '../../lib/resolve-quiz.js';
 import { getSettings } from '../../lib/settings.js';
+import { loadPortalActor } from '../../lib/portal-actor.js';
+import {
+  requireProgramScope,
+  resolveProgramScopePair,
+  resolveStudentProgramScope,
+  scopeQuery,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
 
 export const leaderboardsRouter = Router();
 
@@ -24,9 +32,36 @@ function canSee(isAdmin: boolean, visible: boolean) {
   return isAdmin || visible;
 }
 
-async function assertStudentPortalBoard(role: string | undefined, kind: 'individual' | 'group') {
-  if (isAdminPortalRole(role)) return;
-  const settings = await getSettings();
+async function boardCourseId(req: AuthedRequest): Promise<string> {
+  const role = req.auth?.role;
+  if (isAdminPortalRole(role)) {
+    const scoped = (req as ScopedRequest).programScope;
+    if (scoped) return scoped.courseId;
+    const collegeId = typeof req.query.collegeId === 'string' ? req.query.collegeId : undefined;
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    if (!collegeId || !courseId) {
+      throw new AppError(400, 'collegeId and courseId are required', 'PROGRAM_SCOPE_REQUIRED');
+    }
+    return (await resolveProgramScopePair(collegeId, courseId)).courseId;
+  }
+  if (role === 'mentor') {
+    const actor = await loadPortalActor(req);
+    const group = actor.groupId
+      ? await prisma.group.findUnique({ where: { id: actor.groupId }, select: { courseId: true } })
+      : null;
+    if (!group?.courseId) throw new AppError(400, 'Mentor group program is not configured');
+    return group.courseId;
+  }
+  return (await resolveStudentProgramScope(req.auth!.sub)).courseId;
+}
+
+async function assertStudentPortalBoard(
+  req: AuthedRequest,
+  kind: 'individual' | 'group',
+) {
+  if (isAdminPortalRole(req.auth?.role)) return;
+  const courseId = await boardCourseId(req);
+  const settings = await getSettings(courseId);
   if (!settings.studentLeaderboardEnabled) {
     throw new AppError(403, 'This leaderboard is not visible yet');
   }
@@ -39,14 +74,17 @@ function queryQuizId(req: AuthedRequest) {
   return typeof req.query.quizId === 'string' ? req.query.quizId : undefined;
 }
 
+const adminScope = [requireAuth, requireProgramScope()] as const;
+
 leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    await assertStudentPortalBoard(req.auth?.role, 'individual');
+    await assertStudentPortalBoard(req, 'individual');
     const isAdmin = isAdminPortalRole(req.auth?.role);
     const rawQuizId = queryQuizId(req);
+    const courseId = await boardCourseId(req);
 
     if (isAllQuizzesQuery(rawQuizId)) {
-      const { quizzes, rows } = await dailyIndividualAll();
+      const { quizzes, rows } = await dailyIndividualAll(courseId);
       if (quizzes.length === 0) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
       if (!isAdmin && quizzes.every((quiz) => !quiz.dailyLeaderboardVisible)) {
         throw new AppError(403, 'This leaderboard is not visible yet');
@@ -64,9 +102,9 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
       });
     }
 
-    const quizId = await resolveDailyQuizId(rawQuizId);
+    const quizId = await resolveDailyQuizId(courseId, rawQuizId);
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
-    const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
+    const quiz = await prisma.quiz.findFirst({ where: { id: quizId, courseId } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
     if (!canSee(isAdmin, quiz.dailyLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
@@ -88,12 +126,13 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
 
 leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    await assertStudentPortalBoard(req.auth?.role, 'group');
+    await assertStudentPortalBoard(req, 'group');
     const isAdmin = isAdminPortalRole(req.auth?.role);
     const rawQuizId = queryQuizId(req);
+    const courseId = await boardCourseId(req);
 
     if (isAllQuizzesQuery(rawQuizId)) {
-      const { quizzes, rows } = await dailyGroupAll();
+      const { quizzes, rows } = await dailyGroupAll(courseId);
       if (quizzes.length === 0) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
       if (!isAdmin && quizzes.every((quiz) => !quiz.dailyGroupLeaderboardVisible)) {
         throw new AppError(403, 'This leaderboard is not visible yet');
@@ -111,9 +150,9 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
       });
     }
 
-    const quizId = await resolveDailyQuizId(rawQuizId);
+    const quizId = await resolveDailyQuizId(courseId, rawQuizId);
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
-    const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
+    const quiz = await prisma.quiz.findFirst({ where: { id: quizId, courseId } });
     if (!quiz) throw new AppError(404, 'Quiz not found');
     if (!canSee(isAdmin, quiz.dailyGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
@@ -135,16 +174,20 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
 
 leaderboardsRouter.get('/overall/individual', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const quizId = await resolveDailyQuizId(typeof req.query.quizId === 'string' ? req.query.quizId : undefined);
-    const quiz = quizId ? await prisma.quiz.findUnique({ where: { id: quizId } }) : null;
-    await assertStudentPortalBoard(req.auth?.role, 'individual');
+    const courseId = await boardCourseId(req);
+    const quizId = await resolveDailyQuizId(
+      courseId,
+      typeof req.query.quizId === 'string' ? req.query.quizId : undefined,
+    );
+    const quiz = quizId ? await prisma.quiz.findFirst({ where: { id: quizId, courseId } }) : null;
+    await assertStudentPortalBoard(req, 'individual');
     const isAdmin = isAdminPortalRole(req.auth?.role);
     if (quiz && !canSee(isAdmin, quiz.overallLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
     const [{ individuals: rows }, quizCount] = await Promise.all([
-      overallBoardsToday(),
-      publishedQuizCount(),
+      overallBoardsToday(courseId),
+      publishedQuizCount(courseId),
     ]);
     res.json({ pending: false, quizCount, rows });
   } catch (err) {
@@ -154,15 +197,36 @@ leaderboardsRouter.get('/overall/individual', requireAuth, async (req: AuthedReq
 
 leaderboardsRouter.get('/overall/group', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const quizId = await resolveDailyQuizId(typeof req.query.quizId === 'string' ? req.query.quizId : undefined);
-    const quiz = quizId ? await prisma.quiz.findUnique({ where: { id: quizId } }) : null;
-    await assertStudentPortalBoard(req.auth?.role, 'group');
+    const courseId = await boardCourseId(req);
+    const quizId = await resolveDailyQuizId(
+      courseId,
+      typeof req.query.quizId === 'string' ? req.query.quizId : undefined,
+    );
+    const quiz = quizId ? await prisma.quiz.findFirst({ where: { id: quizId, courseId } }) : null;
+    await assertStudentPortalBoard(req, 'group');
     const isAdmin = isAdminPortalRole(req.auth?.role);
     if (quiz && !canSee(isAdmin, quiz.overallGroupLeaderboardVisible)) {
       throw new AppError(403, 'This leaderboard is not visible yet');
     }
-    const [{ groups: rows }, quizCount] = await Promise.all([overallBoardsToday(), publishedQuizCount()]);
+    const [{ groups: rows }, quizCount] = await Promise.all([
+      overallBoardsToday(courseId),
+      publishedQuizCount(courseId),
+    ]);
     res.json({ pending: false, quizCount, rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin export endpoints with explicit scope
+leaderboardsRouter.get('/admin/overview', ...adminScope, async (req: ScopedRequest, res, next) => {
+  try {
+    const scope = scopeQuery(req);
+    const [{ individuals }, quizCount] = await Promise.all([
+      overallBoardsToday(scope.courseId),
+      publishedQuizCount(scope.courseId),
+    ]);
+    res.json({ quizCount, individuals });
   } catch (err) {
     next(err);
   }

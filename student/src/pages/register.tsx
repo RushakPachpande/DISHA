@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Mail, Phone } from 'lucide-react';
 import { toast } from 'sonner';
@@ -27,6 +27,12 @@ type PolicyInfo = {
   label: string;
   message: string | null;
   url: string | null;
+};
+
+type CollegeOption = {
+  id: string;
+  name: string;
+  courses: { id: string; name: string; code: string }[];
 };
 
 const DEFAULT_POLICY_LABEL = 'Terms & Conditions';
@@ -75,6 +81,7 @@ type FieldKey =
   | 'confirmPassword'
   | 'specializationId'
   | 'collegeId'
+  | 'courseId'
   | 'medicalChoice'
   | 'medicalCondition'
   | 'emergencyName'
@@ -127,8 +134,9 @@ export function RegisterPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [specializationId, setSpecializationId] = useState('');
   const [collegeId, setCollegeId] = useState('');
+  const [courseId, setCourseId] = useState('');
+  const [specializationId, setSpecializationId] = useState('');
   const [hasMedicalCondition, setHasMedicalCondition] = useState<'yes' | 'no' | ''>('');
   const [medicalCondition, setMedicalCondition] = useState('');
   const [emergencyName, setEmergencyName] = useState('');
@@ -139,20 +147,43 @@ export function RegisterPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const tooShort = password.length > 0 && password.length < 8;
-  const specs = useQuery({
-    queryKey: ['specializations'],
-    queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
-  });
   const colleges = useQuery({
     queryKey: ['colleges'],
-    queryFn: () => api<{ colleges: { id: string; name: string }[] }>('/api/colleges'),
+    queryFn: () => api<{ colleges: CollegeOption[] }>('/api/colleges'),
+  });
+  const collegeOptions = colleges.data?.colleges ?? [];
+  const courseOptions = useMemo(
+    () => collegeOptions.find((c) => c.id === collegeId)?.courses ?? [],
+    [collegeOptions, collegeId],
+  );
+  const specs = useQuery({
+    queryKey: ['specializations', courseId],
+    queryFn: () =>
+      api<{ specializations: { id: string; name: string }[] }>(
+        `/api/specializations?courseId=${encodeURIComponent(courseId)}`,
+      ),
+    enabled: Boolean(courseId),
   });
   const policy = useQuery({
-    queryKey: ['registration-policy'],
-    queryFn: () => api<PolicyInfo>('/api/public/registration-policy'),
+    queryKey: ['registration-policy', courseId],
+    queryFn: () => api<PolicyInfo>(`/api/public/registration-policy?courseId=${encodeURIComponent(courseId)}`),
+    enabled: Boolean(courseId),
   });
   const policyRequired = Boolean(policy.data?.enabled);
   const policyUrl = assetUrl(policy.data?.url);
+
+  function onCollegeChange(nextCollegeId: string) {
+    setCollegeId(nextCollegeId);
+    setCourseId('');
+    setSpecializationId('');
+    setAgreedToPolicy(false);
+  }
+
+  function onCourseChange(nextCourseId: string) {
+    setCourseId(nextCourseId);
+    setSpecializationId('');
+    setAgreedToPolicy(false);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -167,8 +198,9 @@ export function RegisterPage() {
     if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (!confirmPassword) nextErrors.confirmPassword = 'Confirm your password.';
     else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
-    if (!specializationId) nextErrors.specializationId = 'Select your PGDM specialization.';
     if (!collegeId) nextErrors.collegeId = 'Select your college.';
+    if (!courseId) nextErrors.courseId = 'Select your course.';
+    if (!specializationId) nextErrors.specializationId = 'Select your specialization.';
     if (!hasMedicalCondition) nextErrors.medicalChoice = 'Select Yes or No.';
     if (hasMedicalCondition === 'yes' && !medicalCondition.trim()) {
       nextErrors.medicalCondition = 'Describe your medical condition.';
@@ -194,8 +226,9 @@ export function RegisterPage() {
         phone,
         password,
         confirmPassword,
-        specializationId,
         collegeId,
+        courseId,
+        specializationId,
         hasMedicalCondition: hasMedicalCondition === 'yes',
         medicalCondition: hasMedicalCondition === 'yes' ? medicalCondition.trim() : undefined,
         emergencyContact: {
@@ -316,11 +349,69 @@ export function RegisterPage() {
                   <p className="text-sm text-destructive">{errors.confirmPassword}</p>
                 ) : null}
               </Field>
+              <Field data-invalid={Boolean(errors.collegeId) || undefined}>
+                <FieldLabel htmlFor="college">College</FieldLabel>
+                <Select
+                  value={collegeId || undefined}
+                  onValueChange={onCollegeChange}
+                  disabled={busy || collegeOptions.length === 0}
+                >
+                  <SelectTrigger id="college" aria-invalid={Boolean(errors.collegeId)}>
+                    <SelectValue placeholder="Select college" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {collegeOptions.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {collegeOptions.length === 0 && !colleges.isPending ? (
+                  <p className="text-sm text-muted-foreground">
+                    Colleges are not available yet. Please try again after they have been added.
+                  </p>
+                ) : null}
+                {errors.collegeId ? <p className="text-sm text-destructive">{errors.collegeId}</p> : null}
+              </Field>
+              <Field data-invalid={Boolean(errors.courseId) || undefined}>
+                <FieldLabel htmlFor="course">Course</FieldLabel>
+                <Select
+                  value={courseId || undefined}
+                  onValueChange={onCourseChange}
+                  disabled={busy || !collegeId || courseOptions.length === 0}
+                >
+                  <SelectTrigger id="course" aria-invalid={Boolean(errors.courseId)}>
+                    <SelectValue placeholder={collegeId ? 'Select course' : 'Select a college first'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {courseOptions.map((course) => (
+                        <SelectItem key={course.id} value={course.id}>
+                          {course.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {collegeId && courseOptions.length === 0 && !colleges.isPending ? (
+                  <p className="text-sm text-muted-foreground">
+                    No courses are available for this college yet.
+                  </p>
+                ) : null}
+                {errors.courseId ? <p className="text-sm text-destructive">{errors.courseId}</p> : null}
+              </Field>
               <Field data-invalid={Boolean(errors.specializationId) || undefined}>
-                <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>
-                <Select value={specializationId || undefined} onValueChange={setSpecializationId} disabled={busy}>
+                <FieldLabel htmlFor="spec">Specialization</FieldLabel>
+                <Select
+                  value={specializationId || undefined}
+                  onValueChange={setSpecializationId}
+                  disabled={busy || !courseId}
+                >
                   <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
-                    <SelectValue placeholder="Select specialization" />
+                    <SelectValue placeholder={courseId ? 'Select specialization' : 'Select a course first'} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -335,33 +426,6 @@ export function RegisterPage() {
                 {errors.specializationId ? (
                   <p className="text-sm text-destructive">{errors.specializationId}</p>
                 ) : null}
-              </Field>
-              <Field data-invalid={Boolean(errors.collegeId) || undefined}>
-                <FieldLabel htmlFor="college">College</FieldLabel>
-                <Select
-                  value={collegeId || undefined}
-                  onValueChange={setCollegeId}
-                  disabled={busy || (colleges.data?.colleges ?? []).length === 0}
-                >
-                  <SelectTrigger id="college" aria-invalid={Boolean(errors.collegeId)}>
-                    <SelectValue placeholder="Select college" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {(colleges.data?.colleges ?? []).map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                {(colleges.data?.colleges ?? []).length === 0 && !colleges.isPending ? (
-                  <p className="text-sm text-muted-foreground">
-                    Colleges are not available yet. Please try again after they have been added.
-                  </p>
-                ) : null}
-                {errors.collegeId ? <p className="text-sm text-destructive">{errors.collegeId}</p> : null}
               </Field>
               <FieldSet className="gap-3" data-invalid={Boolean(errors.medicalChoice) || undefined}>
                 <FieldLegend variant="label">Do you have any medical condition?</FieldLegend>

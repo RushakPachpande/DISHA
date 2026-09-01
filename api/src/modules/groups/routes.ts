@@ -11,6 +11,15 @@ import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  assertCourseResource,
+  assertGroupInScope,
+  groupWhere,
+  requireProgramScope,
+  resolveStudentProgramScope,
+  scopeQuery,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -21,10 +30,15 @@ const schema = z.object({
 
 export const groupsRouter = Router();
 
-groupsRouter.get('/', requireAuth, async (_req, res, next) => {
+groupsRouter.get('/', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
+    const where: { active: boolean; courseId?: string } = { active: true };
+    if (req.auth?.role === 'student') {
+      const scope = await resolveStudentProgramScope(req.auth.sub);
+      where.courseId = scope.courseId;
+    }
     const groups = await prisma.group.findMany({
-      where: { active: true },
+      where,
       include: { _count: { select: { students: { where: realStudentWhere } } } },
       orderBy: { code: 'asc' },
     });
@@ -44,50 +58,67 @@ groupsRouter.get('/', requireAuth, async (_req, res, next) => {
   }
 });
 
-groupsRouter.get('/all', requireAuth, requireAdmin, async (_req, res, next) => {
-  try {
-    const groups = await prisma.group.findMany({
-      include: {
-        _count: { select: { students: { where: realStudentWhere } } },
-        students: { where: realStudentWhere, select: { id: true, fullName: true, email: true } },
-      },
-      orderBy: { code: 'asc' },
-    });
-    res.json({
-      groups: groups.map((g) => ({
-        id: g.id,
-        code: g.code,
-        name: g.name,
-        capacity: g.capacity,
-        memberCount: g._count.students,
-        full: g._count.students >= g.capacity,
-        active: g.active,
-        students: g.students,
-      })),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+groupsRouter.get(
+  '/all',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const groups = await prisma.group.findMany({
+        where: groupWhere(scope),
+        include: {
+          _count: { select: { students: { where: realStudentWhere } } },
+          students: { where: realStudentWhere, select: { id: true, fullName: true, email: true } },
+        },
+        orderBy: { code: 'asc' },
+      });
+      res.json({
+        groups: groups.map((g) => ({
+          id: g.id,
+          code: g.code,
+          name: g.name,
+          capacity: g.capacity,
+          memberCount: g._count.students,
+          full: g._count.students >= g.capacity,
+          active: g.active,
+          students: g.students,
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-groupsRouter.post('/', requireAuth, requireAdmin, validateBody(schema), async (req, res, next) => {
-  try {
-    const settings = await getSettings();
-    const count = await prisma.group.count();
-    const code = (req.body as z.infer<typeof schema>).code ?? `G${String(count + 1).padStart(2, '0')}`;
-    const created = await prisma.group.create({
-      data: {
-        code,
-        name: req.body.name,
-        capacity: req.body.capacity ?? settings.defaultGroupCapacity,
-        active: req.body.active ?? true,
-      },
-    });
-    res.status(201).json({ group: created });
-  } catch (err) {
-    next(err);
-  }
-});
+groupsRouter.post(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(schema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const settings = await getSettings(scope.courseId);
+      const count = await prisma.group.count({ where: groupWhere(scope) });
+      const code = (req.body as z.infer<typeof schema>).code ?? `G${String(count + 1).padStart(2, '0')}`;
+      const created = await prisma.group.create({
+        data: {
+          courseId: scope.courseId,
+          code,
+          name: req.body.name,
+          capacity: req.body.capacity ?? settings.defaultGroupCapacity,
+          active: req.body.active ?? true,
+        },
+      });
+      res.status(201).json({ group: created });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 groupsRouter.get('/:id/history', requireAuth, requireStaffOrChairman, async (req: AuthedRequest, res, next) => {
   try {
@@ -102,71 +133,85 @@ groupsRouter.get('/:id/history', requireAuth, requireStaffOrChairman, async (req
   }
 });
 
-groupsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(schema.partial()), async (req, res, next) => {
-  try {
-    const existing = await prisma.group.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw new AppError(404, 'Group not found');
-    if (req.body.capacity != null) {
-      const memberCount = await prisma.student.count({ where: { groupId: existing.id, ...realStudentWhere } });
-      if (req.body.capacity < memberCount) {
-        throw new AppError(400, `Capacity cannot be below current occupancy (${memberCount})`);
+groupsRouter.patch(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(schema.partial()),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const existing = await prisma.group.findFirst({
+        where: { id: req.params.id, ...groupWhere(scope) },
+      });
+      await assertCourseResource(scope, existing);
+      if (req.body.capacity != null) {
+        const memberCount = await prisma.student.count({
+          where: { groupId: existing!.id, ...realStudentWhere },
+        });
+        if (req.body.capacity < memberCount) {
+          throw new AppError(400, `Capacity cannot be below current occupancy (${memberCount})`);
+        }
       }
+      const updated = await prisma.group.update({ where: { id: existing!.id }, data: req.body });
+      res.json({ group: updated });
+    } catch (err) {
+      next(err);
     }
-    const updated = await prisma.group.update({ where: { id: existing.id }, data: req.body });
-    res.json({ group: updated });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 groupsRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(confirmAdminPasswordSchema),
-  async (req: AuthedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Group id is required');
       await verifyActingAdminPassword(req.auth!.sub, req.body.password as string);
-      const existing = await prisma.group.findUnique({
-        where: { id },
+      const existing = await prisma.group.findFirst({
+        where: { id, ...groupWhere(scope) },
         include: {
           _count: { select: { students: true } },
           mentor: { select: { id: true, name: true, email: true } },
         },
       });
-      if (!existing) throw new AppError(404, 'Group not found');
+      await assertCourseResource(scope, existing);
       await writeAudit({
         actorId: req.auth!.sub,
         actorRole: 'admin',
         action: 'group.delete',
         entityType: 'Group',
-        entityId: existing.id,
+        entityId: existing!.id,
         metadata: {
-          name: existing.name,
-          code: existing.code,
-          studentCount: existing._count.students,
-          mentorId: existing.mentor?.id ?? null,
-          mentorEmail: existing.mentor?.email ?? null,
+          name: existing!.name,
+          code: existing!.code,
+          studentCount: existing!._count.students,
+          mentorId: existing!.mentor?.id ?? null,
+          mentorEmail: existing!.mentor?.email ?? null,
         },
       });
       await prisma.$transaction(async (tx) => {
         await tx.student.updateMany({
-          where: { groupId: existing.id },
+          where: { groupId: existing!.id },
           data: { groupId: null, groupSelectionLocked: false, groupSelectedAt: null },
         });
         await tx.adminUser.updateMany({
-          where: { groupId: existing.id },
+          where: { groupId: existing!.id },
           data: { groupId: null },
         });
-        await tx.group.delete({ where: { id: existing.id } });
+        await tx.group.delete({ where: { id: existing!.id } });
       });
-      invalidateOverallIndividualCache();
+      invalidateOverallIndividualCache(scope.courseId);
       res.json({
         ok: true,
-        unassignedStudentCount: existing._count.students,
-        unassignedMentor: Boolean(existing.mentor),
+        unassignedStudentCount: existing!._count.students,
+        unassignedMentor: Boolean(existing!.mentor),
       });
     } catch (err) {
       next(err);

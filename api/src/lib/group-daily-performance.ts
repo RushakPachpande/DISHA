@@ -86,18 +86,18 @@ export function heatmapDayList(from: string, to: string): HeatmapDay[] {
   return days;
 }
 
-export async function parseHeatmapRange(query: Record<string, unknown>) {
+export async function parseHeatmapRange(query: Record<string, unknown>, courseId: string) {
   if (query.from == null || query.from === '' || query.to == null || query.to === '') {
     throw new AppError(400, 'from and to are required');
   }
-  const range = await resolveDashboardRange(query);
+  const range = await resolveDashboardRange(query, courseId);
   if (range.error) throw new AppError(400, range.error);
   if (!range.from || !range.to) throw new AppError(400, 'from and to are required');
   const start = istDateOnly(range.from).getTime();
   const end = istDateOnly(range.to).getTime();
   const days = Math.round((end - start) / 86_400_000) + 1;
   if (days < 2) {
-    const window = await loadProgramWindow();
+    const window = await loadProgramWindow(courseId);
     const bounds = filterDateBounds(window);
     const windowDays =
       Math.round(
@@ -132,20 +132,27 @@ function compareRows(a: HeatmapGroupRow, b: HeatmapGroupRow) {
 
 const emptyWeights = (): HeatmapWeights => ({ quiz: 0, attendance: 0, activity: 0, reflection: 0 });
 
-export async function loadGroupDailyPerformance(from: string, to: string): Promise<GroupDailyPerformancePayload> {
+export async function loadGroupDailyPerformance(
+  from: string,
+  to: string,
+  courseId: string,
+): Promise<GroupDailyPerformancePayload> {
   const days = heatmapDayList(from, to);
   const ymds = days.map((day) => day.ymd);
-  if (ymds.length > 0) await ensureDailyScoresForDates(ymds);
+  if (ymds.length > 0) await ensureDailyScoresForDates(ymds, courseId);
 
   const bounds = inclusiveDbBounds(from, to);
   const [groups, performances] = await Promise.all([
     prisma.group.findMany({
-      where: { active: true },
+      where: { active: true, courseId },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
     prisma.groupDailyPerformance.findMany({
-      where: { date: { gte: bounds.start, lt: bounds.end } },
+      where: {
+        date: { gte: bounds.start, lt: bounds.end },
+        group: { courseId },
+      },
       select: {
         groupId: true,
         date: true,

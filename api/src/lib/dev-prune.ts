@@ -50,12 +50,18 @@ export function formatPruneCliError(err: unknown): string {
   return String(err);
 }
 
-export async function pruneStudents(): Promise<PruneResult> {
+function courseFilter(courseId?: string) {
+  return courseId ? { courseId } : {};
+}
+
+export async function pruneStudents(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const activity = await wipeQuizActivity(tx);
-    const records = await tx.attendanceRecord.deleteMany();
-    const students = await tx.student.deleteMany();
+    const activity = await wipeQuizActivity(tx, courseId);
+    const records = await tx.attendanceRecord.deleteMany({
+      where: courseId ? { student: { courseId } } : undefined,
+    });
+    const students = await tx.student.deleteMany({ where: courseFilter(courseId) });
     return {
       target: 'students',
       deleted: {
@@ -67,10 +73,10 @@ export async function pruneStudents(): Promise<PruneResult> {
   });
 }
 
-export async function pruneAttendance(): Promise<PruneResult> {
+export async function pruneAttendance(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const attendance = await wipeAttendance(tx);
+    const attendance = await wipeAttendance(tx, courseId);
     return {
       target: 'attendance',
       deleted: attendance,
@@ -78,12 +84,16 @@ export async function pruneAttendance(): Promise<PruneResult> {
   });
 }
 
-export async function pruneLeaderboards(): Promise<PruneResult> {
+export async function pruneLeaderboards(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const responses = await tx.studentResponse.deleteMany();
-    const attempts = await tx.quizAttempt.deleteMany();
-    const quizzes = await resetLeaderboardMetadata(tx);
+    const responses = await tx.studentResponse.deleteMany({
+      where: courseId ? { attempt: { quiz: { courseId } } } : undefined,
+    });
+    const attempts = await tx.quizAttempt.deleteMany({
+      where: courseId ? { quiz: { courseId } } : undefined,
+    });
+    const quizzes = await resetLeaderboardMetadata(tx, courseId);
     return {
       target: 'leaderboards',
       deleted: {
@@ -95,11 +105,14 @@ export async function pruneLeaderboards(): Promise<PruneResult> {
   });
 }
 
-export async function pruneReattempts(): Promise<PruneResult> {
+export async function pruneReattempts(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
     const reattemptAttempts = await tx.quizAttempt.findMany({
-      where: { reattemptOf: { not: null } },
+      where: {
+        reattemptOf: { not: null },
+        ...(courseId ? { quiz: { courseId } } : {}),
+      },
       select: { id: true },
     });
     const reattemptIds = reattemptAttempts.map((row) => row.id);
@@ -110,7 +123,9 @@ export async function pruneReattempts(): Promise<PruneResult> {
     const attempts = reattemptIds.length
       ? await tx.quizAttempt.deleteMany({ where: { id: { in: reattemptIds } } })
       : { count: 0 };
-    const grants = await tx.reattemptGrant.deleteMany();
+    const grants = await tx.reattemptGrant.deleteMany({
+      where: courseId ? { quiz: { courseId } } : undefined,
+    });
     const restored = await restoreOriginalAuthoritativeAttempts(tx);
 
     return {
@@ -125,12 +140,12 @@ export async function pruneReattempts(): Promise<PruneResult> {
   });
 }
 
-export async function pruneReports(): Promise<PruneResult> {
+export async function pruneReports(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const activity = await wipeQuizActivity(tx);
-    const attendance = await wipeAttendance(tx);
-    const assessments = await wipeAssessmentAttempts(tx);
+    const activity = await wipeQuizActivity(tx, courseId);
+    const attendance = await wipeAttendance(tx, courseId);
+    const assessments = await wipeAssessmentAttempts(tx, courseId);
     return {
       target: 'reports',
       deleted: { ...activity, ...attendance, ...assessments },
@@ -138,10 +153,10 @@ export async function pruneReports(): Promise<PruneResult> {
   });
 }
 
-export async function pruneReflections(): Promise<PruneResult> {
+export async function pruneReflections(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const reflections = await wipeReflections(tx);
+    const reflections = await wipeReflections(tx, courseId);
     return {
       target: 'reflections',
       deleted: reflections,
@@ -149,10 +164,10 @@ export async function pruneReflections(): Promise<PruneResult> {
   });
 }
 
-export async function pruneAssessments(): Promise<PruneResult> {
+export async function pruneAssessments(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const assessments = await wipeAssessmentAttempts(tx);
+    const assessments = await wipeAssessmentAttempts(tx, courseId);
     return {
       target: 'assessments',
       deleted: assessments,
@@ -165,14 +180,14 @@ export async function pruneAssessments(): Promise<PruneResult> {
  * Keeps quizzes, groups, chairman mappings, AdminUser, Specialization, SystemSetting.
  * Development only — blocked when NODE_ENV=production.
  */
-export async function pruneAll(): Promise<PruneResult> {
+export async function pruneAll(courseId?: string): Promise<PruneResult> {
   assertDevMode();
   return prisma.$transaction(async (tx) => {
-    const activity = await wipeQuizActivity(tx);
-    const attendance = await wipeAttendance(tx);
-    const assessments = await wipeAssessmentAttempts(tx);
-    const students = await tx.student.deleteMany();
-    const quizzes = await resetLeaderboardMetadata(tx);
+    const activity = await wipeQuizActivity(tx, courseId);
+    const attendance = await wipeAttendance(tx, courseId);
+    const assessments = await wipeAssessmentAttempts(tx, courseId);
+    const students = await tx.student.deleteMany({ where: courseFilter(courseId) });
+    const quizzes = await resetLeaderboardMetadata(tx, courseId);
 
     return {
       target: 'all',
@@ -187,34 +202,40 @@ export async function pruneAll(): Promise<PruneResult> {
   });
 }
 
-export async function runPrune(target: PruneTarget): Promise<PruneResult> {
+export async function runPrune(target: PruneTarget, courseId?: string): Promise<PruneResult> {
   assertDevMode();
   switch (target) {
     case 'students':
-      return pruneStudents();
+      return pruneStudents(courseId);
     case 'reports':
-      return pruneReports();
+      return pruneReports(courseId);
     case 'attendance':
-      return pruneAttendance();
+      return pruneAttendance(courseId);
     case 'leaderboards':
-      return pruneLeaderboards();
+      return pruneLeaderboards(courseId);
     case 'reattempts':
-      return pruneReattempts();
+      return pruneReattempts(courseId);
     case 'reflections':
-      return pruneReflections();
+      return pruneReflections(courseId);
     case 'assessments':
-      return pruneAssessments();
+      return pruneAssessments(courseId);
     case 'all':
-      return pruneAll();
+      return pruneAll(courseId);
   }
 }
 
 type Tx = Prisma.TransactionClient;
 
-async function wipeQuizActivity(tx: Tx) {
-  const responses = await tx.studentResponse.deleteMany();
-  const attempts = await tx.quizAttempt.deleteMany();
-  const grants = await tx.reattemptGrant.deleteMany();
+async function wipeQuizActivity(tx: Tx, courseId?: string) {
+  const responses = await tx.studentResponse.deleteMany({
+    where: courseId ? { attempt: { quiz: { courseId } } } : undefined,
+  });
+  const attempts = await tx.quizAttempt.deleteMany({
+    where: courseId ? { quiz: { courseId } } : undefined,
+  });
+  const grants = await tx.reattemptGrant.deleteMany({
+    where: courseId ? { quiz: { courseId } } : undefined,
+  });
   return {
     studentResponses: responses.count,
     quizAttempts: attempts.count,
@@ -222,29 +243,41 @@ async function wipeQuizActivity(tx: Tx) {
   };
 }
 
-async function wipeAttendance(tx: Tx) {
-  const records = await tx.attendanceRecord.deleteMany();
-  const sessions = await tx.attendanceSession.deleteMany();
+async function wipeAttendance(tx: Tx, courseId?: string) {
+  const records = await tx.attendanceRecord.deleteMany({
+    where: courseId ? { session: { courseId } } : undefined,
+  });
+  const sessions = await tx.attendanceSession.deleteMany({ where: courseFilter(courseId) });
   return {
     attendanceRecords: records.count,
     attendanceSessions: sessions.count,
   };
 }
 
-async function wipeAssessmentAttempts(tx: Tx) {
-  const responses = await tx.assessmentResponse.deleteMany();
-  const attempts = await tx.assessmentAttempt.deleteMany();
+async function wipeAssessmentAttempts(tx: Tx, courseId?: string) {
+  const responses = await tx.assessmentResponse.deleteMany({
+    where: courseId ? { attempt: { assessment: { courseId } } } : undefined,
+  });
+  const attempts = await tx.assessmentAttempt.deleteMany({
+    where: courseId ? { assessment: { courseId } } : undefined,
+  });
   return {
     assessmentResponses: responses.count,
     assessmentAttempts: attempts.count,
   };
 }
 
-async function wipeReflections(tx: Tx) {
-  const answers = await tx.reflectionAnswer.deleteMany();
-  const submissions = await tx.reflectionSubmission.deleteMany();
-  const questions = await tx.reflectionQuestion.deleteMany();
-  const reflections = await tx.reflection.deleteMany();
+async function wipeReflections(tx: Tx, courseId?: string) {
+  const answers = await tx.reflectionAnswer.deleteMany({
+    where: courseId ? { submission: { reflection: { courseId } } } : undefined,
+  });
+  const submissions = await tx.reflectionSubmission.deleteMany({
+    where: courseId ? { reflection: { courseId } } : undefined,
+  });
+  const questions = await tx.reflectionQuestion.deleteMany({
+    where: courseId ? { reflection: { courseId } } : undefined,
+  });
+  const reflections = await tx.reflection.deleteMany({ where: courseFilter(courseId) });
   return {
     reflectionAnswers: answers.count,
     reflectionSubmissions: submissions.count,
@@ -253,8 +286,9 @@ async function wipeReflections(tx: Tx) {
   };
 }
 
-async function resetLeaderboardMetadata(tx: Tx) {
+async function resetLeaderboardMetadata(tx: Tx, courseId?: string) {
   return tx.quiz.updateMany({
+    where: courseFilter(courseId),
     data: {
       leaderboardReleasedAt: null,
       dailyLeaderboardVisible: true,

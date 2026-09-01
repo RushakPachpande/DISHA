@@ -13,6 +13,15 @@ import {
 import { assertTodayAttendanceMarked } from '../../lib/attendance.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { istDisplayDateTime } from '../../lib/ist-date.js';
+import {
+  assertCourseResource,
+  assertStudentInScope,
+  contentWhere,
+  requireProgramScope,
+  scopeQuery,
+  studentWhere,
+  type ScopedRequest,
+} from '../../lib/program-scope.js';
 
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
@@ -56,9 +65,11 @@ function serializeReattemptGrant(g: {
   };
 }
 
-attemptsRouter.get('/reattempts', requireAuth, requireAdmin, async (_req, res, next) => {
+attemptsRouter.get('/reattempts', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const grants = await prisma.reattemptGrant.findMany({
+      where: { quiz: contentWhere(scope), student: studentWhere(scope) },
       include: {
         student: {
           select: {
@@ -215,8 +226,9 @@ attemptsRouter.post('/:id/submit', requireAuth, requireStudent, async (req: Auth
     const current = await expireIfNeeded(attempt.id);
     if (!current) throw new AppError(404, 'Attempt not found');
     if (current.status === 'in_progress') {
+      const quiz = await prisma.quiz.findUnique({ where: { id: attempt.quizId } });
       await finalizeAttempt(current.id, false);
-      invalidateOverallIndividualCache();
+      invalidateOverallIndividualCache(quiz?.courseId ?? undefined);
     }
     const quiz = await prisma.quiz.findUnique({ where: { id: attempt.quizId } });
     const updated = await prisma.quizAttempt.findUnique({ where: { id: attempt.id } });
@@ -235,9 +247,13 @@ attemptsRouter.post('/:id/submit', requireAuth, requireStudent, async (req: Auth
   }
 });
 
-attemptsRouter.post('/reattempt', requireAuth, requireAdmin, validateBody(reattemptSchema), async (req, res, next) => {
+attemptsRouter.post('/reattempt', requireAuth, requireAdmin, requireProgramScope(), validateBody(reattemptSchema), async (req: ScopedRequest, res, next) => {
   try {
+    const scope = scopeQuery(req);
     const { studentId, quizId, note } = req.body as z.infer<typeof reattemptSchema>;
+    const quiz = await prisma.quiz.findFirst({ where: { id: quizId, ...contentWhere(scope) } });
+    await assertCourseResource(scope, quiz);
+    await assertStudentInScope(scope, studentId);
     const attempts = await prisma.quizAttempt.findMany({
       where: { studentId, quizId },
       orderBy: { createdAt: 'desc' },

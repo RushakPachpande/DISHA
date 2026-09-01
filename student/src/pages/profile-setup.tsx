@@ -29,21 +29,21 @@ export function ProfileSetupPage() {
   const [firstName, setFirstName] = useState(student?.firstName ?? legacy.firstName);
   const [lastName, setLastName] = useState(student?.lastName ?? legacy.lastName);
   const [specializationId, setSpecializationId] = useState(student?.specializationId ?? '');
-  const [collegeId, setCollegeId] = useState(student?.collegeId ?? '');
+  const [collegeId] = useState(student?.collegeId ?? '');
+  const courseId = student?.courseId ?? '';
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{
     firstName?: string;
     lastName?: string;
     specializationId?: string;
-    collegeId?: string;
   }>({});
   const specs = useQuery({
-    queryKey: ['specializations'],
-    queryFn: () => api<{ specializations: { id: string; name: string }[] }>('/api/specializations'),
-  });
-  const colleges = useQuery({
-    queryKey: ['colleges'],
-    queryFn: () => api<{ colleges: { id: string; name: string }[] }>('/api/colleges'),
+    queryKey: ['specializations', courseId],
+    queryFn: () =>
+      api<{ specializations: { id: string; name: string }[] }>(
+        `/api/specializations?courseId=${encodeURIComponent(courseId)}`,
+      ),
+    enabled: Boolean(courseId),
   });
 
   async function onSubmit(e: FormEvent) {
@@ -52,9 +52,12 @@ export function ProfileSetupPage() {
     if (!firstName.trim()) nextErrors.firstName = 'First name is required.';
     if (!lastName.trim()) nextErrors.lastName = 'Last name is required.';
     if (!specializationId) nextErrors.specializationId = 'Select your specialization.';
-    if (!collegeId) nextErrors.collegeId = 'Select your college.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
+    if (!collegeId) {
+      toast.error('Your program is not configured. Please contact support.');
+      return;
+    }
     setBusy(true);
     try {
       await api('/api/students/me', {
@@ -83,7 +86,7 @@ export function ProfileSetupPage() {
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={onSubmit}>
             <FieldGroup>
-              <Field data-invalid={Boolean(errors.firstName) || undefined}>
+              <Field>
                 <FieldLabel>Email</FieldLabel>
                 <Input value={student?.email ?? ''} disabled />
               </Field>
@@ -92,6 +95,14 @@ export function ProfileSetupPage() {
                 <Input value={student?.phone ?? ''} disabled />
               </Field>
               <Field>
+                <FieldLabel>College</FieldLabel>
+                <Input value={student?.college?.name ?? ''} disabled />
+              </Field>
+              <Field>
+                <FieldLabel>Course</FieldLabel>
+                <Input value={student?.course?.name ?? ''} disabled />
+              </Field>
+              <Field data-invalid={Boolean(errors.firstName) || undefined}>
                 <FieldLabel htmlFor="firstName">First name</FieldLabel>
                 <Input
                   id="firstName"
@@ -118,10 +129,14 @@ export function ProfileSetupPage() {
                 {errors.lastName ? <p className="text-sm text-destructive">{errors.lastName}</p> : null}
               </Field>
               <Field data-invalid={Boolean(errors.specializationId) || undefined}>
-                <FieldLabel htmlFor="spec">PGDM specialization</FieldLabel>
-                <Select value={specializationId || undefined} onValueChange={setSpecializationId} disabled={busy}>
+                <FieldLabel htmlFor="spec">Specialization</FieldLabel>
+                <Select
+                  value={specializationId || undefined}
+                  onValueChange={setSpecializationId}
+                  disabled={busy || !courseId}
+                >
                   <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
-                    <SelectValue placeholder="Select specialization" />
+                    <SelectValue placeholder={courseId ? 'Select specialization' : 'Course not configured'} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -136,33 +151,6 @@ export function ProfileSetupPage() {
                 {errors.specializationId ? (
                   <p className="text-sm text-destructive">{errors.specializationId}</p>
                 ) : null}
-              </Field>
-              <Field data-invalid={Boolean(errors.collegeId) || undefined}>
-                <FieldLabel htmlFor="college">College</FieldLabel>
-                <Select
-                  value={collegeId || undefined}
-                  onValueChange={setCollegeId}
-                  disabled={busy || (colleges.data?.colleges ?? []).length === 0}
-                >
-                  <SelectTrigger id="college" aria-invalid={Boolean(errors.collegeId)}>
-                    <SelectValue placeholder="Select college" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {(colleges.data?.colleges ?? []).map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                {(colleges.data?.colleges ?? []).length === 0 && !colleges.isPending ? (
-                  <p className="text-sm text-muted-foreground">
-                    Colleges are not available yet. Please try again after they have been added.
-                  </p>
-                ) : null}
-                {errors.collegeId ? <p className="text-sm text-destructive">{errors.collegeId}</p> : null}
               </Field>
             </FieldGroup>
             <Button variant="success" size="lg" type="submit" disabled={busy}>

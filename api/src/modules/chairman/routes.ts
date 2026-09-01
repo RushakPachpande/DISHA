@@ -7,6 +7,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { requireProgramScope, scopeQuery, type ScopedRequest } from '../../lib/program-scope.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireMediaAuth } from '../../middleware/auth.js';
 import {
@@ -279,11 +280,13 @@ chairmanRouter.post(
   '/auto-map',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   validateBody(autoMapSchema),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
+      const scope = scopeQuery(req);
       const { mode } = req.body as z.infer<typeof autoMapSchema>;
-      const result = await autoMapChairmanVideos({ mode });
+      const result = await autoMapChairmanVideos({ mode, courseId: scope.courseId });
       res.json(result);
     } catch (err) {
       next(err);
@@ -412,7 +415,8 @@ export async function streamChairmanMediaFile(req: AuthedRequest, res: Response,
       if (req.mediaAuth.filename.toLowerCase() !== diskName.toLowerCase()) throw new AppError(403, 'Forbidden');
     } else if (req.auth?.typ === 'student') {
       const student = await prisma.student.findUnique({ where: { id: req.auth.sub } });
-      const settings = await getSettings();
+      if (!student?.courseId) throw new AppError(400, 'Student program is not configured');
+      const settings = await getSettings(student.courseId);
       const assigned = student?.chairmanVideoFilename?.toLowerCase();
       const generic = settings.genericVideoFilename.toLowerCase();
       const allowed =

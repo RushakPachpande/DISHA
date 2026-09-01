@@ -7,7 +7,7 @@ export interface LeaderboardDisplayParams {
   quizId?: string;
 }
 
-export const LEADERBOARD_DISPLAY_WINDOW_NAME = 'pgdm-leaderboard-display';
+export const LEADERBOARD_DISPLAY_WINDOW_NAME = 'disha-leaderboard-display';
 
 export function leaderboardDisplayPath(params: LeaderboardDisplayParams) {
   const qs = new URLSearchParams();
