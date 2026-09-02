@@ -59,6 +59,7 @@ type Student = {
   isGhost?: boolean;
   specializationId: string | null;
   collegeId: string | null;
+  courseId: string | null;
   groupId: string | null;
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
@@ -67,6 +68,7 @@ type Student = {
   group: { id: string; name: string } | null;
   specialization: { id: string; name: string } | null;
   college: { id: string; name: string } | null;
+  course: { id: string; name: string; code: string } | null;
   createdAt: string;
 };
 
@@ -80,6 +82,12 @@ type Mapping = {
 
 type Group = { id: string; name: string; code: string; active: boolean };
 type Spec = { id: string; name: string; active: boolean };
+type CollegeOption = {
+  id: string;
+  name: string;
+  active: boolean;
+  courses: { id: string; name: string; code: string; active: boolean }[];
+};
 
 const NO_CHANGE = '__no_change__';
 const CLEAR = VIDEO_CLEAR;
@@ -143,6 +151,7 @@ export function StudentsPage() {
   const [bulkGroupId, setBulkGroupId] = useState(NO_CHANGE);
   const [bulkSpecId, setBulkSpecId] = useState(NO_CHANGE);
   const [bulkCollegeId, setBulkCollegeId] = useState(NO_CHANGE);
+  const [bulkCourseId, setBulkCourseId] = useState(NO_CHANGE);
   const [bulkStatus, setBulkStatus] = useState(NO_CHANGE);
   const [bulkVideo, setBulkVideo] = useState(NO_CHANGE);
   const [bulkViewed, setBulkViewed] = useState(NO_CHANGE);
@@ -174,7 +183,7 @@ export function StudentsPage() {
   });
   const colleges = useQuery({
     queryKey: ['colleges-all'],
-    queryFn: () => api<{ colleges: Spec[] }>('/api/colleges/all'),
+    queryFn: () => api<{ colleges: CollegeOption[] }>('/api/colleges/all'),
   });
   const files = useQuery({
     queryKey: ['chairman-files'],
@@ -221,6 +230,11 @@ export function StudentsPage() {
   const activeGroups = (groups.data?.groups ?? []).filter((g) => g.active);
   const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
   const activeColleges = (colleges.data?.colleges ?? []).filter((s) => s.active);
+  const bulkCollege =
+    bulkCollegeId !== NO_CHANGE && bulkCollegeId !== CLEAR
+      ? activeColleges.find((c) => c.id === bulkCollegeId)
+      : undefined;
+  const bulkCourses = (bulkCollege?.courses ?? []).filter((c) => c.active);
   const videoFiles = files.data?.files ?? [];
   const videos = mappings.data?.videos ?? [];
   const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
@@ -264,6 +278,7 @@ export function StudentsPage() {
     bulkGroupId !== NO_CHANGE ||
     bulkSpecId !== NO_CHANGE ||
     bulkCollegeId !== NO_CHANGE ||
+    bulkCourseId !== NO_CHANGE ||
     bulkStatus !== NO_CHANGE ||
     bulkVideo !== NO_CHANGE ||
     bulkViewed !== NO_CHANGE;
@@ -279,6 +294,8 @@ export function StudentsPage() {
       else if (bulkSpecId !== NO_CHANGE) body.specializationId = bulkSpecId;
       if (bulkCollegeId === CLEAR) body.collegeId = null;
       else if (bulkCollegeId !== NO_CHANGE) body.collegeId = bulkCollegeId;
+      if (bulkCourseId === CLEAR) body.courseId = null;
+      else if (bulkCourseId !== NO_CHANGE) body.courseId = bulkCourseId;
       if (bulkStatus !== NO_CHANGE) body.isActive = bulkStatus === 'active';
       if (bulkVideo === CLEAR) {
         body.chairmanVideoFilename = null;
@@ -795,7 +812,14 @@ export function StudentsPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>College</Label>
-              <Select disabled={bulkSaving} value={bulkCollegeId} onValueChange={setBulkCollegeId}>
+              <Select
+                disabled={bulkSaving}
+                value={bulkCollegeId}
+                onValueChange={(value) => {
+                  setBulkCollegeId(value);
+                  setBulkCourseId(NO_CHANGE);
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -811,6 +835,32 @@ export function StudentsPage() {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Course</Label>
+              <Select
+                disabled={bulkSaving || bulkCollegeId === NO_CHANGE || bulkCollegeId === CLEAR || bulkCourses.length === 0}
+                value={bulkCourseId}
+                onValueChange={setBulkCourseId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={bulkCollegeId === NO_CHANGE ? 'Set college first' : 'Select course'} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                    <SelectItem value={CLEAR}>Unassigned</SelectItem>
+                    {bulkCourses.map((course) => (
+                      <SelectItem key={course.id} value={course.id}>
+                        {course.name} ({course.code})
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Changing college or course clears group and specialization for selected students.
+              </p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Status</Label>

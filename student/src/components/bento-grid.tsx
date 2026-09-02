@@ -40,7 +40,8 @@ export function BentoGrid({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'bento-grid stagger-children grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4',
+        // Student layouts are 1–2 columns; avoid lg:grid-cols-4 — it overrides page-level md:grid-cols-2 on desktop.
+        'bento-grid stagger-children grid w-full grid-cols-1 gap-4 sm:grid-cols-2',
         className,
       )}
       {...props}

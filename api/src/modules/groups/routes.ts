@@ -51,6 +51,7 @@ groupsRouter.get('/', requireAuth, async (req: AuthedRequest, res, next) => {
         memberCount: g._count.students,
         full: g._count.students >= g.capacity,
         active: g.active,
+        courseId: g.courseId,
       })),
     });
   } catch (err) {

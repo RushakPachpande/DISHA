@@ -49,10 +49,12 @@ type Detail = {
     medicalCondition: string | null;
     specializationId: string | null;
     collegeId: string | null;
+    courseId: string | null;
     groupId: string | null;
     group: { name: string } | null;
     specialization: { name: string } | null;
     college: { name: string } | null;
+    course: { name: string; code: string } | null;
     attendanceRecords: { id: string; status: string; createdAt: string; session: { name: string } }[];
     attempts: { id: string; status: string; score: number | null; startedAt: string; quiz: { name: string } }[];
     assessmentAttempts?: {
@@ -145,7 +147,7 @@ export function StudentDetailPage() {
       </Button>
       <PageHeader
         title={s.fullName ?? s.email}
-        description={`${s.specialization?.name ?? 'No specialization'} · ${s.college?.name ?? 'No college'} · ${s.group?.name ?? 'No group'}`}
+        description={`${s.specialization?.name ?? 'No specialization'} · ${s.college?.name ?? 'No college'} · ${s.course?.name ?? 'No course'} · ${s.group?.name ?? 'No group'}`}
         titleAddon={
           <>
             {s.isGhost ? <Badge variant="warning">Test</Badge> : null}

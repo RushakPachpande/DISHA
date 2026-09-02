@@ -29,6 +29,7 @@ export type EditableStudent = {
   isActive: boolean;
   specializationId: string | null;
   collegeId: string | null;
+  courseId: string | null;
   groupId: string | null;
   chairmanVideoFilename: string | null;
   chairmanVideoUrl: string | null;
@@ -44,8 +45,10 @@ export type ChairmanMapping = {
   sourceUrl: string | null;
 };
 
-type Group = { id: string; name: string; active: boolean };
+type Group = { id: string; name: string; active: boolean; courseId: string | null };
 type NamedRecord = { id: string; name: string; active: boolean };
+type CourseOption = { id: string; name: string; code: string; active: boolean };
+type CollegeOption = { id: string; name: string; active: boolean; courses: CourseOption[] };
 
 type EditForm = {
   fullName: string;
@@ -54,6 +57,7 @@ type EditForm = {
   phone: string;
   specializationId: string;
   collegeId: string;
+  courseId: string;
   groupId: string;
   chairmanVideo: string;
   chairmanVideoViewed: boolean;
@@ -96,6 +100,7 @@ function toEditForm(s: EditableStudent, mappings: ChairmanMapping[]): EditForm {
     phone: s.phone,
     specializationId: s.specializationId ?? UNASSIGNED,
     collegeId: s.collegeId ?? UNASSIGNED,
+    courseId: s.courseId ?? UNASSIGNED,
     groupId: s.groupId ?? UNASSIGNED,
     chairmanVideo: studentVideoValue(s, mappings),
     chairmanVideoViewed: s.chairmanVideoViewed,
@@ -115,6 +120,9 @@ function validateEditForm(form: EditForm) {
   }
   if (form.phone.trim() && !/^\+?[0-9\s()-]{7,20}$/.test(form.phone.trim())) nextErrors.phone = 'Enter a valid phone number.';
   if (form.password.trim() && form.password.trim().length < 8) nextErrors.password = 'New password must be at least 8 characters.';
+  if (form.collegeId !== UNASSIGNED && form.courseId === UNASSIGNED) {
+    nextErrors.courseId = 'Select a course for the chosen college.';
+  }
   return nextErrors;
 }
 
@@ -136,18 +144,13 @@ export function StudentEditDialog({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const groups = useQuery({
-    queryKey: ['groups-all'],
-    queryFn: () => api<{ groups: Group[] }>('/api/groups/all'),
-    enabled: open,
-  });
-  const specs = useQuery({
-    queryKey: ['specs-all'],
-    queryFn: () => api<{ specializations: NamedRecord[] }>('/api/specializations/all'),
+    queryKey: ['groups-list'],
+    queryFn: () => api<{ groups: Group[] }>('/api/groups'),
     enabled: open,
   });
   const colleges = useQuery({
     queryKey: ['colleges-all'],
-    queryFn: () => api<{ colleges: NamedRecord[] }>('/api/colleges/all'),
+    queryFn: () => api<{ colleges: CollegeOption[] }>('/api/colleges/all'),
     enabled: open,
   });
   const files = useQuery({
@@ -161,9 +164,19 @@ export function StudentEditDialog({
     enabled: open,
   });
 
+  const selectedCourseId = form?.courseId && form.courseId !== UNASSIGNED ? form.courseId : '';
+  const specs = useQuery({
+    queryKey: ['specs-by-course', selectedCourseId],
+    queryFn: () =>
+      api<{ specializations: NamedRecord[] }>(
+        `/api/specializations?courseId=${encodeURIComponent(selectedCourseId)}`,
+      ),
+    enabled: open && Boolean(selectedCourseId),
+  });
+
   const videos = mappings.data?.videos ?? [];
   const videoFiles = files.data?.files ?? [];
-  const lookupsReady = groups.isSuccess && specs.isSuccess && colleges.isSuccess && files.isSuccess && mappings.isSuccess;
+  const lookupsReady = groups.isSuccess && colleges.isSuccess && files.isSuccess && mappings.isSuccess;
 
   useEffect(() => {
     if (!open || !student || !lookupsReady) {
@@ -178,9 +191,16 @@ export function StudentEditDialog({
     setErrors({});
   }, [open, student, lookupsReady, mappings.data]);
 
-  const activeGroups = (groups.data?.groups ?? []).filter((g) => g.active);
-  const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
   const activeColleges = (colleges.data?.colleges ?? []).filter((c) => c.active);
+  const selectedCollege =
+    form?.collegeId && form.collegeId !== UNASSIGNED
+      ? activeColleges.find((c) => c.id === form.collegeId)
+      : undefined;
+  const activeCourses = (selectedCollege?.courses ?? []).filter((c) => c.active);
+  const activeGroups = (groups.data?.groups ?? []).filter(
+    (g) => g.active && (!selectedCourseId || g.courseId === selectedCourseId),
+  );
+  const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
   const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
   const editVideoFiles =
     form?.chairmanVideo.startsWith(FILE_PREFIX) && !videoFiles.includes(form.chairmanVideo.slice(FILE_PREFIX.length))
@@ -202,6 +222,7 @@ export function StudentEditDialog({
         phone: form.phone.trim(),
         specializationId: form.specializationId === UNASSIGNED ? null : form.specializationId,
         collegeId: form.collegeId === UNASSIGNED ? null : form.collegeId,
+        courseId: form.courseId === UNASSIGNED ? null : form.courseId,
         groupId: form.groupId === UNASSIGNED ? null : form.groupId,
         ...assignmentPayload(form.chairmanVideo, videos),
         chairmanVideoViewed: form.chairmanVideoViewed,
@@ -324,11 +345,87 @@ export function StudentEditDialog({
                     {errors.phone ? <p className="text-sm text-destructive">{errors.phone}</p> : null}
                   </div>
                 </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label>College</Label>
+                    <Select
+                      value={form.collegeId}
+                      onValueChange={(value) => {
+                        const college = activeColleges.find((c) => c.id === value);
+                        const nextCourse =
+                          value === UNASSIGNED
+                            ? UNASSIGNED
+                            : college?.courses.find((c) => c.id === form.courseId && c.active)?.id ??
+                              college?.courses.find((c) => c.active)?.id ??
+                              UNASSIGNED;
+                        setForm({
+                          ...form,
+                          collegeId: value,
+                          courseId: nextCourse,
+                          specializationId: UNASSIGNED,
+                          groupId: UNASSIGNED,
+                        });
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                          {activeColleges.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Course</Label>
+                    <Select
+                      value={form.courseId}
+                      onValueChange={(value) =>
+                        setForm({
+                          ...form,
+                          courseId: value,
+                          specializationId: UNASSIGNED,
+                          groupId: UNASSIGNED,
+                        })
+                      }
+                      disabled={form.collegeId === UNASSIGNED || activeCourses.length === 0}
+                    >
+                      <SelectTrigger aria-invalid={!!errors.courseId}>
+                        <SelectValue placeholder={form.collegeId === UNASSIGNED ? 'Select college first' : 'Select course'} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                          {activeCourses.map((course) => (
+                            <SelectItem key={course.id} value={course.id}>
+                              {course.name} ({course.code})
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {errors.courseId ? <p className="text-sm text-destructive">{errors.courseId}</p> : null}
+                    <p className="text-xs text-muted-foreground">
+                      Use this to correct a wrong registration college or course. Group and specialization are cleared when
+                      the program changes.
+                    </p>
+                  </div>
+                </div>
                 <div className="flex flex-col gap-1.5">
                   <Label>Specialization</Label>
-                  <Select value={form.specializationId} onValueChange={(value) => setForm({ ...form, specializationId: value })}>
+                  <Select
+                    value={form.specializationId}
+                    onValueChange={(value) => setForm({ ...form, specializationId: value })}
+                    disabled={!selectedCourseId}
+                  >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue placeholder={selectedCourseId ? 'Select specialization' : 'Select course first'} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
@@ -343,28 +440,14 @@ export function StudentEditDialog({
                   </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>College</Label>
-                  <Select value={form.collegeId} onValueChange={(value) => setForm({ ...form, collegeId: value })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                        {activeColleges.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
                   <Label>Group</Label>
-                  <Select value={form.groupId} onValueChange={(value) => setForm({ ...form, groupId: value })}>
+                  <Select
+                    value={form.groupId}
+                    onValueChange={(value) => setForm({ ...form, groupId: value })}
+                    disabled={!selectedCourseId}
+                  >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue placeholder={selectedCourseId ? 'Select group' : 'Select course first'} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>

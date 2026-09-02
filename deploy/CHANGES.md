@@ -1,3 +1,34 @@
+## 2026-09-02 — Fix daily score transaction timeout on reports
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Reports that backfill daily scores for large cohorts no longer hit Prisma P2028 (5s transaction timeout)
+
+---
+
+## 2026-09-02 — Admin can change student college and course
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Edit student dialog and bulk edit now support changing college and course for registration corrections
+- Changing program scope clears group and specialization when they no longer match
+
+---
+
 ## 2026-09-02 — Permanent college delete with password confirmation
 
 **Apps affected:** api, admin

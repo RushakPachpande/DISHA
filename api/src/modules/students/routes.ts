@@ -9,6 +9,11 @@ import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStaffOrChairman, requireStudent } from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
+import {
+  assertSpecializationForCourse,
+  resolveBulkProgramAssignment,
+  resolveStudentProgramAssignment,
+} from '../../lib/student-program-assignment.js';
 import { revokeStudentSessions } from '../../lib/auth-sessions.js';
 import { importCollegeEmails, parseCollegeEmailImportFile } from '../../lib/college-email-import.js';
 import {
@@ -781,6 +786,7 @@ const adminPatchSchema = z
     phone: z.string().min(10).optional(),
     specializationId: z.string().uuid().nullable().optional(),
     collegeId: z.string().uuid().nullable().optional(),
+    courseId: z.string().uuid().nullable().optional(),
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
     chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
     chairmanVideoViewed: z.boolean().optional(),
@@ -798,6 +804,7 @@ const adminPatchSchema = z
       v.phone !== undefined ||
       v.specializationId !== undefined ||
       v.collegeId !== undefined ||
+      v.courseId !== undefined ||
       v.chairmanVideoFilename !== undefined ||
       v.chairmanVideoUrl !== undefined ||
       v.chairmanVideoViewed !== undefined ||
@@ -813,6 +820,7 @@ const bulkUpdateSchema = z
     groupId: z.string().uuid().nullable().optional(),
     specializationId: z.string().uuid().nullable().optional(),
     collegeId: z.string().uuid().nullable().optional(),
+    courseId: z.string().uuid().nullable().optional(),
     isActive: z.boolean().optional(),
     chairmanVideoFilename: z.string().trim().min(1).nullable().optional(),
     chairmanVideoUrl: z.string().trim().min(1).max(2000).nullable().optional(),
@@ -823,6 +831,7 @@ const bulkUpdateSchema = z
       v.groupId !== undefined ||
       v.specializationId !== undefined ||
       v.collegeId !== undefined ||
+      v.courseId !== undefined ||
       v.isActive !== undefined ||
       v.chairmanVideoFilename !== undefined ||
       v.chairmanVideoUrl !== undefined ||
@@ -858,6 +867,7 @@ type AdminStudentPatch = {
   phone?: string;
   specializationId?: string | null;
   collegeId?: string | null;
+  courseId?: string | null;
   chairmanVideoFilename?: string | null;
   chairmanVideoUrl?: string | null;
   chairmanVideoViewed?: boolean;
@@ -872,10 +882,30 @@ type AdminStudentPatch = {
 };
 
 async function buildAdminStudentPatch(
-  student: { id: string; firstName: string | null; lastName: string | null; fullName: string | null },
+  student: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    fullName: string | null;
+    collegeId: string | null;
+    courseId: string | null;
+    specializationId: string | null;
+    groupId: string | null;
+  },
   body: z.infer<typeof adminPatchSchema>,
 ): Promise<AdminStudentPatch> {
   const data: AdminStudentPatch = {};
+  const programPatch = await resolveStudentProgramAssignment(student, {
+    collegeId: body.collegeId,
+    courseId: body.courseId,
+    specializationId: body.specializationId,
+    groupId: body.groupId,
+  });
+  Object.assign(data, programPatch);
+
+  const effectiveCourseId =
+    data.courseId !== undefined ? data.courseId : student.courseId;
+
   if (body.isActive !== undefined) data.isActive = body.isActive;
   if (body.fullName !== undefined) {
     data.fullName = body.fullName;
@@ -901,21 +931,9 @@ async function buildAdminStudentPatch(
   }
   if (body.specializationId !== undefined) {
     if (body.specializationId) {
-      const spec = await prisma.specialization.findFirst({
-        where: { id: body.specializationId, active: true },
-      });
-      if (!spec) throw new AppError(400, 'Select a valid specialization');
+      await assertSpecializationForCourse(body.specializationId, effectiveCourseId);
     }
     data.specializationId = body.specializationId;
-  }
-  if (body.collegeId !== undefined) {
-    if (body.collegeId) {
-      const college = await prisma.college.findFirst({
-        where: { id: body.collegeId, active: true },
-      });
-      if (!college) throw new AppError(400, 'Select a valid college');
-    }
-    data.collegeId = body.collegeId;
   }
   if (body.reResolveVideo) {
     const mappingName = mappingNameFromStudent({
@@ -970,10 +988,7 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
     }
 
     if (body.specializationId) {
-      const spec = await prisma.specialization.findFirst({
-        where: { id: body.specializationId, active: true },
-      });
-      if (!spec) throw new AppError(400, 'Select a valid specialization');
+      await assertSpecializationForCourse(body.specializationId, body.courseId ?? undefined);
     }
 
     if (body.collegeId) {
@@ -982,6 +997,11 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       });
       if (!college) throw new AppError(400, 'Select a valid college');
     }
+
+    const programPatch = await resolveBulkProgramAssignment({
+      collegeId: body.collegeId,
+      courseId: body.courseId,
+    });
 
     const videoPatch =
       body.chairmanVideoFilename === undefined && body.chairmanVideoUrl === undefined
@@ -1001,10 +1021,9 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
         }
       }
 
-      const data: AdminStudentPatch = {};
+      const data: AdminStudentPatch = { ...programPatch };
       if (body.isActive !== undefined) data.isActive = body.isActive;
       if (body.specializationId !== undefined) data.specializationId = body.specializationId;
-      if (body.collegeId !== undefined) data.collegeId = body.collegeId;
       if (videoPatch) {
         data.chairmanVideoFilename = videoPatch.chairmanVideoFilename;
         data.chairmanVideoUrl = videoPatch.chairmanVideoUrl;
@@ -1031,7 +1050,9 @@ studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulk
       return result.count;
     });
 
-    if (body.groupId !== undefined) invalidateOverallIndividualCache();
+    if (body.groupId !== undefined || body.courseId !== undefined || body.collegeId !== undefined) {
+      invalidateOverallIndividualCache();
+    }
 
     res.json({ updated });
   } catch (err) {
@@ -1047,8 +1068,15 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
 
     const data = await buildAdminStudentPatch(student, body);
     const { groupId } = body;
+    const effectiveCourseId = data.courseId !== undefined ? data.courseId : student.courseId;
 
     if (groupId) {
+      if (effectiveCourseId) {
+        const scopedGroup = await prisma.group.findFirst({
+          where: { id: groupId, active: true, courseId: effectiveCourseId },
+        });
+        if (!scopedGroup) throw new AppError(400, 'Group does not belong to the selected course');
+      }
       await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
         const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
@@ -1080,6 +1108,10 @@ studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchS
     }
 
     if (groupId !== undefined && groupId !== student.groupId) invalidateOverallIndividualCache();
+    if (data.courseId !== undefined && data.courseId !== student.courseId) {
+      if (student.courseId) invalidateOverallIndividualCache(student.courseId);
+      if (data.courseId) invalidateOverallIndividualCache(data.courseId);
+    }
 
     const updated = await prisma.student.findUnique({
       where: { id: student.id },

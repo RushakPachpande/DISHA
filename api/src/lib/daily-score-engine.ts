@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { ActivityType } from '../generated/prisma/client.js';
+import { ActivityType, type Prisma } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
+
+/** Large cohorts (legacy import) can exceed Prisma's default 5s interactive tx limit. */
+const DAILY_SCORE_TX = { maxWait: 30_000, timeout: 60_000 } as const;
 import { activityHasGroup, activityHasIndividual, groupMax, individualMax } from './activity-caps.js';
 import { inclusiveDbBounds } from './dashboard-reports.js';
 import { AppError } from './errors.js';
@@ -441,39 +444,41 @@ export async function upsertDailyScoresForDate(ymd: string, courseId: string) {
     };
   });
   const rankedGroups = assignRanks(prepared);
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
 
-  await prisma.$transaction(async (tx) => {
-    for (const row of rankedGroups) {
-      const finalizedAt = ymd < today && row.status !== 'pending' && row.complete ? new Date() : null;
-      const groupData = {
-        quizScore: row.components.quiz,
-        attendanceScore: row.components.attendance,
-        activityScore: row.components.activity,
-        reflectionScore: row.components.reflection,
-        quizWeight: row.weights.quiz,
-        attendanceWeight: row.weights.attendance,
-        activityWeight: row.weights.activity,
-        reflectionWeight: row.weights.reflection,
-        dailyScore: row.dailyScore,
-        status: row.status,
-        quizApplicable: src.hasQuiz,
-        activityApplicable: row.activityApplicable,
-        reflectionApplicable: src.hasReflection,
-        attendanceApplicable: src.hasAttendance,
-        activityPending: row.activityPending,
-        reflectionPending: row.reflectionPending,
-        calculationScenario: row.scenario,
-        rank: row.rank,
-        memberCount: row.members.length,
-        finalizedAt,
-      };
-      await tx.groupDailyPerformance.upsert({
+  for (const row of rankedGroups) {
+    const finalizedAt = ymd < today && row.status !== 'pending' && row.complete ? new Date() : null;
+    const groupData = {
+      quizScore: row.components.quiz,
+      attendanceScore: row.components.attendance,
+      activityScore: row.components.activity,
+      reflectionScore: row.components.reflection,
+      quizWeight: row.weights.quiz,
+      attendanceWeight: row.weights.attendance,
+      activityWeight: row.weights.activity,
+      reflectionWeight: row.weights.reflection,
+      dailyScore: row.dailyScore,
+      status: row.status,
+      quizApplicable: src.hasQuiz,
+      activityApplicable: row.activityApplicable,
+      reflectionApplicable: src.hasReflection,
+      attendanceApplicable: src.hasAttendance,
+      activityPending: row.activityPending,
+      reflectionPending: row.reflectionPending,
+      calculationScenario: row.scenario,
+      rank: row.rank,
+      memberCount: row.members.length,
+      finalizedAt,
+    };
+    writes.push(
+      prisma.groupDailyPerformance.upsert({
         where: { groupId_date: { groupId: row.group.id, date } },
         create: { id: randomUUID(), groupId: row.group.id, date, ...groupData },
         update: groupData,
-      });
+      }),
+    );
 
-      const studentPrepared = row.members.map((member) => {
+    const studentPrepared = row.members.map((member) => {
         const quizMarks = src.attemptMarks.get(member.id);
         const quizScore = src.hasQuiz
           ? quizPctIncludingZeros([member.id], src.quizzes.map((quiz) => quiz.id), src.attemptPct)
@@ -516,46 +521,51 @@ export async function upsertDailyScoresForDate(ymd: string, courseId: string) {
           studentWeights,
           studentScenario,
         };
-      });
-      const rankedStudents = assignRanks(studentPrepared);
-      for (const student of rankedStudents) {
-        const studentData = {
-          groupId: row.group.id,
-          studentName: student.member.name,
-          quizScore: student.components.quiz,
-          quizMarks: student.quizMarks?.score ?? null,
-          quizMax: student.quizMarks?.max ?? null,
-          attendanceScore: student.components.attendance,
-          activityScore: student.components.activity,
-          activityMarks: student.activity?.marks ?? null,
-          activityMax: student.activity?.max ?? null,
-          reflectionScore: student.components.reflection,
-          reflectionMarks: student.reflection.marks,
-          reflectionMax: student.reflection.max,
-          quizWeight: student.studentWeights.quiz,
-          attendanceWeight: student.studentWeights.attendance,
-          activityWeight: student.studentWeights.activity,
-          reflectionWeight: student.studentWeights.reflection,
-          dailyScore: student.dailyScore,
-          status: student.status,
-          quizApplicable: src.hasQuiz,
-          activityApplicable: student.studentActivityApplicable,
-          reflectionApplicable: src.hasReflection,
-          attendanceApplicable: src.hasAttendance,
-          activityPending: student.studentActivityPending,
-          reflectionPending: student.reflection.pointsPending,
-          calculationScenario: student.studentScenario,
-          rank: student.rank,
-          finalizedAt,
-        };
-        await tx.studentDailyPerformance.upsert({
+    });
+    const rankedStudents = assignRanks(studentPrepared);
+    for (const student of rankedStudents) {
+      const studentData = {
+        groupId: row.group.id,
+        studentName: student.member.name,
+        quizScore: student.components.quiz,
+        quizMarks: student.quizMarks?.score ?? null,
+        quizMax: student.quizMarks?.max ?? null,
+        attendanceScore: student.components.attendance,
+        activityScore: student.components.activity,
+        activityMarks: student.activity?.marks ?? null,
+        activityMax: student.activity?.max ?? null,
+        reflectionScore: student.components.reflection,
+        reflectionMarks: student.reflection.marks,
+        reflectionMax: student.reflection.max,
+        quizWeight: student.studentWeights.quiz,
+        attendanceWeight: student.studentWeights.attendance,
+        activityWeight: student.studentWeights.activity,
+        reflectionWeight: student.studentWeights.reflection,
+        dailyScore: student.dailyScore,
+        status: student.status,
+        quizApplicable: src.hasQuiz,
+        activityApplicable: student.studentActivityApplicable,
+        reflectionApplicable: src.hasReflection,
+        attendanceApplicable: src.hasAttendance,
+        activityPending: student.studentActivityPending,
+        reflectionPending: student.reflection.pointsPending,
+        calculationScenario: student.studentScenario,
+        rank: student.rank,
+        finalizedAt,
+      };
+      writes.push(
+        prisma.studentDailyPerformance.upsert({
           where: { studentId_date: { studentId: student.member.id, date } },
           create: { id: randomUUID(), studentId: student.member.id, date, ...studentData },
           update: studentData,
-        });
-      }
+        }),
+      );
     }
-  });
+  }
+
+  if (writes.length > 0) {
+    await prisma.$transaction(writes, DAILY_SCORE_TX);
+  }
 }
 
 export function scheduleDailyScoreRefresh(ymd: string | Date | null | undefined, courseId: string) {
