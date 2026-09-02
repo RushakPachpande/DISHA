@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Clock, Download, FilterX, Search, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
@@ -224,15 +225,15 @@ export function ReportsAttendanceTab({
 
   if (q.isPending && !d) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <Skeleton className="h-28 w-full" />
         <Skeleton className="h-64 w-full" />
-      </div>
+      </PageShell>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <KpiCard
           label="Total Students"
@@ -490,7 +491,7 @@ export function ReportsAttendanceTab({
         fallbackName={historyStudent?.name}
         onClose={() => setHistoryStudent(null)}
       />
-    </div>
+    </PageShell>
   );
 }
 

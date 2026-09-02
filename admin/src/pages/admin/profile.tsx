@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,7 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader title="Profile" description="View your account and change your password." />
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -124,6 +125,6 @@ export function ProfilePage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageShell>
   );
 }

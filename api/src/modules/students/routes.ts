@@ -20,7 +20,7 @@ import {
   mappingNameFromStudent,
   resolveChairmanVideo,
 } from '../../lib/chairman.js';
-import { getSettings } from '../../lib/settings.js';
+import { getSettings, loadProgramWindow } from '../../lib/settings.js';
 import { signMediaToken } from '../../lib/jwt.js';
 import { dailyGroup, dailyIndividual, invalidateOverallIndividualCache, overallIndividual } from '../../lib/leaderboard.js';
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
@@ -162,7 +162,8 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
     });
     if (!student) throw new AppError(404, 'Student not found');
     const assigned = await ensureStudentChairmanAssignment(student);
-    res.json({ user: publicStudent(assigned), onboarding: await onboardingState(assigned) });
+    const programWindow = student.courseId ? await loadProgramWindow(student.courseId) : { start: null, end: null };
+    res.json({ user: publicStudent(assigned), onboarding: await onboardingState(assigned), programWindow });
   } catch (err) {
     next(err);
   }
@@ -305,9 +306,14 @@ studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: Aut
       })),
     };
 
+    const programWindow = student.courseId
+      ? await loadProgramWindow(student.courseId)
+      : { start: null, end: null };
+
     res.json({
       student: publicStudent(assigned),
       onboarding: await onboardingState(assigned),
+      programWindow,
       group: assigned.group
         ? {
             id: assigned.group.id,

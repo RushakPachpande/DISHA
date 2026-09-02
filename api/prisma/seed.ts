@@ -218,31 +218,45 @@ async function promptAdminDetails() {
   return { name, email, password };
 }
 
-async function seedCatalog(admin: { name: string; email: string; password: string }) {
+async function wipeDatabase() {
+  await prisma.assessmentResponse.deleteMany();
+  await prisma.assessmentAttempt.deleteMany();
+  await prisma.assessmentQuestion.deleteMany();
+  await prisma.assessment.deleteMany();
+  await prisma.reflectionAnswer.deleteMany();
+  await prisma.reflectionSubmission.deleteMany();
+  await prisma.reflectionQuestion.deleteMany();
+  await prisma.reflection.deleteMany();
+  await prisma.individualActivityScore.deleteMany();
+  await prisma.groupActivityScore.deleteMany();
+  await prisma.activityGroup.deleteMany();
+  await prisma.activity.deleteMany();
   await prisma.studentResponse.deleteMany();
   await prisma.quizAttempt.deleteMany();
   await prisma.reattemptGrant.deleteMany();
-  await prisma.attendanceRecord.deleteMany();
-  await prisma.attendanceSession.deleteMany();
   await prisma.questionOption.deleteMany();
   await prisma.question.deleteMany();
   await prisma.quiz.deleteMany();
+  await prisma.studentDailyPerformance.deleteMany();
+  await prisma.groupDailyPerformance.deleteMany();
+  await prisma.attendanceRecord.deleteMany();
+  await prisma.attendanceQrToken.deleteMany();
+  await prisma.attendanceSession.deleteMany();
   await prisma.authSession.deleteMany();
   await prisma.student.deleteMany();
-  await prisma.chairmanVideo.deleteMany();
-  await prisma.group.deleteMany();
-  await prisma.specialization.deleteMany();
-  await prisma.college.deleteMany();
   await prisma.adminUser.deleteMany();
-  await prisma.systemSetting.deleteMany();
-
+  await prisma.chairmanVideo.deleteMany();
   await prisma.group.deleteMany();
   await prisma.specialization.deleteMany();
   await prisma.courseProgramSetting.deleteMany();
   await prisma.course.deleteMany();
   await prisma.college.deleteMany();
-  await prisma.adminUser.deleteMany();
+  await prisma.auditEvent.deleteMany();
   await prisma.systemSetting.deleteMany();
+}
+
+async function seedCatalog(admin: { name: string; email: string; password: string }) {
+  await wipeDatabase();
 
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     await prisma.systemSetting.create({ data: { key, value } });

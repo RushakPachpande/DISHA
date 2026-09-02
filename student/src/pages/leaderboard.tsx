@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Flame, Swords, Trophy, Zap } from 'lucide-react';
@@ -856,7 +857,7 @@ export function LeaderboardPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <div>
         <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
         <p className="text-sm text-muted-foreground">{user?.group?.name ? `Your group: ${user.group.name}` : ''}</p>
@@ -977,6 +978,6 @@ export function LeaderboardPage() {
           if (!open) setBreakdownTarget(null);
         }}
       />
-    </div>
+    </PageShell>
   );
 }

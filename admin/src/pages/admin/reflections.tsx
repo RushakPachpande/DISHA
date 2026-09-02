@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
@@ -257,7 +258,7 @@ export function ReflectionsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Reflections"
         description="Daily student feedback forms. No scores."
@@ -520,6 +521,6 @@ export function ReflectionsPage() {
         loading={statusSaving}
         onConfirm={() => void onStatusConfirm()}
       />
-    </div>
+    </PageShell>
   );
 }

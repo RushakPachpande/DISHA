@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, CheckCircle2, Clock, PenLine, Sparkles } from 'lucide-react';
 import { ActionCard } from '@/components/action-cards';
@@ -60,7 +61,7 @@ export function ReflectionListPage() {
   }
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div>
         <h1 className="font-display text-2xl font-bold">Reflection</h1>
         <p className="text-sm text-muted-foreground">Share what you learned, one question at a time.</p>
@@ -110,6 +111,6 @@ export function ReflectionListPage() {
           );
         })}
       </div>
-    </div>
+    </PageShell>
   );
 }

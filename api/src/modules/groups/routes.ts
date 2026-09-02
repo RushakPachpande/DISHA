@@ -71,6 +71,7 @@ groupsRouter.get(
         include: {
           _count: { select: { students: { where: realStudentWhere } } },
           students: { where: realStudentWhere, select: { id: true, fullName: true, email: true } },
+          mentor: { select: { id: true, name: true, email: true } },
         },
         orderBy: { code: 'asc' },
       });
@@ -84,6 +85,7 @@ groupsRouter.get(
           full: g._count.students >= g.capacity,
           active: g.active,
           students: g.students,
+          mentor: g.mentor,
         })),
       });
     } catch (err) {

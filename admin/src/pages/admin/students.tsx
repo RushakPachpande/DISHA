@@ -7,6 +7,7 @@ import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { ConfigureColumnsDialog } from '@/components/configure-columns-dialog';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
@@ -340,7 +341,7 @@ export function StudentsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Students"
         description="Search, edit, and bulk-update enrolled students."
@@ -390,7 +391,7 @@ export function StudentsPage() {
         }
       />
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -479,9 +480,10 @@ export function StudentsPage() {
             </Button>
       </TableSelectBar>
 
+      <div className="min-w-0 w-full">
       <ResponsiveRecordList
         table={
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -706,6 +708,8 @@ export function StudentsPage() {
           </>
         }
       />
+
+      </div>
 
       {!list.isPending && students.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
@@ -1000,6 +1004,6 @@ export function StudentsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

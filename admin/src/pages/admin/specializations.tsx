@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
@@ -188,7 +189,7 @@ export function SpecializationsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Specializations"
         description="Rename specializations, activate or deactivate them, or delete them."
@@ -228,7 +229,7 @@ export function SpecializationsPage() {
       </TableSelectBar>
       <ResponsiveRecordList
         table={
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -421,6 +422,6 @@ export function SpecializationsPage() {
         loading={deleting}
         onConfirm={(password) => void bulkDelete(password)}
       />
-    </div>
+    </PageShell>
   );
 }

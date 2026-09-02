@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FilterX, Search } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
@@ -175,15 +176,15 @@ export function ReportsStudentTab({
 
   if (q.isPending && !d) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <Skeleton className="h-10 w-full" />
         <Skeleton className="h-64 w-full" />
-      </div>
+      </PageShell>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -329,6 +330,6 @@ export function ReportsStudentTab({
         fallbackName={historyStudent?.name}
         onClose={() => setHistoryStudent(null)}
       />
-    </div>
+    </PageShell>
   );
 }

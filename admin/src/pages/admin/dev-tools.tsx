@@ -4,6 +4,7 @@ import { CircleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -168,7 +169,7 @@ export function DevToolsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader title="Dev Tools" description="Destructive prune actions for local testing. Hidden in production builds." />
       <Alert variant="destructive">
         <CircleAlert className="mt-0.5 size-4 shrink-0" />
@@ -211,6 +212,6 @@ export function DevToolsPage() {
         onPasswordChange={setPassword}
         onConfirm={() => void runPrune()}
       />
-    </div>
+    </PageShell>
   );
 }

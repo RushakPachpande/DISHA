@@ -4,6 +4,7 @@ import { ClipboardList, Download, FilterX, Layers, Presentation, Search, Trophy,
 import { AdminPagination } from '@/components/admin-pagination';
 import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RankHighlights } from '@/components/rank-highlights';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
@@ -616,7 +617,7 @@ export function LeaderboardsPage() {
   const canExport = period === 'overall' || period === 'daily';
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Leaderboards"
         description="View and analyze performance rankings. Overall boards separate quiz and activity points."
@@ -1078,6 +1079,6 @@ export function LeaderboardsPage() {
         </>
       )}
       <ScoreBreakdownDialog target={target} onOpenChange={(open) => { if (!open) setTarget(null); }} />
-    </div>
+    </PageShell>
   );
 }

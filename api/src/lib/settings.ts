@@ -149,6 +149,21 @@ export async function seedDefaultSettings(courseId: string) {
   await upsertSettings(courseId, current);
 }
 
+export async function upsertInductionWindow(
+  courseId: string,
+  start: string | null,
+  end: string | null,
+) {
+  if ((start && !end) || (!start && end)) {
+    throw new AppError(400, 'Set both induction start and end dates, or clear both.');
+  }
+  if (start && end && start > end) {
+    throw new AppError(400, 'Induction start date must be on or before end date.');
+  }
+  await upsertSettings(courseId, { inductionStartDate: start, inductionEndDate: end });
+  return loadProgramWindow(courseId);
+}
+
 export async function assertNonAdminLoginsAllowed(courseId: string) {
   const settings = await getSettings(courseId);
   if (settings.nonAdminLoginsFrozen) {

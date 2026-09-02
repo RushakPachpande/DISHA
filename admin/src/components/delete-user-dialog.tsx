@@ -24,7 +24,20 @@ export type DeleteUserKind =
   | 'activity'
   | 'attendance'
   | 'specialization'
-  | 'group';
+  | 'group'
+  | 'college';
+
+export type CollegeDeleteImpact = {
+  courses: number;
+  students: number;
+  groups: number;
+  specializations: number;
+  quizzes: number;
+  activities: number;
+  reflections: number;
+  assessments: number;
+  attendanceSessions: number;
+};
 
 type Props = {
   open: boolean;
@@ -33,6 +46,7 @@ type Props = {
   name: string;
   email?: string;
   loading?: boolean;
+  collegeImpact?: CollegeDeleteImpact;
   onConfirm: (password: string) => void | Promise<void>;
 };
 
@@ -67,6 +81,9 @@ function consequences(kind: DeleteUserKind) {
   if (kind === 'group') {
     return 'Students in this group keep their accounts but will be unassigned and can select a new group. The assigned mentor stays signed in but loses this group, so they will no longer see its members, attendance, or scores. Group activity scores for this group are also removed.';
   }
+  if (kind === 'college') {
+    return 'This permanently removes the college, every course under it, all student accounts linked to it, groups, specializations, quizzes, activities, reflections, assessments, attendance sessions, scores, and program settings. Data cannot be recovered.';
+  }
   return 'This removes all individual and group scores. Leaderboards will no longer include this activity.';
 }
 
@@ -81,6 +98,7 @@ function subjectLabel(kind: DeleteUserKind) {
   if (kind === 'attendance') return 'attendance session';
   if (kind === 'specialization') return 'specialization';
   if (kind === 'group') return 'group';
+  if (kind === 'college') return 'college';
   return 'activity';
 }
 
@@ -91,6 +109,7 @@ export function DeleteUserDialog({
   name,
   email,
   loading = false,
+  collegeImpact,
   onConfirm,
 }: Props) {
   const [password, setPassword] = useState('');
@@ -113,6 +132,36 @@ export function DeleteUserDialog({
             <AlertDialogTitle>Delete {label} permanently?</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-current">
               This cannot be undone. {subject} will be permanently deleted. {consequences(kind)}
+              {kind === 'college' && collegeImpact ? (
+                <span className="mt-3 block rounded-md border border-current/20 bg-card/60 p-3 text-xs leading-relaxed">
+                  <span className="font-medium">Records that will be removed:</span>
+                  <span className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
+                    <span>{collegeImpact.courses} course{collegeImpact.courses === 1 ? '' : 's'}</span>
+                    <span>{collegeImpact.students} student{collegeImpact.students === 1 ? '' : 's'}</span>
+                    <span>{collegeImpact.groups} group{collegeImpact.groups === 1 ? '' : 's'}</span>
+                    <span>
+                      {collegeImpact.specializations} specialization
+                      {collegeImpact.specializations === 1 ? '' : 's'}
+                    </span>
+                    <span>
+                      {collegeImpact.quizzes} {collegeImpact.quizzes === 1 ? 'quiz' : 'quizzes'}
+                    </span>
+                    <span>{collegeImpact.activities} activit{collegeImpact.activities === 1 ? 'y' : 'ies'}</span>
+                    <span>
+                      {collegeImpact.reflections} reflection
+                      {collegeImpact.reflections === 1 ? '' : 's'}
+                    </span>
+                    <span>
+                      {collegeImpact.assessments} assessment
+                      {collegeImpact.assessments === 1 ? '' : 's'}
+                    </span>
+                    <span>
+                      {collegeImpact.attendanceSessions} attendance session
+                      {collegeImpact.attendanceSessions === 1 ? '' : 's'}
+                    </span>
+                  </span>
+                </span>
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
         </div>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarCheck, Users } from 'lucide-react';
 import { PageError } from '@/components/page-state';
@@ -36,7 +37,7 @@ export function MentorHomePage() {
 
   const d = q.data;
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div>
         <h1 className="font-display text-3xl font-extrabold">Welcome, {d?.mentor.name ?? mentor?.name}</h1>
         <p className="text-sm text-muted-foreground">
@@ -79,6 +80,6 @@ export function MentorHomePage() {
           <Link to="/mentor/progress">View progress</Link>
         </Button>
       </div>
-    </div>
+    </PageShell>
   );
 }

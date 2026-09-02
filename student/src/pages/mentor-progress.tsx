@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { EnneagramReport, type EnneagramResult } from '@/components/enneagram-report';
@@ -105,7 +106,7 @@ export function MentorProgressPage() {
   }
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div>
         <h1 className="font-display text-3xl font-extrabold">Progress</h1>
         <p className="text-sm text-muted-foreground">Quizzes, assessments, reflections, and activities for your group.</p>
@@ -259,6 +260,6 @@ export function MentorProgressPage() {
           {report ? <EnneagramReport name={report.name} analyzedAt={report.analyzedAt} result={report.result} /> : null}
         </DialogContent>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

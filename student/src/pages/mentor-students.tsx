@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { PageEmpty, PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
@@ -43,7 +44,7 @@ export function MentorStudentsPage() {
   });
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-3xl font-extrabold">Group</h1>
@@ -104,6 +105,6 @@ export function MentorStudentsPage() {
           </Table>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

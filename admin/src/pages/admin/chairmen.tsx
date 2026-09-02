@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -173,7 +174,7 @@ export function ChairmenPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Chairman"
         description="Create chairman accounts. They sign in on this portal and can only open Dashboard, Leaderboards, and Reports."
@@ -455,6 +456,6 @@ export function ChairmenPage() {
         loading={deleting}
         onConfirm={(adminPassword) => void deleteChairman(adminPassword)}
       />
-    </div>
+    </PageShell>
   );
 }

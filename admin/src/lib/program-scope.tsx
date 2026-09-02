@@ -9,13 +9,16 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { GraduationCap } from 'lucide-react';
+import { Check, GraduationCap } from 'lucide-react';
 import { BrandLoading } from '@/components/brand';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { bindProgramScope, api } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/format-datetime';
+import { cn } from '@/lib/utils';
 
 export const PROGRAM_SCOPE_STORAGE_KEY = 'disha.admin.programScope';
 
@@ -39,6 +42,8 @@ export type CollegeOption = {
 };
 
 type StoredScope = ProgramScope;
+
+type ProgramWindow = { start: string | null; end: string | null };
 
 let scopeSnapshot: ProgramScope | null = null;
 
@@ -86,18 +91,49 @@ function findValidScope(
   return { collegeId: college.id, courseId: course.id };
 }
 
+function formatProgramDate(value: string | null | undefined) {
+  return value ? formatDisplayDate(value) : 'Not set';
+}
+
+function ProgramWindowFields({
+  programWindow,
+  labelClassName,
+}: {
+  programWindow: ProgramWindow | undefined;
+  labelClassName?: string;
+}) {
+  return (
+    <div className="flex items-stretch gap-2">
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+        <Label className={labelClassName}>Start Date</Label>
+        <p className="text-[11px] leading-snug text-muted-foreground">{formatProgramDate(programWindow?.start)}</p>
+      </div>
+      <span className="self-center text-sm text-muted-foreground/50" aria-hidden>
+        |
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+        <Label className={labelClassName}>End Date</Label>
+        <p className="text-[11px] leading-snug text-muted-foreground">{formatProgramDate(programWindow?.end)}</p>
+      </div>
+    </div>
+  );
+}
+
 type ProgramScopeState = {
   colleges: CollegeOption[];
   collegesLoading: boolean;
   collegesError: boolean;
   scope: ProgramScope | null;
   scopeReady: boolean;
+  scopeTransitioning: boolean;
+  programWindow: ProgramWindow | undefined;
+  programWindowLabel: string;
   collegeId: string;
   courseId: string;
   scopeLabel: string;
   setCollegeId: (collegeId: string) => void;
   setCourseId: (courseId: string) => void;
-  applyScope: () => void;
+  applyScope: () => Promise<void>;
   refreshColleges: () => void;
 };
 
@@ -108,6 +144,7 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   const initialized = useRef(false);
   const [draftCollegeId, setDraftCollegeId] = useState('');
   const [draftCourseId, setDraftCourseId] = useState('');
+  const [scopeTransitioning, setScopeTransitioning] = useState(false);
   const [scope, setScope] = useState<ProgramScope | null>(() => {
     const stored = readStoredScope();
     setScopeSnapshot(stored);
@@ -121,6 +158,13 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   });
 
   const colleges = collegesQuery.data?.colleges ?? [];
+
+  const programWindowQuery = useQuery({
+    queryKey: ['program-window', scope?.courseId],
+    queryFn: () => api<ProgramWindow>('/api/reports/program-window'),
+    enabled: Boolean(scope?.courseId),
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     bindProgramScope(getProgramScopeSnapshot);
@@ -163,13 +207,18 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     }
   }, [scope]);
 
-  const applyScope = useCallback(() => {
+  const applyScope = useCallback(async () => {
     const next = findValidScope(colleges, { collegeId: draftCollegeId, courseId: draftCourseId });
     if (!next) return;
-    setScope(next);
-    setScopeSnapshot(next);
-    writeStoredScope(next);
-    void qc.invalidateQueries();
+    setScopeTransitioning(true);
+    try {
+      setScope(next);
+      setScopeSnapshot(next);
+      writeStoredScope(next);
+      await qc.invalidateQueries({ refetchType: 'active' });
+    } finally {
+      setScopeTransitioning(false);
+    }
   }, [colleges, draftCollegeId, draftCourseId, qc]);
 
   const setCollegeId = useCallback(
@@ -190,6 +239,12 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     return `${college.name} · ${course.name}`;
   }, [colleges, scope]);
 
+  const programWindowLabel = useMemo(() => {
+    const window = programWindowQuery.data;
+    if (!window?.start || !window?.end) return 'Dates not set';
+    return `${formatDisplayDate(window.start)} – ${formatDisplayDate(window.end)}`;
+  }, [programWindowQuery.data]);
+
   const value = useMemo<ProgramScopeState>(
     () => ({
       colleges,
@@ -197,6 +252,9 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
       collegesError: collegesQuery.isError,
       scope,
       scopeReady: Boolean(scope),
+      scopeTransitioning,
+      programWindow: programWindowQuery.data,
+      programWindowLabel,
       collegeId: draftCollegeId,
       courseId: draftCourseId,
       scopeLabel,
@@ -209,15 +267,16 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     }),
     [
       colleges,
-      collegesQuery.isLoading,
-      collegesQuery.isError,
+      collegesQuery,
       scope,
+      scopeTransitioning,
+      programWindowQuery.data,
+      programWindowLabel,
       draftCollegeId,
       draftCourseId,
       scopeLabel,
       setCollegeId,
       applyScope,
-      collegesQuery,
     ],
   );
 
@@ -234,80 +293,131 @@ function activeCourses(college: CollegeOption | undefined) {
   return college?.courses.filter((c) => c.active) ?? college?.courses ?? [];
 }
 
-export function ProgramScopeSelector({ compact = false }: { compact?: boolean }) {
+export function ProgramScopeSelector({ placement = 'inline' }: { placement?: 'inline' | 'sidebar' }) {
   const {
     colleges,
     collegesLoading,
     collegeId,
     courseId,
     scopeLabel,
+    programWindow,
+    programWindowLabel,
     setCollegeId,
     setCourseId,
     applyScope,
     scope,
+    scopeTransitioning,
   } = useProgramScope();
 
   const selectedCollege = colleges.find((c) => c.id === collegeId);
   const courses = activeCourses(selectedCollege);
   const pending = scope?.collegeId !== collegeId || scope?.courseId !== courseId;
+  const isSidebar = placement === 'sidebar';
 
   if (collegesLoading) {
-    return compact ? null : <BrandLoading />;
+    return isSidebar ? (
+      <p className="text-xs text-muted-foreground">Loading programs…</p>
+    ) : null;
+  }
+
+  const selects = (
+    <>
+      <div className={cn('flex min-w-0 flex-col gap-1', isSidebar && 'gap-1.5')}>
+        <Label htmlFor="program-college" className={isSidebar ? 'text-xs' : undefined}>
+          College
+        </Label>
+        <Select value={collegeId || undefined} onValueChange={setCollegeId}>
+          <SelectTrigger id="program-college" className="h-9 w-full min-w-0">
+            <SelectValue placeholder="College" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {colleges
+                .filter((c) => c.active)
+                .map((college) => (
+                  <SelectItem key={college.id} value={college.id}>
+                    {college.name}
+                  </SelectItem>
+                ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className={cn('flex min-w-0 flex-col gap-1', isSidebar && 'gap-1.5')}>
+        <Label htmlFor="program-course" className={isSidebar ? 'text-xs' : undefined}>
+          Course
+        </Label>
+        <Select value={courseId || undefined} onValueChange={setCourseId} disabled={!collegeId || courses.length === 0}>
+          <SelectTrigger id="program-course" className="h-9 w-full min-w-0">
+            <SelectValue placeholder="Course" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {courses.map((course) => (
+                <SelectItem key={course.id} value={course.id}>
+                  {course.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+    </>
+  );
+
+  const applyControl = pending ? (
+    <Button
+      type="button"
+      size="sm"
+      className={cn('h-9 shrink-0 press-scale', isSidebar && 'w-full')}
+      disabled={scopeTransitioning}
+      onClick={() => void applyScope()}
+    >
+      <Check className="size-4" />
+      Apply
+    </Button>
+  ) : !isSidebar && scopeLabel ? (
+    <Badge variant="secondary" className="max-w-full truncate font-normal">
+      {scopeLabel}
+    </Badge>
+  ) : null;
+
+  if (isSidebar) {
+    return (
+      <div className="flex w-full min-w-0 flex-col gap-3">
+        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Program scope</p>
+        <div className="flex flex-col gap-2">{selects}</div>
+        {applyControl}
+        {scopeLabel ? <ProgramWindowFields programWindow={programWindow} labelClassName="text-xs" /> : null}
+      </div>
+    );
+  }
+
+  if (placement === 'inline') {
+    return (
+      <div className="flex min-w-0 max-w-full flex-col gap-1.5 rounded-xl border bg-muted/40 px-2.5 py-2 sm:max-w-md">
+        <div className="grid min-w-0 grid-cols-2 items-end gap-2">{selects}</div>
+        <div className="flex shrink-0 items-center gap-2">{applyControl}</div>
+        {scopeLabel ? (
+          <p className="truncate text-[11px] text-muted-foreground" title={programWindowLabel}>
+            {programWindowLabel}
+          </p>
+        ) : null}
+      </div>
+    );
   }
 
   return (
-    <div className={compact ? 'flex min-w-0 flex-wrap items-end gap-2' : 'flex flex-col gap-3 sm:flex-row sm:items-end'}>
-      {!compact ? (
-        <div className="min-w-0">
-          <p className="text-sm font-medium">Program scope</p>
-          {scopeLabel ? <p className="text-xs text-muted-foreground">{scopeLabel}</p> : null}
-        </div>
-      ) : null}
-      <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          {!compact ? <Label htmlFor="program-college">College</Label> : null}
-          <Select value={collegeId || undefined} onValueChange={setCollegeId}>
-            <SelectTrigger id="program-college" className={compact ? 'h-9 w-full min-w-[8rem] sm:w-40' : undefined}>
-              <SelectValue placeholder="College" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {colleges
-                  .filter((c) => c.active)
-                  .map((college) => (
-                    <SelectItem key={college.id} value={college.id}>
-                      {college.name}
-                    </SelectItem>
-                  ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          {!compact ? <Label htmlFor="program-course">Course</Label> : null}
-          <Select value={courseId || undefined} onValueChange={setCourseId} disabled={!collegeId || courses.length === 0}>
-            <SelectTrigger id="program-course" className={compact ? 'h-9 w-full min-w-[8rem] sm:w-40' : undefined}>
-              <SelectValue placeholder="Course" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {courses.map((course) => (
-                  <SelectItem key={course.id} value={course.id}>
-                    {course.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
+    <div className="flex flex-col gap-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">Program scope</p>
+        {scopeLabel ? <p className="text-xs text-muted-foreground">{scopeLabel}</p> : null}
+        <p className="text-xs text-muted-foreground">{programWindowLabel}</p>
       </div>
-      {pending ? (
-        <Button type="button" size={compact ? 'sm' : 'default'} className={compact ? 'h-9 shrink-0' : undefined} onClick={applyScope}>
-          Apply
-        </Button>
-      ) : compact && scopeLabel ? (
-        <span className="hidden max-w-[12rem] truncate text-xs text-muted-foreground lg:inline">{scopeLabel}</span>
-      ) : null}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="grid min-w-0 grid-cols-2 gap-2">{selects}</div>
+        {applyControl}
+      </div>
     </div>
   );
 }

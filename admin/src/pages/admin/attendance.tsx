@@ -6,6 +6,7 @@ import { Download, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
@@ -344,7 +345,7 @@ export function AttendancePage() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Attendance"
         description="Create sessions, activate QR codes, and monitor present counts."
@@ -594,6 +595,6 @@ export function AttendancePage() {
         loading={deleting}
         onConfirm={(password) => void onBulkDeleteConfirm(password)}
       />
-    </div>
+    </PageShell>
   );
 }

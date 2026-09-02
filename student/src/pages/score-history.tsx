@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ClipboardList, Target, Trophy, Users } from 'lucide-react';
@@ -70,11 +71,11 @@ export function ScoreHistoryPage() {
 
   if (q.isPending) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <Skeleton className="h-16" />
         <Skeleton className="h-28" />
         <Skeleton className="h-40" />
-      </div>
+      </PageShell>
     );
   }
 
@@ -85,7 +86,7 @@ export function ScoreHistoryPage() {
   }
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/">
@@ -184,6 +185,6 @@ export function ScoreHistoryPage() {
           </Card>
         ))
       )}
-    </div>
+    </PageShell>
   );
 }

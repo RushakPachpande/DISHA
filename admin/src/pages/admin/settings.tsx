@@ -4,6 +4,7 @@ import { ShieldOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -172,14 +173,14 @@ export function SettingsPage() {
 
   if (!form) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <Skeleton className="h-12 w-72" />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Skeleton className="h-56" />
           <Skeleton className="h-56" />
           <Skeleton className="h-56" />
         </div>
-      </div>
+      </PageShell>
     );
   }
 
@@ -188,7 +189,7 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Settings"
         description={
@@ -626,6 +627,6 @@ export function SettingsPage() {
           }
         }}
       />
-    </div>
+    </PageShell>
   );
 }

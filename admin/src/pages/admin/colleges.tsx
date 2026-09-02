@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, UserCog, UserX } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Trash2, UserCog, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DeleteUserDialog, type CollegeDeleteImpact } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
@@ -21,7 +23,16 @@ import { api, ApiError } from '@/lib/api';
 import { useProgramScope } from '@/lib/program-scope';
 import { sortRecords } from '@/lib/sort-records';
 
-type Course = { id: string; name: string; code: string; active: boolean };
+import { formatDisplayDate } from '@/lib/format-datetime';
+
+type Course = {
+  id: string;
+  name: string;
+  code: string;
+  active: boolean;
+  inductionStartDate?: string | null;
+  inductionEndDate?: string | null;
+};
 type College = { id: string; name: string; active: boolean; courses: Course[] };
 type SortKey = 'name' | 'status';
 
@@ -39,6 +50,9 @@ export function CollegesPage() {
   const [editName, setEditName] = useState('');
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<College | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<College | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
   const [createError, setCreateError] = useState('');
   const [editError, setEditError] = useState('');
@@ -46,11 +60,15 @@ export function CollegesPage() {
   const [courseCollege, setCourseCollege] = useState<College | null>(null);
   const [courseName, setCourseName] = useState('');
   const [courseCode, setCourseCode] = useState('');
+  const [courseStartDate, setCourseStartDate] = useState('');
+  const [courseEndDate, setCourseEndDate] = useState('');
   const [courseCreateError, setCourseCreateError] = useState('');
   const [courseCreating, setCourseCreating] = useState(false);
   const [editCourse, setEditCourse] = useState<{ college: College; course: Course } | null>(null);
   const [editCourseName, setEditCourseName] = useState('');
   const [editCourseCode, setEditCourseCode] = useState('');
+  const [editCourseStartDate, setEditCourseStartDate] = useState('');
+  const [editCourseEndDate, setEditCourseEndDate] = useState('');
   const [editCourseError, setEditCourseError] = useState('');
   const [courseSaving, setCourseSaving] = useState(false);
   const [deactivateCourse, setDeactivateCourse] = useState<{ college: College; course: Course } | null>(null);
@@ -59,6 +77,12 @@ export function CollegesPage() {
   const list = useQuery({
     queryKey: ['colleges-all'],
     queryFn: () => api<{ colleges: College[] }>('/api/colleges/all'),
+  });
+
+  const deleteImpact = useQuery({
+    queryKey: ['college-delete-impact', deleteTarget?.id],
+    queryFn: () => api<{ impact: CollegeDeleteImpact }>(`/api/colleges/${deleteTarget!.id}/impact`),
+    enabled: Boolean(deleteTarget),
   });
 
   async function invalidateColleges() {
@@ -169,6 +193,47 @@ export function CollegesPage() {
     }
   }
 
+  async function deleteCollege(password: string) {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/colleges/${deleteTarget.id}/purge`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      });
+      await invalidateColleges();
+      toast.success('College deleted permanently');
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function bulkDelete(password: string) {
+    const ids = [...selection.selectedIds];
+    setDeleting(true);
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          api(`/api/colleges/${id}/purge`, {
+            method: 'POST',
+            body: JSON.stringify({ password }),
+          }),
+        ),
+      );
+      await invalidateColleges();
+      toast.success(`Deleted ${ids.length} college${ids.length === 1 ? '' : 's'} permanently`);
+      selection.clear();
+      setBulkDeleteOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   async function createCourse() {
     if (!courseCollege) return;
     if (!courseName.trim()) {
@@ -184,11 +249,18 @@ export function CollegesPage() {
     try {
       await api(`/api/colleges/${courseCollege.id}/courses`, {
         method: 'POST',
-        body: JSON.stringify({ name: courseName.trim(), code: courseCode.trim() }),
+        body: JSON.stringify({
+          name: courseName.trim(),
+          code: courseCode.trim(),
+          inductionStartDate: courseStartDate || null,
+          inductionEndDate: courseEndDate || null,
+        }),
       });
       setCourseCollege(null);
       setCourseName('');
       setCourseCode('');
+      setCourseStartDate('');
+      setCourseEndDate('');
       await invalidateColleges();
       toast.success('Course created');
     } catch (err) {
@@ -213,7 +285,12 @@ export function CollegesPage() {
     try {
       await api(`/api/colleges/courses/${editCourse.course.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ name: editCourseName.trim(), code: editCourseCode.trim() }),
+        body: JSON.stringify({
+          name: editCourseName.trim(),
+          code: editCourseCode.trim(),
+          inductionStartDate: editCourseStartDate || null,
+          inductionEndDate: editCourseEndDate || null,
+        }),
       });
       await invalidateColleges();
       toast.success('Course updated');
@@ -256,6 +333,8 @@ export function CollegesPage() {
               setCourseCollege(college);
               setCourseName('');
               setCourseCode('');
+              setCourseStartDate('');
+              setCourseEndDate('');
               setCourseCreateError('');
             }}
           >
@@ -272,6 +351,7 @@ export function CollegesPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Code</TableHead>
+                  <TableHead>Induction</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="w-32 text-right">Actions</TableHead>
                 </TableRow>
@@ -281,6 +361,15 @@ export function CollegesPage() {
                   <TableRow key={course.id}>
                     <TableCell className="font-medium">{course.name}</TableCell>
                     <TableCell>{course.code}</TableCell>
+                    <TableCell>
+                      {course.inductionStartDate && course.inductionEndDate ? (
+                        <Badge variant="secondary" className="font-normal">
+                          {formatDisplayDate(course.inductionStartDate)} – {formatDisplayDate(course.inductionEndDate)}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Not set</span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={course.active ? 'success' : 'outline'}>
                         {course.active ? 'Active' : 'Inactive'}
@@ -296,6 +385,8 @@ export function CollegesPage() {
                             setEditCourse({ college, course });
                             setEditCourseName(course.name);
                             setEditCourseCode(course.code);
+                            setEditCourseStartDate(course.inductionStartDate ?? '');
+                            setEditCourseEndDate(course.inductionEndDate ?? '');
                             setEditCourseError('');
                           }}
                         >
@@ -327,7 +418,7 @@ export function CollegesPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Colleges"
         description="Manage colleges and their courses. Students register under a college and course; admin data is scoped to the selected course."
@@ -360,6 +451,10 @@ export function CollegesPage() {
           <UserX className="size-4" />
           Deactivate
         </Button>
+        <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
+          <Trash2 className="size-4" />
+          Delete
+        </Button>
       </TableSelectBar>
       <ResponsiveRecordList
         table={
@@ -374,7 +469,7 @@ export function CollegesPage() {
                   <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead>Courses</TableHead>
-                  <TableHead className="w-40">Actions</TableHead>
+                  <TableHead className="w-52">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -426,6 +521,14 @@ export function CollegesPage() {
                               Activate
                             </Button>
                           )}
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Delete ${s.name}`}
+                            onClick={() => setDeleteTarget(s)}
+                          >
+                            <Trash2 />
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -481,6 +584,14 @@ export function CollegesPage() {
                       Activate
                     </Button>
                   )}
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Delete ${s.name}`}
+                    onClick={() => setDeleteTarget(s)}
+                  >
+                    <Trash2 />
+                  </Button>
                 </div>
                 {renderCourses(s)}
               </RecordCard>
@@ -540,6 +651,16 @@ export function CollegesPage() {
                 <Label htmlFor="course-code">Code</Label>
                 <Input id="course-code" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} aria-invalid={!!courseCreateError} />
               </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="course-start">Induction start</Label>
+                  <Input id="course-start" type="date" value={courseStartDate} onChange={(e) => setCourseStartDate(e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="course-end">Induction end</Label>
+                  <Input id="course-end" type="date" value={courseEndDate} onChange={(e) => setCourseEndDate(e.target.value)} />
+                </div>
+              </div>
               {courseCreateError ? <p className="text-sm text-destructive">{courseCreateError}</p> : null}
             </div>
           </fieldset>
@@ -575,6 +696,16 @@ export function CollegesPage() {
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-course-code">Code</Label>
                 <Input id="edit-course-code" value={editCourseCode} onChange={(e) => setEditCourseCode(e.target.value)} aria-invalid={!!editCourseError} />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-course-start">Induction start</Label>
+                  <Input id="edit-course-start" type="date" value={editCourseStartDate} onChange={(e) => setEditCourseStartDate(e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-course-end">Induction end</Label>
+                  <Input id="edit-course-end" type="date" value={editCourseEndDate} onChange={(e) => setEditCourseEndDate(e.target.value)} />
+                </div>
               </div>
               {editCourseError ? <p className="text-sm text-destructive">{editCourseError}</p> : null}
             </div>
@@ -628,6 +759,29 @@ export function CollegesPage() {
           if (deactivateCourse) void setCourseActive(deactivateCourse.course, false);
         }}
       />
-    </div>
+
+      <DeleteUserDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        kind="college"
+        name={deleteTarget?.name ?? ''}
+        collegeImpact={deleteImpact.data?.impact}
+        loading={deleting || deleteImpact.isLoading}
+        onConfirm={(password) => void deleteCollege(password)}
+      />
+
+      <DeleteUserDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setBulkDeleteOpen(false);
+        }}
+        kind="college"
+        name={`${selection.selectedCount} selected college${selection.selectedCount === 1 ? '' : 's'}`}
+        loading={deleting}
+        onConfirm={(password) => void bulkDelete(password)}
+      />
+    </PageShell>
   );
 }

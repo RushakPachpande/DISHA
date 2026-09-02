@@ -6,3 +6,4 @@ build
 .env.*
 !.env.example
 !.env.*.example
+prod-postgres

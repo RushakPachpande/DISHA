@@ -5,6 +5,7 @@ import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { FilterTimeline, todayRange, type TimelineValue } from '@/components/filter-timeline';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { ReportsTabsList, navigateReportsTab } from '@/components/reports-tabs-nav';
@@ -72,7 +73,7 @@ export function ReportsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title={copy.title}
         description={copy.crumb}
@@ -134,6 +135,6 @@ export function ReportsPage() {
           />
         </TabsContent>
       </Tabs>
-    </div>
+    </PageShell>
   );
 }

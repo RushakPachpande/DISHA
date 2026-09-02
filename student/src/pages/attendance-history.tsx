@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarCheck, QrCode } from 'lucide-react';
 import { Link } from 'react-router';
@@ -89,11 +90,11 @@ export function AttendanceHistoryPage() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <Skeleton className="h-16" />
         <Skeleton className="h-40" />
         <Skeleton className="h-40" />
-      </div>
+      </PageShell>
     );
   }
 
@@ -103,7 +104,7 @@ export function AttendanceHistoryPage() {
 
   if (grouped.length === 0) {
     return (
-      <div className="enter-up flex flex-col gap-4">
+      <PageShell>
         <div>
           <h1 className="font-display text-2xl font-bold">My attendance</h1>
           <p className="text-sm text-muted-foreground">
@@ -116,12 +117,12 @@ export function AttendanceHistoryPage() {
           title="No sessions yet"
           description="Attendance for opened sessions will appear here."
         />
-      </div>
+      </PageShell>
     );
   }
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div>
         <h1 className="font-display text-2xl font-bold">My attendance</h1>
         <p className="text-sm text-muted-foreground">
@@ -169,6 +170,6 @@ export function AttendanceHistoryPage() {
           </CardContent>
         </Card>
       ))}
-    </div>
+    </PageShell>
   );
 }

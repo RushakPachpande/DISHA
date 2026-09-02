@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -104,7 +105,7 @@ export function ReattemptPage() {
   const grants = grantsQuery.data?.grants ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Grant re-attempt"
         description="Removes the student's previous attempt for that quiz (score and leaderboard as if they never took it), then lets them take it again."
@@ -286,6 +287,6 @@ export function ReattemptPage() {
         variant="warning"
         onConfirm={() => void grant()}
       />
-    </div>
+    </PageShell>
   );
 }

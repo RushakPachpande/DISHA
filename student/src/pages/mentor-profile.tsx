@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useNavigate } from 'react-router';
 import { LogOut } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -42,7 +43,7 @@ export function MentorProfilePage() {
   }
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <Card>
         <CardHeader>
           <CardTitle className="font-display text-2xl">{mentor?.name}</CardTitle>
@@ -93,6 +94,6 @@ export function MentorProfilePage() {
           navigate('/login');
         }}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -6,6 +6,7 @@ import { Hexagon, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -194,7 +195,7 @@ export function AssessmentsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Assessments"
         description="Personality and evaluation instruments. No marks or leaderboard impact."
@@ -385,6 +386,6 @@ export function AssessmentsPage() {
         loading={statusSaving}
         onConfirm={() => void onStatusConfirm()}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -19,6 +19,8 @@ import { DaywisePerformanceTrend } from '@/components/daywise-performance-trend'
 import { GroupPerformanceHeatmap } from '@/components/group-performance-heatmap';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
+import { BentoGrid, BentoCell } from '@/components/bento-grid';
 import { RankBadge, nameInitials } from '@/components/rank-badge';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -158,15 +160,17 @@ export function AdminDashboardPage() {
   const registrationHint = timelineLabel(timeline);
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <PageHeader title="Dashboard" description="Management reports." actions={filters} />
 
       {q.isPending && !d ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <BentoGrid className="sm:grid-cols-2 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-28" />
+            <BentoCell key={i}>
+              <Skeleton className="h-28" />
+            </BentoCell>
           ))}
-        </div>
+        </BentoGrid>
       ) : null}
 
       {q.isError && !d ? (
@@ -177,7 +181,7 @@ export function AdminDashboardPage() {
 
       {d ? (
       <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           label="Total Students"
           value={kpis?.totalStudents ?? '—'}
@@ -214,9 +218,9 @@ export function AdminDashboardPage() {
           tone="bg-warning-muted text-warning-muted-foreground"
           trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
         />
-      </div>
+      </BentoGrid>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Quiz Participation"
           value={displayValue(quiz?.value ?? null, '%')}
@@ -252,7 +256,7 @@ export function AdminDashboardPage() {
           icon={PenLine}
           tone="bg-warning-muted text-warning-muted-foreground"
         />
-      </div>
+      </BentoGrid>
       </>
       ) : null}
 
@@ -390,7 +394,7 @@ export function AdminDashboardPage() {
       <DaywisePerformanceTrend />
 
       <GroupPerformanceHeatmap />
-    </div>
+    </PageShell>
   );
 }
 
@@ -409,7 +413,7 @@ function LeaderboardCard({
 }) {
   const isEmpty = Array.isArray(cards) && cards.length === 0;
   return (
-    <Card className="lift-card">
+    <Card className="lift-card hover-glow">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div>
           <CardTitle>{title}</CardTitle>

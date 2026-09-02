@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Hexagon, QrCode, Trophy, Users } from 'lucide-react';
 import { ActionCard } from '@/components/action-cards';
+import { BentoGrid, BentoCell } from '@/components/bento-grid';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageShell } from '@/components/page-shell';
 import { HomeSkeleton, PageError } from '@/components/page-state';
 import { ProgramHero } from '@/components/program-hero';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +18,7 @@ import { isStudentUser } from '@/lib/types';
 type GroupMember = { id: string; fullName: string };
 
 type Dashboard = {
+  programWindow?: { start: string | null; end: string | null };
   group: {
     id: string;
     name: string;
@@ -84,7 +87,7 @@ export function HomePage() {
     Boolean(assessment?.requireAttendance) && !assessmentInProgress && !assessment?.attempt && !d?.attendanceMarkedToday;
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <ProgramHero
         name={student?.fullName ?? 'student'}
         programLabel={
@@ -95,10 +98,14 @@ export function HomePage() {
         groupRank={d?.ranks.groupRank}
         showRanks={showRanks}
         showGroupRank={showGroupRank}
+        inductionStart={d?.programWindow?.start}
+        inductionEnd={d?.programWindow?.end}
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <BentoGrid className="md:grid-cols-2">
+        <BentoCell>
         <ActionCard
+          accent={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'muted'}
           icon={<QrCode />}
           title="Today's attendance"
           description={att?.name ?? 'No session today'}
@@ -127,8 +134,11 @@ export function HomePage() {
             <p className="text-sm text-muted-foreground">Attendance is not open right now.</p>
           )}
         </ActionCard>
+        </BentoCell>
 
-        <ActionCard icon={<ClipboardList />} title="Today's quiz" description={quiz?.name ?? 'No quiz scheduled'}>
+        <BentoCell>
+        <ActionCard
+          accent={quizLive ? 'success' : 'muted'} icon={<ClipboardList />} title="Today's quiz" description={quiz?.name ?? 'No quiz scheduled'}>
           {quiz ? (
             <>
               <p className="text-sm text-muted-foreground">
@@ -154,10 +164,11 @@ export function HomePage() {
             <p className="text-sm text-muted-foreground">Today's challenge hasn't been published.</p>
           )}
         </ActionCard>
-      </div>
+        </BentoCell>
+      </BentoGrid>
 
       {assessment ? (
-        <ActionCard icon={<Hexagon />} title="Today's assessment" description={assessment.name}>
+        <ActionCard accent="success" icon={<Hexagon />} title="Today's assessment" description={assessment.name}>
           <p className="text-sm text-muted-foreground">
             {formatDisplayTimeRange(assessment.startsAt, assessment.endsAt)}
             {' · '}
@@ -185,7 +196,8 @@ export function HomePage() {
         </ActionCard>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <BentoGrid className="md:grid-cols-2">
+        <BentoCell>
         <ActionCard icon={<Users />} title="Your group">
           {d?.group ? (
             <>
@@ -221,7 +233,9 @@ export function HomePage() {
             <p className="text-sm text-muted-foreground">Choose your group to unlock group competition.</p>
           )}
         </ActionCard>
+        </BentoCell>
         {showRanks ? (
+          <BentoCell>
           <ActionCard
             icon={<Trophy />}
             title="Your ranking"
@@ -236,8 +250,9 @@ export function HomePage() {
             </p>
             <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
           </ActionCard>
+          </BentoCell>
         ) : null}
-      </div>
+      </BentoGrid>
 
       {d?.performance ? (
         <ActionCard
@@ -299,6 +314,6 @@ export function HomePage() {
           navigate('/attendance');
         }}
       />
-    </div>
+    </PageShell>
   );
 }

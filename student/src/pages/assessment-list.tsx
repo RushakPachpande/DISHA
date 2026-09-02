@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageShell } from '@/components/page-shell';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Clock, Hexagon, Play } from 'lucide-react';
@@ -106,7 +107,7 @@ export function AssessmentListPage() {
   }
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <div>
         <h1 className="font-display text-2xl font-bold">Assessments</h1>
         <p className="text-sm text-muted-foreground">Answer honestly. There are no right or wrong answers.</p>
@@ -189,6 +190,6 @@ export function AssessmentListPage() {
           navigate('/attendance');
         }}
       />
-    </div>
+    </PageShell>
   );
 }

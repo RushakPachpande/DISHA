@@ -6,6 +6,9 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
+import { BentoGrid, BentoCell } from '@/components/bento-grid';
+import { StatRing } from '@/components/stat-ring';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,6 +37,12 @@ type GroupMember = {
   email: string;
 };
 
+type GroupMentor = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 type Group = {
   id: string;
   code: string;
@@ -43,6 +52,7 @@ type Group = {
   full: boolean;
   active: boolean;
   students: GroupMember[];
+  mentor: GroupMentor | null;
 };
 
 export function GroupsPage() {
@@ -181,7 +191,7 @@ export function GroupsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Groups"
         description="Create groups, view members, and move students between groups. Deleting a group unassigns its students and mentor."
@@ -199,13 +209,13 @@ export function GroupsPage() {
           {creating ? 'Adding…' : 'Add'}
         </Button>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-3">
         {groups.map((g) => {
           const pct = g.capacity > 0 ? Math.round((g.memberCount / g.capacity) * 100) : 0;
           return (
+            <BentoCell key={g.id}>
             <Card
-              key={g.id}
-              className="lift-card cursor-pointer"
+              className="lift-card hover-glow h-full cursor-pointer"
               tabIndex={0}
               aria-label={`View members of ${g.name}`}
               onClick={() => setMembersGroupId(g.id)}
@@ -225,10 +235,17 @@ export function GroupsPage() {
                 <Badge variant={g.active ? 'success' : 'outline'}>{g.full ? 'Full' : g.active ? 'Open' : 'Inactive'}</Badge>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                <p className="text-sm">
-                  {g.memberCount} / {g.capacity}
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm">
+                    {g.memberCount} / {g.capacity}
+                  </p>
+                  <StatRing value={pct} size="sm" tone={g.full ? 'warning' : 'success'} />
+                </div>
                 <Progress value={pct} />
+                <p className="text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">Mentor:</span>{' '}
+                  {g.mentor?.name ?? 'Unassigned'}
+                </p>
                 <div className="flex gap-2">
                   <Button
                     size="sm"
@@ -254,9 +271,10 @@ export function GroupsPage() {
                 </div>
               </CardContent>
             </Card>
+            </BentoCell>
           );
         })}
-      </div>
+      </BentoGrid>
 
       <Dialog
         open={!!membersGroupId}
@@ -347,6 +365,11 @@ export function GroupsPage() {
               {editErrors.code ? <p className="text-sm text-destructive">{editErrors.code}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
+              <Label>Mentor</Label>
+              <Input readOnly value={editTarget?.mentor?.name ?? 'Unassigned'} className="bg-muted/50" />
+              <p className="text-xs text-muted-foreground">Assign mentors on the Mentors page.</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="group-capacity">Capacity</Label>
               <Input
                 id="group-capacity"
@@ -421,6 +444,6 @@ export function GroupsPage() {
         loading={deleting}
         onConfirm={(password) => void deleteGroup(password)}
       />
-    </div>
+    </PageShell>
   );
 }

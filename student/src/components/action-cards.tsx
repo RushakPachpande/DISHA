@@ -3,6 +3,12 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
+const accentBorder = {
+  success: 'border-l-4 border-l-brand-green',
+  warning: 'border-l-4 border-l-warning',
+  muted: 'border-l-4 border-l-border',
+} as const;
+
 export function ActionCard({
   icon,
   title,
@@ -11,6 +17,7 @@ export function ActionCard({
   children,
   footer,
   className,
+  accent = 'muted',
 }: {
   icon: ReactNode;
   title: string;
@@ -19,11 +26,12 @@ export function ActionCard({
   children?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  accent?: keyof typeof accentBorder;
 }) {
   return (
-    <Card className={cn('lift-card flex flex-col', className)}>
+    <Card className={cn('lift-card hover-glow flex h-full flex-col', accentBorder[accent], className)}>
       <CardHeader className="flex flex-row items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary/15 to-brand-green/10 text-primary">
           {icon}
         </span>
         <div className="min-w-0 flex-1">

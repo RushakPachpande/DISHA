@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
@@ -187,7 +188,7 @@ export function AdminsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Administrators"
         description="Create and manage administrator accounts."
@@ -201,7 +202,7 @@ export function AdminsPage() {
 
       <ResponsiveRecordList
         table={
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -542,6 +543,6 @@ export function AdminsPage() {
           if (statusTarget) void setActive(statusTarget, false);
         }}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -1,3 +1,20 @@
+## 2026-09-02 — Permanent college delete with password confirmation
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New admin action: **Colleges → trash icon** permanently deletes a college and all scoped data (courses, students, quizzes, etc.) after admin password confirmation
+- **Deactivate** remains a soft hide for registration; **Delete** is irreversible
+
+---
+
 ## 2026-09-02 — DISHA multi-college transition (schema, UI, cutover runbook)
 
 **Apps affected:** api, admin, student

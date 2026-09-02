@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
+import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
@@ -485,7 +486,7 @@ export function QuizzesPage() {
   const filtersActive = q.length > 0 || statusFilter !== 'all';
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader
         title="Quizzes"
         description="Create, schedule, and publish induction quizzes."
@@ -906,6 +907,6 @@ export function QuizzesPage() {
         loading={statusSaving}
         onConfirm={() => void onBulkStatusConfirm()}
       />
-    </div>
+    </PageShell>
   );
 }

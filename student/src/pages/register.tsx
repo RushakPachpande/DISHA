@@ -87,6 +87,7 @@ type FieldKey =
   | 'emergencyName'
   | 'emergencyPhone'
   | 'emergencyRelationship'
+  | 'emergencyRelationshipOther'
   | 'policy';
 type FormErrors = Partial<Record<FieldKey, string>>;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -142,6 +143,7 @@ export function RegisterPage() {
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [emergencyRelationship, setEmergencyRelationship] = useState('');
+  const [emergencyRelationshipOther, setEmergencyRelationshipOther] = useState('');
   const [agreedToPolicy, setAgreedToPolicy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -213,6 +215,8 @@ export function RegisterPage() {
     }
     if (!emergencyRelationship) {
       nextErrors.emergencyRelationship = 'Select the contact relationship.';
+    } else if (emergencyRelationship === 'other' && !emergencyRelationshipOther.trim()) {
+      nextErrors.emergencyRelationshipOther = 'Specify the contact relationship.';
     }
     if (policyRequired && !agreedToPolicy) nextErrors.policy = 'You must agree before registering.';
     setErrors(nextErrors);
@@ -234,7 +238,8 @@ export function RegisterPage() {
         emergencyContact: {
           name: emergencyName.trim(),
           phone: normalizedEmergencyPhone,
-          relationship: emergencyRelationship,
+          relationship:
+            emergencyRelationship === 'other' ? emergencyRelationshipOther.trim() : emergencyRelationship,
         },
         agreedToPolicy: policyRequired ? true : undefined,
       });
@@ -249,7 +254,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell>
-      <BrandMark variant="hero" subtitle="DISHA" />
+      <BrandMark variant="hero" />
       <Card className="mt-6">
         <CardHeader>
           <CardTitle className="font-display text-2xl">Create your account</CardTitle>
@@ -348,6 +353,7 @@ export function RegisterPage() {
                 {errors.confirmPassword ? (
                   <p className="text-sm text-destructive">{errors.confirmPassword}</p>
                 ) : null}
+                <PasswordRequirements password={password} confirmPassword={confirmPassword} />
               </Field>
               <Field data-invalid={Boolean(errors.collegeId) || undefined}>
                 <FieldLabel htmlFor="college">College</FieldLabel>
@@ -473,7 +479,7 @@ export function RegisterPage() {
                 <p className="-mt-2 text-sm text-muted-foreground">
                   Provide someone we can contact locally in an emergency.
                 </p>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-4">
                   <Field data-invalid={Boolean(errors.emergencyName) || undefined}>
                     <FieldLabel htmlFor="emergencyName">Full name</FieldLabel>
                     <Input
@@ -492,7 +498,10 @@ export function RegisterPage() {
                     <FieldLabel htmlFor="emergencyRelationship">Relationship</FieldLabel>
                     <Select
                       value={emergencyRelationship || undefined}
-                      onValueChange={setEmergencyRelationship}
+                      onValueChange={(value) => {
+                        setEmergencyRelationship(value);
+                        if (value !== 'other') setEmergencyRelationshipOther('');
+                      }}
                       disabled={busy}
                     >
                       <SelectTrigger
@@ -514,6 +523,23 @@ export function RegisterPage() {
                       <p className="text-sm text-destructive">{errors.emergencyRelationship}</p>
                     ) : null}
                   </Field>
+                  {emergencyRelationship === 'other' ? (
+                    <Field data-invalid={Boolean(errors.emergencyRelationshipOther) || undefined}>
+                      <FieldLabel htmlFor="emergencyRelationshipOther">Specify relationship</FieldLabel>
+                      <Input
+                        id="emergencyRelationshipOther"
+                        value={emergencyRelationshipOther}
+                        onChange={(e) => setEmergencyRelationshipOther(e.target.value)}
+                        placeholder="e.g. Uncle, Aunt, Cousin"
+                        aria-invalid={Boolean(errors.emergencyRelationshipOther)}
+                        disabled={busy}
+                        maxLength={80}
+                      />
+                      {errors.emergencyRelationshipOther ? (
+                        <p className="text-sm text-destructive">{errors.emergencyRelationshipOther}</p>
+                      ) : null}
+                    </Field>
+                  ) : null}
                 </div>
                 <Field data-invalid={Boolean(errors.emergencyPhone) || undefined}>
                   <FieldLabel htmlFor="emergencyPhone">Phone number</FieldLabel>
@@ -560,7 +586,6 @@ export function RegisterPage() {
                 </Field>
               ) : null}
             </FieldGroup>
-            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
             <Button
               type="submit"

@@ -48,12 +48,14 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/utils';
 import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
 import {
   ProgramScopeGate,
   ProgramScopeProvider,
   ProgramScopeSelector,
 } from '@/lib/program-scope';
+import { ScopeTransitionOverlay } from '@/components/scope-transition-overlay';
 
 type NavItem = {
   to: string;
@@ -148,11 +150,12 @@ function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
                     <SidebarMenuButton
                       asChild
                       isActive={active}
-                      className={
+                      className={cn(
+                        'tab-highlight relative',
                         danger
-                          ? 'relative text-destructive hover:bg-destructive/10 hover:text-destructive data-[active=true]:bg-destructive/15 data-[active=true]:text-destructive'
-                          : 'relative'
-                      }
+                          ? 'text-destructive hover:bg-destructive/10 hover:text-destructive data-[active=true]:bg-destructive/15 data-[active=true]:text-destructive'
+                          : undefined,
+                      )}
                     >
                       <Link to={item.to}>
                         {active ? (
@@ -212,6 +215,9 @@ export function AdminLayout() {
           <SidebarHeader className="border-b-[3px] border-b-brand-green p-4">
             <BrandMark subtitle={user.name} />
           </SidebarHeader>
+          <div className="border-b border-b-brand-green/30 px-4 py-3">
+            <ProgramScopeSelector placement="sidebar" />
+          </div>
           <SidebarContent>
             <Nav groups={navGroups} />
           </SidebarContent>
@@ -225,26 +231,26 @@ export function AdminLayout() {
             </div>
           </SidebarFooter>
         </Sidebar>
-        <SidebarInset>
-          <header className="flex min-h-14 flex-wrap items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-2">
+        <SidebarInset className="min-w-0">
+          <header className="flex min-h-14 min-w-0 items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-2">
             <SidebarTrigger />
             <Separator orientation="vertical" className="hidden h-4 sm:block" />
-            <Breadcrumb>
+            <Breadcrumb className="min-w-0 flex-1">
               <BreadcrumbList>
                 <BreadcrumbItem>
-                  <BreadcrumbPage>{crumb}</BreadcrumbPage>
+                  <BreadcrumbPage className="truncate">{crumb}</BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
-            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-              <ProgramScopeSelector compact />
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               {user.role === 'admin' ? <LiveAttendanceQrChip /> : null}
               <div className="md:hidden">
                 <ThemeToggle />
               </div>
             </div>
           </header>
-          <main className="flex-1 overflow-auto p-4 md:p-6">
+          <main className="relative flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
+            <ScopeTransitionOverlay />
             {scopeExemptPath(loc.pathname) ? <Outlet /> : <ProgramScopeGate><Outlet /></ProgramScopeGate>}
           </main>
         </SidebarInset>

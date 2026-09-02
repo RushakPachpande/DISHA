@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { PageShell } from '@/components/page-shell';
 import { CalendarCheck, LogOut, Trophy, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -62,7 +63,7 @@ export function ProfilePage() {
   const attendanceRows = attendance.data?.sessions ?? [];
 
   return (
-    <div className="enter-up flex flex-col gap-4">
+    <PageShell>
       <Card>
         <CardHeader>
           <CardTitle className="font-display text-2xl">{student?.fullName}</CardTitle>
@@ -185,6 +186,6 @@ export function ProfilePage() {
           navigate('/login');
         }}
       />
-    </div>
+    </PageShell>
   );
 }
