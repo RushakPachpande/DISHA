@@ -80,10 +80,19 @@ To test DISHA with your **real legacy induction data** (port 5433) instead of th
 
 4. In the admin program scope bar, select **ASM → PGDM**. Reports, heatmaps, leaderboards, and dashboards should match legacy numbers under that scope.
 
+5. (Optional) Layer the IBMR/IPS multi-college catalog **without wiping** ASM PGDM data:
+
+   ```powershell
+   npm run seed:disha:fresh
+   ```
+
+   Adds IBMR (MCA, MBA REGULAR, MBA PREMIUM) and IPS (MBA REGULAR, MBA PREMIUM) with Groups 1–10, induction **2026-09-07 → 2026-09-19**, campus geofence presets, and upserts `chairman@asmedu.org` / `webadmin@nextgeninnov8.com`.
+
 | Command | Action |
 |---------|--------|
 | `npm run db:disha:import-legacy` | Copy legacy 5433 → DISHA 5435 + ASM/PGDM remap |
 | `npm run db:disha:import-legacy -- --dry-run` | Print steps without changing data |
+| `npm run seed:disha:fresh` | Additive IBMR/IPS catalog seed (keeps ASM PGDM) |
 
    CloudBeaver admin (first login): `cbadmin` / `DevPassword1Example` — connection **DISHA Postgres** is preconfigured.
 
@@ -132,6 +141,7 @@ Stop-Process -Id <PID> -Force
 | `npm run db:disha:cloudbeaver:up` | CloudBeaver only (db must be up) |
 | `npm run db:disha:reset` | Wipe volume, migrate + seed fresh |
 | `npm run db:disha:import-legacy` | Copy legacy dev DB (5433) into DISHA (5435) + ASM/PGDM remap |
+| `npm run seed:disha:fresh` | Additive IBMR/IPS catalog (keeps ASM PGDM) |
 
 ## Switch back to legacy induction
 

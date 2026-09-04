@@ -15,7 +15,8 @@
     "db:disha:migrate": "npm run prisma:deploy:disha --prefix api",
     "db:disha:seed": "npm run prisma:seed:disha --prefix api",
     "db:disha:reset": "docker compose -f docker-compose-disha.yml down -v && npm run db:disha:setup",
-    "db:disha:import-legacy": "node scripts/clone-legacy-to-disha.mjs"
+    "db:disha:import-legacy": "node scripts/clone-legacy-to-disha.mjs",
+    "seed:disha:fresh": "npm run seed:disha:fresh --prefix api"
   },
   "engines": {
     "node": ">=24"

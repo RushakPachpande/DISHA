@@ -32,6 +32,7 @@
     "prisma:seed:ghost": "tsx prisma/seeds/ghost-student.ts",
     "prisma:restore-backup": "tsx prisma/restore-from-backup.ts",
     "backfill:multi-course:disha": "node scripts/with-disha-profile.mjs tsx prisma/backfill-multi-course.ts",
+    "seed:disha:fresh": "node scripts/with-disha-profile.mjs tsx prisma/seed-disha.ts",
     "db:reset": "prisma migrate reset --force && npm run prisma:wipe:seed",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
