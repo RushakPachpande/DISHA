@@ -46,10 +46,11 @@ export function AttendanceQrDisplayPage() {
       qrScale={qrScale}
       onScaleChange={setQrScale}
       announcement={announcement}
-      emptyLabel="No stored QR in this window. Activate or refresh the code from the session page."
+      emptyLabel="Waiting for a live QR… If another admin rotates the code, this screen refreshes automatically."
       footer={
         <p className="max-w-md text-center text-xs text-muted-foreground">
-          Keep this window on the second screen. Closing it does not deactivate the session.
+          Keep this window on the second screen. Rotate or deactivate from any admin device updates this display
+          automatically. Closing it does not deactivate the session.
         </p>
       }
     />

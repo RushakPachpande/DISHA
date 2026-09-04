@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldOff } from 'lucide-react';
 import { toast } from 'sonner';
@@ -169,16 +170,24 @@ function toForm(settings: Settings): SettingsForm {
 
 export function SettingsPage() {
   const qc = useQueryClient();
-  const { scopeLabel } = useProgramScope();
+  const { scope, scopeLabel } = useProgramScope();
   const [saving, setSaving] = useState(false);
   const [uploadingPolicy, setUploadingPolicy] = useState(false);
   const [signOutAllOpen, setSignOutAllOpen] = useState(false);
   const [freezeLogins, setFreezeLogins] = useState(false);
   const [signOutPassword, setSignOutPassword] = useState('');
   const [signOutAllBusy, setSignOutAllBusy] = useState(false);
-  const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ settings: Settings }>('/api/admin/settings') });
+  const q = useQuery({
+    queryKey: ['settings', scope?.collegeId, scope?.courseId],
+    queryFn: () => api<{ settings: Settings }>('/api/admin/settings'),
+    enabled: Boolean(scope?.courseId),
+  });
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  useEffect(() => {
+    setForm(null);
+    setSavedSnapshot(null);
+  }, [scope?.courseId]);
   useEffect(() => {
     if (q.data) {
       const next = toForm(q.data.settings);
@@ -272,6 +281,7 @@ export function SettingsPage() {
   }
 
   return (
+    <>
     <PageShell className={cn(dirty && 'pb-24')}>
       <PageHeader
         title="Settings"
@@ -359,7 +369,10 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Campus</CardTitle>
-            <CardDescription>Geofence used when students scan attendance.</CardDescription>
+            <CardDescription>
+              Geofence for this course only. Set coordinates for where this course’s induction runs; other courses keep
+              their own campus location. When locations match, set the same coordinates on each course.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup className="gap-4">
@@ -668,17 +681,6 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
-      {dirty ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="pointer-events-auto flex w-full max-w-lg items-center justify-between gap-3 rounded-xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur supports-backdrop-filter:bg-background/80">
-            <p className="text-sm text-muted-foreground">Unsaved changes</p>
-            <Button size="lg" disabled={saving} onClick={() => void saveSettings()}>
-              {saving ? <Spinner data-icon="inline-start" /> : null}
-              Save changes
-            </Button>
-          </div>
-        </div>
-      ) : null}
       <ConfirmDialog
         open={signOutAllOpen}
         onOpenChange={(open) => {
@@ -749,5 +751,20 @@ export function SettingsPage() {
         }}
       />
     </PageShell>
+    {dirty
+      ? createPortal(
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="pointer-events-auto flex w-full max-w-lg items-center justify-between gap-3 rounded-xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur supports-backdrop-filter:bg-background/80">
+              <p className="text-sm text-muted-foreground">Unsaved changes</p>
+              <Button size="lg" disabled={saving} onClick={() => void saveSettings()}>
+                {saving ? <Spinner data-icon="inline-start" /> : null}
+                Save changes
+              </Button>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null}
+    </>
   );
 }

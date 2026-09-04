@@ -1,3 +1,72 @@
+## 2026-09-04 — Attendance QR rotate/deactivate auto-sync
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+
+### Notes
+- Rotate all QRs bumps `qrGeneration`; other same-course admin screens and projector windows poll status and refresh the displayed QR automatically
+- Deactivate clears stored QRs and closes projector displays on other admin devices within ~2s
+- Fixed projector sync preferring shared `localStorage` over per-tab `sessionStorage`
+
+---
+
+## 2026-09-04 — Settings Save bar floats on viewport
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build
+
+### Notes
+- Unsaved-changes Save bar is portaled to `document.body` so it stays fixed at the bottom of the screen while scrolling Settings
+- Settings (including campus geofence) are already per-course; Settings page now refetches by selected course so coordinates switch with program scope
+- Attendance is course-scoped (QR mark rejects cross-course sessions); student app now shows a clear “Wrong course QR” message before calling the API
+
+---
+
+## 2026-09-04 — Student leaderboard marks note
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+
+### Notes
+- Leaderboard page shows a short note that marks come from quiz, reflection, and activity attempts/submissions
+- Student and mentor score-breakdown dialogs include a Reflection scores section (sorted by date), matching admin
+
+---
+
+## 2026-09-04 — Leaderboard score breakdown: reflections + date sort
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build
+6. In `student/`: `npm ci && npm run build`
+7. Re-serve student build
+
+### Notes
+- Student/group score history APIs now include reflection points and sort quiz/activity/reflection rows by date
+- Admin leaderboard breakdown dialog shows a Reflection scores section
+- Student score history page shows reflection entries in totals and timeline
+
+---
+
 ## 2026-09-04 — Program filter, chairman colleges, settings sticky save
 
 **Apps affected:** api, admin, student

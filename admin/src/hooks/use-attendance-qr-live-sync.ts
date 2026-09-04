@@ -7,26 +7,43 @@ import {
   type AttendanceSessionInfo,
 } from '@/lib/attendance-qr-session';
 
+/**
+ * Keeps every admin/projector screen that already shows this session's QR in sync:
+ * - rotate (qrGeneration bump) → fetch a fresh display QR automatically
+ * - deactivate → clear stored QR (and close projector via callers)
+ */
 export function useAttendanceQrLiveSync(
   sessionId: string | undefined,
   session: AttendanceSessionInfo | undefined,
 ) {
   const inflight = useRef(false);
+  const lastSyncedGen = useRef<number | null>(null);
   const active = session?.active;
   const qrGeneration = session?.qrGeneration;
   const sessionName = session?.name;
 
   useEffect(() => {
+    lastSyncedGen.current = null;
+  }, [sessionId]);
+
+  useEffect(() => {
     if (!sessionId || active === undefined) return;
+
     if (!active) {
       if (getStoredAttendanceQr()?.sessionId === sessionId) clearAttendanceQrSession();
+      lastSyncedGen.current = null;
       return;
     }
 
     const stored = getStoredAttendanceQr();
     if (!stored || stored.sessionId !== sessionId) return;
+
     const gen = qrGeneration ?? 0;
-    if ((stored.qrGeneration ?? 0) >= gen) return;
+    if ((stored.qrGeneration ?? 0) >= gen) {
+      lastSyncedGen.current = gen;
+      return;
+    }
+    if (lastSyncedGen.current === gen) return;
     if (inflight.current) return;
 
     inflight.current = true;
@@ -40,12 +57,14 @@ export function useAttendanceQrLiveSync(
           method: 'POST',
           body: JSON.stringify({ rotate: false }),
         });
+        const nextGen = res.session?.qrGeneration ?? gen;
+        lastSyncedGen.current = nextGen;
         setStoredAttendanceQr({
           sessionId,
           sessionName: res.session?.name ?? sessionName ?? 'Attendance',
           qrDataUrl: res.qrDataUrl,
           deepLink: res.deepLink ?? null,
-          qrGeneration: res.session?.qrGeneration ?? gen,
+          qrGeneration: nextGen,
         });
       } catch {
         /* next status poll retries */

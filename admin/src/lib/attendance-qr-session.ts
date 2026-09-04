@@ -83,9 +83,22 @@ function parseStored(raw: string | null): StoredAttendanceQr | null {
   }
 }
 
+/** localStorage is shared across projector popups and tabs; prefer it over per-tab sessionStorage. */
 function readFromStorage(): StoredAttendanceQr | null {
   if (typeof window === 'undefined') return null;
-  return parseStored(sessionStorage.getItem(STORAGE_KEY)) ?? parseStored(localStorage.getItem(STORAGE_KEY));
+  return parseStored(localStorage.getItem(STORAGE_KEY)) ?? parseStored(sessionStorage.getItem(STORAGE_KEY));
+}
+
+function writeThrough(next: StoredAttendanceQr | null) {
+  if (typeof window === 'undefined') return;
+  if (!next) {
+    sessionStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    return;
+  }
+  const raw = JSON.stringify(next);
+  sessionStorage.setItem(STORAGE_KEY, raw);
+  localStorage.setItem(STORAGE_KEY, raw);
 }
 
 function bindStorageListener() {
@@ -93,7 +106,11 @@ function bindStorageListener() {
   storageBound = true;
   window.addEventListener('storage', (event) => {
     if (event.key !== STORAGE_KEY && event.key !== null) return;
-    cached = event.key === null ? readFromStorage() : parseStored(event.newValue);
+    const next = event.key === null ? readFromStorage() : parseStored(event.newValue);
+    cached = next;
+    // Keep this tab's sessionStorage aligned with shared localStorage.
+    if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(STORAGE_KEY);
     emit();
   });
 }
@@ -107,16 +124,14 @@ export function getStoredAttendanceQr(): StoredAttendanceQr | null {
 export function setStoredAttendanceQr(next: StoredAttendanceQr) {
   bindStorageListener();
   cached = next;
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  writeThrough(next);
   emit();
 }
 
 export function clearStoredAttendanceQr() {
   bindStorageListener();
   cached = null;
-  sessionStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem(STORAGE_KEY);
+  writeThrough(null);
   emit();
 }
 

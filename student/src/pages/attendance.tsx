@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import {
   classifyCameraError,
   enableAttendanceAccess,
@@ -107,6 +108,7 @@ function cameraIssueProbe(issue: ReturnType<typeof classifyCameraError>, positio
 }
 
 export function AttendancePage() {
+  const { user } = useAuth();
   const [ctx, setCtx] = useState<AttendanceContext | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [probe, setProbe] = useState<HardwareProbe | null>(null);
@@ -201,6 +203,16 @@ export function AttendancePage() {
 
   const submitMark = useCallback(
     async (payload: AttendanceQrPayload) => {
+      const studentCourseId = user && 'courseId' in user ? user.courseId : null;
+      if (studentCourseId && payload.courseId !== studentCourseId) {
+        markingRef.current = false;
+        setFailure({
+          title: 'Wrong course QR',
+          message: 'This attendance QR belongs to another course. Scan the QR shown for your course session.',
+          canRetry: true,
+        });
+        return;
+      }
       setValidating(true);
       try {
         const loc = await requestLocationFix();
@@ -243,7 +255,7 @@ export function AttendancePage() {
         setValidating(false);
       }
     },
-    [applyProbe, loadContext],
+    [applyProbe, loadContext, user],
   );
 
   const startCamera = useCallback(async () => {

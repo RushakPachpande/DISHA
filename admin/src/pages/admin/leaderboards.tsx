@@ -103,7 +103,12 @@ type BreakdownTarget =
 
 type StudentHistory = {
   student?: { fullName: string; email: string };
-  summary: { quizPoints: number; activityPoints: number; total: number };
+  summary: {
+    quizPoints: number;
+    activityPoints: number;
+    reflectionPoints?: number;
+    total: number;
+  };
   attempts: {
     id: string;
     quizName: string;
@@ -127,23 +132,46 @@ type StudentHistory = {
     activityDate: string;
     groupName: string;
   }[];
+  reflections?: {
+    id: string;
+    title: string;
+    points: number;
+    maxPoints: number;
+    scheduledDate: string;
+    status: string;
+  }[];
 };
 
 type GroupHistory = {
   group: { name: string; code: string };
-  summary: { quizPoints: number; activityPoints: number; memberPoints: number; total: number };
+  summary: {
+    quizPoints: number;
+    activityPoints: number;
+    reflectionPoints?: number;
+    memberPoints: number;
+    total: number;
+  };
   members: {
     studentId: string;
     fullName: string;
     email: string;
     quizPoints: number;
     activityPoints: number;
+    reflectionPoints?: number;
     total: number;
   }[];
   attempts: (StudentHistory['attempts'][number] & { studentId: string; studentName: string })[];
   activities: (StudentHistory['activities'][number] & { studentId: string; studentName: string })[];
+  reflections?: (NonNullable<StudentHistory['reflections']>[number] & {
+    studentId: string;
+    studentName: string;
+  })[];
   groupActivities: StudentHistory['groupActivities'];
 };
+
+function byDateAsc(a: string, b: string) {
+  return a.localeCompare(b);
+}
 
 const UNASSIGNED = '__unassigned__';
 
@@ -200,6 +228,26 @@ function ScoreBreakdownDialog({
   const student = studentHistory.data;
   const group = groupHistory.data;
   const memberActivityPoints = group?.members.reduce((sum, member) => sum + member.activityPoints, 0) ?? 0;
+  const studentActivities = student
+    ? [
+        ...student.activities.map((entry) => ({ ...entry, type: 'Individual' as const })),
+        ...student.groupActivities.map((entry) => ({ ...entry, type: 'Group' as const })),
+      ].sort((a, b) => byDateAsc(a.activityDate, b.activityDate))
+    : [];
+  const groupActivities = group
+    ? [
+        ...group.activities.map((entry) => ({
+          ...entry,
+          type: 'Individual' as const,
+          studentName: entry.studentName,
+        })),
+        ...group.groupActivities.map((entry) => ({
+          ...entry,
+          type: 'Group' as const,
+          studentName: '—',
+        })),
+      ].sort((a, b) => byDateAsc(a.activityDate, b.activityDate))
+    : [];
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
@@ -207,7 +255,7 @@ function ScoreBreakdownDialog({
         <DialogHeader>
           <DialogTitle>{target ? `${target.name} — score breakdown` : 'Score breakdown'}</DialogTitle>
           <DialogDescription>
-            Quiz-wise and activity-wise points that explain this leaderboard total.
+            Quiz, activity, and reflection points that explain this leaderboard total. Sections are ordered by date.
           </DialogDescription>
         </DialogHeader>
         {pending ? (
@@ -273,11 +321,8 @@ function ScoreBreakdownDialog({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {[...student.activities, ...student.groupActivities].length ? (
-                      [
-                        ...student.activities.map((entry) => ({ ...entry, type: 'Individual' })),
-                        ...student.groupActivities.map((entry) => ({ ...entry, type: 'Group' })),
-                      ].map((entry) => (
+                    {studentActivities.length ? (
+                      studentActivities.map((entry) => (
                         <TableRow key={`${entry.type}-${entry.id}`}>
                           <TableCell className="font-medium">{entry.name}</TableCell>
                           <TableCell>{entry.type}</TableCell>
@@ -299,6 +344,47 @@ function ScoreBreakdownDialog({
                     <TableRow>
                       <TableCell colSpan={3}>Leaderboard activity points</TableCell>
                       <TableCell>{student.summary.activityPoints}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-2 font-semibold">Reflection scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Reflection</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(student.reflections ?? []).length ? (
+                      (student.reflections ?? []).map((entry) => (
+                        <TableRow key={entry.id}>
+                          <TableCell className="font-medium">{entry.title}</TableCell>
+                          <TableCell>{formatDisplayDate(entry.scheduledDate)}</TableCell>
+                          <TableCell className="capitalize">{entry.status.replace('_', ' ')}</TableCell>
+                          <TableCell>
+                            {entry.points} / {entry.maxPoints}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+                          No reflection scores yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3}>Reflection points</TableCell>
+                      <TableCell>{student.summary.reflectionPoints ?? 0}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell colSpan={3} className="font-bold">
@@ -368,19 +454,8 @@ function ScoreBreakdownDialog({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {[...group.activities, ...group.groupActivities].length ? (
-                      [
-                        ...group.activities.map((entry) => ({
-                          ...entry,
-                          type: 'Individual',
-                          studentName: entry.studentName,
-                        })),
-                        ...group.groupActivities.map((entry) => ({
-                          ...entry,
-                          type: 'Group',
-                          studentName: '—',
-                        })),
-                      ].map((entry) => (
+                    {groupActivities.length ? (
+                      groupActivities.map((entry) => (
                         <TableRow key={`${entry.type}-${entry.id}`}>
                           <TableCell className="font-medium">{entry.name}</TableCell>
                           <TableCell>{entry.type}</TableCell>
@@ -407,6 +482,49 @@ function ScoreBreakdownDialog({
                     <TableRow>
                       <TableCell colSpan={4}>Group activity points</TableCell>
                       <TableCell>{group.summary.activityPoints}</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-2 font-semibold">Reflection scores</h3>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Reflection</TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(group.reflections ?? []).length ? (
+                      (group.reflections ?? []).map((entry) => (
+                        <TableRow key={entry.id}>
+                          <TableCell className="font-medium">{entry.title}</TableCell>
+                          <TableCell>{entry.studentName}</TableCell>
+                          <TableCell>{formatDisplayDate(entry.scheduledDate)}</TableCell>
+                          <TableCell className="capitalize">{entry.status.replace('_', ' ')}</TableCell>
+                          <TableCell>
+                            {entry.points} / {entry.maxPoints}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                          No reflection scores yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4}>Reflection points</TableCell>
+                      <TableCell>{group.summary.reflectionPoints ?? 0}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell colSpan={4} className="font-bold">

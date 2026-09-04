@@ -1,7 +1,6 @@
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import { istYmd } from './ist-date.js';
-import { groupMemberBoardPoints } from './leaderboard-math.js';
 
 const activitySelect = {
   id: true,
@@ -17,6 +16,10 @@ const activitySelect = {
 
 function displayName(fullName: string | null, email: string) {
   return fullName?.trim() || email;
+}
+
+function compareByDateAsc(a: string, b: string) {
+  return a.localeCompare(b);
 }
 
 export async function buildStudentScoreHistory(
@@ -37,7 +40,7 @@ export async function buildStudentScoreHistory(
     ? { ...courseFilter, type: { in: ['group' as const, 'both' as const] } }
     : { ...courseFilter, type: { in: ['group' as const, 'both' as const] }, visibleToStudents: true };
 
-  const [attempts, individualScores, groupScores] = await Promise.all([
+  const [attempts, individualScores, groupScores, reflectionSubmissions] = await Promise.all([
     prisma.quizAttempt.findMany({
       where: {
         studentId,
@@ -47,12 +50,12 @@ export async function buildStudentScoreHistory(
         quiz: courseFilter,
       },
       include: { quiz: true },
-      orderBy: { startedAt: 'desc' },
+      orderBy: { quiz: { scheduledDate: 'asc' } },
     }),
     prisma.individualActivityScore.findMany({
       where: { studentId, activity: activityWhere },
       include: { activity: { select: activitySelect } },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { activity: { activityDate: 'asc' } },
     }),
     student.groupId
       ? prisma.groupActivityScore.findMany({
@@ -61,9 +64,26 @@ export async function buildStudentScoreHistory(
             activity: { select: activitySelect },
             group: { select: { id: true, name: true, code: true } },
           },
-          orderBy: { updatedAt: 'desc' },
+          orderBy: { activity: { activityDate: 'asc' } },
         })
       : Promise.resolve([]),
+    prisma.reflectionSubmission.findMany({
+      where: {
+        studentId,
+        completedAt: { not: null },
+        points: { not: null },
+        reflection: {
+          ...courseFilter,
+          status: { in: ['published', 'closed'] },
+        },
+      },
+      include: {
+        reflection: {
+          select: { id: true, title: true, scheduledDate: true, maxPoints: true },
+        },
+      },
+      orderBy: { reflection: { scheduledDate: 'asc' } },
+    }),
   ]);
 
   const quizEntries = attempts.map((a) => {
@@ -119,8 +139,28 @@ export async function buildStudentScoreHistory(
     remarks: s.remarks,
   }));
 
-  const entries = [...quizEntries, ...individualEntries, ...groupEntries].sort(
-    (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+  const reflectionEntries = reflectionSubmissions.map((s) => ({
+    id: `reflection:${s.id}`,
+    kind: 'reflection' as const,
+    title: s.reflection.title,
+    marks: s.points,
+    maxMarks: s.reflection.maxPoints,
+    scoreHidden: false,
+    countsForLeaderboard: true,
+    status: s.completedAt ? 'completed' : 'submitted',
+    occurredAt: s.completedAt ?? s.submittedAt,
+    recordedAt: s.completedAt ?? s.submittedAt,
+    activityDate: istYmd(s.reflection.scheduledDate),
+    groupName: null as string | null,
+    remarks: null as string | null,
+  }));
+
+  const entries = [...quizEntries, ...individualEntries, ...groupEntries, ...reflectionEntries].sort(
+    (a, b) => {
+      const byDate = compareByDateAsc(a.activityDate, b.activityDate);
+      if (byDate !== 0) return byDate;
+      return new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime();
+    },
   );
 
   const quizPoints = quizEntries.reduce(
@@ -135,6 +175,7 @@ export async function buildStudentScoreHistory(
   const activityPoints = individualEntries
     .filter((e) => e.countsForLeaderboard)
     .reduce((sum, e) => sum + (e.marks ?? 0), 0);
+  const reflectionPoints = reflectionEntries.reduce((sum, e) => sum + (e.marks ?? 0), 0);
 
   return {
     student: { id: student.id, fullName: displayName(student.fullName, student.email), email: student.email },
@@ -142,7 +183,8 @@ export async function buildStudentScoreHistory(
       quizPoints,
       groupQuizPoints,
       activityPoints,
-      total: quizPoints + activityPoints,
+      reflectionPoints,
+      total: quizPoints + activityPoints + reflectionPoints,
     },
     attempts: attempts.map((a) => {
       const scoreHidden = options.revealScores ? false : !a.quiz.scoreVisible;
@@ -180,6 +222,15 @@ export async function buildStudentScoreHistory(
       groupName: e.groupName,
       remarks: e.remarks ?? null,
     })),
+    reflections: reflectionEntries.map((e) => ({
+      id: e.id.replace(/^reflection:/, ''),
+      title: e.title,
+      points: e.marks ?? 0,
+      maxPoints: e.maxMarks,
+      scheduledDate: e.activityDate,
+      status: e.status,
+      submittedAt: e.recordedAt,
+    })),
     entries,
   };
 }
@@ -216,7 +267,7 @@ export async function buildGroupScoreHistory(groupId: string) {
         },
       },
       include: { activity: { select: activitySelect } },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { activity: { activityDate: 'asc' } },
     }),
   ]);
 
@@ -234,33 +285,50 @@ export async function buildGroupScoreHistory(groupId: string) {
 
   const memberPoints = members.reduce(
     (sum, member) =>
-      sum + groupMemberBoardPoints(member.summary.groupQuizPoints, member.summary.activityPoints),
+      sum +
+      member.summary.groupQuizPoints +
+      member.summary.activityPoints +
+      member.summary.reflectionPoints,
     0,
   );
   const activityPoints = groupActivities
     .filter((entry) => entry.countsForLeaderboard)
     .reduce((sum, entry) => sum + entry.marks, 0);
 
-  const attempts = members.flatMap((member) =>
-    member.attempts.map((attempt) => ({
-      ...attempt,
-      studentId: member.student.id,
-      studentName: member.student.fullName,
-    })),
-  );
-  const activities = members.flatMap((member) =>
-    member.activities.map((entry) => ({
-      ...entry,
-      studentId: member.student.id,
-      studentName: member.student.fullName,
-    })),
-  );
+  const attempts = members
+    .flatMap((member) =>
+      member.attempts.map((attempt) => ({
+        ...attempt,
+        studentId: member.student.id,
+        studentName: member.student.fullName,
+      })),
+    )
+    .sort((a, b) => compareByDateAsc(a.scheduledDate, b.scheduledDate));
+  const activities = members
+    .flatMap((member) =>
+      member.activities.map((entry) => ({
+        ...entry,
+        studentId: member.student.id,
+        studentName: member.student.fullName,
+      })),
+    )
+    .sort((a, b) => compareByDateAsc(a.activityDate, b.activityDate));
+  const reflections = members
+    .flatMap((member) =>
+      member.reflections.map((entry) => ({
+        ...entry,
+        studentId: member.student.id,
+        studentName: member.student.fullName,
+      })),
+    )
+    .sort((a, b) => compareByDateAsc(a.scheduledDate, b.scheduledDate));
 
   return {
     group: { id: group.id, name: group.name, code: group.code },
     summary: {
       quizPoints: members.reduce((sum, member) => sum + member.summary.groupQuizPoints, 0),
       activityPoints,
+      reflectionPoints: members.reduce((sum, member) => sum + member.summary.reflectionPoints, 0),
       memberPoints,
       total: memberPoints + activityPoints,
     },
@@ -270,10 +338,15 @@ export async function buildGroupScoreHistory(groupId: string) {
       email: member.student.email,
       quizPoints: member.summary.groupQuizPoints,
       activityPoints: member.summary.activityPoints,
-      total: member.summary.groupQuizPoints + member.summary.activityPoints,
+      reflectionPoints: member.summary.reflectionPoints,
+      total:
+        member.summary.groupQuizPoints +
+        member.summary.activityPoints +
+        member.summary.reflectionPoints,
     })),
     attempts,
     activities,
+    reflections,
     groupActivities,
   };
 }

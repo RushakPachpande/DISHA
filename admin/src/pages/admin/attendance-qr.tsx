@@ -151,7 +151,7 @@ export function AttendanceQrPage() {
     try {
       await issueQr(true);
       setRotateOpen(false);
-      toast.success('All QRs rotated — other devices need to Show QR again');
+      toast.success('All QRs rotated — other admin screens and the projector refresh automatically');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Rotate failed');
     } finally {
@@ -171,7 +171,7 @@ export function AttendanceQrPage() {
       setDeactivateOpen(false);
       await qc.invalidateQueries({ queryKey: ['att-status', id] });
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
-      toast.success('Session deactivated');
+      toast.success('Session deactivated on every admin device');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Deactivate failed');
     } finally {
@@ -336,9 +336,9 @@ export function AttendanceQrPage() {
           )}
 
           <p className="text-center text-sm text-muted-foreground">
-            Students scan this code in the student app. Volunteers can open the same live session on another
-            device and tap Show QR without replacing the hall code. Present mode opens a window for a second
-            screen.
+            Students scan this code in the student app. Volunteers can open the same live session on another device and
+            tap Show QR without replacing the hall code. Rotate all QRs or deactivate updates the projector and other
+            same-course admin screens automatically.
           </p>
 
           {import.meta.env.DEV &&
@@ -410,7 +410,7 @@ export function AttendanceQrPage() {
           if (!deactivating) setDeactivateOpen(open);
         }}
         title="Deactivate this session?"
-        description="This closes attendance for every QR — the projector and any volunteer phones. Students cannot mark until an admin activates the session again. Existing marks are kept."
+        description="This closes attendance for every QR — the projector and any volunteer phones refresh automatically and students cannot mark until an admin activates again. Existing marks are kept."
         confirmLabel="Deactivate session"
         variant="warning"
         loading={deactivating}
@@ -422,7 +422,7 @@ export function AttendanceQrPage() {
           if (!rotating) setRotateOpen(open);
         }}
         title="Rotate every attendance QR?"
-        description="This invalidates every QR currently shown, including the projector. Other devices must tap Show QR again."
+        description="This invalidates every QR currently shown, including the projector. Other admin devices and projector screens refresh to the new code automatically within a couple of seconds."
         confirmLabel="Rotate all QRs"
         variant="destructive"
         loading={rotating}
