@@ -941,14 +941,14 @@ export function LeaderboardPage() {
 
   const daily = useQuery({
     queryKey: ['lb', 'daily', kind],
-    queryFn: () => api<Board>(dailyPath),
+    queryFn: () => api<Board>(dailyPath, { skipGlobalLoading: true }),
     enabled: todayEnabled,
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
   });
   const overall = useQuery({
     queryKey: ['lb', 'overall', kind],
-    queryFn: () => api<Board>(overallPath),
+    queryFn: () => api<Board>(overallPath, { skipGlobalLoading: true }),
     enabled: overallEnabled,
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,

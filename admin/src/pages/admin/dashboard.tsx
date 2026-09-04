@@ -111,7 +111,8 @@ export function AdminDashboardPage() {
 
   const q = useQuery({
     queryKey: ['admin-dash', filterKey, timeline.from, timeline.to, groupId],
-    queryFn: () => api<Dash>(dashQuery(timeline.from, timeline.to, groupId)),
+    queryFn: () =>
+      api<Dash>(dashQuery(timeline.from, timeline.to, groupId), { skipGlobalLoading: true }),
     refetchInterval: 30_000,
   });
 

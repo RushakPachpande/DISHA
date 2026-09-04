@@ -1,3 +1,30 @@
+## 2026-09-04 — Redis rate limiting + global loading spinner
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Start Redis (localhost only): `docker compose up -d redis`
+3. Add to API env (`api/.env.prod` or equivalent):
+   - `REDIS_URL=redis://127.0.0.1:6379`
+   - Optional: `API_MAX_CONCURRENT=100` (in-flight `/api` cap before 503)
+   - Optional: `PG_POOL_MAX=30` (unchanged default)
+4. In `api/`: `npm ci`
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+6. In `student/`: `npm ci && npm run build`
+7. Re-serve student build
+8. In `admin/`: `npm ci && npm run build`
+9. Re-serve admin build
+
+### Notes
+- Redis is required for shared rate-limit counters; without `REDIS_URL` the API falls back to in-memory limits and logs a warning
+- Clients auto-retry 429/503 for up to 30s with a blocking “Please wait while we process your request...” overlay; users never see “rate limit exceeded”
+- Local DISHA stack: Redis on host `6380` — ensure `REDIS_URL=redis://127.0.0.1:6380` in `api/.env.disha`; `npm run db:disha:up` / `db:disha:stack:up` now starts Redis with Postgres
+- Production/legacy compose still uses Redis on `6379` (`REDIS_URL=redis://127.0.0.1:6379`)
+- No Prisma migration
+
+---
+
 ## 2026-09-04 — Attendance check-in mode + campus location presets
 
 **Apps affected:** api, admin, student

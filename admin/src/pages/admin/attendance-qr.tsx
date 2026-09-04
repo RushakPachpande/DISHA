@@ -72,7 +72,10 @@ export function AttendanceQrPage() {
 
   const q = useQuery({
     queryKey: ['att-status', id],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`, {
+        skipGlobalLoading: true,
+      }),
     refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
   });
 
@@ -83,7 +86,10 @@ export function AttendanceQrPage() {
 
   const rosterQ = useQuery({
     queryKey: ['att-status-roster', id],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status?roster=1`),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status?roster=1`, {
+        skipGlobalLoading: true,
+      }),
     enabled: marksOpen && Boolean(id),
     refetchInterval: (query) =>
       marksOpen && query.state.data?.session.active ? 2000 : false,

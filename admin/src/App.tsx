@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Toaster } from 'sonner';
 import { BrandLoading } from '@/components/brand';
+import { GlobalLoadingOverlay } from '@/components/global-loading-overlay';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
@@ -212,6 +213,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
+        <GlobalLoadingOverlay />
         <Toaster position="top-right" style={{ zIndex: 200 }} />
       </AuthProvider>
       </TooltipProvider>

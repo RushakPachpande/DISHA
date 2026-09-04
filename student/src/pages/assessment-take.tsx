@@ -50,7 +50,10 @@ export function AssessmentTakePage() {
 
   const q = useQuery({
     queryKey: ['assessment-attempt', attemptId],
-    queryFn: () => api<{ attempt: Attempt }>(`/api/assessments/attempts/${attemptId}`),
+    queryFn: () =>
+      api<{ attempt: Attempt }>(`/api/assessments/attempts/${attemptId}`, {
+        skipGlobalLoading: true,
+      }),
     refetchInterval: 30_000,
   });
   const attempt = q.data?.attempt;

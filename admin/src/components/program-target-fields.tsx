@@ -99,7 +99,7 @@ export function needsProgramTarget(user: {
   courseId?: string | null;
 } | null): boolean {
   if (!user) return false;
-  if (isSuperAdmin(user.role)) return true;
+  if (isSuperAdmin(user.role ?? undefined)) return true;
   return user.role === 'admin' && !user.courseId;
 }
 

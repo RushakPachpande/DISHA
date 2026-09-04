@@ -7,6 +7,7 @@ import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
 import { GuestOnly, RequireAuth, RequireLeaderboard, RequireMentor, RequireOnboarding, RequireOnboardingStep, RequireStudent } from '@/components/guards';
 import { BrandLoading } from '@/components/brand';
+import { GlobalLoadingOverlay } from '@/components/global-loading-overlay';
 import { StudentShell } from '@/components/student-shell';
 import { MentorShell } from '@/components/mentor-shell';
 
@@ -210,6 +211,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
+        <GlobalLoadingOverlay />
         <Toaster position="top-center" />
       </AuthProvider>
       </ThemeProvider>

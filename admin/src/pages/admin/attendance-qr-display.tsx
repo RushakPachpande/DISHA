@@ -20,7 +20,10 @@ export function AttendanceQrDisplayPage() {
 
   const q = useQuery({
     queryKey: ['att-status', id],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`, {
+        skipGlobalLoading: true,
+      }),
     enabled: Boolean(id),
     refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
   });

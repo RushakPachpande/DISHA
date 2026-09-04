@@ -18,7 +18,10 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
   const sessionId = stored?.sessionId;
   const q = useQuery({
     queryKey: ['att-status', sessionId],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${sessionId}/status`),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(`/api/attendance/admin/${sessionId}/status`, {
+        skipGlobalLoading: true,
+      }),
     enabled: Boolean(sessionId),
     refetchInterval: 2_000,
   });

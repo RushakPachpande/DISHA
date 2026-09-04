@@ -252,7 +252,7 @@ export function DaywisePerformanceTrend() {
 
   const trendQuery = useQuery({
     queryKey: ['dashboard-daywise-trend', range.preset, range.from, range.to, groupId],
-    queryFn: () => api<TrendPayload>(trendPath(range, groupId)),
+    queryFn: () => api<TrendPayload>(trendPath(range, groupId), { skipGlobalLoading: true }),
     refetchInterval: 30_000,
   });
 

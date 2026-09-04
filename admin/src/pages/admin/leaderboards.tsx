@@ -598,14 +598,14 @@ export function LeaderboardsPage() {
   const dailyQuery = selectedQuizId === 'auto' ? '?quizId=all' : `?quizId=${selectedQuizId}`;
   const daily = useQuery({
     queryKey: ['admin-lb', 'daily', kind, selectedQuizId, filterKey],
-    queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`),
+    queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`, { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
     enabled: !canUseFilter || filterReady,
   });
   const overall = useQuery({
     queryKey: ['admin-lb', 'overall', kind, filterKey],
-    queryFn: () => api<Board>(overallPath),
+    queryFn: () => api<Board>(overallPath, { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
     enabled: !canUseFilter || filterReady,

@@ -3,9 +3,9 @@
   "private": true,
   "description": "Root helpers only. Install and run api/, student/ and admin/ separately — no npm workspaces.",
   "scripts": {
-    "db:up": "docker compose up -d db",
+    "db:up": "docker compose up -d db redis",
     "db:down": "docker compose down",
-    "db:disha:up": "docker compose -f docker-compose-disha.yml up -d db",
+    "db:disha:up": "docker compose -f docker-compose-disha.yml up -d db redis",
     "db:disha:down": "docker compose -f docker-compose-disha.yml down",
     "db:disha:cloudbeaver:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d cloudbeaver",
     "db:disha:stack:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d",

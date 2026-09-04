@@ -58,7 +58,8 @@ export function QuizTakePage() {
 
   const q = useQuery({
     queryKey: ['attempt', attemptId],
-    queryFn: () => api<{ attempt: Attempt }>(`/api/attempts/${attemptId}`),
+    queryFn: () =>
+      api<{ attempt: Attempt }>(`/api/attempts/${attemptId}`, { skipGlobalLoading: true }),
     refetchInterval: 30_000,
   });
   const attempt = q.data?.attempt;

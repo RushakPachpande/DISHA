@@ -165,7 +165,10 @@ export function GroupPerformanceHeatmap() {
   const q = useQuery({
     queryKey: ['dashboard-group-performance', range.from, range.to],
     queryFn: () =>
-      api<HeatmapPayload>(`/api/reports/dashboard/group-performance?from=${range.from}&to=${range.to}`),
+      api<HeatmapPayload>(
+        `/api/reports/dashboard/group-performance?from=${range.from}&to=${range.to}`,
+        { skipGlobalLoading: true },
+      ),
     refetchInterval: 30_000,
   });
 

@@ -133,7 +133,7 @@ export function LeaderboardDisplayPage() {
 
   const boardQuery = useQuery({
     queryKey: ['admin-lb-display', kind, period, quizId],
-    queryFn: () => api<Board>(boardPath(kind, period, quizId)),
+    queryFn: () => api<Board>(boardPath(kind, period, quizId), { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
   });
