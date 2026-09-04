@@ -1,6 +1,6 @@
 /**
  * Copy all data read-only from legacy induction Postgres (5433) into DISHA (5435),
- * then run multi-course backfill with preserved student college IDs.
+ * then remap every student to ASM → PGDM (IBMR/IIBR → ASM). Other rows keep the same IDs.
  *
  * Usage: node scripts/clone-legacy-to-disha.mjs [--dry-run] [--skip-wipe]
  */
@@ -216,10 +216,10 @@ function copyData() {
 }
 
 function runBackfill() {
-  log('backfill', 'Running multi-course backfill (preserve college IDs)…');
+  log('backfill', 'Running multi-course backfill (force ASM → PGDM)…');
   run('npm run backfill:multi-course:disha --prefix api', {
     label: 'backfill',
-    env: { BACKFILL_PRESERVE_COLLEGE_IDS: '1' },
+    env: { BACKFILL_FORCE_ASM_PGDM: '1' },
   });
 }
 
@@ -255,10 +255,31 @@ function verify() {
     }
     log('verify', 'All students have course_id assigned');
   }
+
+  const byCollege = spawnSync(
+    `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -c "SELECT c.name, count(s.id) AS students FROM colleges c LEFT JOIN students s ON s.college_id = c.id GROUP BY c.name ORDER BY c.name;"`,
+    { encoding: 'utf8', shell: true },
+  );
+  if (byCollege.status === 0) {
+    log('verify', 'Students by college:');
+    console.log(byCollege.stdout.trim());
+  }
+
+  const notOnAsm = spawnSync(
+    `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -t -A -c "SELECT COUNT(*) FROM students s LEFT JOIN colleges c ON c.id = s.college_id WHERE c.name IS DISTINCT FROM 'ASM';"`,
+    { encoding: 'utf8', shell: true },
+  );
+  if (notOnAsm.status === 0) {
+    const n = Number(notOnAsm.stdout.trim());
+    if (n > 0) {
+      fail(`${n} students are not on college ASM after backfill.`);
+    }
+    log('verify', 'All students remapped to ASM');
+  }
 }
 
 function main() {
-  console.log('=== Clone legacy dev data → DISHA ===\n');
+  console.log('=== Clone legacy dev data → DISHA (ASM/PGDM remap) ===\n');
   if (dryRun) console.log('(dry-run mode — no changes will be made)\n');
 
   preflight();
@@ -271,6 +292,7 @@ function main() {
   console.log('\n=== Import complete ===');
   console.log('Start API: cd api && npm run dev:disha');
   console.log('Log in with your legacy admin credentials from admin_users.');
+  console.log('Admin scope: select ASM → PGDM.');
 }
 
 main();

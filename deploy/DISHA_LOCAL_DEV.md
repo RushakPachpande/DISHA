@@ -1,6 +1,6 @@
 # DISHA Local Development (separate database)
 
-**Safety:** legacy = rollback / production-safe DB; DISHA = multi-college experiment only. Refresh DISHA from PGDM with `npm run db:disha:import-legacy` (read-only dump from `induction` → wipe/load `disha_induction`). Never `docker compose down -v` on the legacy project.
+**Safety:** legacy = rollback / production-safe DB; DISHA = multi-college experiment only. Refresh DISHA from PGDM with `npm run db:disha:import-legacy` (read-only dump from legacy **dev** `induction` → wipe/load `disha_induction`, remap students to ASM → PGDM). Never `docker compose down -v` on the legacy project.
 
 Run the multi-college DISHA stack against a **dedicated Postgres** without touching the original induction database (`docker-compose.yml` on port **5433**).
 
@@ -74,15 +74,15 @@ To test DISHA with your **real legacy induction data** (port 5433) instead of th
    npm run db:disha:import-legacy
    ```
 
-   This wipes DISHA data tables, copies everything from `induction` on port **5433**, then runs multi-course backfill (PGDM course per college, student `college_id` preserved).
+   This wipes DISHA data tables, copies everything from `induction` on port **5433** (legacy **dev** only — never production), then remaps **every student to ASM → PGDM** (IBMR/IIBR → ASM). Quizzes, attendance, reflections, activities, daily scores, and all other row IDs/values stay the same; only college/course assignment changes.
 
 3. Start the DISHA API and log in with your **legacy admin credentials** from `admin_users` (not `admin@disha.local` unless that user exists in legacy data).
 
-4. In the admin program scope bar, select **PGDM** under the college with the most students (shared entities like groups and quizzes are assigned to that primary college). Per-college student records remain under their own college scope.
+4. In the admin program scope bar, select **ASM → PGDM**. Reports, heatmaps, leaderboards, and dashboards should match legacy numbers under that scope.
 
 | Command | Action |
 |---------|--------|
-| `npm run db:disha:import-legacy` | Copy legacy 5433 → DISHA 5435 + backfill |
+| `npm run db:disha:import-legacy` | Copy legacy 5433 → DISHA 5435 + ASM/PGDM remap |
 | `npm run db:disha:import-legacy -- --dry-run` | Print steps without changing data |
 
    CloudBeaver admin (first login): `cbadmin` / `DevPassword1Example` — connection **DISHA Postgres** is preconfigured.
@@ -131,7 +131,7 @@ Stop-Process -Id <PID> -Force
 | `npm run db:disha:up` | Postgres only |
 | `npm run db:disha:cloudbeaver:up` | CloudBeaver only (db must be up) |
 | `npm run db:disha:reset` | Wipe volume, migrate + seed fresh |
-| `npm run db:disha:import-legacy` | Copy legacy dev DB (5433) into DISHA (5435) |
+| `npm run db:disha:import-legacy` | Copy legacy dev DB (5433) into DISHA (5435) + ASM/PGDM remap |
 
 ## Switch back to legacy induction
 

@@ -1,19 +1,24 @@
 /**
- * Backfill IBMR college + PGDM course and assign courseId to all scoped entities.
+ * Backfill ASM college + PGDM course and assign courseId to all scoped entities.
  * Run only against a migrated database you control — never production without explicit approval.
  *
  * Usage (from api/): npx tsx prisma/backfill-multi-course.ts
  *
- * Set BACKFILL_PRESERVE_COLLEGE_IDS=1 when importing legacy data — keeps student
- * college_id values and creates a PGDM course per college.
+ * Set BACKFILL_FORCE_ASM_PGDM=1 when importing legacy data — remaps every student to
+ * ASM → PGDM (IBMR/IIBR → ASM) and assigns shared entities to that course.
+ *
+ * Set BACKFILL_PRESERVE_COLLEGE_IDS=1 to keep student college_id values and create a
+ * PGDM course per college (not used by the DISHA import clone script).
  */
 import '../src/config/load-env.js';
 import { prisma } from '../src/lib/prisma.js';
 
-const COLLEGE_NAME = 'IBMR';
+const COLLEGE_NAME = 'ASM';
 const COURSE_NAME = 'PGDM';
 const COURSE_CODE = 'PGDM';
+const DEACTIVATE_COLLEGE_NAMES = ['IBMR', 'IIBR'] as const;
 
+const forceAsmPgdm = process.env.BACKFILL_FORCE_ASM_PGDM === '1';
 const preserveCollegeIds = process.env.BACKFILL_PRESERVE_COLLEGE_IDS === '1';
 
 type CountRow = { label: string; total: number; missing: number };
@@ -46,32 +51,30 @@ async function findOrCreatePgdmCourse(collegeId: string) {
   return course;
 }
 
-async function runDefaultBackfill() {
-  console.log('=== Multi-course backfill (IBMR + PGDM) ===\n');
-
+async function ensureAsmCollege() {
   let college = await prisma.college.findFirst({ where: { name: COLLEGE_NAME } });
   if (!college) {
     college = await prisma.college.create({
       data: { name: COLLEGE_NAME, active: true },
     });
     console.log(`Created college: ${COLLEGE_NAME} (${college.id})`);
+    return college;
+  }
+
+  if (!college.active) {
+    college = await prisma.college.update({
+      where: { id: college.id },
+      data: { active: true },
+    });
+    console.log(`Activated college: ${COLLEGE_NAME} (${college.id})`);
   } else {
     console.log(`Found college: ${COLLEGE_NAME} (${college.id})`);
   }
+  return college;
+}
 
-  const existingCourse = await prisma.course.findFirst({
-    where: { collegeId: college.id, code: COURSE_CODE },
-  });
-  const course = existingCourse ?? (await findOrCreatePgdmCourse(college.id));
-  if (existingCourse) {
-    console.log(`Found course: ${COURSE_NAME} (${course.id})`);
-  }
-
-  const courseId = course.id;
-  const collegeId = college.id;
-
+async function assignScopedEntities(courseId: string) {
   const updates = await prisma.$transaction([
-    prisma.student.updateMany({ where: { courseId: null }, data: { courseId, collegeId } }),
     prisma.group.updateMany({ where: { courseId: null }, data: { courseId } }),
     prisma.specialization.updateMany({ where: { courseId: null }, data: { courseId } }),
     prisma.quiz.updateMany({ where: { courseId: null }, data: { courseId } }),
@@ -82,7 +85,6 @@ async function runDefaultBackfill() {
   ]);
 
   const labels = [
-    'students',
     'groups',
     'specializations',
     'quizzes',
@@ -94,8 +96,82 @@ async function runDefaultBackfill() {
   updates.forEach((result, i) => {
     console.log(`Updated ${labels[i]}: ${result.count} rows`);
   });
+}
 
+async function runDefaultBackfill() {
+  console.log('=== Multi-course backfill (ASM + PGDM) ===\n');
+
+  const college = await ensureAsmCollege();
+  const existingCourse = await prisma.course.findFirst({
+    where: { collegeId: college.id, code: COURSE_CODE },
+  });
+  const course = existingCourse ?? (await findOrCreatePgdmCourse(college.id));
+  if (existingCourse) {
+    console.log(`Found course: ${COURSE_NAME} (${course.id})`);
+  }
+
+  const courseId = course.id;
+  const collegeId = college.id;
+
+  const studentsResult = await prisma.student.updateMany({
+    where: { courseId: null },
+    data: { courseId, collegeId },
+  });
+  console.log(`Updated students: ${studentsResult.count} rows`);
+
+  await assignScopedEntities(courseId);
   await copySystemSettings(courseId);
+
+  return { college, course, collegeId, courseId };
+}
+
+async function runForceAsmPgdmBackfill() {
+  console.log('=== Multi-course backfill (force all students → ASM + PGDM) ===\n');
+
+  const studentCountBefore = await prisma.student.count();
+  const attendanceBefore = await prisma.attendanceRecord.count();
+  const attemptsBefore = await prisma.quizAttempt.count();
+
+  const college = await ensureAsmCollege();
+  const course = await findOrCreatePgdmCourse(college.id);
+  console.log(`Target course: ${COURSE_NAME} (${course.id})`);
+
+  const collegeId = college.id;
+  const courseId = course.id;
+
+  const studentsResult = await prisma.student.updateMany({
+    data: { collegeId, courseId },
+  });
+  console.log(`Remapped students to ASM/PGDM: ${studentsResult.count} rows`);
+
+  await assignScopedEntities(courseId);
+  await copySystemSettings(courseId);
+
+  const deactivated = await prisma.college.updateMany({
+    where: { name: { in: [...DEACTIVATE_COLLEGE_NAMES] } },
+    data: { active: false },
+  });
+  console.log(`Deactivated leftover colleges (IBMR/IIBR): ${deactivated.count}`);
+
+  const studentCountAfter = await prisma.student.count();
+  const attendanceAfter = await prisma.attendanceRecord.count();
+  const attemptsAfter = await prisma.quizAttempt.count();
+
+  if (
+    studentCountBefore !== studentCountAfter ||
+    attendanceBefore !== attendanceAfter ||
+    attemptsBefore !== attemptsAfter
+  ) {
+    console.error(
+      `\nRow-count drift after remap — students ${studentCountBefore}→${studentCountAfter}, ` +
+        `attendance ${attendanceBefore}→${attendanceAfter}, attempts ${attemptsBefore}→${attemptsAfter}`,
+    );
+    process.exitCode = 1;
+  } else {
+    console.log(
+      `Row counts unchanged: students=${studentCountAfter}, attendance=${attendanceAfter}, attempts=${attemptsAfter}`,
+    );
+  }
 
   return { college, course, collegeId, courseId };
 }
@@ -154,29 +230,7 @@ async function runPreserveCollegeBackfill() {
   studentsUpdated += orphanStudents.count;
   console.log(`Updated students: ${studentsUpdated} rows`);
 
-  const sharedUpdates = await prisma.$transaction([
-    prisma.group.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-    prisma.specialization.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-    prisma.quiz.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-    prisma.activity.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-    prisma.reflection.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-    prisma.assessment.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-    prisma.attendanceSession.updateMany({ where: { courseId: null }, data: { courseId: primaryCourseId } }),
-  ]);
-
-  const sharedLabels = [
-    'groups',
-    'specializations',
-    'quizzes',
-    'activities',
-    'reflections',
-    'assessments',
-    'attendance_sessions',
-  ];
-  sharedUpdates.forEach((result, i) => {
-    console.log(`Updated ${sharedLabels[i]}: ${result.count} rows`);
-  });
-
+  await assignScopedEntities(primaryCourseId);
   await copySystemSettings(primaryCourseId);
 
   return {
@@ -256,6 +310,17 @@ async function verifyBackfill(collegeId: string, courseId: string) {
         AND c.college_id <> s.college_id
     `;
     studentMismatchCount = Number(rows[0]?.count ?? 0);
+  } else if (forceAsmPgdm) {
+    studentMismatchCount = await prisma.student.count({
+      where: {
+        OR: [
+          { collegeId: { not: collegeId } },
+          { collegeId: null },
+          { courseId: { not: courseId } },
+          { courseId: null },
+        ],
+      },
+    });
   } else {
     studentMismatchCount = await prisma.student.count({
       where: {
@@ -276,12 +341,27 @@ async function verifyBackfill(collegeId: string, courseId: string) {
     console.log(`${row.label}: ${row.total} total, ${row.missing} missing courseId — ${status}`);
   }
   console.log(`course_program_settings for primary PGDM: ${programSettings} keys`);
-  console.log(`students with college/course mismatch: ${studentMismatchCount}`);
+  console.log(`students not on target ASM/PGDM: ${studentMismatchCount}`);
 
   const college = await prisma.college.findUnique({ where: { id: collegeId } });
   const course = await prisma.course.findUnique({ where: { id: courseId } });
   console.log(`\nPrimary college: ${college?.name ?? collegeId} (${collegeId})`);
   console.log(`Primary course: ${course?.name ?? COURSE_NAME} (${courseId})`);
+
+  if (forceAsmPgdm) {
+    const byCollege = await prisma.student.groupBy({
+      by: ['collegeId'],
+      _count: { id: true },
+    });
+    for (const row of byCollege) {
+      const name =
+        row.collegeId === null
+          ? '(null)'
+          : ((await prisma.college.findUnique({ where: { id: row.collegeId } }))?.name ??
+            row.collegeId);
+      console.log(`  students @ ${name}: ${row._count.id}`);
+    }
+  }
 
   const incomplete = checks.some((c) => c.missing > 0) || studentMismatchCount > 0;
   if (incomplete) {
@@ -293,9 +373,17 @@ async function verifyBackfill(collegeId: string, courseId: string) {
 }
 
 async function main() {
-  const { collegeId, courseId } = preserveCollegeIds
-    ? await runPreserveCollegeBackfill()
-    : await runDefaultBackfill();
+  if (forceAsmPgdm && preserveCollegeIds) {
+    console.error('Set only one of BACKFILL_FORCE_ASM_PGDM or BACKFILL_PRESERVE_COLLEGE_IDS.');
+    process.exitCode = 1;
+    return;
+  }
+
+  const { collegeId, courseId } = forceAsmPgdm
+    ? await runForceAsmPgdmBackfill()
+    : preserveCollegeIds
+      ? await runPreserveCollegeBackfill()
+      : await runDefaultBackfill();
 
   await verifyBackfill(collegeId, courseId);
 }
