@@ -113,6 +113,7 @@
   --brand-green: #66AB45;
   --brand-green-foreground: #FFFFFF;
   --scrollbar-size: 10px;
+  --scrollbar-track-inset: 4px;
   --scrollbar-track: color-mix(in srgb, var(--brand-green) 14%, #E8F1F8);
   --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 82%, #2F8A3C);
   --scrollbar-thumb-hover: #52C43F;
@@ -177,6 +178,7 @@
   --brand-green: #66AB45;
   --brand-green-foreground: #152433;
   --scrollbar-size: 10px;
+  --scrollbar-track-inset: 4px;
   --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #1A2E3C);
   --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 70%, #A8F08C);
   --scrollbar-thumb-hover: #7BC06A;
@@ -213,10 +215,10 @@
 
 * { border-color: var(--border); }
 
-/* Brand neon/green scrollbars — theme-aware */
+/* Brand neon/green scrollbars — theme-aware; transparent track avoids square corners in rounded overflow containers */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -224,9 +226,27 @@
   height: var(--scrollbar-size);
 }
 
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:start:decrement,
+*::-webkit-scrollbar-button:end:increment,
+*::-webkit-scrollbar-button:vertical:start:decrement,
+*::-webkit-scrollbar-button:vertical:end:increment,
+*::-webkit-scrollbar-button:horizontal:start:decrement,
+*::-webkit-scrollbar-button:horizontal:end:increment {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 *::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-  border-radius: 999px;
+  background: transparent;
+  margin: var(--scrollbar-track-inset);
 }
 
 *::-webkit-scrollbar-thumb {

@@ -1,3 +1,19 @@
+## 2026-09-05 — Scrollbar corner fix for rounded overflow containers
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build
+
+### Notes
+- CSS-only: transparent scrollbar track, Chromium track end-insets, and hidden classic scrollbar buttons; no API/env/migration
+
+---
+
 ## 2026-09-04 — Redis rate limiting + global loading spinner
 
 **Apps affected:** api, student, admin
