@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { bindProgramScope, api } from '@/lib/api';
+import { isCourseScopedAdmin, useAuth } from '@/lib/auth';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
@@ -126,6 +127,7 @@ type ProgramScopeState = {
   scope: ProgramScope | null;
   scopeReady: boolean;
   scopeTransitioning: boolean;
+  scopeLocked: boolean;
   programWindow: ProgramWindow | undefined;
   programWindowLabel: string;
   collegeId: string;
@@ -133,19 +135,29 @@ type ProgramScopeState = {
   scopeLabel: string;
   setCollegeId: (collegeId: string) => void;
   setCourseId: (courseId: string) => void;
-  applyScope: () => Promise<void>;
+  applyScope: (override?: { collegeId: string; courseId: string }) => Promise<void>;
   refreshColleges: () => void;
 };
 
 const ProgramScopeContext = createContext<ProgramScopeState | null>(null);
 
 export function ProgramScopeProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const initialized = useRef(false);
+  const lockedScope =
+    isCourseScopedAdmin(user) && user?.collegeId && user.courseId
+      ? { collegeId: user.collegeId, courseId: user.courseId }
+      : null;
+  const scopeLocked = Boolean(lockedScope);
   const [draftCollegeId, setDraftCollegeId] = useState('');
   const [draftCourseId, setDraftCourseId] = useState('');
   const [scopeTransitioning, setScopeTransitioning] = useState(false);
   const [scope, setScope] = useState<ProgramScope | null>(() => {
+    if (lockedScope) {
+      setScopeSnapshot(lockedScope);
+      return lockedScope;
+    }
     const stored = readStoredScope();
     setScopeSnapshot(stored);
     return stored;
@@ -171,6 +183,16 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!lockedScope) return;
+    setScope(lockedScope);
+    setScopeSnapshot(lockedScope);
+    writeStoredScope(lockedScope);
+    setDraftCollegeId(lockedScope.collegeId);
+    setDraftCourseId(lockedScope.courseId);
+  }, [lockedScope?.collegeId, lockedScope?.courseId]);
+
+  useEffect(() => {
+    if (lockedScope) return;
     if (collegesQuery.isLoading) return;
     const valid = findValidScope(colleges, scope);
     if (valid?.collegeId !== scope?.collegeId || valid?.courseId !== scope?.courseId) {
@@ -178,9 +200,10 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
       setScopeSnapshot(valid);
       writeStoredScope(valid);
     }
-  }, [colleges, collegesQuery.isLoading, scope]);
+  }, [colleges, collegesQuery.isLoading, scope, lockedScope]);
 
   useEffect(() => {
+    if (lockedScope) return;
     if (initialized.current) return;
     initialized.current = true;
     const stored = readStoredScope();
@@ -198,7 +221,7 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
         setDraftCourseId(firstCourse.id);
       }
     }
-  }, [colleges]);
+  }, [colleges, lockedScope]);
 
   useEffect(() => {
     if (scope) {
@@ -207,28 +230,39 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     }
   }, [scope]);
 
-  const applyScope = useCallback(async () => {
-    const next = findValidScope(colleges, { collegeId: draftCollegeId, courseId: draftCourseId });
-    if (!next) return;
-    setScopeTransitioning(true);
-    try {
-      setScope(next);
-      setScopeSnapshot(next);
-      writeStoredScope(next);
-      await qc.invalidateQueries({ refetchType: 'active' });
-    } finally {
-      setScopeTransitioning(false);
-    }
-  }, [colleges, draftCollegeId, draftCourseId, qc]);
+  const applyScope = useCallback(
+    async (override?: { collegeId: string; courseId: string }) => {
+      if (scopeLocked) return;
+      const collegeId = override?.collegeId ?? draftCollegeId;
+      const courseId = override?.courseId ?? draftCourseId;
+      if (override) {
+        setDraftCollegeId(collegeId);
+        setDraftCourseId(courseId);
+      }
+      const next = findValidScope(colleges, { collegeId, courseId });
+      if (!next) return;
+      setScopeTransitioning(true);
+      try {
+        setScope(next);
+        setScopeSnapshot(next);
+        writeStoredScope(next);
+        await qc.invalidateQueries({ refetchType: 'active' });
+      } finally {
+        setScopeTransitioning(false);
+      }
+    },
+    [colleges, draftCollegeId, draftCourseId, qc, scopeLocked],
+  );
 
   const setCollegeId = useCallback(
     (collegeId: string) => {
+      if (scopeLocked) return;
       setDraftCollegeId(collegeId);
       const college = colleges.find((c) => c.id === collegeId);
       const firstCourse = college?.courses.find((c) => c.active) ?? college?.courses[0];
       setDraftCourseId(firstCourse?.id ?? '');
     },
-    [colleges],
+    [colleges, scopeLocked],
   );
 
   const scopeLabel = useMemo(() => {
@@ -253,13 +287,14 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
       scope,
       scopeReady: Boolean(scope),
       scopeTransitioning,
+      scopeLocked,
       programWindow: programWindowQuery.data,
       programWindowLabel,
       collegeId: draftCollegeId,
       courseId: draftCourseId,
       scopeLabel,
       setCollegeId,
-      setCourseId: setDraftCourseId,
+      setCourseId: scopeLocked ? () => undefined : setDraftCourseId,
       applyScope,
       refreshColleges: () => {
         void collegesQuery.refetch();
@@ -270,6 +305,7 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
       collegesQuery,
       scope,
       scopeTransitioning,
+      scopeLocked,
       programWindowQuery.data,
       programWindowLabel,
       draftCollegeId,
@@ -294,6 +330,7 @@ function activeCourses(college: CollegeOption | undefined) {
 }
 
 export function ProgramScopeSelector({ placement = 'inline' }: { placement?: 'inline' | 'sidebar' }) {
+  const { user } = useAuth();
   const {
     colleges,
     collegesLoading,
@@ -313,11 +350,30 @@ export function ProgramScopeSelector({ placement = 'inline' }: { placement?: 'in
   const courses = activeCourses(selectedCollege);
   const pending = scope?.collegeId !== collegeId || scope?.courseId !== courseId;
   const isSidebar = placement === 'sidebar';
+  const locked = isCourseScopedAdmin(user);
 
   if (collegesLoading) {
     return isSidebar ? (
       <p className="text-xs text-muted-foreground">Loading programs…</p>
     ) : null;
+  }
+
+  if (locked) {
+    const label =
+      scopeLabel ||
+      (user?.collegeName && user?.courseName ? `${user.collegeName} · ${user.courseName}` : 'Assigned course');
+    return (
+      <div className={cn('space-y-1', isSidebar && 'text-xs')}>
+        <p className="font-medium">{label}</p>
+        <p className="text-muted-foreground">Locked to your assigned college–course</p>
+        {programWindow ? (
+          <ProgramWindowFields
+            programWindow={programWindow}
+            labelClassName="text-[10px] uppercase tracking-wide text-muted-foreground"
+          />
+        ) : null}
+      </div>
+    );
   }
 
   const selects = (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -24,6 +24,7 @@ import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
@@ -69,6 +70,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -81,7 +83,13 @@ import {
   EXPORT_DISABLED_HINT,
   quizExportFilename,
 } from '@/lib/quiz-export';
-import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm } from '@/lib/format-datetime';
+import {
+  calendarYmd,
+  combineIstIso,
+  formatDisplayDateTime,
+  formatDisplayDateTimeRange,
+  formatTimeHm,
+} from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 import { randomId } from '@/lib/utils';
 
@@ -141,6 +149,28 @@ type Quiz = {
   _count: { attempts: number };
 };
 
+type QuizAttemptRow = {
+  id: string;
+  status: string;
+  score: number;
+  maxScore: number;
+  startedAt: string;
+  submittedAt: string | null;
+  disqualified: boolean;
+  disqualifiedAt: string | null;
+  student: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    groupName: string | null;
+  };
+};
+
+type QuizResponsesPayload = {
+  quiz: { id: string; name: string; status: string; scheduledDate: string };
+  attempts: QuizAttemptRow[];
+};
+
 type OptionRow = { id: string; text: string; correct: boolean };
 
 type QuestionForm = {
@@ -196,6 +226,19 @@ function parseTime(value: string): Date | null {
 function statusVariant(status: string): 'success' | 'warning' | 'outline' {
   if (status === 'published') return 'success';
   if (status === 'draft') return 'warning';
+  return 'outline';
+}
+
+function attemptStatusLabel(status: string) {
+  if (status === 'in_progress') return 'In progress';
+  if (status === 'auto_submitted') return 'Auto-submitted';
+  if (status === 'submitted') return 'Submitted';
+  return status.replaceAll('_', ' ');
+}
+
+function attemptStatusVariant(status: string): 'success' | 'warning' | 'outline' {
+  if (status === 'in_progress') return 'warning';
+  if (status === 'submitted' || status === 'auto_submitted') return 'success';
   return 'outline';
 }
 
@@ -303,9 +346,13 @@ function pickFile(accept: string): Promise<File | null> {
 export function QuizDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
+  const activeTab = searchParams.get('tab') === 'responses' ? 'responses' : 'questions';
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
+  const [responseQ, setResponseQ] = useState('');
+  const responseSearch = useDebounce(responseQ, 300).trim().toLowerCase();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const { sortBy, sortDir, onSort, setSort } = useTableSort<QuestionSortKey>();
@@ -327,6 +374,8 @@ export function QuizDetailPage() {
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
+  const [disqualifyTarget, setDisqualifyTarget] = useState<QuizAttemptRow | null>(null);
+  const [disqualifySaving, setDisqualifySaving] = useState(false);
   const [deleteQuizOpen, setDeleteQuizOpen] = useState(false);
   const [deletingQuiz, setDeletingQuiz] = useState(false);
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
@@ -342,6 +391,58 @@ export function QuizDetailPage() {
     enabled: !!id,
   });
   const quiz = quizQuery.data?.quiz;
+
+  const responsesQuery = useQuery({
+    queryKey: ['quiz-responses', id],
+    queryFn: () => api<QuizResponsesPayload>(`/api/quizzes/admin/${id}/responses`),
+    enabled: !!id && activeTab === 'responses',
+  });
+
+  const filteredAttempts = useMemo(() => {
+    const rows = responsesQuery.data?.attempts ?? [];
+    if (!responseSearch) return rows;
+    return rows.filter((attempt) => {
+      const name = (attempt.student.fullName ?? '').toLowerCase();
+      const email = attempt.student.email.toLowerCase();
+      const group = (attempt.student.groupName ?? '').toLowerCase();
+      return name.includes(responseSearch) || email.includes(responseSearch) || group.includes(responseSearch);
+    });
+  }, [responsesQuery.data?.attempts, responseSearch]);
+
+  function setActiveTab(value: string) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === 'responses') next.set('tab', 'responses');
+        else next.delete('tab');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  async function onToggleDisqualify() {
+    if (!id || !disqualifyTarget) return;
+    const nextDisqualified = !disqualifyTarget.disqualified;
+    setDisqualifySaving(true);
+    try {
+      await api(`/api/quizzes/admin/${id}/attempts/${disqualifyTarget.id}/disqualify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ disqualified: nextDisqualified }),
+      });
+      toast.success(nextDisqualified ? 'Attempt disqualified' : 'Attempt re-qualified');
+      setDisqualifyTarget(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['quiz-responses', id] }),
+        qc.invalidateQueries({ queryKey: ['quiz', id] }),
+        qc.invalidateQueries({ queryKey: ['student'] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not update disqualification');
+    } finally {
+      setDisqualifySaving(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const rows = (quiz?.questions ?? []).filter(
@@ -782,6 +883,13 @@ export function QuizDetailPage() {
         }
       />
 
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="questions">Questions</TabsTrigger>
+          <TabsTrigger value="responses">Responses</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="questions" className="flex flex-col gap-4">
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-2">
           <CardTitle>Overview</CardTitle>
@@ -972,6 +1080,159 @@ export function QuizDetailPage() {
           setPage(1);
         }}
       />
+        </TabsContent>
+
+        <TabsContent value="responses" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="w-full pl-9"
+                placeholder="Search students"
+                value={responseQ}
+                onChange={(e) => setResponseQ(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="shrink-0"
+              disabled={!responseQ}
+              aria-label="Clear filters"
+              title="Clear filters"
+              onClick={() => setResponseQ('')}
+            >
+              <FilterX className="size-4" />
+            </Button>
+          </div>
+
+          {responsesQuery.isLoading ? (
+            <Skeleton className="h-40 w-full" />
+          ) : responsesQuery.isError ? (
+            <p className="text-sm text-destructive">Could not load responses.</p>
+          ) : (
+            <ResponsiveRecordList
+              table={
+                <div className="overflow-x-auto rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Student</TableHead>
+                        <TableHead>Group</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Score</TableHead>
+                        <TableHead>Submitted</TableHead>
+                        <TableHead>Flag</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredAttempts.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
+                            {(responsesQuery.data?.attempts.length ?? 0) === 0
+                              ? 'No responses yet.'
+                              : 'No responses match this search.'}
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                      {filteredAttempts.map((attempt) => (
+                        <TableRow key={attempt.id}>
+                          <TableCell>
+                            <div className="font-medium">{attempt.student.fullName || attempt.student.email}</div>
+                            {attempt.student.fullName ? (
+                              <div className="text-xs text-muted-foreground">{attempt.student.email}</div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell>{attempt.student.groupName ?? '—'}</TableCell>
+                          <TableCell>
+                            <Badge variant={attemptStatusVariant(attempt.status)}>
+                              {attemptStatusLabel(attempt.status)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {attempt.status === 'in_progress'
+                              ? '—'
+                              : `${attempt.score}/${attempt.maxScore}`}
+                          </TableCell>
+                          <TableCell>
+                            {attempt.status !== 'in_progress' && attempt.submittedAt
+                              ? formatDisplayDateTime(attempt.submittedAt)
+                              : '—'}
+                          </TableCell>
+                          <TableCell>
+                            {attempt.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className={
+                                attempt.disqualified
+                                  ? undefined
+                                  : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
+                              }
+                              onClick={() => setDisqualifyTarget(attempt)}
+                            >
+                              {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              }
+              cards={
+                filteredAttempts.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    {(responsesQuery.data?.attempts.length ?? 0) === 0
+                      ? 'No responses yet.'
+                      : 'No responses match this search.'}
+                  </p>
+                ) : (
+                  filteredAttempts.map((attempt) => (
+                    <RecordCard key={attempt.id}>
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-medium">{attempt.student.fullName || attempt.student.email}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {attempt.student.groupName ?? 'No group'} · {attemptStatusLabel(attempt.status)}
+                            </p>
+                          </div>
+                          {attempt.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
+                        </div>
+                        <p className="text-sm">
+                          {attempt.status === 'in_progress'
+                            ? 'Score pending'
+                            : `Score ${attempt.score}/${attempt.maxScore}`}
+                          {attempt.status !== 'in_progress' && attempt.submittedAt
+                            ? ` · ${formatDisplayDateTime(attempt.submittedAt)}`
+                            : ''}
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className={
+                            attempt.disqualified
+                              ? 'w-fit'
+                              : 'w-fit text-destructive hover:bg-destructive/10 hover:text-destructive'
+                          }
+                          onClick={() => setDisqualifyTarget(attempt)}
+                        >
+                          {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
+                        </Button>
+                      </div>
+                    </RecordCard>
+                  ))
+                )
+              }
+            />
+          )}
+        </TabsContent>
+      </Tabs>
 
       <Sheet open={questionOpen} onOpenChange={(next) => { if (!questionSaving) setQuestionOpen(next); }}>
         <SheetContent className="w-[min(100%,36rem)]">
@@ -1488,6 +1749,23 @@ export function QuizDetailPage() {
         confirmLabel="Deactivate"
         variant="warning"
         onConfirm={() => void bulkSetQuestionActive(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(disqualifyTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDisqualifyTarget(null);
+        }}
+        title={disqualifyTarget?.disqualified ? 'Re-qualify this attempt?' : 'Disqualify this attempt?'}
+        description={
+          disqualifyTarget?.disqualified
+            ? `${disqualifyTarget.student.fullName || disqualifyTarget.student.email}'s score will count again in leaderboards and daily scores.`
+            : `${disqualifyTarget?.student.fullName || disqualifyTarget?.student.email}'s score will be excluded from leaderboards and daily scores. The attempt is kept for audit.`
+        }
+        confirmLabel={disqualifyTarget?.disqualified ? 'Re-qualify' : 'Disqualify'}
+        variant={disqualifyTarget?.disqualified ? 'default' : 'warning'}
+        loading={disqualifySaving}
+        onConfirm={() => void onToggleDisqualify()}
       />
     </div>
   );

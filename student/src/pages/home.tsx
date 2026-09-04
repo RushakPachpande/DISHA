@@ -68,6 +68,7 @@ export function HomePage() {
   const d = q.data;
   const showRanks = features.leaderboardEnabled;
   const showGroupRank = showRanks && features.groupLeaderboardEnabled;
+  const showIndividualRank = showRanks && features.individualLeaderboardEnabled;
 
   if (q.isPending) return <HomeSkeleton />;
   if (q.isError) {
@@ -94,9 +95,9 @@ export function HomePage() {
           student?.course?.name ? `${student.course.name} Induction` : 'DISHA Induction'
         }
         groupName={d?.group?.name}
-        individualRank={d?.ranks.individualRank}
-        groupRank={d?.ranks.groupRank}
-        showRanks={showRanks}
+        individualRank={showIndividualRank ? d?.ranks.individualRank : null}
+        groupRank={showGroupRank ? d?.ranks.groupRank : null}
+        showRanks={showRanks && (showIndividualRank || showGroupRank)}
         showGroupRank={showGroupRank}
         inductionStart={d?.programWindow?.start}
         inductionEnd={d?.programWindow?.end}

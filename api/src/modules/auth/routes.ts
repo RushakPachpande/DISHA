@@ -120,9 +120,11 @@ function portalUserFromAdmin(admin: {
   name: string;
   role: AdminRole;
   groupId: string | null;
+  courseId?: string | null;
   isActive: boolean;
   mustChangePassword: boolean;
   group?: { name: string; code?: string } | null;
+  course?: { name: string; collegeId: string; college?: { name: string } | null } | null;
 }) {
   return publicPortalUser({
     id: admin.id,
@@ -132,6 +134,10 @@ function portalUserFromAdmin(admin: {
     groupId: admin.groupId,
     groupName: admin.group?.name ?? null,
     groupCode: admin.group?.code ?? null,
+    courseId: admin.courseId ?? null,
+    collegeId: admin.course?.collegeId ?? null,
+    courseName: admin.course?.name ?? null,
+    collegeName: admin.course?.college?.name ?? null,
     isActive: admin.isActive,
     mustChangePassword: admin.mustChangePassword,
   });
@@ -322,7 +328,10 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
       data: { lastLoginAt: new Date() },
-      include: { group: { select: { name: true, code: true } } },
+      include: {
+        group: { select: { name: true, code: true } },
+        course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
+      },
     });
     const { session, rawRefresh } = await createAuthSession({
       adminUserId: updated.id,
@@ -430,7 +439,10 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
     if (audience === 'admin' && rotated.session.adminUserId) {
       const admin = await prisma.adminUser.findUnique({
         where: { id: rotated.session.adminUserId },
-        include: { group: { select: { name: true, code: true } } },
+        include: {
+          group: { select: { name: true, code: true } },
+          course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
+        },
       });
       if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
         clearRefreshCookie(res, audience);
@@ -542,7 +554,10 @@ authRouter.post(
           mustChangePassword: false,
           sessionVersion: { increment: 1 },
         },
-        include: { group: { select: { name: true, code: true } } },
+        include: {
+          group: { select: { name: true, code: true } },
+          course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
+        },
       });
       await revokeAdminSessions(admin.id);
       const audience: RefreshAudience = role === 'mentor' ? 'student' : 'admin';

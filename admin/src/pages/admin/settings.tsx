@@ -35,7 +35,12 @@ type Settings = {
   registrationPolicySourceType: PolicySourceType;
   registrationPolicySourceUrl: string | null;
   studentLeaderboardEnabled: boolean;
+  studentIndividualLeaderboardEnabled: boolean;
+  studentIndividualTodayEnabled: boolean;
+  studentIndividualOverallEnabled: boolean;
   studentGroupLeaderboardEnabled: boolean;
+  studentGroupTodayEnabled: boolean;
+  studentGroupOverallEnabled: boolean;
   nonAdminLoginsFrozen: boolean;
   inductionStartDate: string | null;
   inductionEndDate: string | null;
@@ -149,7 +154,12 @@ function toForm(settings: Settings): SettingsForm {
     registrationPolicySourceType: settings.registrationPolicySourceType ?? 'FILE',
     registrationPolicySourceUrl: settings.registrationPolicySourceUrl ?? null,
     studentLeaderboardEnabled: settings.studentLeaderboardEnabled ?? true,
+    studentIndividualLeaderboardEnabled: settings.studentIndividualLeaderboardEnabled ?? true,
+    studentIndividualTodayEnabled: settings.studentIndividualTodayEnabled ?? true,
+    studentIndividualOverallEnabled: settings.studentIndividualOverallEnabled ?? true,
     studentGroupLeaderboardEnabled: settings.studentGroupLeaderboardEnabled ?? true,
+    studentGroupTodayEnabled: settings.studentGroupTodayEnabled ?? true,
+    studentGroupOverallEnabled: settings.studentGroupOverallEnabled ?? true,
     nonAdminLoginsFrozen: settings.nonAdminLoginsFrozen ?? false,
     inductionStartDate: settings.inductionStartDate ?? null,
     inductionEndDate: settings.inductionEndDate ?? null,
@@ -340,11 +350,89 @@ export function SettingsPage() {
                 />
               </Field>
               <Field orientation="horizontal">
-                <FieldLabel>Show Group leaderboard</FieldLabel>
+                <FieldLabel>Show Individual Leaderboard</FieldLabel>
+                <Switch
+                  checked={form.studentIndividualLeaderboardEnabled}
+                  disabled={!form.studentLeaderboardEnabled}
+                  onCheckedChange={(v) => {
+                    set('studentIndividualLeaderboardEnabled', v);
+                    if (!v) {
+                      set('studentIndividualTodayEnabled', false);
+                      set('studentIndividualOverallEnabled', false);
+                    } else if (!form.studentIndividualTodayEnabled && !form.studentIndividualOverallEnabled) {
+                      set('studentIndividualTodayEnabled', true);
+                      set('studentIndividualOverallEnabled', true);
+                    }
+                  }}
+                />
+              </Field>
+              <Field orientation="horizontal" className="pl-4">
+                <FieldLabel>Show Today in Individual</FieldLabel>
+                <Switch
+                  checked={form.studentIndividualTodayEnabled}
+                  disabled={!form.studentLeaderboardEnabled || !form.studentIndividualLeaderboardEnabled}
+                  onCheckedChange={(v) => {
+                    set('studentIndividualTodayEnabled', v);
+                    if (!v && !form.studentIndividualOverallEnabled) {
+                      set('studentIndividualLeaderboardEnabled', false);
+                    }
+                  }}
+                />
+              </Field>
+              <Field orientation="horizontal" className="pl-4">
+                <FieldLabel>Show Overall in Individual</FieldLabel>
+                <Switch
+                  checked={form.studentIndividualOverallEnabled}
+                  disabled={!form.studentLeaderboardEnabled || !form.studentIndividualLeaderboardEnabled}
+                  onCheckedChange={(v) => {
+                    set('studentIndividualOverallEnabled', v);
+                    if (!v && !form.studentIndividualTodayEnabled) {
+                      set('studentIndividualLeaderboardEnabled', false);
+                    }
+                  }}
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel>Show Group Leaderboard</FieldLabel>
                 <Switch
                   checked={form.studentGroupLeaderboardEnabled}
                   disabled={!form.studentLeaderboardEnabled}
-                  onCheckedChange={(v) => set('studentGroupLeaderboardEnabled', v)}
+                  onCheckedChange={(v) => {
+                    set('studentGroupLeaderboardEnabled', v);
+                    if (!v) {
+                      set('studentGroupTodayEnabled', false);
+                      set('studentGroupOverallEnabled', false);
+                    } else if (!form.studentGroupTodayEnabled && !form.studentGroupOverallEnabled) {
+                      set('studentGroupTodayEnabled', true);
+                      set('studentGroupOverallEnabled', true);
+                    }
+                  }}
+                />
+              </Field>
+              <Field orientation="horizontal" className="pl-4">
+                <FieldLabel>Show Today in Group</FieldLabel>
+                <Switch
+                  checked={form.studentGroupTodayEnabled}
+                  disabled={!form.studentLeaderboardEnabled || !form.studentGroupLeaderboardEnabled}
+                  onCheckedChange={(v) => {
+                    set('studentGroupTodayEnabled', v);
+                    if (!v && !form.studentGroupOverallEnabled) {
+                      set('studentGroupLeaderboardEnabled', false);
+                    }
+                  }}
+                />
+              </Field>
+              <Field orientation="horizontal" className="pl-4">
+                <FieldLabel>Show Overall in Group</FieldLabel>
+                <Switch
+                  checked={form.studentGroupOverallEnabled}
+                  disabled={!form.studentLeaderboardEnabled || !form.studentGroupLeaderboardEnabled}
+                  onCheckedChange={(v) => {
+                    set('studentGroupOverallEnabled', v);
+                    if (!v && !form.studentGroupTodayEnabled) {
+                      set('studentGroupLeaderboardEnabled', false);
+                    }
+                  }}
                 />
               </Field>
             </FieldGroup>

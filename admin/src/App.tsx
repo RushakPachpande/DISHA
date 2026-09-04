@@ -162,7 +162,14 @@ export default function App() {
                 <Route path="students/:id" element={<StudentDetailPage />} />
                 <Route path="groups" element={<GroupsPage />} />
                 <Route path="specializations" element={<SpecializationsPage />} />
-                <Route path="colleges" element={<CollegesPage />} />
+                <Route
+                  path="colleges"
+                  element={
+                    <RequireAdmin superAdminOnly>
+                      <CollegesPage />
+                    </RequireAdmin>
+                  }
+                />
                 <Route path="attendance" element={<AttendancePage />} />
                 <Route path="attendance/:id" element={<AttendanceQrPage />} />
                 <Route path="quizzes" element={<QuizzesPage />} />
@@ -179,9 +186,23 @@ export default function App() {
                 <Route path="reports/group-matrix" element={<ReportsGroupMatrixPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
-                <Route path="admins" element={<AdminsPage />} />
+                <Route
+                  path="admins"
+                  element={
+                    <RequireAdmin superAdminOnly>
+                      <AdminsPage />
+                    </RequireAdmin>
+                  }
+                />
                 <Route path="mentors" element={<MentorsPage />} />
-                <Route path="chairmen" element={<ChairmenPage />} />
+                <Route
+                  path="chairmen"
+                  element={
+                    <RequireAdmin superAdminOnly>
+                      <ChairmenPage />
+                    </RequireAdmin>
+                  }
+                />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="reattempt" element={<ReattemptPage />} />
                 {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}

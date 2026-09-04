@@ -735,6 +735,7 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
       include: {
         specialization: true,
         college: true,
+        course: true,
         group: true,
         attendanceRecords: { include: { session: true } },
         attempts: { include: { quiz: true }, orderBy: { startedAt: 'desc' } },
@@ -746,6 +747,7 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
     });
     if (!student) throw new AppError(404, 'Student not found');
     const sessions = await prisma.attendanceSession.findMany({
+      where: student.courseId ? { courseId: student.courseId } : undefined,
       orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
       select: { id: true, name: true, date: true, startsAt: true, endsAt: true },
     });

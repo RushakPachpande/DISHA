@@ -30,9 +30,9 @@ export const GHOST_PHONE = '9999999999';
 export const GHOST_FIRST_NAME = 'Internal';
 export const GHOST_LAST_NAME = 'Tester';
 export const GHOST_FULL_NAME = 'Internal Tester';
-export const GHOST_LOCAL_EMAIL = 'ghost@asm.internal';
+export const GHOST_LOCAL_EMAIL = 'ghost@ibmr.internal';
 export const GHOST_LOCAL_PASSWORD = 'Ghost@1234';
-export const GHOST_COLLEGE_NAME = 'ASM';
+export const GHOST_COLLEGE_NAME = 'IBMR';
 
 export const SAMPLE_QUESTIONS: {
   text: string;

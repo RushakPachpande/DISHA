@@ -4,6 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Download, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
@@ -38,6 +43,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useProgramScope } from '@/lib/program-scope';
 import {
   canExportSession,
   downloadSessionExport,
@@ -217,6 +224,8 @@ function formatSessionDate(value: string) {
 export function AttendancePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -227,7 +236,7 @@ export function AttendancePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>();
   const list = useQuery({
-    queryKey: ['att-admin'],
+    queryKey: ['att-admin', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ sessions: Session[] }>('/api/attendance/admin'),
   });
 
@@ -264,6 +273,10 @@ export function AttendancePage() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    if (!editingId && needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating a session.');
+      return;
+    }
     const nextErrors: Record<string, string> = {};
     if (form.name.trim().length < 2) nextErrors.name = 'Enter a session name with at least 2 characters.';
     if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid session date.';
@@ -512,6 +525,7 @@ export function AttendancePage() {
               <DialogTitle>{editingId ? 'Edit attendance session' : 'Create attendance session'}</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-4 py-4">
+              {!editingId ? <ProgramTargetFields /> : null}
               <div className="flex flex-col gap-2">
                 <Label htmlFor="att-name">Name</Label>
                 <Input

@@ -122,6 +122,7 @@ export async function latestDailyUpdateForQuizzes(quizIds: string[]) {
     where: {
       quizId: { in: quizIds },
       isAuthoritative: true,
+      disqualified: false,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
     },
     orderBy: { updatedAt: 'desc' },
@@ -219,6 +220,7 @@ async function dailyAttemptsForQuizIds(quizIds: string[], courseId?: string) {
     where: {
       quizId: { in: quizIds },
       isAuthoritative: true,
+      disqualified: false,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
       student: { isActive: true, isGhost: false, ...courseFilter(courseId) },
     },
@@ -353,6 +355,7 @@ async function computeOverallIndividual(asOf: OverallAsOf) {
     prisma.quizAttempt.findMany({
       where: {
         isAuthoritative: true,
+        disqualified: false,
         status: { in: [...submittedStatuses] },
         quiz: {
           ...courseFilter,

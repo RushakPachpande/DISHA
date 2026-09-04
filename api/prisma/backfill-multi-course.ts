@@ -1,5 +1,5 @@
 /**
- * Backfill ASM college + PGDM course and assign courseId to all scoped entities.
+ * Backfill IBMR college + PGDM course and assign courseId to all scoped entities.
  * Run only against a migrated database you control — never production without explicit approval.
  *
  * Usage (from api/): npx tsx prisma/backfill-multi-course.ts
@@ -10,7 +10,7 @@
 import '../src/config/load-env.js';
 import { prisma } from '../src/lib/prisma.js';
 
-const COLLEGE_NAME = 'ASM';
+const COLLEGE_NAME = 'IBMR';
 const COURSE_NAME = 'PGDM';
 const COURSE_CODE = 'PGDM';
 
@@ -47,7 +47,7 @@ async function findOrCreatePgdmCourse(collegeId: string) {
 }
 
 async function runDefaultBackfill() {
-  console.log('=== Multi-course backfill (ASM + PGDM) ===\n');
+  console.log('=== Multi-course backfill (IBMR + PGDM) ===\n');
 
   let college = await prisma.college.findFirst({ where: { name: COLLEGE_NAME } });
   if (!college) {

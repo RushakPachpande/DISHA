@@ -47,7 +47,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { useAuth } from '@/lib/auth';
+import { useAuth, isAdminPortalRole, isMutatingAdminRole, isSuperAdmin } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
 import {
@@ -55,14 +55,15 @@ import {
   ProgramScopeProvider,
   ProgramScopeSelector,
 } from '@/lib/program-scope';
+import { ProgramFilterProvider, ProgramFilterBar } from '@/lib/program-filter';
 import { ScopeTransitionOverlay } from '@/components/scope-transition-overlay';
-
 type NavItem = {
   to: string;
   label: string;
   icon: typeof LayoutDashboard;
   end?: boolean;
   danger?: boolean;
+  superAdminOnly?: boolean;
 };
 
 const adminGroups: { label: string; items: NavItem[] }[] = [
@@ -84,7 +85,7 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
     label: 'Management',
     items: [
       { to: '/admin/specializations', label: 'Specializations', icon: BookOpenCheck },
-      { to: '/admin/colleges', label: 'Colleges', icon: GraduationCap },
+      { to: '/admin/colleges', label: 'Colleges', icon: GraduationCap, superAdminOnly: true },
       { to: '/admin/reports', label: 'Reports', icon: ClipboardList },
       { to: '/admin/reattempt', label: 'Re-attempt', icon: RotateCcw },
     ],
@@ -93,12 +94,12 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
     label: 'System',
     items: [
       { to: '/admin/settings', label: 'Settings', icon: Settings },
-      { to: '/admin/admins', label: 'Admins', icon: Shield },
+      { to: '/admin/admins', label: 'Admins', icon: Shield, superAdminOnly: true },
       { to: '/admin/mentors', label: 'Mentors', icon: UserRound },
-      { to: '/admin/chairmen', label: 'Chairman', icon: Crown },
+      { to: '/admin/chairmen', label: 'Chairman', icon: Crown, superAdminOnly: true },
       { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       ...(import.meta.env.DEV
-        ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true }]
+        ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true, superAdminOnly: true }]
         : []),
     ],
   },
@@ -128,6 +129,19 @@ function chairmanCanAccess(pathname: string) {
   return ['/admin/leaderboards', '/admin/reports', '/admin/assessments', '/admin/profile'].some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
+}
+
+function filterNavGroups(
+  groups: { label: string; items: NavItem[] }[],
+  role: string,
+): { label: string; items: NavItem[] }[] {
+  const allowSuper = isSuperAdmin(role);
+  return groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((item) => !item.superAdminOnly || allowSuper),
+    }))
+    .filter((g) => g.items.length > 0);
 }
 
 function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
@@ -183,7 +197,38 @@ function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
 }
 
 function scopeExemptPath(pathname: string) {
-  return pathname === '/admin/colleges' || pathname.startsWith('/admin/colleges/');
+  return (
+    pathname === '/admin/colleges' ||
+    pathname.startsWith('/admin/colleges/') ||
+    pathname === '/admin/admins' ||
+    pathname.startsWith('/admin/admins/') ||
+    pathname === '/admin/chairmen' ||
+    pathname.startsWith('/admin/chairmen/') ||
+    pathname === '/admin/profile' ||
+    pathname.startsWith('/admin/profile/')
+  );
+}
+
+function isMultiFilterPage(pathname: string) {
+  if (pathname === '/admin' || pathname === '/admin/') return true;
+  return ['/admin/leaderboards', '/admin/reports'].some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
+}
+
+function SidebarProgramControls({
+  pathname,
+  role,
+}: {
+  pathname: string;
+  role: string;
+}) {
+  const showMultiFilter =
+    (role === 'super_admin' || role === 'chairman') && isMultiFilterPage(pathname);
+  if (showMultiFilter) {
+    return <ProgramFilterBar className="border-0 bg-transparent p-0 sm:flex-col sm:items-stretch" />;
+  }
+  return <ProgramScopeSelector placement="sidebar" />;
 }
 
 export function AdminLayout() {
@@ -193,12 +238,16 @@ export function AdminLayout() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   if (!ready) return <BrandLoading />;
   if (!user) return <Navigate to="/admin/login" replace />;
-  if (user.role !== 'admin' && user.role !== 'chairman') return <Navigate to="/admin/login" replace />;
+  if (!isAdminPortalRole(user.role)) return <Navigate to="/admin/login" replace />;
   if (user.role === 'chairman' && !chairmanCanAccess(loc.pathname)) {
     return <Navigate to="/admin" replace />;
   }
+  if (!isSuperAdmin(user.role) && (loc.pathname.startsWith('/admin/admins') || loc.pathname.startsWith('/admin/colleges') || loc.pathname.startsWith('/admin/chairmen'))) {
+    return <Navigate to="/admin" replace />;
+  }
 
-  const navGroups = user.role === 'chairman' ? chairmanGroups : adminGroups;
+  const navGroups =
+    user.role === 'chairman' ? chairmanGroups : filterNavGroups(adminGroups, user.role);
   const crumb =
     navGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
     'Admin';
@@ -210,60 +259,69 @@ export function AdminLayout() {
 
   return (
     <ProgramScopeProvider>
-      <SidebarProvider>
-        <Sidebar className="border-r">
-          <SidebarHeader className="border-b-[3px] border-b-brand-green p-4">
-            <BrandMark subtitle={user.name} />
-          </SidebarHeader>
-          <div className="border-b border-b-brand-green/30 px-4 py-3">
-            <ProgramScopeSelector placement="sidebar" />
-          </div>
-          <SidebarContent>
-            <Nav groups={navGroups} />
-          </SidebarContent>
-          <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <ThemeToggle showLabel variant="outline" />
-              <Button variant="outline" size="sm" className="h-9 gap-2 px-3" onClick={() => setLogoutOpen(true)}>
-                <LogOut className="size-4" />
-                Logout
-              </Button>
+      <ProgramFilterProvider>
+        <SidebarProvider>
+          <Sidebar className="border-r">
+            <SidebarHeader className="border-b-[3px] border-b-brand-green p-4">
+              <BrandMark subtitle={user.name} />
+            </SidebarHeader>
+            <div className="border-b border-b-brand-green/30 px-4 py-3">
+              <SidebarProgramControls pathname={loc.pathname} role={user.role} />
             </div>
-          </SidebarFooter>
-        </Sidebar>
-        <SidebarInset className="min-w-0">
-          <header className="flex min-h-14 min-w-0 items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-2">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="hidden h-4 sm:block" />
-            <Breadcrumb className="min-w-0 flex-1">
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="truncate">{crumb}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {user.role === 'admin' ? <LiveAttendanceQrChip /> : null}
-              <div className="md:hidden">
-                <ThemeToggle />
+            <SidebarContent>
+              <Nav groups={navGroups} />
+            </SidebarContent>
+            <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <ThemeToggle showLabel variant="outline" />
+                <Button variant="outline" size="sm" className="h-9 gap-2 px-3" onClick={() => setLogoutOpen(true)}>
+                  <LogOut className="size-4" />
+                  Logout
+                </Button>
               </div>
-            </div>
-          </header>
-          <main className="relative flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
-            <ScopeTransitionOverlay />
-            {scopeExemptPath(loc.pathname) ? <Outlet /> : <ProgramScopeGate><Outlet /></ProgramScopeGate>}
-          </main>
-        </SidebarInset>
-        <ConfirmDialog
-          open={logoutOpen}
-          onOpenChange={setLogoutOpen}
-          title="Sign out?"
-          description="You will need to sign in again to continue."
-          confirmLabel="Sign out"
-          variant="warning"
-          onConfirm={() => void onLogout()}
-        />
-      </SidebarProvider>
+            </SidebarFooter>
+          </Sidebar>
+          <SidebarInset className="min-w-0">
+            <header className="flex min-h-14 min-w-0 items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-2">
+              <SidebarTrigger />
+              <Separator orientation="vertical" className="hidden h-4 sm:block" />
+              <Breadcrumb className="min-w-0 flex-1">
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbPage className="truncate">{crumb}</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {isMutatingAdminRole(user.role) ? <LiveAttendanceQrChip /> : null}
+                <div className="md:hidden">
+                  <ThemeToggle />
+                </div>
+              </div>
+            </header>
+            <main className="relative flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
+              <ScopeTransitionOverlay />
+              {scopeExemptPath(loc.pathname) ||
+              ((user.role === 'super_admin' || user.role === 'chairman') && isMultiFilterPage(loc.pathname)) ? (
+                <Outlet />
+              ) : (
+                <ProgramScopeGate>
+                  <Outlet />
+                </ProgramScopeGate>
+              )}
+            </main>
+          </SidebarInset>
+          <ConfirmDialog
+            open={logoutOpen}
+            onOpenChange={setLogoutOpen}
+            title="Sign out?"
+            description="You will need to sign in again to continue."
+            confirmLabel="Sign out"
+            variant="warning"
+            onConfirm={() => void onLogout()}
+          />
+        </SidebarProvider>
+      </ProgramFilterProvider>
     </ProgramScopeProvider>
   );
 }

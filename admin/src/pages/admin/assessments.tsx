@@ -110,7 +110,7 @@ function statusBadge(status: Assessment['status']) {
 export function AssessmentsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();

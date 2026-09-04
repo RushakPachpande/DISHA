@@ -788,8 +788,12 @@ function LeaderboardTable({
 
 export function LeaderboardPage() {
   const { user, features } = useAuth();
+  const individualVisible = features.individualLeaderboardEnabled;
   const groupVisible = features.groupLeaderboardEnabled;
-  const [kind, setKind] = useState<Kind>(groupVisible ? 'group' : 'individual');
+  const [kind, setKind] = useState<Kind>(() => {
+    if (groupVisible && !individualVisible) return 'group';
+    return 'individual';
+  });
   const [period, setPeriod] = useState<Period>('daily');
   const [breakdownTarget, setBreakdownTarget] = useState<BreakdownTarget | null>(null);
 
@@ -797,9 +801,20 @@ export function LeaderboardPage() {
   const userId = user?.id;
   const groupId = user?.groupId;
 
+  const todayEnabled =
+    kind === 'individual' ? features.individualTodayEnabled : features.groupTodayEnabled;
+  const overallEnabled =
+    kind === 'individual' ? features.individualOverallEnabled : features.groupOverallEnabled;
+
   useEffect(() => {
     if (!groupVisible && kind === 'group') setKind('individual');
-  }, [groupVisible, kind]);
+    if (!individualVisible && kind === 'individual' && groupVisible) setKind('group');
+  }, [groupVisible, individualVisible, kind]);
+
+  useEffect(() => {
+    if (!todayEnabled && overallEnabled) setPeriod('overall');
+    else if (!overallEnabled && todayEnabled) setPeriod('daily');
+  }, [todayEnabled, overallEnabled]);
 
   const dailyPath =
     kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
@@ -809,21 +824,25 @@ export function LeaderboardPage() {
   const daily = useQuery({
     queryKey: ['lb', 'daily', kind],
     queryFn: () => api<Board>(dailyPath),
+    enabled: todayEnabled,
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
   });
   const overall = useQuery({
     queryKey: ['lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath),
+    enabled: overallEnabled,
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
   });
 
-  const overallVisible = !isForbidden(overall.error);
+  const overallVisible = overallEnabled && !isForbidden(overall.error);
+  const showKindTabs = individualVisible && groupVisible;
+  const showPeriodToggle = todayEnabled && overallVisible;
 
   useEffect(() => {
-    if (!overallVisible && period === 'overall') setPeriod('daily');
-  }, [overallVisible, period]);
+    if (!overallVisible && period === 'overall' && todayEnabled) setPeriod('daily');
+  }, [overallVisible, period, todayEnabled]);
 
   const boardQuery = period === 'daily' ? daily : overall;
   const board = boardQuery.data;
@@ -856,6 +875,17 @@ export function LeaderboardPage() {
     setBreakdownTarget(breakdownTargetForRow(row, role, userId));
   }
 
+  if (!individualVisible && !groupVisible) {
+    return (
+      <PageShell>
+        <div>
+          <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
+          <p className="text-sm text-muted-foreground">Leaderboards are not available right now.</p>
+        </div>
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell>
       <div>
@@ -866,32 +896,40 @@ export function LeaderboardPage() {
       <BrandBanner kicker="The arena" title="Compete. Climb. Conquer." icons={ARENA_ICONS} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {groupVisible ? (
+        {showKindTabs ? (
           <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
             <TabsList>
               <TabsTrigger value="individual">Individual</TabsTrigger>
               <TabsTrigger value="group">Group</TabsTrigger>
             </TabsList>
           </Tabs>
-        ) : null}
-        <ToggleGroup
-          type="single"
-          value={period}
-          onValueChange={(v) => {
-            if (v) setPeriod(v as Period);
-          }}
-          variant="outline"
-          className="flex w-full min-w-0 gap-1 rounded-xl border border-border bg-muted p-1.5 shadow-sm sm:flex-1 data-[variant=outline]:shadow-sm"
-        >
-          <ToggleGroupItem value="daily" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
-            Today
-          </ToggleGroupItem>
-          {overallVisible ? (
+        ) : (
+          <p className="text-sm font-medium text-muted-foreground">
+            {kind === 'individual' ? 'Individual' : 'Group'}
+          </p>
+        )}
+        {showPeriodToggle ? (
+          <ToggleGroup
+            type="single"
+            value={period}
+            onValueChange={(v) => {
+              if (v) setPeriod(v as Period);
+            }}
+            variant="outline"
+            className="flex w-full min-w-0 gap-1 rounded-xl border border-border bg-muted p-1.5 shadow-sm sm:flex-1 data-[variant=outline]:shadow-sm"
+          >
+            <ToggleGroupItem value="daily" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
+              Today
+            </ToggleGroupItem>
             <ToggleGroupItem value="overall" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
               Overall
             </ToggleGroupItem>
-          ) : null}
-        </ToggleGroup>
+          </ToggleGroup>
+        ) : (
+          <p className="text-sm font-medium text-muted-foreground">
+            {period === 'daily' ? 'Today' : 'Overall'}
+          </p>
+        )}
       </div>
 
       {board && !board.pending ? (

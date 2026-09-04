@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { ReportsTabsList, navigateReportsTab } from '@/components/reports-tabs-nav';
 import { api, ApiError } from '@/lib/api';
+import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { downloadReportExport } from '@/lib/reports-export';
 import { ReportsAttendanceTab } from '@/pages/admin/reports-attendance-tab';
 import { ReportsStudentTab } from '@/pages/admin/reports-student-tab';
@@ -37,9 +38,11 @@ export function ReportsPage() {
   const [exporting, setExporting] = useState(false);
   const [studentExportExtra, setStudentExportExtra] = useState<Record<string, string | undefined>>({});
   const [attendanceExportExtra, setAttendanceExportExtra] = useState<Record<string, string | undefined>>({});
+  const { filter } = useProgramFilter();
+  const filterKey = programFilterQueryKey(filter);
 
   const groupsQuery = useQuery({
-    queryKey: ['reports-groups'],
+    queryKey: ['reports-groups', filterKey],
     queryFn: () => api<{ groups: GroupOption[] }>('/api/groups/'),
   });
 

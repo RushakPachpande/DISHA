@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { EnneagramReport, type EnneagramResult } from '@/components/enneagram-report';
@@ -23,7 +22,13 @@ type Quizzes = {
     scheduledDate: string;
     startsAt: string;
     endsAt: string;
-    students: (Member & { attempted: boolean; status: string | null; score: number | null; maxScore: number | null })[];
+    students: (Member & {
+      attempted: boolean;
+      status: string | null;
+      score: number | null;
+      maxScore: number | null;
+      disqualified?: boolean;
+    })[];
   }[];
 };
 
@@ -106,7 +111,7 @@ export function MentorProgressPage() {
   }
 
   return (
-    <PageShell>
+    <div className="enter-up flex flex-col gap-4">
       <div>
         <h1 className="font-display text-3xl font-extrabold">Progress</h1>
         <p className="text-sm text-muted-foreground">Quizzes, assessments, reflections, and activities for your group.</p>
@@ -137,8 +142,11 @@ export function MentorProgressPage() {
                     <div key={student.id} className="flex items-center justify-between gap-3 text-sm">
                       <span className="min-w-0 truncate">{student.fullName || student.email}</span>
                       {student.attempted ? (
-                        <span className="shrink-0 font-semibold">
-                          {student.score != null ? `${student.score}/${student.maxScore}` : student.status}
+                        <span className="flex shrink-0 items-center gap-2">
+                          {student.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
+                          <span className="font-semibold">
+                            {student.score != null ? `${student.score}/${student.maxScore}` : student.status}
+                          </span>
                         </span>
                       ) : (
                         <Badge variant="outline">Not attempted</Badge>
@@ -260,6 +268,6 @@ export function MentorProgressPage() {
           {report ? <EnneagramReport name={report.name} analyzedAt={report.analyzedAt} result={report.result} /> : null}
         </DialogContent>
       </Dialog>
-    </PageShell>
+    </div>
   );
 }

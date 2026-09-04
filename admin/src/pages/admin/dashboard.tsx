@@ -30,6 +30,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
+import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { downloadReportExport } from '@/lib/reports-export';
 import { cn } from '@/lib/utils';
 
@@ -100,14 +101,16 @@ export function AdminDashboardPage() {
   const [timeline, setTimeline] = useState<TimelineValue>(todayRange);
   const [groupId, setGroupId] = useState('');
   const [exporting, setExporting] = useState(false);
+  const { filter } = useProgramFilter();
+  const filterKey = programFilterQueryKey(filter);
 
   const groupsQuery = useQuery({
-    queryKey: ['dashboard-groups'],
+    queryKey: ['dashboard-groups', filterKey],
     queryFn: () => api<{ groups: GroupOption[] }>('/api/groups/'),
   });
 
   const q = useQuery({
-    queryKey: ['admin-dash', timeline.from, timeline.to, groupId],
+    queryKey: ['admin-dash', filterKey, timeline.from, timeline.to, groupId],
     queryFn: () => api<Dash>(dashQuery(timeline.from, timeline.to, groupId)),
     refetchInterval: 30_000,
   });

@@ -4,6 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
@@ -39,6 +44,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useProgramScope } from '@/lib/program-scope';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
 import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
@@ -125,12 +132,14 @@ function statusBadge(status: Reflection['status']) {
 export function ReflectionsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 250).trim();
   const [statusFilter, setStatusFilter] = useState('all');
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('window');
   const list = useQuery({
-    queryKey: ['reflections'],
+    queryKey: ['reflections', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ reflections: Reflection[] }>('/api/reflections'),
   });
   const [open, setOpen] = useState(false);
@@ -212,6 +221,10 @@ export function ReflectionsPage() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    if (needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating a reflection.');
+      return;
+    }
     const nextErrors: Record<string, string> = {};
     if (form.title.trim().length < 2) nextErrors.title = 'Enter a title with at least 2 characters.';
     if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
@@ -431,6 +444,7 @@ export function ReflectionsPage() {
             </SheetHeader>
             <fieldset disabled={saving} className="contents">
             <SheetBody className="flex flex-col gap-4">
+              <ProgramTargetFields />
               <div className="flex flex-col gap-2">
                 <Label htmlFor="title">Title</Label>
                 <Input

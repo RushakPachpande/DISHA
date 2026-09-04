@@ -56,7 +56,14 @@ type Detail = {
     college: { name: string } | null;
     course: { name: string; code: string } | null;
     attendanceRecords: { id: string; status: string; createdAt: string; session: { name: string } }[];
-    attempts: { id: string; status: string; score: number | null; startedAt: string; quiz: { name: string } }[];
+    attempts: {
+      id: string;
+      status: string;
+      score: number | null;
+      startedAt: string;
+      disqualified?: boolean;
+      quiz: { name: string };
+    }[];
     assessmentAttempts?: {
       id: string;
       status: string;
@@ -260,9 +267,12 @@ export function StudentDetailPage() {
                 </Empty>
               ) : (
                 s.attempts.map((a) => (
-                  <div key={a.id} className="flex justify-between text-sm">
-                    <span>{a.quiz.name}</span>
-                    <span>{a.score != null ? a.score : a.status}</span>
+                  <div key={a.id} className="flex justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate">{a.quiz.name}</span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {a.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
+                      <span>{a.score != null ? a.score : a.status}</span>
+                    </span>
                   </div>
                 ))
               )}

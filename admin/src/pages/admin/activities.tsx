@@ -4,6 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Pencil, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
@@ -44,6 +49,8 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useProgramScope } from '@/lib/program-scope';
 import { calendarYmd, formatDisplayDate, todayYmd } from '@/lib/format-datetime';
 import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
@@ -130,6 +137,8 @@ function statusBadge(status: Activity['status']) {
 export function ActivitiesPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const debouncedQ = useDebounce(q, 250);
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -142,7 +151,7 @@ export function ActivitiesPage() {
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('date');
 
   const list = useQuery({
-    queryKey: ['activities', debouncedQ, typeFilter, statusFilter],
+    queryKey: ['activities', scope?.collegeId, scope?.courseId, debouncedQ, typeFilter, statusFilter],
     queryFn: () => {
       const params = new URLSearchParams();
       if (debouncedQ) params.set('q', debouncedQ);
@@ -187,6 +196,10 @@ export function ActivitiesPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!editing && needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating an activity.');
+      return;
+    }
     const nextErrors: FormErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Activity name is required.';
     if (!form.activityDate) nextErrors.activityDate = 'Activity date is required.';
@@ -433,6 +446,7 @@ export function ActivitiesPage() {
               <SheetTitle>{editing ? 'Edit activity' : 'Create activity'}</SheetTitle>
             </SheetHeader>
             <SheetBody className="flex flex-col gap-4">
+              {!editing ? <ProgramTargetFields /> : null}
               <div className="flex flex-col gap-2">
                 <Label>Activity name</Label>
                 <Input

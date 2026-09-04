@@ -75,7 +75,7 @@ export function ProfilePage() {
             <span className="flex items-center gap-1.5">
               <Users /> {student?.group?.name ?? 'No group'}
             </span>
-            {features.leaderboardEnabled ? (
+            {features.leaderboardEnabled && features.individualLeaderboardEnabled ? (
               <span className="flex items-center gap-1.5">
                 <Trophy /> Individual {ranks?.individualRank ? `#${ranks.individualRank}` : '—'}
               </span>

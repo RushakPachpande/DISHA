@@ -1,3 +1,26 @@
+## 2026-09-04 — Super Admin, course-scoped admins, leaderboard toggles, quiz disqualify
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+7. In `student/`: `npm ci && npm run build`
+8. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Migrations: `QuizAttempt.disqualified` (+ audit fields) and `AdminRole.super_admin` + `AdminUser.course_id`
+- Seed creates IBMR / IIBR / IPS college–course catalog; first seeded portal user is `super_admin`
+- College-scoped `admin` users are locked to one course; Super Admin must pick college+course for writes
+- Student portal leaderboard settings now include Individual/Group × Today/Overall (per course)
+- Disqualified quiz attempts stay visible for audit but are excluded from boards and daily scores
+
+---
+
 ## 2026-09-02 — Fix daily score transaction timeout on reports
 
 **Apps affected:** api

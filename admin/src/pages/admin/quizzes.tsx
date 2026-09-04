@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { PageShell } from '@/components/page-shell';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
@@ -52,12 +51,19 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import {
   canExportQuiz,
   downloadQuizExport,
   EXPORT_DISABLED_HINT,
   quizExportFilename,
 } from '@/lib/quiz-export';
+import { useProgramScope } from '@/lib/program-scope';
 import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm, todayYmd } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
@@ -289,6 +295,8 @@ function SwitchRow({
 export function QuizzesPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
   const [statusFilter, setStatusFilter] = useState('all');
@@ -313,7 +321,7 @@ export function QuizzesPage() {
   }, [searchQ, statusFilter, sortBy, sortDir]);
 
   const list = useQuery({
-    queryKey: ['quizzes'],
+    queryKey: ['quizzes', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ quizzes: Quiz[] }>('/api/quizzes'),
     placeholderData: keepPreviousData,
   });
@@ -394,6 +402,9 @@ export function QuizzesPage() {
         )}
         <QuizExportButton quiz={quiz} />
         <Button size="sm" variant="outline" asChild>
+          <Link to={`/admin/quizzes/${quiz.id}?tab=responses`}>Responses</Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
           <Link to={`/admin/quizzes/${quiz.id}`}>Manage</Link>
         </Button>
       </div>
@@ -402,6 +413,10 @@ export function QuizzesPage() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    if (!editingId && needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating a quiz.');
+      return;
+    }
     const nextErrors: Record<string, string> = {};
     if (form.name.trim().length < 2) nextErrors.name = 'Enter a quiz name with at least 2 characters.';
     if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
@@ -486,7 +501,7 @@ export function QuizzesPage() {
   const filtersActive = q.length > 0 || statusFilter !== 'all';
 
   return (
-    <PageShell>
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Quizzes"
         description="Create, schedule, and publish induction quizzes."
@@ -688,6 +703,7 @@ export function QuizzesPage() {
                   <TabsTrigger value="preview">Preview</TabsTrigger>
                 </TabsList>
                 <TabsContent value="details" className="flex flex-col gap-4">
+                  {!editingId ? <ProgramTargetFields /> : null}
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="quiz-name">Name</Label>
                     <Input
@@ -907,6 +923,6 @@ export function QuizzesPage() {
         loading={statusSaving}
         onConfirm={() => void onBulkStatusConfirm()}
       />
-    </PageShell>
+    </div>
   );
 }

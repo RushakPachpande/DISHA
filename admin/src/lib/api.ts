@@ -3,30 +3,63 @@ const API_URL = import.meta.env.VITE_API_URL || '';
 export const AUTH_AUDIENCE = 'admin' as const;
 
 export type ApiProgramScope = { collegeId: string; courseId: string };
+export type ApiProgramFilter = { collegeIds: string[]; courseIds: string[] };
 
 type ProgramScopeGetter = () => ApiProgramScope | null;
+type ProgramFilterGetter = () => ApiProgramFilter | null;
+
 let getProgramScope: ProgramScopeGetter = () => null;
+let getProgramFilter: ProgramFilterGetter = () => null;
 
 export function bindProgramScope(getter: ProgramScopeGetter) {
   getProgramScope = getter;
 }
 
+export function bindProgramFilter(getter: ProgramFilterGetter) {
+  getProgramFilter = getter;
+}
+
 function shouldAttachProgramScope(path: string): boolean {
   if (path.startsWith('/api/auth/')) return false;
   if (path === '/api/colleges' || path.startsWith('/api/colleges/')) return false;
+  if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/')) return false;
   return true;
+}
+
+/** Dashboard / reports / stats / leaderboard reads use multi collegeIds+courseIds when available. */
+function isMultiFilterPath(path: string): boolean {
+  const pathname = path.split('?')[0] ?? path;
+  if (pathname === '/api/admin/stats') return true;
+  if (pathname.startsWith('/api/reports/')) return true;
+  if (pathname.startsWith('/api/leaderboards/')) return true;
+  return false;
 }
 
 function withProgramScopeParams(path: string): string {
   if (!shouldAttachProgramScope(path)) return path;
-  const scope = getProgramScope();
-  if (!scope) return path;
   const [pathname, search = ''] = path.split('?');
   const params = new URLSearchParams(search);
+
+  if (isMultiFilterPath(path)) {
+    const filter = getProgramFilter();
+    if (filter?.collegeIds.length && filter?.courseIds.length) {
+      if (!params.has('collegeIds')) params.set('collegeIds', filter.collegeIds.join(','));
+      if (!params.has('courseIds')) params.set('courseIds', filter.courseIds.join(','));
+      if (filter.collegeIds.length === 1 && filter.courseIds.length === 1) {
+        if (!params.has('collegeId')) params.set('collegeId', filter.collegeIds[0]!);
+        if (!params.has('courseId')) params.set('courseId', filter.courseIds[0]!);
+      }
+      const qs = params.toString();
+      return qs ? `${pathname}?${qs}` : pathname ?? path;
+    }
+  }
+
+  const scope = getProgramScope();
+  if (!scope) return path;
   if (!params.has('collegeId')) params.set('collegeId', scope.collegeId);
   if (!params.has('courseId')) params.set('courseId', scope.courseId);
   const qs = params.toString();
-  return qs ? `${pathname}?${qs}` : pathname;
+  return qs ? `${pathname}?${qs}` : pathname ?? path;
 }
 
 export class ApiError extends Error {
@@ -97,7 +130,14 @@ async function rotateSession(): Promise<RotatedSession | null> {
       const res = await postRefresh();
       if (res.status === 204 || !res.ok) return null;
       const data = (await res.json()) as { token?: string; user?: { role?: string } };
-      if (!data.token || (data.user?.role !== 'admin' && data.user?.role !== 'chairman')) return null;
+      if (
+        !data.token ||
+        (data.user?.role !== 'admin' &&
+          data.user?.role !== 'chairman' &&
+          data.user?.role !== 'super_admin')
+      ) {
+        return null;
+      }
       setAccessToken(data.token);
       return { token: data.token, user: data.user };
     } catch {

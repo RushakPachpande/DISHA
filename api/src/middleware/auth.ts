@@ -109,9 +109,10 @@ export function requireRoles(...roles: JwtRole[]) {
   };
 }
 
-export const requireAdmin = requireRoles('admin');
-export const requireAdminOrChairman = requireRoles('admin', 'chairman');
-export const requireStaff = requireRoles('admin', 'mentor');
-export const requireStaffOrChairman = requireRoles('admin', 'mentor', 'chairman');
+export const requireAdmin = requireRoles('admin', 'super_admin');
+export const requireSuperAdmin = requireRoles('super_admin');
+export const requireAdminOrChairman = requireRoles('admin', 'chairman', 'super_admin');
+export const requireStaff = requireRoles('admin', 'mentor', 'super_admin');
+export const requireStaffOrChairman = requireRoles('admin', 'mentor', 'chairman', 'super_admin');
 export const requireMentor = requireRoles('mentor');
 export const requireStudent = requireRoles('student');

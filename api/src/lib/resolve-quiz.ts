@@ -5,11 +5,17 @@ export const LEADERBOARD_ATTEMPT_STATUSES = ['in_progress', 'submitted', 'auto_s
 
 const publishedStatuses = ['published', 'closed'] as const;
 
-function boardAttemptWhere() {
+export function boardAttemptWhere() {
   return {
     isAuthoritative: true,
+    disqualified: false,
     status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] as ('in_progress' | 'submitted' | 'auto_submitted')[] },
   };
+}
+
+/** Authoritative attempts that still count toward scores / boards. */
+export function scoringAttemptWhere() {
+  return { isAuthoritative: true as const, disqualified: false as const };
 }
 
 export async function resolveDailyQuizId(courseId: string, explicitQuizId?: string) {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAuth, requireSuperAdmin } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
 import { getCollegeDeleteImpact, purgeCollege } from '../../lib/delete-college.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
@@ -136,7 +136,7 @@ collegesRouter.get('/all', requireAuth, requireAdmin, async (_req, res, next) =>
   }
 });
 
-collegesRouter.post('/', requireAuth, requireAdmin, validateBody(schema), async (req, res, next) => {
+collegesRouter.post('/', requireAuth, requireSuperAdmin, validateBody(schema), async (req, res, next) => {
   try {
     const created = await prisma.college.create({ data: req.body });
     res.status(201).json({ college: created });
@@ -145,7 +145,7 @@ collegesRouter.post('/', requireAuth, requireAdmin, validateBody(schema), async 
   }
 });
 
-collegesRouter.patch('/:id', requireAuth, requireAdmin, validateBody(schema.partial()), async (req, res, next) => {
+collegesRouter.patch('/:id', requireAuth, requireSuperAdmin, validateBody(schema.partial()), async (req, res, next) => {
   try {
     const existing = await prisma.college.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError(404, 'College not found');
@@ -168,7 +168,7 @@ collegesRouter.get('/:id/impact', requireAuth, requireAdmin, async (req, res, ne
 collegesRouter.post(
   '/:id/purge',
   requireAuth,
-  requireAdmin,
+  requireSuperAdmin,
   validateBody(confirmAdminPasswordSchema),
   async (req: AuthedRequest, res, next) => {
     try {
@@ -204,7 +204,7 @@ collegesRouter.post(
   },
 );
 
-collegesRouter.delete('/:id', requireAuth, requireAdmin, async (req, res, next) => {
+collegesRouter.delete('/:id', requireAuth, requireSuperAdmin, async (req, res, next) => {
   try {
     await prisma.college.update({
       where: { id: req.params.id },
@@ -233,7 +233,7 @@ collegesRouter.get('/:collegeId/courses', requireAuth, requireAdmin, async (req,
 collegesRouter.post(
   '/:collegeId/courses',
   requireAuth,
-  requireAdmin,
+  requireSuperAdmin,
   validateBody(courseSchema),
   async (req, res, next) => {
     try {
@@ -260,7 +260,7 @@ collegesRouter.post(
 collegesRouter.patch(
   '/courses/:courseId',
   requireAuth,
-  requireAdmin,
+  requireSuperAdmin,
   validateBody(coursePatchSchema),
   async (req, res, next) => {
     try {
@@ -277,7 +277,7 @@ collegesRouter.patch(
   },
 );
 
-collegesRouter.delete('/courses/:courseId', requireAuth, requireAdmin, async (req, res, next) => {
+collegesRouter.delete('/courses/:courseId', requireAuth, requireSuperAdmin, async (req, res, next) => {
   try {
     const existing = await prisma.course.findUnique({ where: { id: req.params.courseId } });
     if (!existing) throw new AppError(404, 'Course not found');

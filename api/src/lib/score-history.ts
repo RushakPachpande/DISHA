@@ -42,6 +42,7 @@ export async function buildStudentScoreHistory(
       where: {
         studentId,
         isAuthoritative: true,
+        disqualified: false,
         status: { in: ['submitted', 'auto_submitted', 'in_progress'] },
         quiz: courseFilter,
       },

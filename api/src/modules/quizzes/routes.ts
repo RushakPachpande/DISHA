@@ -12,11 +12,17 @@ import { quizResultsExport } from '../../lib/quiz-export.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { writeAudit } from '../../lib/audit.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
+import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
+import { expireIfNeeded } from '../../lib/attempt-lifecycle.js';
+import { realStudentWhere } from '../../lib/real-student.js';
 import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
 import {
   assertCourseResource,
   contentWhere,
+  contentWhereFilter,
+  filterQuery,
+  requireProgramFilter,
   requireProgramScope,
   resolveStudentProgramScope,
   scopeQuery,
@@ -372,11 +378,11 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
   }
 });
 
-quizzesRouter.get('/', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
+quizzesRouter.get('/', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
-    const scope = scopeQuery(req);
+    const filter = filterQuery(req);
     const quizzes = await prisma.quiz.findMany({
-      where: contentWhere(scope),
+      where: contentWhereFilter(filter),
       include: { _count: { select: { questions: true, attempts: true } } },
       orderBy: { scheduledDate: 'desc' },
     });
@@ -436,6 +442,177 @@ quizzesRouter.get('/admin/:id/export', requireAuth, requireAdmin, requireProgram
     next(err);
   }
 });
+
+quizzesRouter.get('/admin/:id/responses', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
+  try {
+    const scope = scopeQuery(req);
+    const quiz = await assertCourseResource(
+      scope,
+      await prisma.quiz.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
+        select: { id: true, name: true, status: true, scheduledDate: true, courseId: true },
+      }),
+    );
+
+    const attempts = await prisma.quizAttempt.findMany({
+      where: {
+        quizId: quiz.id,
+        isAuthoritative: true,
+        student: realStudentWhere,
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            group: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: [{ submittedAt: 'desc' }, { startedAt: 'desc' }],
+    });
+
+    const freshAttempts = await Promise.all(
+      attempts.map(async (attempt) => {
+        if (attempt.status !== 'in_progress') return attempt;
+        const expired = await expireIfNeeded(attempt.id);
+        if (!expired || expired.id !== attempt.id) return attempt;
+        if (expired.status === 'in_progress') return attempt;
+        return {
+          ...attempt,
+          status: expired.status,
+          score: expired.score,
+          maxScore: expired.maxScore,
+          submittedAt: expired.submittedAt,
+        };
+      }),
+    );
+
+    res.json({
+      quiz: {
+        id: quiz.id,
+        name: quiz.name,
+        status: quiz.status,
+        scheduledDate: quiz.scheduledDate,
+      },
+      attempts: freshAttempts.map((attempt) => ({
+        id: attempt.id,
+        status: attempt.status,
+        score: attempt.score,
+        maxScore: attempt.maxScore,
+        startedAt: attempt.startedAt,
+        submittedAt: attempt.submittedAt,
+        disqualified: attempt.disqualified,
+        disqualifiedAt: attempt.disqualifiedAt,
+        student: {
+          id: attempt.student.id,
+          fullName: attempt.student.fullName,
+          email: attempt.student.email,
+          groupName: attempt.student.group?.name ?? null,
+        },
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const disqualifySchema = z.object({
+  disqualified: z.boolean(),
+});
+
+quizzesRouter.patch(
+  '/admin/:id/attempts/:attemptId/disqualify',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(disqualifySchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof disqualifySchema>;
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
+
+      const attempt = await prisma.quizAttempt.findFirst({
+        where: {
+          id: req.params.attemptId,
+          quizId: quiz.id,
+          isAuthoritative: true,
+          student: realStudentWhere,
+        },
+      });
+      if (!attempt) throw new AppError(404, 'Attempt not found');
+
+      const updated = await prisma.quizAttempt.update({
+        where: { id: attempt.id },
+        data: body.disqualified
+          ? {
+              disqualified: true,
+              disqualifiedAt: new Date(),
+              disqualifiedByAdminId: req.auth!.sub,
+            }
+          : {
+              disqualified: false,
+              disqualifiedAt: null,
+              disqualifiedByAdminId: null,
+            },
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              group: { select: { name: true } },
+            },
+          },
+        },
+      });
+
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: req.auth!.role,
+        action: body.disqualified ? 'quiz.attempt.disqualify' : 'quiz.attempt.requalify',
+        entityType: 'QuizAttempt',
+        entityId: updated.id,
+        metadata: {
+          quizId: quiz.id,
+          studentId: updated.studentId,
+          disqualified: body.disqualified,
+        },
+      });
+
+      if (quiz.courseId) {
+        invalidateOverallIndividualCache(quiz.courseId);
+        scheduleDailyScoreRefresh(quiz.scheduledDate, quiz.courseId);
+      }
+
+      res.json({
+        attempt: {
+          id: updated.id,
+          status: updated.status,
+          score: updated.score,
+          maxScore: updated.maxScore,
+          startedAt: updated.startedAt,
+          submittedAt: updated.submittedAt,
+          disqualified: updated.disqualified,
+          disqualifiedAt: updated.disqualifiedAt,
+          student: {
+            id: updated.student.id,
+            fullName: updated.student.fullName,
+            email: updated.student.email,
+            groupName: updated.student.group?.name ?? null,
+          },
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 quizzesRouter.get('/:id', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {

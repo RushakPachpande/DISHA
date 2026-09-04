@@ -22,6 +22,7 @@ import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { openLeaderboardDisplayWindow } from '@/lib/leaderboard-display-window';
 import { groupHighlight, individualHighlight, pickHighlights } from '@/lib/leaderboard-highlights';
+import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { cn } from '@/lib/utils';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { sortRecords } from '@/lib/sort-records';
@@ -444,6 +445,8 @@ function breakdownRowProps(open: () => void) {
 }
 
 export function LeaderboardsPage() {
+  const { filter, canUseFilter, filterReady } = useProgramFilter();
+  const filterKey = programFilterQueryKey(filter);
   const [kind, setKind] = useState<Kind>('individual');
   const [period, setPeriod] = useState<Period>('overall');
   const [selectedQuizId, setSelectedQuizId] = useState<string>('auto');
@@ -461,22 +464,33 @@ export function LeaderboardsPage() {
     kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
 
   const quizzes = useQuery({
-    queryKey: ['admin-quizzes-list'],
-    queryFn: () => api<{ quizzes: QuizOption[] }>('/api/quizzes'),
+    queryKey: ['admin-quizzes-list', filterKey],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (canUseFilter && filter?.collegeIds.length && filter.courseIds.length) {
+        params.set('collegeIds', filter.collegeIds.join(','));
+        params.set('courseIds', filter.courseIds.join(','));
+      }
+      const qs = params.toString();
+      return api<{ quizzes: QuizOption[] }>(`/api/quizzes${qs ? `?${qs}` : ''}`);
+    },
+    enabled: !canUseFilter || filterReady,
   });
 
   const dailyQuery = selectedQuizId === 'auto' ? '?quizId=all' : `?quizId=${selectedQuizId}`;
   const daily = useQuery({
-    queryKey: ['admin-lb', 'daily', kind, selectedQuizId],
+    queryKey: ['admin-lb', 'daily', kind, selectedQuizId, filterKey],
     queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
+    enabled: !canUseFilter || filterReady,
   });
   const overall = useQuery({
-    queryKey: ['admin-lb', 'overall', kind],
+    queryKey: ['admin-lb', 'overall', kind, filterKey],
     queryFn: () => api<Board>(overallPath),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
+    enabled: !canUseFilter || filterReady,
   });
 
   const overallVisible = !isForbidden(overall.error);

@@ -157,7 +157,14 @@ mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
         include: {
           attempts: {
             where: { student: { groupId: actor.groupId, ...realStudentWhere }, isAuthoritative: true },
-            select: { studentId: true, score: true, maxScore: true, status: true, submittedAt: true },
+            select: {
+              studentId: true,
+              score: true,
+              maxScore: true,
+              status: true,
+              submittedAt: true,
+              disqualified: true,
+            },
           },
         },
         orderBy: [{ scheduledDate: 'desc' }, { startsAt: 'desc' }],
@@ -181,6 +188,7 @@ mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
               status: attempt?.status ?? null,
               score: attempt?.score ?? null,
               maxScore: attempt?.maxScore ?? null,
+              disqualified: attempt?.disqualified ?? false,
             };
           }),
         };

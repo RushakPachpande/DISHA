@@ -2,14 +2,21 @@ import type { Request } from 'express';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import type { AuthedRequest } from '../middleware/auth.js';
+import { isCourseScopedAdmin, isSuperAdmin, isChairman } from './portal-actor.js';
 
 export type ProgramScope = {
   collegeId: string;
   courseId: string;
 };
 
+export type ProgramFilter = {
+  collegeIds: string[];
+  courseIds: string[];
+};
+
 export type ScopedRequest = AuthedRequest & {
   programScope?: ProgramScope;
+  programFilter?: ProgramFilter;
 };
 
 const UUID_RE =
@@ -17,9 +24,32 @@ const UUID_RE =
 
 function readQueryParam(req: Request, key: string): string | undefined {
   const raw = req.query[key];
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  return trimmed || undefined;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed || undefined;
+  }
+  if (Array.isArray(raw) && typeof raw[0] === 'string') {
+    const trimmed = raw[0].trim();
+    return trimmed || undefined;
+  }
+  return undefined;
+}
+
+function readQueryParamList(req: Request, key: string): string[] {
+  const raw = req.query[key];
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .flatMap((item) => (typeof item === 'string' ? item.split(',') : []))
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  return [];
 }
 
 function assertUuid(value: string, label: string) {
@@ -44,13 +74,93 @@ export async function resolveProgramScopePair(
   return { collegeId: course.collegeId, courseId: course.id };
 }
 
-export async function resolveAdminProgramScope(req: Request): Promise<ProgramScope> {
+async function loadActorCourseScope(adminUserId: string): Promise<ProgramScope | null> {
+  const admin = await prisma.adminUser.findUnique({
+    where: { id: adminUserId },
+    select: {
+      role: true,
+      courseId: true,
+      course: { select: { id: true, collegeId: true, active: true } },
+    },
+  });
+  if (!admin) throw new AppError(401, 'Unauthorized');
+  if (isCourseScopedAdmin({ role: admin.role, courseId: admin.courseId })) {
+    if (!admin.course?.active) {
+      throw new AppError(403, 'Assigned course is inactive');
+    }
+    return { collegeId: admin.course.collegeId, courseId: admin.course.id };
+  }
+  return null;
+}
+
+export async function resolveAdminProgramScope(req: AuthedRequest): Promise<ProgramScope> {
+  const locked = req.auth?.sub ? await loadActorCourseScope(req.auth.sub) : null;
+  if (locked) {
+    const collegeId = readQueryParam(req, 'collegeId');
+    const courseId = readQueryParam(req, 'courseId');
+    if (collegeId && collegeId !== locked.collegeId) {
+      throw new AppError(403, 'Not allowed for this college');
+    }
+    if (courseId && courseId !== locked.courseId) {
+      throw new AppError(403, 'Not allowed for this course');
+    }
+    return locked;
+  }
+
   const collegeId = readQueryParam(req, 'collegeId');
   const courseId = readQueryParam(req, 'courseId');
   if (!collegeId || !courseId) {
     throw new AppError(400, 'collegeId and courseId are required', 'PROGRAM_SCOPE_REQUIRED');
   }
   return resolveProgramScopePair(collegeId, courseId);
+}
+
+export async function resolveAdminProgramFilter(req: AuthedRequest): Promise<ProgramFilter> {
+  const locked = req.auth?.sub ? await loadActorCourseScope(req.auth.sub) : null;
+  if (locked) {
+    return { collegeIds: [locked.collegeId], courseIds: [locked.courseId] };
+  }
+
+  const role = req.auth?.role;
+  const multiAllowed = role === 'super_admin' || role === 'chairman';
+  if (!multiAllowed) {
+    const scope = await resolveAdminProgramScope(req);
+    return { collegeIds: [scope.collegeId], courseIds: [scope.courseId] };
+  }
+
+  let collegeIds = readQueryParamList(req, 'collegeIds');
+  if (collegeIds.length === 0) {
+    const single = readQueryParam(req, 'collegeId');
+    if (single) collegeIds = [single];
+  }
+  let courseIds = readQueryParamList(req, 'courseIds');
+  if (courseIds.length === 0) {
+    const single = readQueryParam(req, 'courseId');
+    if (single) courseIds = [single];
+  }
+
+  if (collegeIds.length === 0 || courseIds.length === 0) {
+    throw new AppError(400, 'collegeIds and courseIds are required', 'PROGRAM_FILTER_REQUIRED');
+  }
+
+  for (const id of collegeIds) assertUuid(id, 'collegeId');
+  for (const id of courseIds) assertUuid(id, 'courseId');
+
+  const courses = await prisma.course.findMany({
+    where: {
+      id: { in: courseIds },
+      collegeId: { in: collegeIds },
+      active: true,
+    },
+    select: { id: true, collegeId: true },
+  });
+  if (courses.length === 0) {
+    throw new AppError(400, 'Invalid college and course filter');
+  }
+
+  const resolvedCourseIds = [...new Set(courses.map((c) => c.id))];
+  const resolvedCollegeIds = [...new Set(courses.map((c) => c.collegeId))];
+  return { collegeIds: resolvedCollegeIds, courseIds: resolvedCourseIds };
 }
 
 export async function resolveStudentProgramScope(studentId: string): Promise<ProgramScope> {
@@ -82,12 +192,27 @@ export function studentWhere(scope: ProgramScope) {
   };
 }
 
+export function studentWhereFilter(filter: ProgramFilter) {
+  return {
+    collegeId: { in: filter.collegeIds },
+    courseId: { in: filter.courseIds },
+  };
+}
+
 export function groupWhere(scope: ProgramScope) {
   return { courseId: scope.courseId };
 }
 
+export function groupWhereFilter(filter: ProgramFilter) {
+  return { courseId: { in: filter.courseIds } };
+}
+
 export function contentWhere(scope: ProgramScope) {
   return { courseId: scope.courseId };
+}
+
+export function contentWhereFilter(filter: ProgramFilter) {
+  return { courseId: { in: filter.courseIds } };
 }
 
 export async function assertResourceInScope(
@@ -142,9 +267,37 @@ export function requireProgramScope() {
   };
 }
 
+export function requireProgramFilter() {
+  return async (req: ScopedRequest, _res: unknown, next: (err?: unknown) => void) => {
+    try {
+      req.programFilter = await resolveAdminProgramFilter(req);
+      if (req.programFilter.courseIds.length === 1 && req.programFilter.collegeIds.length === 1) {
+        req.programScope = {
+          collegeId: req.programFilter.collegeIds[0]!,
+          courseId: req.programFilter.courseIds[0]!,
+        };
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
 export function scopeQuery(req: ScopedRequest): ProgramScope {
   if (!req.programScope) {
     throw new AppError(500, 'Program scope missing on request');
   }
   return req.programScope;
+}
+
+export function filterQuery(req: ScopedRequest): ProgramFilter {
+  if (!req.programFilter) {
+    throw new AppError(500, 'Program filter missing on request');
+  }
+  return req.programFilter;
+}
+
+export function canUseMultiProgramFilter(role: string | undefined) {
+  return isSuperAdmin({ role: role ?? '' }) || isChairman({ role: role ?? '' });
 }

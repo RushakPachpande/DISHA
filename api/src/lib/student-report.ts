@@ -10,12 +10,12 @@ import {
   scoreStatus,
   type ScoreStatus,
 } from './daily-group-score.js';
-import { registeredScope, inclusiveInstantBounds } from './dashboard-reports.js';
+import { registeredScope, inclusiveInstantBounds, courseIdsFrom } from './dashboard-reports.js';
 import { AppError } from './errors.js';
 import { istDateOnly, istDisplayDate, istYmd, shiftYmd, ymdDayBounds } from './ist-date.js';
 import { overallAttendanceRange } from './attendance-report-math.js';
 import { loadProgramWindow } from './settings.js';
-import { type ProgramScope } from './program-scope.js';
+import { type ProgramFilter, type ProgramScope } from './program-scope.js';
 
 export type AttendanceFilter = 'all' | 'present' | 'absent';
 
@@ -411,13 +411,24 @@ export async function loadStudentPerformanceHistory(studentId: string): Promise<
   };
 }
 
-export async function loadStudentReport(query: StudentReportQuery, scope: ProgramScope): Promise<StudentReportPayload> {
+export async function loadStudentReport(
+  query: StudentReportQuery,
+  scope: ProgramScope | ProgramFilter,
+): Promise<StudentReportPayload> {
   const { from, to, groupId, mentorId } = query;
   const registered = registeredScope(scope, groupId, mentorId);
   const instant = inclusiveInstantBounds(from, to);
   const asOfTo = { ...registered, createdAt: { lt: instant.end } };
-  const ymds = await reportableYmdsInRange(from, to, scope.courseId);
-  if (ymds.length > 0) await ensureDailyScoresForDates(ymds, scope.courseId);
+  const ids = courseIdsFrom(scope);
+  const courseFilter = ids.length === 1 ? ids[0]! : { in: ids };
+  const ymdLists = await Promise.all(ids.map((courseId) => reportableYmdsInRange(from, to, courseId)));
+  const ymds = [...new Set(ymdLists.flat())].sort();
+  await Promise.all(
+    ids.map(async (courseId, index) => {
+      const courseYmds = ymdLists[index] ?? [];
+      if (courseYmds.length > 0) await ensureDailyScoresForDates(courseYmds, courseId);
+    }),
+  );
 
   const [students, mentors, dailyRows] = await Promise.all([
     prisma.student.findMany({
@@ -430,7 +441,7 @@ export async function loadStudentReport(query: StudentReportQuery, scope: Progra
         role: 'mentor',
         isActive: true,
         groupId: { not: null },
-        group: { courseId: scope.courseId },
+        group: { courseId: courseFilter },
       },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },

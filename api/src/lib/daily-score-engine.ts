@@ -343,6 +343,7 @@ async function loadDaySource(ymd: string, courseId: string) {
           where: {
             quizId: { in: quizIds },
             isAuthoritative: true,
+            disqualified: false,
             status: { in: ['submitted', 'auto_submitted'] },
             student: studentScope,
           },

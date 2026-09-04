@@ -19,7 +19,12 @@ export type AppSettings = {
   registrationPolicySourceType: PolicySourceType;
   registrationPolicySourceUrl: string | null;
   studentLeaderboardEnabled: boolean;
+  studentIndividualLeaderboardEnabled: boolean;
+  studentIndividualTodayEnabled: boolean;
+  studentIndividualOverallEnabled: boolean;
   studentGroupLeaderboardEnabled: boolean;
+  studentGroupTodayEnabled: boolean;
+  studentGroupOverallEnabled: boolean;
   nonAdminLoginsFrozen: boolean;
   inductionStartDate: string | null;
   inductionEndDate: string | null;
@@ -41,7 +46,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   registrationPolicySourceType: 'FILE',
   registrationPolicySourceUrl: null,
   studentLeaderboardEnabled: true,
+  studentIndividualLeaderboardEnabled: true,
+  studentIndividualTodayEnabled: true,
+  studentIndividualOverallEnabled: true,
   studentGroupLeaderboardEnabled: true,
+  studentGroupTodayEnabled: true,
+  studentGroupOverallEnabled: true,
   nonAdminLoginsFrozen: false,
   inductionStartDate: null,
   inductionEndDate: null,
@@ -49,14 +59,94 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export type StudentLeaderboardFeatures = {
   leaderboardEnabled: boolean;
+  individualLeaderboardEnabled: boolean;
+  individualTodayEnabled: boolean;
+  individualOverallEnabled: boolean;
   groupLeaderboardEnabled: boolean;
+  groupTodayEnabled: boolean;
+  groupOverallEnabled: boolean;
 };
 
 export function studentLeaderboardFeatures(settings: AppSettings): StudentLeaderboardFeatures {
   return {
     leaderboardEnabled: settings.studentLeaderboardEnabled,
+    individualLeaderboardEnabled: settings.studentIndividualLeaderboardEnabled,
+    individualTodayEnabled: settings.studentIndividualTodayEnabled,
+    individualOverallEnabled: settings.studentIndividualOverallEnabled,
     groupLeaderboardEnabled: settings.studentGroupLeaderboardEnabled,
+    groupTodayEnabled: settings.studentGroupTodayEnabled,
+    groupOverallEnabled: settings.studentGroupOverallEnabled,
   };
+}
+
+/** Normalize leaderboard toggles with two-way cascade rules. */
+export function cascadeLeaderboardSettings(patch: Partial<AppSettings>, current: AppSettings): Partial<AppSettings> {
+  const next: AppSettings = { ...current, ...patch };
+
+  if (patch.studentIndividualLeaderboardEnabled === false) {
+    next.studentIndividualTodayEnabled = false;
+    next.studentIndividualOverallEnabled = false;
+  }
+  if (patch.studentGroupLeaderboardEnabled === false) {
+    next.studentGroupTodayEnabled = false;
+    next.studentGroupOverallEnabled = false;
+  }
+
+  if (
+    patch.studentIndividualTodayEnabled === false ||
+    patch.studentIndividualOverallEnabled === false ||
+    patch.studentIndividualTodayEnabled === true ||
+    patch.studentIndividualOverallEnabled === true
+  ) {
+    if (!next.studentIndividualTodayEnabled && !next.studentIndividualOverallEnabled) {
+      next.studentIndividualLeaderboardEnabled = false;
+    }
+  }
+  if (
+    patch.studentGroupTodayEnabled === false ||
+    patch.studentGroupOverallEnabled === false ||
+    patch.studentGroupTodayEnabled === true ||
+    patch.studentGroupOverallEnabled === true
+  ) {
+    if (!next.studentGroupTodayEnabled && !next.studentGroupOverallEnabled) {
+      next.studentGroupLeaderboardEnabled = false;
+    }
+  }
+
+  if (patch.studentIndividualLeaderboardEnabled === true) {
+    if (!next.studentIndividualTodayEnabled && !next.studentIndividualOverallEnabled) {
+      next.studentIndividualTodayEnabled = true;
+      next.studentIndividualOverallEnabled = true;
+    }
+  }
+  if (patch.studentGroupLeaderboardEnabled === true) {
+    if (!next.studentGroupTodayEnabled && !next.studentGroupOverallEnabled) {
+      next.studentGroupTodayEnabled = true;
+      next.studentGroupOverallEnabled = true;
+    }
+  }
+
+  const result: Partial<AppSettings> = {};
+  const keys: (keyof AppSettings)[] = [
+    'studentLeaderboardEnabled',
+    'studentIndividualLeaderboardEnabled',
+    'studentIndividualTodayEnabled',
+    'studentIndividualOverallEnabled',
+    'studentGroupLeaderboardEnabled',
+    'studentGroupTodayEnabled',
+    'studentGroupOverallEnabled',
+  ];
+  for (const key of keys) {
+    if (patch[key] !== undefined || next[key] !== current[key]) {
+      (result as Record<string, unknown>)[key] = next[key];
+    }
+  }
+  for (const [key, value] of Object.entries(patch) as [keyof AppSettings, AppSettings[keyof AppSettings]][]) {
+    if (!keys.includes(key as (typeof keys)[number])) {
+      (result as Record<string, unknown>)[key] = value;
+    }
+  }
+  return result;
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -84,6 +174,12 @@ function policySourceType(value: unknown): PolicySourceType {
 }
 
 function mapSettingsRows(map: Record<string, unknown>): AppSettings {
+  const studentLeaderboardEnabled = Boolean(
+    map.studentLeaderboardEnabled ?? DEFAULT_SETTINGS.studentLeaderboardEnabled,
+  );
+  const studentGroupLeaderboardEnabled = Boolean(
+    map.studentGroupLeaderboardEnabled ?? DEFAULT_SETTINGS.studentGroupLeaderboardEnabled,
+  );
   return {
     chairmanVideoEnabled: Boolean(map.chairmanVideoEnabled ?? DEFAULT_SETTINGS.chairmanVideoEnabled),
     genericFallbackEnabled: Boolean(map.genericFallbackEnabled ?? DEFAULT_SETTINGS.genericFallbackEnabled),
@@ -104,11 +200,22 @@ function mapSettingsRows(map: Record<string, unknown>): AppSettings {
     registrationPolicyMessage: nullableSetting(map.registrationPolicyMessage),
     registrationPolicySourceType: policySourceType(map.registrationPolicySourceType),
     registrationPolicySourceUrl: nullableSetting(map.registrationPolicySourceUrl),
-    studentLeaderboardEnabled: Boolean(
-      map.studentLeaderboardEnabled ?? DEFAULT_SETTINGS.studentLeaderboardEnabled,
+    studentLeaderboardEnabled,
+    studentIndividualLeaderboardEnabled: Boolean(
+      map.studentIndividualLeaderboardEnabled ?? DEFAULT_SETTINGS.studentIndividualLeaderboardEnabled,
     ),
-    studentGroupLeaderboardEnabled: Boolean(
-      map.studentGroupLeaderboardEnabled ?? DEFAULT_SETTINGS.studentGroupLeaderboardEnabled,
+    studentIndividualTodayEnabled: Boolean(
+      map.studentIndividualTodayEnabled ?? DEFAULT_SETTINGS.studentIndividualTodayEnabled,
+    ),
+    studentIndividualOverallEnabled: Boolean(
+      map.studentIndividualOverallEnabled ?? DEFAULT_SETTINGS.studentIndividualOverallEnabled,
+    ),
+    studentGroupLeaderboardEnabled,
+    studentGroupTodayEnabled: Boolean(
+      map.studentGroupTodayEnabled ?? DEFAULT_SETTINGS.studentGroupTodayEnabled,
+    ),
+    studentGroupOverallEnabled: Boolean(
+      map.studentGroupOverallEnabled ?? DEFAULT_SETTINGS.studentGroupOverallEnabled,
     ),
     nonAdminLoginsFrozen: Boolean(map.nonAdminLoginsFrozen ?? DEFAULT_SETTINGS.nonAdminLoginsFrozen),
     inductionStartDate: ymdSetting(map.inductionStartDate),
@@ -131,7 +238,9 @@ export async function getSettings(courseId: string): Promise<AppSettings> {
 }
 
 export async function upsertSettings(courseId: string, patch: Partial<AppSettings>) {
-  const entries = Object.entries(patch) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
+  const current = await getSettings(courseId);
+  const normalized = cascadeLeaderboardSettings(patch, current);
+  const entries = Object.entries(normalized) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
   for (const [key, value] of entries) {
     if (value === undefined) continue;
     const jsonValue = value === null ? '' : value;

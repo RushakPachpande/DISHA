@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Loader2, Pencil, Plus, Trash2, UserCog, UserX } from 'lucide-react';
@@ -19,20 +20,31 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { isSuperAdmin, useAuth } from '@/lib/auth';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
 
 type AdminRow = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor' | 'chairman';
+  role: 'admin' | 'mentor' | 'chairman' | 'super_admin';
   groupId: string | null;
   groupName: string | null;
   groupCode: string | null;
+  courseId: string | null;
+  collegeId: string | null;
+  courseName: string | null;
+  collegeName: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
+};
+
+type CollegeOption = {
+  id: string;
+  name: string;
+  active: boolean;
+  courses: { id: string; name: string; code: string; active: boolean }[];
 };
 
 function formatWhen(value: string | null) {
@@ -49,6 +61,11 @@ export function AdminsPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mustChangePassword, setMustChangePassword] = useState(true);
+  const [createRole, setCreateRole] = useState<'admin' | 'super_admin'>('admin');
+  const [createCollegeId, setCreateCollegeId] = useState('');
+  const [createCourseId, setCreateCourseId] = useState('');
+  const [editCourseId, setEditCourseId] = useState('');
+  const [editCollegeId, setEditCollegeId] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [statusTarget, setStatusTarget] = useState<AdminRow | null>(null);
   const [resetTarget, setResetTarget] = useState<AdminRow | null>(null);
@@ -67,11 +84,21 @@ export function AdminsPage() {
     queryKey: ['admins'],
     queryFn: () => api<{ admins: AdminRow[] }>('/api/admin/admins'),
   });
+  const collegesQuery = useQuery({
+    queryKey: ['colleges-scope'],
+    queryFn: () => api<{ colleges: CollegeOption[] }>('/api/colleges/all'),
+  });
+  const colleges = collegesQuery.data?.colleges ?? [];
+  const createCourses =
+    colleges.find((c) => c.id === createCollegeId)?.courses.filter((c) => c.active) ?? [];
 
-  const rows = (list.data?.admins ?? []).filter((a) => a.role === 'admin');
+  const rows = (list.data?.admins ?? []).filter((a) => a.role === 'admin' || a.role === 'super_admin');
   const adminCount = rows.length;
   const activeAdminCount = useMemo(
-    () => (list.data?.admins ?? []).filter((a) => a.role === 'admin' && a.isActive).length,
+    () =>
+      (list.data?.admins ?? []).filter(
+        (a) => (a.role === 'admin' || a.role === 'super_admin') && a.isActive,
+      ).length,
     [list.data?.admins],
   );
 
@@ -80,6 +107,8 @@ export function AdminsPage() {
     setEditName(admin.name);
     setEditEmail(admin.email);
     setEditActive(admin.isActive);
+    setEditCourseId(admin.courseId ?? '');
+    setEditCollegeId(admin.collegeId ?? '');
     setEditErrors({});
   }
 
@@ -89,6 +118,9 @@ export function AdminsPage() {
     setPassword('');
     setConfirmPassword('');
     setMustChangePassword(true);
+    setCreateRole('admin');
+    setCreateCollegeId('');
+    setCreateCourseId('');
     setErrors({});
   }
 
@@ -100,6 +132,7 @@ export function AdminsPage() {
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    if (createRole === 'admin' && !createCourseId) nextErrors.courseId = 'Assign a college and course.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setCreating(true);
@@ -111,12 +144,13 @@ export function AdminsPage() {
           email: email.trim(),
           password,
           confirmPassword,
-          role: 'admin',
+          role: createRole,
+          ...(createRole === 'admin' ? { courseId: createCourseId } : {}),
           mustChangePassword,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success('Admin created');
+      toast.success(createRole === 'super_admin' ? 'Super admin created' : 'Admin created');
       resetCreateForm();
       setCreateOpen(false);
     } catch (err) {
@@ -132,6 +166,7 @@ export function AdminsPage() {
     if (!editName.trim()) nextErrors.name = 'Name is required.';
     if (!editEmail.trim()) nextErrors.email = 'Email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) nextErrors.email = 'Enter a valid email address.';
+    if (editTarget.role === 'admin' && !editCourseId) nextErrors.courseId = 'Course is required.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -142,6 +177,7 @@ export function AdminsPage() {
           name: editName.trim(),
           email: editEmail.trim(),
           isActive: editActive,
+          ...(editTarget.role === 'admin' ? { courseId: editCourseId } : {}),
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
@@ -187,6 +223,10 @@ export function AdminsPage() {
     }
   }
 
+  if (!isSuperAdmin(user?.role)) {
+    return <Navigate to="/admin" replace />;
+  }
+
   return (
     <PageShell>
       <PageHeader
@@ -208,6 +248,8 @@ export function AdminsPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>College / Course</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last login</TableHead>
                   <TableHead className="w-48">Actions</TableHead>
@@ -228,6 +270,18 @@ export function AdminsPage() {
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
                       </TableCell>
                       <TableCell>{a.email}</TableCell>
+                      <TableCell>
+                        <Badge variant={a.role === 'super_admin' ? 'default' : 'secondary'}>
+                          {a.role === 'super_admin' ? 'Super admin' : 'Admin'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {a.role === 'super_admin'
+                          ? 'All programs'
+                          : a.collegeName && a.courseName
+                            ? `${a.collegeName} · ${a.courseName}`
+                            : 'Unassigned'}
+                      </TableCell>
                       <TableCell>
                         <Badge variant={a.isActive ? 'success' : 'outline'}>
                           {a.isActive ? 'Active' : 'Inactive'}
@@ -293,6 +347,13 @@ export function AdminsPage() {
                       {a.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    {a.role === 'super_admin'
+                      ? 'Super admin · All programs'
+                      : a.collegeName && a.courseName
+                        ? `Admin · ${a.collegeName} · ${a.courseName}`
+                        : 'Admin · Unassigned'}
+                  </p>
                   <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
                   <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                     <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
@@ -388,6 +449,77 @@ export function AdminsPage() {
               />
               {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Role</Label>
+              <Select
+                value={createRole}
+                onValueChange={(value) => {
+                  const role = value as 'admin' | 'super_admin';
+                  setCreateRole(role);
+                  if (role === 'super_admin') {
+                    setCreateCollegeId('');
+                    setCreateCourseId('');
+                  }
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">College admin</SelectItem>
+                  <SelectItem value="super_admin">Super admin</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {createRole === 'admin' ? (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <Label>College</Label>
+                  <Select
+                    value={createCollegeId || undefined}
+                    onValueChange={(v) => {
+                      setCreateCollegeId(v);
+                      const college = colleges.find((c) => c.id === v);
+                      const first = college?.courses.find((c) => c.active);
+                      setCreateCourseId(first?.id ?? '');
+                    }}
+                  >
+                    <SelectTrigger aria-invalid={!!errors.courseId}>
+                      <SelectValue placeholder="Select college" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {colleges.filter((c) => c.active).map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Course</Label>
+                  <Select
+                    value={createCourseId || undefined}
+                    onValueChange={setCreateCourseId}
+                    disabled={!createCollegeId}
+                  >
+                    <SelectTrigger aria-invalid={!!errors.courseId}>
+                      <SelectValue placeholder="Select course" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {createCourses.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {errors.courseId ? <p className="text-sm text-destructive">{errors.courseId}</p> : null}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Super admins are not locked to a college or course.</p>
+            )}
             <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
@@ -461,6 +593,57 @@ export function AdminsPage() {
                   </SelectContent>
                 </Select>
               </div>
+              {editTarget?.role === 'admin' ? (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>College</Label>
+                    <Select
+                      value={editCollegeId || undefined}
+                      onValueChange={(v) => {
+                        setEditCollegeId(v);
+                        const college = colleges.find((c) => c.id === v);
+                        const first = college?.courses.find((c) => c.active);
+                        setEditCourseId(first?.id ?? '');
+                      }}
+                    >
+                      <SelectTrigger aria-invalid={!!editErrors.courseId}>
+                        <SelectValue placeholder="Select college" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {colleges.filter((c) => c.active).map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Course</Label>
+                    <Select
+                      value={editCourseId || undefined}
+                      onValueChange={setEditCourseId}
+                      disabled={!editCollegeId}
+                    >
+                      <SelectTrigger aria-invalid={!!editErrors.courseId}>
+                        <SelectValue placeholder="Select course" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(
+                          colleges.find((c) => c.id === editCollegeId)?.courses.filter((c) => c.active) ?? []
+                        ).map((course) => (
+                          <SelectItem key={course.id} value={course.id}>
+                            {course.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {editErrors.courseId ? (
+                      <p className="text-sm text-destructive">{editErrors.courseId}</p>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
             </div>
           </fieldset>
           <DialogFooter className="sm:justify-between">
