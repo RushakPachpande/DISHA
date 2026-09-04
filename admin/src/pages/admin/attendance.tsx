@@ -37,6 +37,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -62,6 +63,7 @@ type Session = {
   endsAt: string;
   startTime?: string;
   endTime?: string;
+  markMode?: 'qr' | 'check_in';
   active: boolean;
   presentCount: number;
   status: 'inactive' | 'active' | 'closed';
@@ -72,6 +74,7 @@ type FormState = {
   scheduledDate: string;
   startTime: string;
   endTime: string;
+  markMode: 'qr' | 'check_in';
 };
 
 type SortKey = 'name' | 'date' | 'window' | 'status' | 'present';
@@ -184,6 +187,7 @@ function emptyForm(): FormState {
     scheduledDate: todayYmd(),
     startTime: formatTimeHm(start),
     endTime: formatTimeHm(end),
+    markMode: 'qr',
   };
 }
 
@@ -193,6 +197,7 @@ function toForm(session: Session): FormState {
     scheduledDate: calendarYmd(session.date) || session.date.slice(0, 10),
     startTime: session.startTime || formatTimeHm(session.startsAt),
     endTime: session.endTime || formatTimeHm(session.endsAt),
+    markMode: session.markMode === 'check_in' ? 'check_in' : 'qr',
   };
 }
 
@@ -202,6 +207,7 @@ function sessionPayload(form: FormState) {
     scheduledDate: form.scheduledDate,
     startTime: form.startTime,
     endTime: form.endTime,
+    markMode: form.markMode,
   };
 }
 
@@ -215,6 +221,10 @@ function statusLabel(status: Session['status']) {
   if (status === 'active') return 'Active';
   if (status === 'inactive') return 'Inactive';
   return 'Closed';
+}
+
+function modeLabel(mode?: Session['markMode']) {
+  return mode === 'check_in' ? 'Check-in' : 'QR';
 }
 
 function formatSessionDate(value: string) {
@@ -441,6 +451,7 @@ export function AttendancePage() {
                       </TableCell>
                       <TableCell>
                         <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
+                        <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
                       </TableCell>
                       <TableCell>{s.presentCount}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
@@ -484,7 +495,10 @@ export function AttendancePage() {
                   </span>
                   <p className="font-medium">{s.name}</p>
                 </div>
-                <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
+                  <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">
                 {formatSessionDate(s.date)} ·{' '}
@@ -573,6 +587,28 @@ export function AttendancePage() {
                   />
                   {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
                 </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Student mark method</Label>
+                <RadioGroup
+                  value={form.markMode}
+                  onValueChange={(v) => setForm({ ...form, markMode: v as 'qr' | 'check_in' })}
+                  className="gap-2"
+                  disabled={saving}
+                >
+                  <label className="flex items-center gap-2 text-sm">
+                    <RadioGroupItem value="qr" id="att-mode-qr" />
+                    QR code (projector / scan)
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <RadioGroupItem value="check_in" id="att-mode-checkin" />
+                    Location check-in (geo-fence only)
+                  </label>
+                </RadioGroup>
+                <p className="text-xs text-muted-foreground">
+                  You can change this later, even after some students have marked. Admin present/absent override always
+                  works.
+                </p>
               </div>
             </div>
             <DialogFooter>

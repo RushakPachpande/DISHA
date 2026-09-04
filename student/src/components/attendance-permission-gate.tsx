@@ -17,9 +17,18 @@ type Props = {
   enabling: boolean;
   onEnableAccess: () => void;
   onRetry: () => void;
+  /** Hide camera checklist for location check-in sessions. */
+  locationOnly?: boolean;
 };
 
-export function AttendancePermissionGate({ probe, checking, enabling, onEnableAccess, onRetry }: Props) {
+export function AttendancePermissionGate({
+  probe,
+  checking,
+  enabling,
+  onEnableAccess,
+  onRetry,
+  locationOnly = false,
+}: Props) {
   const device = classifyDevice();
   const busy = checking || enabling;
   const locationOk = locationReady(probe);
@@ -29,7 +38,7 @@ export function AttendancePermissionGate({ probe, checking, enabling, onEnableAc
     <div className="flex flex-col gap-4">
       {checking && !probe ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner /> Checking camera and location…
+          <Spinner /> {locationOnly ? 'Checking location…' : 'Checking camera and location…'}
         </p>
       ) : null}
 
@@ -37,9 +46,9 @@ export function AttendancePermissionGate({ probe, checking, enabling, onEnableAc
         <Alert variant="warning">
           <AlertTitle>Open in Safari or Chrome</AlertTitle>
           <AlertDescription>
-            Camera does not work inside Instagram, WhatsApp, or similar in-app browsers. Tap the menu and choose{' '}
-            <span className="font-medium">Open in Safari</span> or <span className="font-medium">Open in Chrome</span>,
-            then return to attendance.
+            Location{locationOnly ? '' : ' and camera'} do not work inside Instagram, WhatsApp, or similar in-app
+            browsers. Tap the menu and choose <span className="font-medium">Open in Safari</span> or{' '}
+            <span className="font-medium">Open in Chrome</span>, then return to attendance.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -48,7 +57,7 @@ export function AttendancePermissionGate({ probe, checking, enabling, onEnableAc
         <Alert variant="destructive">
           <AlertTitle>HTTPS required</AlertTitle>
           <AlertDescription>
-            Camera and location only work on a secure page. Open the student app at the{' '}
+            Location{locationOnly ? '' : ' and camera'} only work on a secure page. Open the student app at the{' '}
             <span className="font-mono">https://</span> address, then return here.
           </AlertDescription>
         </Alert>
@@ -61,22 +70,25 @@ export function AttendancePermissionGate({ probe, checking, enabling, onEnableAc
         waiting={busy && !locationOk}
         detail={locationDetail(probe)}
       />
-      <ChecklistRow
-        icon={Camera}
-        label="Back camera"
-        ok={cameraOk}
-        waiting={busy && !cameraOk}
-        detail={cameraDetail(probe)}
-      />
+      {!locationOnly ? (
+        <ChecklistRow
+          icon={Camera}
+          label="Back camera"
+          ok={cameraOk}
+          waiting={busy && !cameraOk}
+          detail={cameraDetail(probe)}
+        />
+      ) : null}
 
       {probe && probe.kind !== 'needs-prompt' && probe.kind !== 'in-app' && probe.kind !== 'insecure' ? (
-        <StepList probe={probe} device={device} />
+        <StepList probe={probe} device={device} locationOnly={locationOnly} />
       ) : null}
 
       {probe?.kind === 'needs-prompt' ? (
         <p className="text-sm text-muted-foreground">
-          The browser will ask for location and camera. Allow both so you can scan the attendance QR with the back
-          camera.
+          {locationOnly
+            ? 'The browser will ask for location. Allow it so you can check in at the venue.'
+            : 'The browser will ask for location and camera. Allow both so you can scan the attendance QR with the back camera.'}
         </p>
       ) : null}
 
@@ -171,8 +183,16 @@ function cameraIssueCopy(issue: CameraIssue): string {
   return 'Camera needs HTTPS';
 }
 
-function StepList({ probe, device }: { probe: HardwareProbe; device: DeviceKind }) {
-  const steps = stepsFor(probe, device);
+function StepList({
+  probe,
+  device,
+  locationOnly = false,
+}: {
+  probe: HardwareProbe;
+  device: DeviceKind;
+  locationOnly?: boolean;
+}) {
+  const steps = stepsFor(probe, device, locationOnly);
   if (steps.items.length === 0) return null;
   return (
     <Alert variant={probe.kind === 'blocked' ? 'destructive' : 'warning'}>
@@ -188,14 +208,21 @@ function StepList({ probe, device }: { probe: HardwareProbe; device: DeviceKind 
   );
 }
 
-function stepsFor(probe: HardwareProbe, device: DeviceKind): { title: string; items: string[] } {
+function stepsFor(
+  probe: HardwareProbe,
+  device: DeviceKind,
+  locationOnly = false,
+): { title: string; items: string[] } {
   if (probe.kind === 'blocked') {
-    return { title: 'Allow camera and location for this site', items: blockedSteps(device) };
+    return {
+      title: locationOnly ? 'Allow location for this site' : 'Allow camera and location for this site',
+      items: blockedSteps(device),
+    };
   }
   if (probe.kind === 'location' && probe.issue === 'permission-denied') {
     return { title: 'Allow location for this site', items: blockedSteps(device) };
   }
-  if (probe.kind === 'camera' && probe.issue === 'permission-denied') {
+  if (!locationOnly && probe.kind === 'camera' && probe.issue === 'permission-denied') {
     return { title: 'Allow camera for this site', items: blockedSteps(device) };
   }
   if (probe.kind === 'location' && (probe.issue === 'services-off' || probe.issue === 'timeout')) {

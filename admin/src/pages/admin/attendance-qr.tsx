@@ -77,8 +77,9 @@ export function AttendanceQrPage() {
   });
 
   const session = q.data?.session;
+  const isCheckIn = session?.markMode === 'check_in';
   const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
-  useAttendanceQrLiveSync(id, session);
+  useAttendanceQrLiveSync(id, isCheckIn ? undefined : session);
 
   const rosterQ = useQuery({
     queryKey: ['att-status-roster', id],
@@ -131,6 +132,20 @@ export function AttendanceQrPage() {
     if (!id) return;
     setActivating(true);
     try {
+      if (session?.markMode === 'check_in') {
+        await api(`/api/attendance/admin/${id}/activate`, {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        await qc.invalidateQueries({ queryKey: ['att-status', id] });
+        await qc.invalidateQueries({ queryKey: ['att-admin'] });
+        toast.success(
+          session.active
+            ? 'Check-in session is live'
+            : 'Location check-in activated — students can check in now',
+        );
+        return;
+      }
       const alreadyLive = Boolean(session?.active);
       await issueQr(false);
       toast.success(
@@ -278,7 +293,12 @@ export function AttendanceQrPage() {
             : undefined
         }
         titleAddon={
-          session ? <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge> : null
+          session ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge>
+              <Badge variant="outline">{session.markMode === 'check_in' ? 'Check-in' : 'QR'}</Badge>
+            </div>
+          ) : null
         }
         actions={
           exportEnabled ? (
@@ -315,7 +335,13 @@ export function AttendanceQrPage() {
             </span>
           </button>
 
-          {qr ? (
+          {isCheckIn ? (
+            <div className="flex h-48 w-full max-w-xs items-center justify-center rounded-xl border border-dashed bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+              {session?.active
+                ? 'Location check-in is live. Students mark attendance from the app using campus geofence — no QR.'
+                : 'Activate to open location check-in for students at the venue.'}
+            </div>
+          ) : qr ? (
             <div className="flex w-full flex-col items-center gap-3">
               <div className="flex max-h-[min(60vh,28rem)] w-full items-center justify-center overflow-auto rounded-xl border bg-muted/20 p-3">
                 <img
@@ -336,12 +362,13 @@ export function AttendanceQrPage() {
           )}
 
           <p className="text-center text-sm text-muted-foreground">
-            Students scan this code in the student app. Volunteers can open the same live session on another device and
-            tap Show QR without replacing the hall code. Rotate all QRs or deactivate updates the projector and other
-            same-course admin screens automatically.
+            {isCheckIn
+              ? 'Students use Check in in the student app within the campus geofence during the session window. Admin present/absent override still works anytime.'
+              : 'Students scan this code in the student app. Volunteers can open the same live session on another device and tap Show QR without replacing the hall code. Rotate all QRs or deactivate updates the projector and other same-course admin screens automatically.'}
           </p>
 
           {import.meta.env.DEV &&
+          !isCheckIn &&
           deepLink &&
           !deepLink.includes('localhost') &&
           !deepLink.includes('127.0.0.1') ? (
@@ -354,18 +381,34 @@ export function AttendanceQrPage() {
           <div className="flex w-full flex-wrap justify-center gap-2">
             <Button onClick={() => void activate()} disabled={activating}>
               {activating ? <Spinner data-icon="inline-start" /> : null}
-              {activating ? (session?.active ? 'Showing…' : 'Activating…') : session?.active ? 'Show QR' : 'Activate QR'}
+              {activating
+                ? session?.active
+                  ? isCheckIn
+                    ? 'Refreshing…'
+                    : 'Showing…'
+                  : 'Activating…'
+                : session?.active
+                  ? isCheckIn
+                    ? 'Keep live'
+                    : 'Show QR'
+                  : isCheckIn
+                    ? 'Activate check-in'
+                    : 'Activate QR'}
             </Button>
-            <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
-              Present mode
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!session?.active || rotating}
-              onClick={() => setRotateOpen(true)}
-            >
-              Rotate all QRs
-            </Button>
+            {!isCheckIn ? (
+              <>
+                <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
+                  Present mode
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!session?.active || rotating}
+                  onClick={() => setRotateOpen(true)}
+                >
+                  Rotate all QRs
+                </Button>
+              </>
+            ) : null}
           </div>
 
           <Button

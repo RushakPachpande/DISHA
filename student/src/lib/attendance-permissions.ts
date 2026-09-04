@@ -66,6 +66,40 @@ export async function enableAttendanceAccess(): Promise<HardwareProbe> {
   return settleHardware('unknown', 'unknown', true);
 }
 
+/** Location-only probe for check-in sessions (no camera). */
+export async function probeLocationOnly(): Promise<HardwareProbe> {
+  const blocked = preflightLocationBlock();
+  if (blocked) return blocked;
+
+  const locPerm = await queryPermission('geolocation');
+  if (locPerm === 'denied') {
+    return { kind: 'blocked', locationDenied: true, cameraDenied: false };
+  }
+  if (locPerm === 'prompt') return { kind: 'needs-prompt' };
+
+  const fix = await requestLocationFix();
+  if (fix.status === 'granted') {
+    return { kind: 'ready', position: fix.position, cameraId: null, usedFront: false };
+  }
+  if (fix.status === 'permission-denied') {
+    return { kind: 'blocked', locationDenied: true, cameraDenied: false };
+  }
+  return { kind: 'location', issue: fix.status };
+}
+
+export async function enableLocationAccess(): Promise<HardwareProbe> {
+  const blocked = preflightLocationBlock();
+  if (blocked) return blocked;
+  const fix = await requestLocationFix();
+  if (fix.status === 'granted') {
+    return { kind: 'ready', position: fix.position, cameraId: null, usedFront: false };
+  }
+  if (fix.status === 'permission-denied') {
+    return { kind: 'blocked', locationDenied: true, cameraDenied: false };
+  }
+  return { kind: 'location', issue: fix.status };
+}
+
 export async function requestLocationFix(): Promise<LocationFixResult> {
   if (!navigator.geolocation) return { status: 'unsupported' };
   const high = await watchOnce({ enableHighAccuracy: true, timeout: HIGH_ACCURACY_MS, maximumAge: 0 });
@@ -119,6 +153,12 @@ export function classifyCameraError(err: unknown): CameraIssue {
 function preflightBlock(): HardwareProbe | null {
   if (classifyDevice() === 'in-app') return { kind: 'in-app' };
   if (!isSecureAttendanceContext()) return { kind: 'insecure' };
+  return null;
+}
+
+function preflightLocationBlock(): HardwareProbe | null {
+  if (classifyDevice() === 'in-app') return { kind: 'in-app' };
+  if (typeof window !== 'undefined' && !window.isSecureContext) return { kind: 'insecure' };
   return null;
 }
 

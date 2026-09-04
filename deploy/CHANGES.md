@@ -1,3 +1,26 @@
+## 2026-09-04 — Attendance check-in mode + campus location presets
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build
+7. In `student/`: `npm ci && npm run build`
+8. Re-serve student build
+
+### Notes
+- New `AttendanceSession.markMode` (`qr` | `check_in`) and mark source `check_in`
+- Location check-in requires course geofence enabled; activate check-in does not issue QR tokens
+- Switching check_in → QR clears tokens and deactivates until Activate QR again
+- Global `CampusLocationPreset` catalog: super_admin CRUD; all admins can pick presets on Settings Campus card
+- Admin projector “Just marked” announcements moved to footer (no Sonner toast over QR)
+
+---
+
 ## 2026-09-04 — Attendance QR rotate/deactivate auto-sync
 
 **Apps affected:** admin

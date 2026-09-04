@@ -32,6 +32,12 @@ enum AttendanceRecordStatus {
 enum AttendanceMarkSource {
   qr
   admin
+  check_in
+}
+
+enum AttendanceMarkMode {
+  qr
+  check_in
 }
 
 enum ChairmanVideoSource {
@@ -318,22 +324,36 @@ model SystemSetting {
   @@map("system_settings")
 }
 
+model CampusLocationPreset {
+  id         String   @id @default(uuid())
+  name       String   @unique
+  latitude   Float
+  longitude  Float
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([sortOrder])
+  @@map("campus_location_presets")
+}
+
 model AttendanceSession {
-  id           String   @id @default(uuid())
-  courseId     String?  @map("course_id")
-  date         DateTime @db.Date
+  id           String            @id @default(uuid())
+  courseId     String?           @map("course_id")
+  date         DateTime          @db.Date
   name         String
-  startsAt     DateTime @map("starts_at")
-  endsAt       DateTime @map("ends_at")
-  qrTokenHash  String   @unique @map("qr_token_hash")
-  qrExpiresAt  DateTime @map("qr_expires_at")
-  qrGeneration Int      @default(0) @map("qr_generation")
-  active       Boolean  @default(false)
+  startsAt     DateTime          @map("starts_at")
+  endsAt       DateTime          @map("ends_at")
+  markMode     AttendanceMarkMode @default(qr) @map("mark_mode")
+  qrTokenHash  String            @unique @map("qr_token_hash")
+  qrExpiresAt  DateTime          @map("qr_expires_at")
+  qrGeneration Int               @default(0) @map("qr_generation")
+  active       Boolean           @default(false)
   latitude     Float
   longitude    Float
-  radiusMeters Int      @map("radius_meters")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  radiusMeters Int               @map("radius_meters")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
 
   records AttendanceRecord[]
   qrTokens AttendanceQrToken[]

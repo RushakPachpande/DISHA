@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Html5Qrcode } from 'html5-qrcode';
-import { CheckCircle2, QrCode, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, MapPin, QrCode, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { AttendancePermissionGate } from '@/components/attendance-permission-gate';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -15,7 +15,9 @@ import { useAuth } from '@/lib/auth';
 import {
   classifyCameraError,
   enableAttendanceAccess,
+  enableLocationAccess,
   probeAttendanceHardware,
+  probeLocationOnly,
   rearCameraStartTargets,
   requestLocationFix,
   type GeoPosition,
@@ -27,7 +29,15 @@ type AttendanceContext = {
   status: 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
   canScan: boolean;
   message: string;
-  session: { id: string; name: string; startsAt: string; endsAt: string; active: boolean } | null;
+  markMode?: 'qr' | 'check_in' | null;
+  session: {
+    id: string;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    active: boolean;
+    markMode?: 'qr' | 'check_in';
+  } | null;
   record: { scannedAt: string } | null;
 };
 
@@ -127,6 +137,8 @@ export function AttendancePage() {
   const startCameraRef = useRef<() => Promise<void>>(async () => undefined);
 
   const canScan = ctx?.status === 'pending' && ctx.canScan;
+  const isCheckIn =
+    ctx?.markMode === 'check_in' || ctx?.session?.markMode === 'check_in';
   const hardwareReady = probe?.kind === 'ready';
   gateOpenRef.current = Boolean(canScan && probe && probe.kind !== 'ready');
 
@@ -154,19 +166,20 @@ export function AttendancePage() {
   const runSilentCheck = useCallback(async () => {
     setChecking(true);
     try {
-      applyProbe(await probeAttendanceHardware());
+      applyProbe(await (isCheckIn ? probeLocationOnly() : probeAttendanceHardware()));
     } catch {
       applyProbe({ kind: 'needs-prompt' });
     } finally {
       setChecking(false);
     }
-  }, [applyProbe]);
+  }, [applyProbe, isCheckIn]);
 
   useEffect(() => {
     if (!canScan) return;
     let cancelled = false;
     setChecking(true);
-    void probeAttendanceHardware()
+    const probeFn = isCheckIn ? probeLocationOnly : probeAttendanceHardware;
+    void probeFn()
       .then((result) => {
         if (!cancelled) applyProbe(result);
       })
@@ -179,7 +192,7 @@ export function AttendancePage() {
     return () => {
       cancelled = true;
     };
-  }, [canScan, applyProbe]);
+  }, [canScan, isCheckIn, applyProbe]);
 
   const stopScan = useCallback(async () => {
     scanningRef.current = false;
@@ -313,12 +326,13 @@ export function AttendancePage() {
   startCameraRef.current = startCamera;
 
   useEffect(() => {
+    if (isCheckIn) return;
     if (probe?.kind !== 'ready' || !shouldAutoStartRef.current) return;
     const timer = window.setTimeout(() => {
       void startCameraRef.current();
     }, 50);
     return () => window.clearTimeout(timer);
-  }, [probe]);
+  }, [probe, isCheckIn]);
 
   useEffect(() => {
     let timer = 0;
@@ -340,10 +354,10 @@ export function AttendancePage() {
   }, [checking, enabling, runSilentCheck]);
 
   async function onEnableAccess() {
-    shouldAutoStartRef.current = true;
+    shouldAutoStartRef.current = !isCheckIn;
     setEnabling(true);
     try {
-      applyProbe(await enableAttendanceAccess());
+      applyProbe(await (isCheckIn ? enableLocationAccess() : enableAttendanceAccess()));
     } catch {
       applyProbe({ kind: 'needs-prompt' });
     } finally {
@@ -352,14 +366,63 @@ export function AttendancePage() {
   }
 
   function onRetryHardware() {
-    shouldAutoStartRef.current = true;
+    shouldAutoStartRef.current = !isCheckIn;
     void runSilentCheck();
+  }
+
+  async function submitCheckIn() {
+    if (markingRef.current) return;
+    markingRef.current = true;
+    setValidating(true);
+    try {
+      const loc = await requestLocationFix();
+      if (loc.status !== 'granted') {
+        markingRef.current = false;
+        if (loc.status === 'permission-denied') {
+          applyProbe({ kind: 'blocked', locationDenied: true, cameraDenied: false });
+        } else {
+          applyProbe({ kind: 'location', issue: loc.status });
+        }
+        return;
+      }
+      locationRef.current = loc.position;
+      await api('/api/attendance/check-in', {
+        method: 'POST',
+        body: JSON.stringify({
+          latitude: loc.position.latitude,
+          longitude: loc.position.longitude,
+          accuracy: loc.position.accuracy,
+        }),
+      });
+      toast.success('Attendance marked successfully.');
+      await loadContext();
+    } catch (err) {
+      markingRef.current = false;
+      if (
+        err instanceof ApiError &&
+        (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
+      ) {
+        await loadContext();
+        return;
+      }
+      setFailure(failureFromError(err));
+    } finally {
+      setValidating(false);
+    }
   }
 
   function onFailureRetry() {
     setFailure(null);
     markingRef.current = false;
-    shouldAutoStartRef.current = true;
+    shouldAutoStartRef.current = !isCheckIn;
+    if (isCheckIn) {
+      if (hardwareReady) {
+        void submitCheckIn();
+        return;
+      }
+      void runSilentCheck();
+      return;
+    }
     if (hardwareReady) {
       void startCamera();
       return;
@@ -438,12 +501,25 @@ export function AttendancePage() {
               probe={probe}
               checking={checking}
               enabling={enabling}
+              locationOnly={isCheckIn}
               onEnableAccess={() => void onEnableAccess()}
               onRetry={onRetryHardware}
             />
           ) : null}
 
-          {probe?.kind === 'ready' && probe.usedFront ? (
+          {isCheckIn && hardwareReady ? (
+            <div className="flex flex-col gap-4">
+              <p className="text-sm text-muted-foreground">
+                Stay inside the campus geofence, then check in. No QR scan is required for this session.
+              </p>
+              <Button size="lg" variant="success" disabled={validating} onClick={() => void submitCheckIn()}>
+                {validating ? <Spinner data-icon="inline-start" /> : <MapPin data-icon="inline-start" />}
+                {validating ? 'Checking in…' : 'Check in'}
+              </Button>
+            </div>
+          ) : null}
+
+          {!isCheckIn && probe?.kind === 'ready' && probe.usedFront ? (
             <Alert variant="warning">
               <AlertTitle>Front camera in use</AlertTitle>
               <AlertDescription>
@@ -452,18 +528,20 @@ export function AttendancePage() {
             </Alert>
           ) : null}
 
-          <div className={hardwareReady ? 'flex flex-col gap-4' : 'hidden'}>
-            <div className="relative mx-auto w-full max-w-[min(70dvh,100%)] overflow-hidden rounded-xl border bg-tech-navy">
-              <div id="qr-reader" className="aspect-square w-full max-h-[70dvh]" />
+          {!isCheckIn ? (
+            <div className={hardwareReady ? 'flex flex-col gap-4' : 'hidden'}>
+              <div className="relative mx-auto w-full max-w-[min(70dvh,100%)] overflow-hidden rounded-xl border bg-tech-navy">
+                <div id="qr-reader" className="aspect-square w-full max-h-[70dvh]" />
+              </div>
+              <Button size="lg" variant="success" disabled={scanning} onClick={() => void startCamera()}>
+                {scanning ? <Spinner data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
+                {scanning ? 'Scanning…' : 'Start camera'}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Hold the phone still and fill the box with the projected QR. Move closer if it does not lock.
+              </p>
             </div>
-            <Button size="lg" variant="success" disabled={scanning} onClick={() => void startCamera()}>
-              {scanning ? <Spinner data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
-              {scanning ? 'Scanning…' : 'Start camera'}
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Hold the phone still and fill the box with the projected QR. Move closer if it does not lock.
-            </p>
-          </div>
+          ) : null}
         </CardContent>
       </Card>
 

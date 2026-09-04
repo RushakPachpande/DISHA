@@ -184,9 +184,58 @@ export async function issueAttendanceQrDisplay(input: {
   const session = await loadAdminAttendanceSession(input.sessionId);
   assertSessionIsToday(session.date, 'activated');
   if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
+  if (session.markMode === 'check_in') {
+    throw new AppError(
+      400,
+      'This session uses location check-in. Activate check-in instead of a QR.',
+      'CHECK_IN_MODE',
+    );
+  }
   await makeSoleActiveSession(session.id, session.courseId);
   if (input.rotate || !session.active) return replaceSessionQrToken(session, input.adminId);
   return addSessionQrToken(session, input.adminId);
+}
+
+export async function activateCheckInSession(sessionId: string) {
+  const session = await loadAdminAttendanceSession(sessionId);
+  assertSessionIsToday(session.date, 'activated');
+  if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
+  if (session.markMode !== 'check_in') {
+    throw new AppError(400, 'This session uses QR attendance. Activate a QR instead.', 'QR_MODE');
+  }
+  const settings = await getSettings(session.courseId);
+  if (!settings.attendanceLocationEnabled) {
+    throw new AppError(
+      400,
+      'Enable campus geofence in Settings before activating a location check-in session.',
+      'GEOFENCE_REQUIRED',
+    );
+  }
+  await makeSoleActiveSession(session.id, session.courseId);
+  await prisma.attendanceQrToken.deleteMany({ where: { sessionId: session.id } });
+  return prisma.attendanceSession.update({
+    where: { id: session.id },
+    data: { active: true, qrExpiresAt: session.endsAt },
+    include: liveSessionInclude,
+  });
+}
+
+export async function applySessionMarkModeChange(
+  sessionId: string,
+  previousMode: 'qr' | 'check_in',
+  nextMode: 'qr' | 'check_in',
+) {
+  if (previousMode === nextMode) return;
+  await prisma.attendanceQrToken.deleteMany({ where: { sessionId } });
+  if (nextMode === 'check_in') {
+    // Stay active if still in today's window; students use check-in without QR tokens.
+    return;
+  }
+  // Switching to QR requires a fresh Activate QR to issue tokens.
+  await prisma.attendanceSession.update({
+    where: { id: sessionId },
+    data: { active: false },
+  });
 }
 
 export async function deactivateAttendanceSession(sessionId: string) {
@@ -220,6 +269,7 @@ export function serializeAdminSession<
     startsAt: Date;
     endsAt: Date;
     active: boolean;
+    markMode?: 'qr' | 'check_in';
     qrGeneration?: number;
     _count?: { records: number };
   },
@@ -232,6 +282,7 @@ export function serializeAdminSession<
     endsAt: session.endsAt,
     startTime: formatSessionHm(session.startsAt),
     endTime: formatSessionHm(session.endsAt),
+    markMode: session.markMode ?? 'qr',
     active: session.active,
     qrGeneration: session.qrGeneration ?? 0,
     presentCount: presentCount ?? session._count?.records ?? 0,
@@ -268,7 +319,7 @@ export function serializeAttendanceMark(record: {
   id: string;
   scannedAt: Date;
   status?: 'present' | 'absent';
-  source?: 'qr' | 'admin';
+  source?: 'qr' | 'admin' | 'check_in';
   markedByAdmin?: { name: string } | null;
   student: {
     id: string;
@@ -384,6 +435,7 @@ function unavailableContext() {
     status: 'unavailable' as const satisfies StudentAttendanceStatus,
     canScan: false,
     message: 'No attendance session today.',
+    markMode: null as 'qr' | 'check_in' | null,
     session: null,
     record: null,
   };
@@ -400,10 +452,11 @@ function pickTodayStudentSession<T extends { active: boolean; startsAt: Date; en
 }
 
 function contextStatusForSession(
-  session: { active: boolean; startsAt: Date; endsAt: Date },
-  record: { status: 'present' | 'absent'; source: 'qr' | 'admin' } | null,
+  session: { active: boolean; startsAt: Date; endsAt: Date; markMode?: 'qr' | 'check_in' },
+  record: { status: 'present' | 'absent'; source: 'qr' | 'admin' | 'check_in' } | null,
   now: Date,
 ) {
+  const checkIn = session.markMode === 'check_in';
   if (record?.status === 'present') {
     return {
       status: 'present' as const satisfies StudentAttendanceStatus,
@@ -435,7 +488,9 @@ function contextStatusForSession(
   return {
     status: 'pending' as const satisfies StudentAttendanceStatus,
     canScan: true,
-    message: 'Scan the QR displayed by ASM to mark attendance.',
+    message: checkIn
+      ? 'Check in at the venue to mark attendance.'
+      : 'Scan the QR displayed by ASM to mark attendance.',
   };
 }
 
@@ -498,7 +553,15 @@ export async function sessionAttendanceExport(sessionId: string) {
       college: student.college?.name ?? '',
       session: sessionLabel,
       status: present ? 'Present' : 'Absent',
-      source: present ? (record?.source === 'admin' ? 'Admin' : 'QR') : record?.source === 'admin' ? 'Admin' : '',
+      source: present
+        ? record?.source === 'admin'
+          ? 'Admin'
+          : record?.source === 'check_in'
+            ? 'Check-in'
+            : 'QR'
+        : record?.source === 'admin'
+          ? 'Admin'
+          : '',
       markedAt: present && record ? istDateTime(record.scannedAt) : '',
     };
   });
@@ -532,12 +595,14 @@ export async function studentAttendanceContext(studentId: string) {
     status,
     canScan,
     message,
+    markMode: session.markMode ?? 'qr',
     session: {
       id: session.id,
       name: session.name,
       startsAt: session.startsAt,
       endsAt: session.endsAt,
       active: session.active,
+      markMode: session.markMode ?? 'qr',
     },
     record,
   };
@@ -572,6 +637,13 @@ export async function validateAndMark(
   }
   if (session.courseId !== student.courseId) {
     throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+  }
+  if (session.markMode !== 'qr') {
+    throw new AppError(
+      400,
+      'This session uses location check-in. Open Attendance and tap Check in.',
+      'CHECK_IN_REQUIRED',
+    );
   }
   assertQrPayloadMatchesSession(session, input);
 
@@ -633,6 +705,101 @@ export async function validateAndMark(
       distanceMeters,
       status: 'present',
       source: 'qr',
+    },
+  });
+  return {
+    record,
+    message: "Attendance marked successfully for today's session.",
+  };
+}
+
+export async function validateAndCheckIn(
+  studentId: string,
+  input: { latitude: number; longitude: number; accuracy?: number },
+) {
+  const { latitude, longitude, accuracy } = input;
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { courseId: true },
+  });
+  if (!student?.courseId) {
+    throw new AppError(400, 'Student program is not configured');
+  }
+  const settings = await getSettings(student.courseId);
+  if (!settings.attendanceLocationEnabled) {
+    throw new AppError(
+      400,
+      'Location check-in is not available because campus geofence is disabled.',
+      'GEOFENCE_REQUIRED',
+    );
+  }
+
+  const { start, end } = istDayBounds();
+  const session = await prisma.attendanceSession.findFirst({
+    where: {
+      courseId: student.courseId,
+      markMode: 'check_in',
+      active: true,
+      date: { gte: start, lt: end },
+    },
+    orderBy: { startsAt: 'asc' },
+  });
+  if (!session) {
+    throw new AppError(400, 'No active location check-in session right now.', 'INACTIVE');
+  }
+
+  assertSessionIsToday(session.date, 'marked');
+  const now = new Date();
+  if (now < session.startsAt || now > session.endsAt) {
+    throw new AppError(
+      400,
+      'Attendance is only accepted during the scheduled session window.',
+      'WINDOW_CLOSED',
+      { startsAt: session.startsAt, endsAt: session.endsAt },
+    );
+  }
+
+  const existing = await prisma.attendanceRecord.findUnique({
+    where: { studentId_sessionId: { studentId, sessionId: session.id } },
+  });
+  if (existing) {
+    if (existing.source === 'admin') {
+      throw new AppError(
+        403,
+        'An administrator has set your attendance for this session.',
+        'ATTENDANCE_LOCKED_BY_ADMIN',
+      );
+    }
+    throw new AppError(409, 'Your attendance has already been recorded.', 'DUPLICATE_ATTENDANCE');
+  }
+
+  const distanceMeters = haversineMeters(
+    settings.campusLatitude,
+    settings.campusLongitude,
+    latitude,
+    longitude,
+  );
+  if (distanceMeters > settings.geofenceRadiusMeters) {
+    throw new AppError(
+      400,
+      `You are outside the allowed campus area (${Math.round(distanceMeters)} m). Move closer and try again.`,
+      'OUTSIDE_GEOFENCE',
+      { distanceMeters: Math.round(distanceMeters), radiusMeters: settings.geofenceRadiusMeters },
+    );
+  }
+
+  const scannedAt = new Date();
+  const record = await prisma.attendanceRecord.create({
+    data: {
+      studentId,
+      sessionId: session.id,
+      scannedAt,
+      latitude,
+      longitude,
+      accuracy: accuracy ?? null,
+      distanceMeters,
+      status: 'present',
+      source: 'check_in',
     },
   });
   return {

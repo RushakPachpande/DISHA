@@ -83,14 +83,6 @@ export function AttendanceQrPresentView({
         </div>
       </header>
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-2">
-        {announcement ? (
-          <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
-            <div className="max-w-lg rounded-2xl border border-brand-green/40 bg-card/95 px-6 py-4 text-center shadow-elevated">
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Just marked</p>
-              <p className="font-display mt-1 text-2xl font-bold md:text-3xl">{announcement}</p>
-            </div>
-          </div>
-        ) : null}
         {qr ? (
           <img
             src={qr}
@@ -103,6 +95,12 @@ export function AttendanceQrPresentView({
         )}
       </div>
       <footer className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-4">
+        {announcement ? (
+          <div className="w-full max-w-lg rounded-2xl border border-brand-green/40 bg-card/95 px-6 py-4 text-center shadow-elevated">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Just marked</p>
+            <p className="font-display mt-1 text-2xl font-bold md:text-3xl">{announcement}</p>
+          </div>
+        ) : null}
         <p className="text-sm text-foreground md:text-base">Scan in the student portal to mark attendance</p>
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner /> {session?.presentCount ?? 0} present

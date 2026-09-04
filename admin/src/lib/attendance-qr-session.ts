@@ -16,6 +16,7 @@ export interface AttendanceSessionInfo {
   name: string;
   date: string;
   active: boolean;
+  markMode?: 'qr' | 'check_in';
   presentCount: number;
   registeredCount: number;
   absentCount: number;

@@ -11,6 +11,7 @@ import {
   requireAdmin,
   requireAuth,
   requireStaffOrChairman,
+  requireSuperAdmin,
   type AuthedRequest,
 } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
@@ -760,6 +761,93 @@ adminRouter.delete(
         },
       });
       await prisma.adminUser.delete({ where: { id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+const campusLocationSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  sortOrder: z.number().int().optional(),
+});
+
+adminRouter.get('/campus-locations', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const locations = await prisma.campusLocationPreset.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    res.json({ locations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post(
+  '/campus-locations',
+  requireAuth,
+  requireSuperAdmin,
+  validateBody(campusLocationSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof campusLocationSchema>;
+      const location = await prisma.campusLocationPreset.create({
+        data: {
+          name: body.name,
+          latitude: body.latitude,
+          longitude: body.longitude,
+          sortOrder: body.sortOrder ?? 0,
+        },
+      });
+      res.status(201).json({ location });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.patch(
+  '/campus-locations/:id',
+  requireAuth,
+  requireSuperAdmin,
+  validateBody(campusLocationSchema.partial()),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Location id is required');
+      const body = req.body as z.infer<typeof campusLocationSchema>;
+      const existing = await prisma.campusLocationPreset.findUnique({ where: { id } });
+      if (!existing) throw new AppError(404, 'Location not found');
+      const location = await prisma.campusLocationPreset.update({
+        where: { id },
+        data: {
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.latitude !== undefined ? { latitude: body.latitude } : {}),
+          ...(body.longitude !== undefined ? { longitude: body.longitude } : {}),
+          ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+        },
+      });
+      res.json({ location });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.delete(
+  '/campus-locations/:id',
+  requireAuth,
+  requireSuperAdmin,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const id = req.params.id;
+      if (!id) throw new AppError(400, 'Location id is required');
+      const existing = await prisma.campusLocationPreset.findUnique({ where: { id } });
+      if (!existing) throw new AppError(404, 'Location not found');
+      await prisma.campusLocationPreset.delete({ where: { id } });
       res.json({ ok: true });
     } catch (err) {
       next(err);

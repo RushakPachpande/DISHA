@@ -22,8 +22,11 @@ import {
   studentAttendanceDeepLink,
   studentAttendanceHistory,
   validateAndMark,
+  validateAndCheckIn,
   issueAttendanceQrDisplay,
+  activateCheckInSession,
   deactivateAttendanceSession,
+  applySessionMarkModeChange,
 } from '../../lib/attendance.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { realPresentAttendanceWhere } from '../../lib/real-student.js';
@@ -43,6 +46,7 @@ const sessionSchema = z.object({
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm'),
+  markMode: z.enum(['qr', 'check_in']).optional(),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
   radiusMeters: z.number().int().min(20).max(2000).optional(),
@@ -54,6 +58,12 @@ const markSchema = z.object({
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm'),
+  latitude: z.number(),
+  longitude: z.number(),
+  accuracy: z.number().optional(),
+});
+
+const checkInSchema = z.object({
   latitude: z.number(),
   longitude: z.number(),
   accuracy: z.number().optional(),
@@ -98,6 +108,22 @@ attendanceRouter.post(
   },
 );
 
+attendanceRouter.post(
+  '/check-in',
+  requireAuth,
+  requireStudent,
+  validateBody(checkInSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof checkInSchema>;
+      const result = await validateAndCheckIn(req.auth!.sub, body);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 attendanceRouter.get('/admin', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
   try {
     const scope = scopeQuery(req);
@@ -126,6 +152,7 @@ attendanceRouter.post('/admin', requireAuth, requireAdmin, requireProgramScope()
         date,
         startsAt,
         endsAt,
+        markMode: body.markMode ?? 'qr',
         qrTokenHash: hashToken(token),
         qrExpiresAt: endsAt,
         active: false,
@@ -152,9 +179,13 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, requireProgramSc
     );
     const body = req.body as z.infer<typeof sessionSchema>;
     const { date, startsAt, endsAt } = sessionTimesFromInput(body);
+    const nextMarkMode = body.markMode ?? existing.markMode;
     const deactivateOffDay = !sessionIsToday(date) && existing.active;
     if (deactivateOffDay) {
       await prisma.attendanceQrToken.deleteMany({ where: { sessionId: existing.id } });
+    }
+    if (nextMarkMode !== existing.markMode) {
+      await applySessionMarkModeChange(existing.id, existing.markMode, nextMarkMode);
     }
     const updated = await prisma.attendanceSession.update({
       where: { id: existing.id },
@@ -163,6 +194,7 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, requireProgramSc
         date,
         startsAt,
         endsAt,
+        markMode: nextMarkMode,
         qrExpiresAt: endsAt,
         ...(deactivateOffDay ? { active: false } : {}),
       },
@@ -205,7 +237,12 @@ attendanceRouter.post(
       const session = await prisma.attendanceSession.findFirst({
         where: { id: sessionId, ...contentWhere(scope) },
       });
-      await assertCourseResource(scope, session);
+      const scoped = await assertCourseResource(scope, session);
+      if (scoped.markMode === 'check_in') {
+        const updated = await activateCheckInSession(sessionId);
+        res.json({ session: serializeAdminSession(updated) });
+        return;
+      }
       const rotate = Boolean((req.body as { rotate?: boolean }).rotate);
       const issued = await issueAttendanceQrDisplay({
         sessionId,

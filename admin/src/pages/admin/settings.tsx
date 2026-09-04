@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldOff } from 'lucide-react';
+import { MapPin, Pencil, Plus, ShieldOff, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
@@ -12,15 +12,26 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError, assetUrl } from '@/lib/api';
+import { adminLocationErrorMessage, requestAdminLocationFix } from '@/lib/admin-geolocation';
+import { isSuperAdmin, useAuth } from '@/lib/auth';
 import { useProgramScope } from '@/lib/program-scope';
 import { cn } from '@/lib/utils';
 
 type PolicySourceType = 'FILE' | 'URL';
+
+type CampusLocation = {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  sortOrder: number;
+};
 
 type Settings = {
   genericFallbackEnabled: boolean;
@@ -170,23 +181,40 @@ function toForm(settings: Settings): SettingsForm {
 
 export function SettingsPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const { scope, scopeLabel } = useProgramScope();
+  const superAdmin = isSuperAdmin(user?.role);
   const [saving, setSaving] = useState(false);
   const [uploadingPolicy, setUploadingPolicy] = useState(false);
   const [signOutAllOpen, setSignOutAllOpen] = useState(false);
   const [freezeLogins, setFreezeLogins] = useState(false);
   const [signOutPassword, setSignOutPassword] = useState('');
   const [signOutAllBusy, setSignOutAllBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [presetId, setPresetId] = useState<string>('');
+  const [presetEditor, setPresetEditor] = useState<{
+    id?: string;
+    name: string;
+    latitude: string;
+    longitude: string;
+  } | null>(null);
+  const [presetSaving, setPresetSaving] = useState(false);
+  const [presetDeleteId, setPresetDeleteId] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ['settings', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ settings: Settings }>('/api/admin/settings'),
     enabled: Boolean(scope?.courseId),
+  });
+  const locationsQ = useQuery({
+    queryKey: ['campus-locations'],
+    queryFn: () => api<{ locations: CampusLocation[] }>('/api/admin/campus-locations'),
   });
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   useEffect(() => {
     setForm(null);
     setSavedSnapshot(null);
+    setPresetId('');
   }, [scope?.courseId]);
   useEffect(() => {
     if (q.data) {
@@ -200,6 +228,8 @@ export function SettingsPage() {
     if (!form || savedSnapshot == null) return false;
     return JSON.stringify(form) !== savedSnapshot;
   }, [form, savedSnapshot]);
+
+  const locations = locationsQ.data?.locations ?? [];
 
   if (!form) {
     return (
@@ -216,6 +246,77 @@ export function SettingsPage() {
 
   function set<K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
+  }
+
+  async function fillCurrentLocation(target: 'settings' | 'preset') {
+    setLocating(true);
+    try {
+      const result = await requestAdminLocationFix();
+      if (result.status !== 'granted') {
+        toast.error(adminLocationErrorMessage(result.status));
+        return;
+      }
+      const lat = String(result.position.latitude);
+      const lng = String(result.position.longitude);
+      if (target === 'settings') {
+        set('campusLatitude', lat);
+        set('campusLongitude', lng);
+        setPresetId('');
+        toast.success('Current coordinates filled');
+      } else if (presetEditor) {
+        setPresetEditor({ ...presetEditor, latitude: lat, longitude: lng });
+        toast.success('Current coordinates filled');
+      }
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function savePreset() {
+    if (!presetEditor) return;
+    const latitude = Number(presetEditor.latitude.trim());
+    const longitude = Number(presetEditor.longitude.trim());
+    if (!presetEditor.name.trim() || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      toast.error('Enter a name and valid coordinates');
+      return;
+    }
+    setPresetSaving(true);
+    try {
+      if (presetEditor.id) {
+        await api(`/api/admin/campus-locations/${presetEditor.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: presetEditor.name.trim(), latitude, longitude }),
+        });
+        toast.success('Location updated');
+      } else {
+        await api('/api/admin/campus-locations', {
+          method: 'POST',
+          body: JSON.stringify({ name: presetEditor.name.trim(), latitude, longitude }),
+        });
+        toast.success('Location added');
+      }
+      setPresetEditor(null);
+      await qc.invalidateQueries({ queryKey: ['campus-locations'] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save location');
+    } finally {
+      setPresetSaving(false);
+    }
+  }
+
+  async function deletePreset() {
+    if (!presetDeleteId) return;
+    setPresetSaving(true);
+    try {
+      await api(`/api/admin/campus-locations/${presetDeleteId}`, { method: 'DELETE' });
+      toast.success('Location deleted');
+      setPresetDeleteId(null);
+      await qc.invalidateQueries({ queryKey: ['campus-locations'] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not delete location');
+    } finally {
+      setPresetSaving(false);
+    }
   }
 
   async function saveSettings() {
@@ -380,6 +481,30 @@ export function SettingsPage() {
                 <FieldLabel>Enforce geofence</FieldLabel>
                 <Switch checked={form.attendanceLocationEnabled} onCheckedChange={(v) => set('attendanceLocationEnabled', v)} />
               </Field>
+              <Field>
+                <FieldLabel>Choose location</FieldLabel>
+                <Select
+                  value={presetId || undefined}
+                  onValueChange={(id) => {
+                    setPresetId(id);
+                    const loc = locations.find((l) => l.id === id);
+                    if (!loc) return;
+                    set('campusLatitude', String(loc.latitude));
+                    set('campusLongitude', String(loc.longitude));
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Choose location…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {locations.map((loc) => (
+                      <SelectItem key={loc.id} value={loc.id}>
+                        {loc.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel>Campus latitude</FieldLabel>
@@ -388,7 +513,10 @@ export function SettingsPage() {
                     inputMode="decimal"
                     autoComplete="off"
                     value={form.campusLatitude}
-                    onChange={(e) => set('campusLatitude', e.target.value)}
+                    onChange={(e) => {
+                      setPresetId('');
+                      set('campusLatitude', e.target.value);
+                    }}
                   />
                 </Field>
                 <Field>
@@ -398,7 +526,10 @@ export function SettingsPage() {
                     inputMode="decimal"
                     autoComplete="off"
                     value={form.campusLongitude}
-                    onChange={(e) => set('campusLongitude', e.target.value)}
+                    onChange={(e) => {
+                      setPresetId('');
+                      set('campusLongitude', e.target.value);
+                    }}
                   />
                 </Field>
                 <Field className="sm:col-span-2">
@@ -406,9 +537,129 @@ export function SettingsPage() {
                   <Input type="number" value={form.geofenceRadiusMeters} onChange={(e) => set('geofenceRadiusMeters', Number(e.target.value))} />
                 </Field>
               </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                disabled={locating}
+                onClick={() => void fillCurrentLocation('settings')}
+              >
+                {locating ? <Spinner className="size-4" /> : <MapPin className="size-4" />}
+                Use current location
+              </Button>
             </FieldGroup>
           </CardContent>
         </Card>
+        {superAdmin ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Campus location presets</CardTitle>
+              <CardDescription>
+                Global catalog for all courses. Course admins can pick a preset on the Campus card above.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                {locations.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No presets yet.</p>
+                ) : (
+                  locations.map((loc) => (
+                    <div
+                      key={loc.id}
+                      className="flex items-start justify-between gap-3 rounded-lg border border-border/70 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{loc.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {loc.latitude}, {loc.longitude}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Edit ${loc.name}`}
+                          onClick={() =>
+                            setPresetEditor({
+                              id: loc.id,
+                              name: loc.name,
+                              latitude: String(loc.latitude),
+                              longitude: String(loc.longitude),
+                            })
+                          }
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Delete ${loc.name}`}
+                          onClick={() => setPresetDeleteId(loc.id)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              {presetEditor ? (
+                <FieldGroup className="gap-3 rounded-lg border border-border/70 p-3">
+                  <Field>
+                    <FieldLabel>Name</FieldLabel>
+                    <Input
+                      value={presetEditor.name}
+                      onChange={(e) => setPresetEditor({ ...presetEditor, name: e.target.value })}
+                      placeholder="e.g. Main campus"
+                    />
+                  </Field>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel>Latitude</FieldLabel>
+                      <Input
+                        value={presetEditor.latitude}
+                        onChange={(e) => setPresetEditor({ ...presetEditor, latitude: e.target.value })}
+                        inputMode="decimal"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Longitude</FieldLabel>
+                      <Input
+                        value={presetEditor.longitude}
+                        onChange={(e) => setPresetEditor({ ...presetEditor, longitude: e.target.value })}
+                        inputMode="decimal"
+                      />
+                    </Field>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" disabled={locating} onClick={() => void fillCurrentLocation('preset')}>
+                      {locating ? <Spinner className="size-4" /> : <MapPin className="size-4" />}
+                      Use current location
+                    </Button>
+                    <Button type="button" disabled={presetSaving} onClick={() => void savePreset()}>
+                      {presetSaving ? <Spinner className="size-4" /> : null}
+                      {presetEditor.id ? 'Save' : 'Add'}
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => setPresetEditor(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </FieldGroup>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPresetEditor({ name: '', latitude: '', longitude: '' })}
+                >
+                  <Plus className="size-4" />
+                  Add location
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ) : null}
         <Card className="md:col-span-2 xl:col-span-1">
           <CardHeader>
             <CardTitle>Groups</CardTitle>
@@ -681,6 +932,18 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+      <ConfirmDialog
+        open={Boolean(presetDeleteId)}
+        onOpenChange={(open) => {
+          if (!open) setPresetDeleteId(null);
+        }}
+        title="Delete campus location?"
+        variant="destructive"
+        confirmLabel="Delete"
+        loading={presetSaving}
+        description="Courses that already used these coordinates keep their saved lat/lng. Only the preset list entry is removed."
+        onConfirm={() => void deletePreset()}
+      />
       <ConfirmDialog
         open={signOutAllOpen}
         onOpenChange={(open) => {
