@@ -1,5 +1,7 @@
 /**
  * Run a command with APP_PROFILE=disha (loads api/.env.disha via load-env).
+ * Note: if api/.env.disha already exists, load-env prefers it for all local
+ * commands without this wrapper; this script remains an explicit alias.
  * Usage: node scripts/with-disha-profile.mjs <command> [args...]
  */
 import { spawnSync } from 'node:child_process';
