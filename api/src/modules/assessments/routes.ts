@@ -743,7 +743,7 @@ assessmentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     });
     if (!assessment) throw new AppError(404, 'Assessment not found');
     const role = req.auth?.role;
-    if (role === 'admin' || role === 'chairman') {
+    if (role === 'admin' || role === 'super_admin' || role === 'chairman') {
       const attemptCount = await prisma.assessmentAttempt.count({
         where: { assessmentId: assessment.id, student: realStudentWhere },
       });

@@ -555,7 +555,7 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     });
     if (!reflection) throw new AppError(404, 'Reflection not found');
 
-    if (req.auth?.role === 'admin') {
+    if (req.auth?.role === 'admin' || req.auth?.role === 'super_admin' || req.auth?.role === 'chairman') {
       const count = await prisma.reflectionSubmission.count({
         where: { reflectionId: reflection.id, student: realStudentWhere },
       });

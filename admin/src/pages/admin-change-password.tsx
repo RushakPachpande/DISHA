@@ -102,9 +102,9 @@ export function AdminChangePasswordPage() {
                   {errors.confirmPassword ? (
                     <p className="text-sm text-destructive">{errors.confirmPassword}</p>
                   ) : null}
+                  <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
                 </Field>
               </FieldGroup>
-              <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
               <Button type="submit" size="lg" disabled={busy}>
                 {busy ? <Spinner data-icon="inline-start" /> : null}
                 {busy ? 'Saving…' : 'Save password'}

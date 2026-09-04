@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireSuperAdmin } from '../../middleware/auth.js';
+import { AuthedRequest, requireAdmin, requireAdminOrChairman, requireAuth, requireSuperAdmin } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
 import { getCollegeDeleteImpact, purgeCollege } from '../../lib/delete-college.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
@@ -116,7 +116,7 @@ collegesRouter.get('/', async (_req, res, next) => {
   }
 });
 
-collegesRouter.get('/all', requireAuth, requireAdmin, async (_req, res, next) => {
+collegesRouter.get('/all', requireAuth, requireAdminOrChairman, async (_req, res, next) => {
   try {
     const rows = await prisma.college.findMany({
       include: {
@@ -183,7 +183,7 @@ collegesRouter.post(
       const impact = await getCollegeDeleteImpact(id);
       await writeAudit({
         actorId: req.auth!.sub,
-        actorRole: 'admin',
+        actorRole: req.auth!.role,
         action: 'college.purge',
         entityType: 'College',
         entityId: id,

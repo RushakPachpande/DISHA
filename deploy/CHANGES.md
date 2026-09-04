@@ -1,3 +1,56 @@
+## 2026-09-04 — Program filter, chairman colleges, settings sticky save
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build
+6. In `student/`: `npm ci && npm run build`
+7. Re-serve student build
+
+### Notes
+- `GET /api/colleges/all` allows chairman (read-only) so program filter options load
+- Program filter Reset no longer flashes Apply; summary badge sits above college/course selects
+- Settings shows a sticky Save bar only while the form is dirty
+- Student leaderboard hides lone Today/Overall labels when only one period is enabled
+
+---
+
+## 2026-09-04 — Super Admin password confirm + role checks
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Destructive actions (college purge, etc.) confirm password for `super_admin` as well as `admin`
+- Auth middleware uses live DB role so promotions apply without re-login
+- Super Admin included in reflection/assessment/student list admin branches
+
+---
+
+## 2026-09-04 — Attendance course boundary hardening
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Student QR mark already rejected cross-course sessions; admin mark and roster/status now enforce the same `courseId` boundary
+- Quiz/assessment “attendance marked today” checks only sessions for the student’s course
+- Local multi-college work uses DISHA DB (5435) only; legacy induction (5433) is unchanged
+
+---
+
 ## 2026-09-04 — Super Admin, course-scoped admins, leaderboard toggles, quiz disqualify
 
 **Apps affected:** api, admin, student

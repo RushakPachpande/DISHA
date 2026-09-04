@@ -925,11 +925,7 @@ export function LeaderboardPage() {
               Overall
             </ToggleGroupItem>
           </ToggleGroup>
-        ) : (
-          <p className="text-sm font-medium text-muted-foreground">
-            {period === 'daily' ? 'Today' : 'Overall'}
-          </p>
-        )}
+        ) : null}
       </div>
 
       {board && !board.pending ? (

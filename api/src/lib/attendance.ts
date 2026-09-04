@@ -318,12 +318,15 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
     },
   });
   if (!session) throw new AppError(404, 'Session not found');
+  if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
 
-  const registeredCount = await prisma.student.count({ where: realStudentWhere });
+  const courseStudentWhere = { ...realStudentWhere, courseId: session.courseId };
+  const registeredCount = await prisma.student.count({ where: courseStudentWhere });
   const presentCount = session._count.records;
   const absentStudents = opts?.roster
     ? await loadAbsentStudents(
         session.id,
+        session.courseId,
         session.records.map((record) => record.student.id),
       )
     : [];
@@ -339,15 +342,16 @@ export async function attendanceAdminStatus(sessionId: string, opts?: { roster?:
   };
 }
 
-async function loadAbsentStudents(sessionId: string, presentIds: string[]) {
+async function loadAbsentStudents(sessionId: string, courseId: string, presentIds: string[]) {
   const present = new Set(presentIds);
+  const courseStudentWhere = { ...realStudentWhere, courseId };
   const [students, absentRecords] = await Promise.all([
     prisma.student.findMany({
-      where: realStudentWhere,
+      where: courseStudentWhere,
       select: studentRosterSelect,
     }),
     prisma.attendanceRecord.findMany({
-      where: { sessionId, status: 'absent', student: realStudentWhere },
+      where: { sessionId, status: 'absent', student: courseStudentWhere },
       select: {
         studentId: true,
         scannedAt: true,
@@ -563,6 +567,9 @@ export async function validateAndMark(
   const settings = await getSettings(student.courseId);
   const session = await findSessionByQrToken(token);
   if (!session) throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+  if (!session.courseId) {
+    throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
+  }
   if (session.courseId !== student.courseId) {
     throw new AppError(400, 'Invalid or expired attendance QR.', 'INVALID_QR');
   }
@@ -635,9 +642,21 @@ export async function validateAndMark(
 }
 
 export async function hasTodayAttendanceMarked(studentId: string) {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { courseId: true },
+  });
+  if (!student?.courseId) return false;
   const { start, end } = istDayBounds();
   const record = await prisma.attendanceRecord.findFirst({
-    where: { studentId, session: { date: { gte: start, lt: end } }, status: 'present' },
+    where: {
+      studentId,
+      status: 'present',
+      session: {
+        date: { gte: start, lt: end },
+        courseId: student.courseId,
+      },
+    },
     select: { id: true },
   });
   return Boolean(record);
@@ -657,10 +676,15 @@ export async function adminMarkAttendance(input: {
 }) {
   const session = await prisma.attendanceSession.findUnique({ where: { id: input.sessionId } });
   if (!session) throw new AppError(404, 'Session not found');
+  if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
   const student = await prisma.student.findFirst({
     where: { id: input.studentId, ...realStudentWhere },
+    select: { id: true, courseId: true },
   });
   if (!student) throw new AppError(404, 'Student not found');
+  if (!student.courseId || student.courseId !== session.courseId) {
+    throw new AppError(400, 'Student is not enrolled in this session course');
+  }
 
   const existing = await prisma.attendanceRecord.findUnique({
     where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },

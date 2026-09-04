@@ -93,6 +93,8 @@ export function AdminsPage() {
     colleges.find((c) => c.id === createCollegeId)?.courses.filter((c) => c.active) ?? [];
 
   const rows = (list.data?.admins ?? []).filter((a) => a.role === 'admin' || a.role === 'super_admin');
+  const courseAdmins = useMemo(() => rows.filter((a) => a.role === 'admin'), [rows]);
+  const superAdmins = useMemo(() => rows.filter((a) => a.role === 'super_admin'), [rows]);
   const adminCount = rows.length;
   const activeAdminCount = useMemo(
     () =>
@@ -101,6 +103,132 @@ export function AdminsPage() {
       ).length,
     [list.data?.admins],
   );
+
+  function programLabel(a: AdminRow) {
+    if (a.role === 'super_admin') return 'All programs';
+    if (a.collegeName && a.courseName) return `${a.collegeName} · ${a.courseName}`;
+    return 'Unassigned';
+  }
+
+  function renderAdminActions(a: AdminRow) {
+    const isSelf = a.id === user?.id;
+    const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
+    return (
+      <div className="flex justify-end gap-1">
+        <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
+          <Pencil />
+        </Button>
+        {isSelf ? null : (
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Reset password"
+            onClick={() => setResetTarget(a)}
+          >
+            <KeyRound />
+          </Button>
+        )}
+        {a.isActive ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={cannotDeactivate}
+            onClick={() => setStatusTarget(a)}
+          >
+            <UserX className="size-4" />
+            Deactivate
+          </Button>
+        ) : (
+          <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
+            <UserCog className="size-4" />
+            Activate
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  function renderAdminTable(sectionRows: AdminRow[]) {
+    if (sectionRows.length === 0) {
+      return <p className="px-4 py-6 text-sm text-muted-foreground">No accounts in this section.</p>;
+    }
+    return (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Email</TableHead>
+            <TableHead>Role</TableHead>
+            <TableHead>College / Course</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Last login</TableHead>
+            <TableHead className="w-48">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sectionRows.map((a) => {
+            const isSelf = a.id === user?.id;
+            return (
+              <TableRow key={a.id} className="cursor-pointer" onClick={() => openEdit(a)}>
+                <TableCell className="font-medium">
+                  {a.name}
+                  {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
+                </TableCell>
+                <TableCell>{a.email}</TableCell>
+                <TableCell>
+                  <Badge variant={a.role === 'super_admin' ? 'default' : 'secondary'}>
+                    {a.role === 'super_admin' ? 'Super admin' : 'Course admin'}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-muted-foreground">{programLabel(a)}</TableCell>
+                <TableCell>
+                  <Badge variant={a.isActive ? 'success' : 'outline'}>
+                    {a.isActive ? 'Active' : 'Inactive'}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>{renderAdminActions(a)}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    );
+  }
+
+  function renderAdminCards(sectionRows: AdminRow[]) {
+    if (sectionRows.length === 0) {
+      return <p className="text-sm text-muted-foreground">No accounts in this section.</p>;
+    }
+    return (
+      <div className="flex flex-col gap-3">
+        {sectionRows.map((a) => {
+          const isSelf = a.id === user?.id;
+          return (
+            <RecordCard key={a.id} onClick={() => openEdit(a)}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium">
+                    {a.name}
+                    {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{a.email}</p>
+                </div>
+                <Badge variant={a.isActive ? 'success' : 'outline'}>
+                  {a.isActive ? 'Active' : 'Inactive'}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {a.role === 'super_admin' ? 'Super admin · All programs' : `Course admin · ${programLabel(a)}`}
+              </p>
+              <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
+              <div onClick={(e) => e.stopPropagation()}>{renderAdminActions(a)}</div>
+            </RecordCard>
+          );
+        })}
+      </div>
+    );
+  }
 
   function openEdit(admin: AdminRow) {
     setEditTarget(admin);
@@ -242,153 +370,43 @@ export function AdminsPage() {
 
       <ResponsiveRecordList
         table={
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>College / Course</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Last login</TableHead>
-                  <TableHead className="w-48">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((a) => {
-                  const isSelf = a.id === user?.id;
-                  const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
-                  return (
-                    <TableRow
-                      key={a.id}
-                      className="cursor-pointer"
-                      onClick={() => openEdit(a)}
-                    >
-                      <TableCell className="font-medium">
-                        {a.name}
-                        {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
-                      </TableCell>
-                      <TableCell>{a.email}</TableCell>
-                      <TableCell>
-                        <Badge variant={a.role === 'super_admin' ? 'default' : 'secondary'}>
-                          {a.role === 'super_admin' ? 'Super admin' : 'Admin'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {a.role === 'super_admin'
-                          ? 'All programs'
-                          : a.collegeName && a.courseName
-                            ? `${a.collegeName} · ${a.courseName}`
-                            : 'Unassigned'}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={a.isActive ? 'success' : 'outline'}>
-                          {a.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
-                            <Pencil />
-                          </Button>
-                          {isSelf ? null : (
-                            <Button
-                              size="icon"
-                              variant="outline"
-                              aria-label="Reset password"
-                              onClick={() => setResetTarget(a)}
-                            >
-                              <KeyRound />
-                            </Button>
-                          )}
-                          {a.isActive ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={cannotDeactivate}
-                              onClick={() => setStatusTarget(a)}
-                            >
-                              <UserX className="size-4" />
-                              Deactivate
-                            </Button>
-                          ) : (
-                            <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
-                              <UserCog className="size-4" />
-                              Activate
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+          <div className="flex flex-col gap-6">
+            <section className="overflow-hidden rounded-lg border">
+              <div className="border-b bg-muted/40 px-4 py-2.5">
+                <h2 className="text-sm font-semibold">Course admins</h2>
+                <p className="text-xs text-muted-foreground">
+                  Locked to one college–course. Multiple admins can share the same course.
+                </p>
+              </div>
+              {renderAdminTable(courseAdmins)}
+            </section>
+            <section className="overflow-hidden rounded-lg border">
+              <div className="border-b bg-muted/40 px-4 py-2.5">
+                <h2 className="text-sm font-semibold">Super admins</h2>
+                <p className="text-xs text-muted-foreground">Full access across all programs.</p>
+              </div>
+              {renderAdminTable(superAdmins)}
+            </section>
           </div>
         }
         cards={
-          <div className="flex flex-col gap-3">
-            {rows.map((a) => {
-              const isSelf = a.id === user?.id;
-              const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
-              return (
-                <RecordCard key={a.id} onClick={() => openEdit(a)}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">
-                        {a.name}
-                        {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
-                      </p>
-                      <p className="text-sm text-muted-foreground">{a.email}</p>
-                    </div>
-                    <Badge variant={a.isActive ? 'success' : 'outline'}>
-                      {a.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {a.role === 'super_admin'
-                      ? 'Super admin · All programs'
-                      : a.collegeName && a.courseName
-                        ? `Admin · ${a.collegeName} · ${a.courseName}`
-                        : 'Admin · Unassigned'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-                  <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                    <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
-                      <Pencil />
-                    </Button>
-                    {isSelf ? null : (
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        aria-label="Reset password"
-                        onClick={() => setResetTarget(a)}
-                      >
-                        <KeyRound />
-                      </Button>
-                    )}
-                    {a.isActive ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={cannotDeactivate}
-                        onClick={() => setStatusTarget(a)}
-                      >
-                        <UserX className="size-4" />
-                        Deactivate
-                      </Button>
-                    ) : (
-                      <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
-                        <UserCog className="size-4" />
-                        Activate
-                      </Button>
-                    )}
-                  </div>
-                </RecordCard>
-              );
-            })}
+          <div className="flex flex-col gap-6">
+            <section className="flex flex-col gap-3">
+              <div>
+                <h2 className="text-sm font-semibold">Course admins</h2>
+                <p className="text-xs text-muted-foreground">
+                  Locked to one college–course. Multiple admins can share the same course.
+                </p>
+              </div>
+              {renderAdminCards(courseAdmins)}
+            </section>
+            <section className="flex flex-col gap-3">
+              <div>
+                <h2 className="text-sm font-semibold">Super admins</h2>
+                <p className="text-xs text-muted-foreground">Full access across all programs.</p>
+              </div>
+              {renderAdminCards(superAdmins)}
+            </section>
           </div>
         }
       />
@@ -449,6 +467,7 @@ export function AdminsPage() {
               />
               {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
             </div>
+            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             <div className="flex flex-col gap-1.5">
               <Label>Role</Label>
               <Select
@@ -520,7 +539,6 @@ export function AdminsPage() {
             ) : (
               <p className="text-sm text-muted-foreground">Super admins are not locked to a college or course.</p>
             )}
-            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={mustChangePassword}

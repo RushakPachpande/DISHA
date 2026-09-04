@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldOff } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,6 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import { useProgramScope } from '@/lib/program-scope';
+import { cn } from '@/lib/utils';
 
 type PolicySourceType = 'FILE' | 'URL';
 
@@ -177,9 +178,19 @@ export function SettingsPage() {
   const [signOutAllBusy, setSignOutAllBusy] = useState(false);
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ settings: Settings }>('/api/admin/settings') });
   const [form, setForm] = useState<SettingsForm | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   useEffect(() => {
-    if (q.data) setForm(toForm(q.data.settings));
+    if (q.data) {
+      const next = toForm(q.data.settings);
+      setForm(next);
+      setSavedSnapshot(JSON.stringify(next));
+    }
   }, [q.data]);
+
+  const dirty = useMemo(() => {
+    if (!form || savedSnapshot == null) return false;
+    return JSON.stringify(form) !== savedSnapshot;
+  }, [form, savedSnapshot]);
 
   if (!form) {
     return (
@@ -198,8 +209,70 @@ export function SettingsPage() {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
 
+  async function saveSettings() {
+    if (!form) return;
+    setSaving(true);
+    try {
+      const campusLatitude = Number(form.campusLatitude.trim());
+      const campusLongitude = Number(form.campusLongitude.trim());
+      if (!Number.isFinite(campusLatitude) || !Number.isFinite(campusLongitude)) {
+        toast.error('Enter valid campus latitude and longitude');
+        return;
+      }
+      const policyUrl = form.registrationPolicySourceUrl?.trim() ?? '';
+      if (form.registrationPolicySourceType === 'URL' && policyUrl && !isHttpUrl(policyUrl)) {
+        toast.error('Enter a valid http or https URL');
+        return;
+      }
+      if (!form.registrationPolicyLabel.trim()) {
+        toast.error('Enter highlight text for Terms & Conditions');
+        return;
+      }
+      const start = form.inductionStartDate || null;
+      const end = form.inductionEndDate || null;
+      if ((start && !end) || (!start && end)) {
+        toast.error('Set both induction start and end dates, or clear both');
+        return;
+      }
+      if (start && end && start > end) {
+        toast.error('Induction start date must be on or before the end date');
+        return;
+      }
+      const nextForm: SettingsForm = {
+        ...form,
+        campusLatitude: String(campusLatitude),
+        campusLongitude: String(campusLongitude),
+        registrationPolicyLabel: form.registrationPolicyLabel.trim(),
+        registrationPolicySourceUrl: policyUrl || null,
+        inductionStartDate: start,
+        inductionEndDate: end,
+      };
+      await api('/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...form,
+          campusLatitude,
+          campusLongitude,
+          registrationPolicyLabel: nextForm.registrationPolicyLabel,
+          registrationPolicySourceUrl: nextForm.registrationPolicySourceUrl,
+          inductionStartDate: start,
+          inductionEndDate: end,
+        }),
+      });
+      setForm(nextForm);
+      setSavedSnapshot(JSON.stringify(nextForm));
+      await qc.invalidateQueries({ queryKey: ['settings'] });
+      await qc.invalidateQueries({ queryKey: ['program-window'] });
+      toast.success('Settings saved');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <PageShell>
+    <PageShell className={cn(dirty && 'pb-24')}>
       <PageHeader
         title="Settings"
         description={
@@ -521,15 +594,16 @@ export function SettingsPage() {
                             '/api/admin/settings/policy',
                             { method: 'POST', body },
                           );
-                          setForm((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  registrationPolicyFilename: res.settings.registrationPolicyFilename,
-                                  registrationPolicySourceType: res.settings.registrationPolicySourceType,
-                                }
-                              : prev,
-                          );
+                          setForm((prev) => {
+                            if (!prev) return prev;
+                            const next = {
+                              ...prev,
+                              registrationPolicyFilename: res.settings.registrationPolicyFilename,
+                              registrationPolicySourceType: res.settings.registrationPolicySourceType,
+                            };
+                            setSavedSnapshot(JSON.stringify(next));
+                            return next;
+                          });
                           await qc.invalidateQueries({ queryKey: ['settings'] });
                           toast.success('Policy PDF uploaded');
                         } catch (err) {
@@ -594,63 +668,17 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
-      <Button
-        size="lg"
-        className="w-full sm:w-auto"
-        disabled={saving}
-        onClick={async () => {
-          setSaving(true);
-          try {
-            const campusLatitude = Number(form.campusLatitude.trim());
-            const campusLongitude = Number(form.campusLongitude.trim());
-            if (!Number.isFinite(campusLatitude) || !Number.isFinite(campusLongitude)) {
-              toast.error('Enter valid campus latitude and longitude');
-              return;
-            }
-            const policyUrl = form.registrationPolicySourceUrl?.trim() ?? '';
-            if (form.registrationPolicySourceType === 'URL' && policyUrl && !isHttpUrl(policyUrl)) {
-              toast.error('Enter a valid http or https URL');
-              return;
-            }
-            if (!form.registrationPolicyLabel.trim()) {
-              toast.error('Enter highlight text for Terms & Conditions');
-              return;
-            }
-            const start = form.inductionStartDate || null;
-            const end = form.inductionEndDate || null;
-            if ((start && !end) || (!start && end)) {
-              toast.error('Set both induction start and end dates, or clear both');
-              return;
-            }
-            if (start && end && start > end) {
-              toast.error('Induction start date must be on or before the end date');
-              return;
-            }
-            await api('/api/admin/settings', {
-              method: 'PUT',
-              body: JSON.stringify({
-                ...form,
-                campusLatitude,
-                campusLongitude,
-                registrationPolicyLabel: form.registrationPolicyLabel.trim(),
-                registrationPolicySourceUrl: policyUrl || null,
-                inductionStartDate: start,
-                inductionEndDate: end,
-              }),
-            });
-            await qc.invalidateQueries({ queryKey: ['settings'] });
-            await qc.invalidateQueries({ queryKey: ['program-window'] });
-            toast.success('Settings saved');
-          } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : 'Save failed');
-          } finally {
-            setSaving(false);
-          }
-        }}
-      >
-        {saving ? <Spinner data-icon="inline-start" /> : null}
-        Save
-      </Button>
+      {dirty ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="pointer-events-auto flex w-full max-w-lg items-center justify-between gap-3 rounded-xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur supports-backdrop-filter:bg-background/80">
+            <p className="text-sm text-muted-foreground">Unsaved changes</p>
+            <Button size="lg" disabled={saving} onClick={() => void saveSettings()}>
+              {saving ? <Spinner data-icon="inline-start" /> : null}
+              Save changes
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <ConfirmDialog
         open={signOutAllOpen}
         onOpenChange={(open) => {
@@ -705,7 +733,12 @@ export function SettingsPage() {
             setSignOutPassword('');
             setFreezeLogins(false);
             if (freezeLogins) {
-              set('nonAdminLoginsFrozen', true);
+              setForm((prev) => {
+                if (!prev) return prev;
+                const next = { ...prev, nonAdminLoginsFrozen: true };
+                setSavedSnapshot(JSON.stringify(next));
+                return next;
+              });
               await qc.invalidateQueries({ queryKey: ['settings'] });
             }
           } catch (err) {

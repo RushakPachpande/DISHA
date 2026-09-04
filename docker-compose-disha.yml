@@ -1,7 +1,10 @@
-# DISHA multi-college local Postgres — separate from induction DB (docker-compose.yml on 5433).
-# Host port 5435 (5434 = screenshots DB; induction keeps 5433; LevelUP keeps 5432).
+# DISHA multi-college SANDBOX Postgres — experiment / transition only. Never production.
+# Legacy PGDM (docker-compose.yml on 5433 / induction) is the rollback + live-safe DB — leave it alone.
+# Host port 5435 (induction keeps 5433; LevelUP keeps 5432).
 #
 # Isolated compose project name so `docker compose up` here never touches induction-postgres.
+# Refresh from PGDM (read-only dump): npm run db:disha:import-legacy
+# Reset THIS stack only: npm run db:disha:reset  (never docker compose down -v on legacy).
 
 name: disha-induction
 

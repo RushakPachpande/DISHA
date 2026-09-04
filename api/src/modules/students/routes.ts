@@ -112,7 +112,7 @@ async function scopedStudentListWhere(req: AuthedRequest) {
     if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
     return { ...base, groupId: actor.groupId, isGhost: false };
   }
-  if (actor.role === 'admin' || actor.role === 'chairman') {
+  if (actor.role === 'admin' || actor.role === 'super_admin' || actor.role === 'chairman') {
     const scope = (req as ScopedRequest).programScope;
     if (scope) return { ...base, ...studentWhere(scope) };
   }

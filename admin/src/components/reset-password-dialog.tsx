@@ -91,8 +91,8 @@ export function ResetPasswordDialog({
               {errors.confirmPassword ? (
                 <p className="text-sm text-destructive">{errors.confirmPassword}</p>
               ) : null}
+              <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             </div>
-            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={mustChangePassword}

@@ -65,6 +65,10 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
     if (session.adminUserId !== admin.id) {
       throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
     }
+    // Prefer live DB role so promotions (e.g. to super_admin) apply without forced re-login.
+    req.auth = { ...payload, role: admin.role as JwtRole };
+    await touchSessionActivity(session);
+    return;
   }
 
   await touchSessionActivity(session);

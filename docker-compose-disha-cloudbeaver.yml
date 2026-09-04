@@ -1,4 +1,5 @@
-# CloudBeaver UI for disha-induction-postgres (multi-file Compose).
+# CloudBeaver UI for DISHA multi-college SANDBOX (disha-induction-postgres).
+# Inspect experiment data only — legacy induction CloudBeaver stays on 8978.
 #
 # Apply (DISHA Postgres + CloudBeaver):
 #   docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d
@@ -15,7 +16,6 @@
 #
 #   CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979
 #
-# Legacy induction CloudBeaver stays on port 8978 (docker-compose-cloudbeaver.yml).
 # Host 127.0.0.1:8979 is loopback-only; the API proxies /cloudbeaver to it.
 
 name: disha-induction

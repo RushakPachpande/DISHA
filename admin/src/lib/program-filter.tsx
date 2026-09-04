@@ -39,6 +39,7 @@ type ProgramFilterState = {
   draftCollegeIds: string[];
   draftCourseIds: string[];
   pending: boolean;
+  filterTransitioning: boolean;
   filterLabel: string;
 };
 
@@ -341,7 +342,8 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
       clearFilter,
       draftCollegeIds,
       draftCourseIds,
-      pending: pending || filterTransitioning,
+      pending,
+      filterTransitioning,
       filterLabel: filterLabelFrom(colleges, filter),
     }),
     [
@@ -395,7 +397,7 @@ function MultiSelectPopover({
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 w-full min-w-40 justify-between font-normal sm:w-48"
+            className="h-9 w-full min-w-0 justify-between font-normal"
           >
             <span className="truncate">{summary}</span>
             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
@@ -419,6 +421,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
     applyFilter,
     clearFilter,
     pending,
+    filterTransitioning,
     filterLabel,
     filter,
   } = useProgramFilter();
@@ -458,6 +461,14 @@ export function ProgramFilterBar({ className }: { className?: string }) {
         <Filter className="size-3.5" />
         Program filter
       </div>
+      {filter && filterLabel ? (
+        <Badge
+          variant="outline"
+          className="w-fit max-w-full truncate border-brand-green/25 bg-brand-green/5 px-2.5 py-1 text-sm font-medium text-foreground"
+        >
+          {filterLabel}
+        </Badge>
+      ) : null}
       <MultiSelectPopover label="College" summary={collegeSummary}>
         {collegesList.map((college) => {
           const checked = draftCollegeIds.includes(college.id);
@@ -466,7 +477,11 @@ export function ProgramFilterBar({ className }: { className?: string }) {
               key={college.id}
               className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
             >
-              <Checkbox checked={checked} onCheckedChange={() => toggleCollege(college.id)} />
+              <Checkbox
+                checked={checked}
+                onCheckedChange={() => toggleCollege(college.id)}
+                disabled={filterTransitioning}
+              />
               <span className="truncate">{college.name}</span>
             </label>
           );
@@ -486,7 +501,11 @@ export function ProgramFilterBar({ className }: { className?: string }) {
                 key={key}
                 className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
               >
-                <Checkbox checked={checked} onCheckedChange={() => toggleCourseName(name)} />
+                <Checkbox
+                  checked={checked}
+                  onCheckedChange={() => toggleCourseName(name)}
+                  disabled={filterTransitioning}
+                />
                 <span className="truncate">{name}</span>
               </label>
             );
@@ -494,17 +513,26 @@ export function ProgramFilterBar({ className }: { className?: string }) {
         )}
       </MultiSelectPopover>
       {pending ? (
-        <Button type="button" size="sm" className="h-9 shrink-0" onClick={() => void applyFilter()}>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 shrink-0"
+          disabled={filterTransitioning}
+          onClick={() => void applyFilter()}
+        >
           <Check className="size-4" />
           Apply
         </Button>
-      ) : filterLabel ? (
-        <Badge variant="secondary" className="max-w-full truncate font-normal sm:mb-0.5">
-          {filterLabel}
-        </Badge>
       ) : null}
-      {filter && !pending ? (
-        <Button type="button" size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => void clearFilter()}>
+      {filter ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-9 shrink-0"
+          disabled={filterTransitioning}
+          onClick={() => void clearFilter()}
+        >
           Reset
         </Button>
       ) : null}

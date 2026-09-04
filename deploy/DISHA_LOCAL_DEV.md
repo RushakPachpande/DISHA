@@ -1,11 +1,13 @@
 # DISHA Local Development (separate database)
 
+**Safety:** legacy = rollback / production-safe DB; DISHA = multi-college experiment only. Refresh DISHA from PGDM with `npm run db:disha:import-legacy` (read-only dump from `induction` → wipe/load `disha_induction`). Never `docker compose down -v` on the legacy project.
+
 Run the multi-college DISHA stack against a **dedicated Postgres** without touching the original induction database (`docker-compose.yml` on port **5433**).
 
 | Stack | Compose | Host port | Database | CloudBeaver |
 |-------|---------|-----------|----------|-------------|
 | PGDM induction (legacy) | `docker-compose.yml` | 5433 | `induction` | 8978 |
-| DISHA multi-college | `docker-compose-disha.yml` | **5435** | `disha_induction` | **8979** |
+| DISHA multi-college sandbox | `docker-compose-disha.yml` | **5435** | `disha_induction` | **8979** |
 
 Only **one API** can use port **3001** at a time. Both Docker stacks may run together.
 

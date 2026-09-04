@@ -114,9 +114,9 @@ export function ProfilePage() {
                     aria-invalid={!!errors.confirmPassword}
                   />
                   {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
+                  <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
                 </Field>
               </FieldGroup>
-              <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
               <Button type="submit" disabled={saving}>
                 {saving ? <Spinner /> : null}
                 {saving ? 'Updating password…' : 'Update password'}

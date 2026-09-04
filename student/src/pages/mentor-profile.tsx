@@ -70,9 +70,9 @@ export function MentorProfilePage() {
             <Field>
               <FieldLabel>Confirm new password</FieldLabel>
               <PasswordInput value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+              <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
             </Field>
           </FieldGroup>
-          <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
           <Button onClick={() => void onChangePassword()} disabled={busy}>
             {busy ? 'Saving…' : 'Update password'}
           </Button>
