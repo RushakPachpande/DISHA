@@ -33,6 +33,7 @@ export default defineConfig(({ command }) => ({
     proxy: {
       '/api': apiProxy,
       '/media': apiProxy,
+      '/socket.io': { ...apiProxy, ws: true },
     },
   },
 }));

@@ -7,6 +7,11 @@ import { hashToken } from './auth-sessions.js';
 import { combineIstDateTime, istDateOnly, istDayBounds, istDateTime, istDisplayDate, istHm, istYmd } from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
 import { realPresentAttendanceWhere, realStudentWhere } from './real-student.js';
+import {
+  emitAttendanceMarked,
+  emitAttendanceQrRotated,
+  emitAttendanceSessionChanged,
+} from '../socket/emitter.js';
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
 export type StudentAttendanceStatus = 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
@@ -159,6 +164,16 @@ async function replaceSessionQrToken(session: { id: string; endsAt: Date }, admi
   await prisma.attendanceQrToken.create({
     data: { sessionId: session.id, tokenHash, issuedByAdminId: adminId },
   });
+  emitAttendanceSessionChanged({
+    sessionId: updated.id,
+    active: updated.active,
+    courseId: updated.courseId,
+  });
+  emitAttendanceQrRotated({
+    sessionId: updated.id,
+    qrGeneration: updated.qrGeneration,
+    courseId: updated.courseId,
+  });
   return { session: updated, token };
 }
 
@@ -172,6 +187,11 @@ async function addSessionQrToken(session: { id: string; endsAt: Date }, adminId:
     where: { id: session.id },
     data: { active: true, qrExpiresAt: session.endsAt },
     include: liveSessionInclude,
+  });
+  emitAttendanceSessionChanged({
+    sessionId: updated.id,
+    active: updated.active,
+    courseId: updated.courseId,
   });
   return { session: updated, token };
 }
@@ -213,11 +233,17 @@ export async function activateCheckInSession(sessionId: string) {
   }
   await makeSoleActiveSession(session.id, session.courseId);
   await prisma.attendanceQrToken.deleteMany({ where: { sessionId: session.id } });
-  return prisma.attendanceSession.update({
+  const updated = await prisma.attendanceSession.update({
     where: { id: session.id },
     data: { active: true, qrExpiresAt: session.endsAt },
     include: liveSessionInclude,
   });
+  emitAttendanceSessionChanged({
+    sessionId: updated.id,
+    active: updated.active,
+    courseId: updated.courseId,
+  });
+  return updated;
 }
 
 export async function applySessionMarkModeChange(
@@ -240,11 +266,17 @@ export async function applySessionMarkModeChange(
 
 export async function deactivateAttendanceSession(sessionId: string) {
   await prisma.attendanceQrToken.deleteMany({ where: { sessionId } });
-  return prisma.attendanceSession.update({
+  const updated = await prisma.attendanceSession.update({
     where: { id: sessionId },
     data: { active: false },
     include: liveSessionInclude,
   });
+  emitAttendanceSessionChanged({
+    sessionId: updated.id,
+    active: updated.active,
+    courseId: updated.courseId,
+  });
+  return updated;
 }
 
 export function pickLiveOrLatestSession<T extends { active: boolean; startsAt: Date; endsAt: Date }>(
@@ -707,6 +739,17 @@ export async function validateAndMark(
       source: 'qr',
     },
   });
+  const presentCount = await prisma.attendanceRecord.count({
+    where: { sessionId: session.id, ...realPresentAttendanceWhere },
+  });
+  emitAttendanceMarked({
+    sessionId: session.id,
+    studentId,
+    status: 'present',
+    source: 'qr',
+    presentCount,
+    courseId: session.courseId,
+  });
   return {
     record,
     message: "Attendance marked successfully for today's session.",
@@ -802,6 +845,17 @@ export async function validateAndCheckIn(
       source: 'check_in',
     },
   });
+  const presentCount = await prisma.attendanceRecord.count({
+    where: { sessionId: session.id, ...realPresentAttendanceWhere },
+  });
+  emitAttendanceMarked({
+    sessionId: session.id,
+    studentId,
+    status: 'present',
+    source: 'check_in',
+    presentCount,
+    courseId: session.courseId,
+  });
   return {
     record,
     message: "Attendance marked successfully for today's session.",
@@ -883,9 +937,18 @@ export async function adminMarkAttendance(input: {
     },
   });
 
+  const roster = await attendanceAdminStatus(input.sessionId, { roster: true });
+  emitAttendanceMarked({
+    sessionId: input.sessionId,
+    studentId: input.studentId,
+    status: input.status,
+    source: 'admin',
+    presentCount: roster.session.presentCount,
+    courseId: session.courseId,
+  });
   return {
     previous: existing ? { status: existing.status, source: existing.source } : null,
-    roster: await attendanceAdminStatus(input.sessionId, { roster: true }),
+    roster,
   };
 }
 

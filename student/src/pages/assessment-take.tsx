@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -11,6 +11,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
+import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
 type Question = {
   id: string;
@@ -54,10 +55,24 @@ export function AssessmentTakePage() {
       api<{ attempt: Attempt }>(`/api/assessments/attempts/${attemptId}`, {
         skipGlobalLoading: true,
       }),
-    refetchInterval: 30_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 30_000),
   });
   const attempt = q.data?.attempt;
   const refetch = q.refetch;
+
+  useSocketEvent(
+    'attempt:finalized',
+    useCallback(
+      (payload) => {
+        if (payload.attemptId === attemptId) {
+          toast.message('Assessment finalized');
+          void refetch();
+        }
+      },
+      [attemptId, refetch],
+    ),
+    Boolean(attemptId),
+  );
 
   useEffect(() => {
     if (!attempt?.serverNow) return;

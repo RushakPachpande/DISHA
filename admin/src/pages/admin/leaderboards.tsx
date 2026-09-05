@@ -25,6 +25,7 @@ import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { cn } from '@/lib/utils';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { sortRecords } from '@/lib/sort-records';
+import { isSocketConnected } from '@/lib/socket';
 
 type Kind = 'individual' | 'group';
 type Period = 'daily' | 'overall';
@@ -648,14 +649,14 @@ export function LeaderboardsPage() {
     queryKey: ['admin-lb', 'daily', kind, selectedQuizId, filterKey],
     queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`, { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
-    refetchInterval: 15_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 15_000),
     enabled: filterReady,
   });
   const overall = useQuery({
     queryKey: ['admin-lb', 'overall', kind, filterKey],
     queryFn: () => api<Board>(overallPath, { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
-    refetchInterval: 15_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 15_000),
     enabled: filterReady,
   });
 

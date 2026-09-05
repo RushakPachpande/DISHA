@@ -18,6 +18,7 @@ import {
 import type { LeaderboardDisplayKind, LeaderboardDisplayPeriod } from '@/lib/leaderboard-display-window';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import { isSocketConnected } from '@/lib/socket';
 
 type IndividualRow = {
   studentId: string;
@@ -135,7 +136,7 @@ export function LeaderboardDisplayPage() {
     queryKey: ['admin-lb-display', kind, period, quizId],
     queryFn: () => api<Board>(boardPath(kind, period, quizId), { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
-    refetchInterval: 15_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 15_000),
   });
 
   const board = boardQuery.data;

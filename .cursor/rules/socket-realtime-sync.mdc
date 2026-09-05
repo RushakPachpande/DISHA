@@ -1,0 +1,62 @@
+---
+description: Keep Socket.IO realtime sync for all API mutations and client data views in induction apps
+globs: api/**/*,student/**/*,admin/**/*
+alwaysApply: true
+---
+
+# Socket.IO Realtime Sync (Required)
+
+Induction apps use **Socket.IO** for live updates. HTTP remains the source of truth for mutations; sockets push **invalidation / domain events** so clients refetch. Do not reintroduce polling-only designs for shared live data.
+
+## Architecture (do not reinvent)
+
+| Layer | Path | Role |
+|-------|------|------|
+| Server bootstrap | `api/src/socket/index.ts` | Attach to HTTP server; Redis adapter when `REDIS_URL` set |
+| Auth / rooms | `api/src/socket/auth.ts`, `rooms.ts` | JWT handshake; `user:`, `course:`, `admin:course:`, `session:` |
+| Emit API | `api/src/socket/emitter.ts` | Prefer helpers (`emitAttendanceMarked`, `emitQuizChanged`, `emitInvalidate`, …) |
+| Event types | `api/src/socket/types.ts` | Extend here when adding events |
+| Student client | `student/src/lib/socket.ts`, `socket-invalidation.ts`, `components/socket-provider.tsx` | Connect when authed; map tags → React Query keys |
+| Admin client | `admin/src/lib/socket.ts`, `socket-invalidation.ts`, `components/socket-provider.tsx` | Same; program filter rooms via `SocketProgramFilterSync` |
+
+Path is always `/socket.io`. Nginx must proxy it with WebSocket upgrade (`deploy/nginx/api.pgdm.http2.conf.example`).
+
+## When adding or changing a feature
+
+### API (after a successful write)
+
+1. Emit from the **lib/helper that owns the write** (or the route right after the write succeeds).
+2. Use existing emitter helpers; add a typed event in `types.ts` + helper in `emitter.ts` if none fits.
+3. Target the right rooms: affected `user:`, `course:` / `admin:course:`, and `session:` for attendance live views.
+4. Always include a useful `invalidate` tag set (e.g. `attendance`, `quizzes`, `leaderboards`, `dashboard`) so clients stay correct even without a dedicated UI listener.
+5. Never trust the client to “already know” — emit after DB success only. Failures must not emit.
+
+```ts
+// ❌ BAD — mutate DB, no emit; clients stay stale until refresh/poll
+await prisma.quiz.update(...)
+
+// ✅ GOOD
+await prisma.quiz.update(...)
+emitQuizChanged({ quizId, courseId, status })
+```
+
+### Student / Admin UI
+
+1. Keep `SocketProvider` under `AuthProvider`; connect only when authenticated.
+2. Map new invalidate tags in `socket-invalidation.ts` to real React Query key prefixes.
+3. For high-signal UX (attendance, live QR, attempts), add `useSocketEvent` handlers; still invalidate queries rather than inventing parallel client state.
+4. Polling is a **fallback only** when the socket is disconnected (longer interval when `isSocketConnected()`). Do not add new aggressive `refetchInterval` as the primary sync path.
+5. Duplicate helpers in each app — no shared package (`standalone-apps-server-authority`).
+
+## Checklist for PRs / edits
+
+- [ ] Every new/changed mutation that affects list or detail UI emits (or reuses) a socket event / `invalidate`
+- [ ] New event names typed in `api/src/socket/types.ts` and handled or invalidated on clients
+- [ ] Query keys included in `socket-invalidation.ts` tag maps
+- [ ] No new cross-app socket imports; admin program filter still uses `subscribe:filter`
+- [ ] Nginx / deploy notes if transport or path changes (`deploy/CHANGES.md`)
+
+## Out of scope
+
+- Socket auth does not replace REST auth — mutations stay on HTTP.
+- Do not broadcast secrets, full PII dumps, or raw QR tokens over sockets; send ids + small status payloads and let clients refetch.

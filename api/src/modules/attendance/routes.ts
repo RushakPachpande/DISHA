@@ -40,6 +40,7 @@ import {
   studentWhere,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
+import { emitAttendanceSessionChanged, emitInvalidate } from '../../socket/emitter.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
@@ -161,6 +162,11 @@ attendanceRouter.post('/admin', requireAuth, requireAdmin, requireProgramScope()
         radiusMeters: body.radiusMeters ?? settings.geofenceRadiusMeters,
       },
     });
+    emitAttendanceSessionChanged({
+      sessionId: session.id,
+      active: session.active,
+      courseId: session.courseId,
+    });
     res.status(201).json({ session: serializeAdminSession(session, 0) });
   } catch (err) {
     next(err);
@@ -199,6 +205,11 @@ attendanceRouter.patch('/admin/:id', requireAuth, requireAdmin, requireProgramSc
         ...(deactivateOffDay ? { active: false } : {}),
       },
       include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+    });
+    emitAttendanceSessionChanged({
+      sessionId: updated.id,
+      active: updated.active,
+      courseId: updated.courseId,
     });
     res.json({ session: serializeAdminSession(updated) });
   } catch (err) {
@@ -303,6 +314,15 @@ attendanceRouter.delete(
         },
       });
       await prisma.attendanceSession.delete({ where: { id: session.id } });
+      emitAttendanceSessionChanged({
+        sessionId: session.id,
+        active: false,
+        courseId: session.courseId,
+      });
+      emitInvalidate(
+        { courseId: session.courseId },
+        { tags: ['attendance', 'dashboard'], courseId: session.courseId ?? undefined, ids: [session.id] },
+      );
       res.json({ ok: true, deletedPresentCount: session._count.records });
     } catch (err) {
       next(err);

@@ -4,6 +4,7 @@ import { resolveAdminAppUrl, resolveStudentAppUrl } from './lib/app-url.js';
 import { isGlobalCorsEnabled, staticCorsOrigins } from './lib/cors-origin.js';
 import { startAttemptSweeper } from './lib/attempt-sweeper.js';
 import { getCloudBeaverUpgradeHandler } from './modules/cloudbeaver/proxy.js';
+import { attachSocketServer } from './socket/index.js';
 
 const app = await createApp();
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -23,6 +24,8 @@ const server = app.listen(env.PORT, env.HOST, () => {
   }
   startAttemptSweeper();
 });
+
+await attachSocketServer(server);
 
 const cloudBeaverUpgrade = getCloudBeaverUpgradeHandler();
 if (cloudBeaverUpgrade) {

@@ -33,6 +33,7 @@ import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { downloadReportExport } from '@/lib/reports-export';
 import { formatDisplayDate } from '@/lib/format-datetime';
+import { isSocketConnected } from '@/lib/socket';
 
 type MetricTrend = {
   value: number | null;
@@ -107,7 +108,7 @@ export function AdminDashboardPage() {
     queryFn: () =>
       api<Dash>(dashQuery(timeline.from, timeline.to, groupId), { skipGlobalLoading: true }),
     enabled: reportsReady,
-    refetchInterval: reportsReady ? 30_000 : false,
+    refetchInterval: reportsReady ? () => (isSocketConnected() ? 60_000 : 30_000) : false,
   });
 
   const d = q.data;

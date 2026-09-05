@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
 type Question = {
   id: string;
@@ -60,10 +61,24 @@ export function QuizTakePage() {
     queryKey: ['attempt', attemptId],
     queryFn: () =>
       api<{ attempt: Attempt }>(`/api/attempts/${attemptId}`, { skipGlobalLoading: true }),
-    refetchInterval: 30_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 30_000),
   });
   const attempt = q.data?.attempt;
   const refetch = q.refetch;
+
+  useSocketEvent(
+    'attempt:finalized',
+    useCallback(
+      (payload) => {
+        if (payload.attemptId === attemptId) {
+          toast.message('Attempt finalized');
+          void refetch();
+        }
+      },
+      [attemptId, refetch],
+    ),
+    Boolean(attemptId),
+  );
 
   useEffect(() => {
     if (!attempt?.serverNow) return;

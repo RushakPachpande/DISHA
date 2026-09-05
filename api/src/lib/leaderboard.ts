@@ -7,6 +7,7 @@ import {
 } from './activity-caps.js';
 import { computeLiveScore } from './attempt-lifecycle.js';
 import { istYmd, ymdDayBounds } from './ist-date.js';
+import { emitLeaderboardUpdated } from '../socket/emitter.js';
 import {
   assignRanks,
   overallAsOfEndOfDay,
@@ -325,8 +326,12 @@ const overallIndividualCaches = new Map<
 >();
 
 export function invalidateOverallIndividualCache(courseId?: string) {
-  if (courseId) overallIndividualCaches.delete(courseId);
-  else overallIndividualCaches.clear();
+  if (courseId) {
+    overallIndividualCaches.delete(courseId);
+    emitLeaderboardUpdated({ courseId, period: 'overall', kind: 'individual' });
+  } else {
+    overallIndividualCaches.clear();
+  }
 }
 
 export async function overallBoardsToday(courseId: string, groupId?: string) {

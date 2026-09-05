@@ -133,6 +133,10 @@ export function bindAccessToken(getter: AccessTokenGetter, setter: AccessTokenSe
   setAccessToken = setter;
 }
 
+export function readAccessToken() {
+  return getAccessToken();
+}
+
 function decodeJwtPayload(token: string): { exp?: number; typ?: string } | null {
   try {
     const segment = token.split('.')[1];

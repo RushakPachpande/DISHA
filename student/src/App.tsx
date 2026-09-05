@@ -11,6 +11,7 @@ import { GlobalLoadingOverlay } from '@/components/global-loading-overlay';
 import { StudentShell } from '@/components/student-shell';
 import { MentorShell } from '@/components/mentor-shell';
 import { WebViewGate } from '@/components/webview-roadblock';
+import { SocketProvider } from '@/components/socket-provider';
 
 const LoginPage = lazy(() => import('@/pages/login').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() =>
@@ -83,6 +84,7 @@ export default function App() {
       <ThemeProvider>
         <WebViewGate>
           <AuthProvider>
+            <SocketProvider>
             <BrowserRouter>
           <Suspense fallback={<Fallback />}>
             <Routes>
@@ -215,6 +217,7 @@ export default function App() {
         </BrowserRouter>
             <GlobalLoadingOverlay />
             <Toaster position="top-center" />
+            </SocketProvider>
           </AuthProvider>
         </WebViewGate>
       </ThemeProvider>

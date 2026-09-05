@@ -55,6 +55,7 @@ import {
   ProgramScopeProvider,
 } from '@/lib/program-scope';
 import { ProgramFilterProvider, ProgramFilterBar } from '@/lib/program-filter';
+import { SocketProgramFilterSync } from '@/components/socket-program-filter-sync';
 import { ScopeTransitionOverlay } from '@/components/scope-transition-overlay';
 type NavItem = {
   to: string;
@@ -241,6 +242,7 @@ export function AdminLayout() {
   return (
     <ProgramScopeProvider>
       <ProgramFilterProvider>
+        <SocketProgramFilterSync />
         <SidebarProvider>
           <Sidebar className="border-r">
             <SidebarHeader className="border-b-[3px] border-b-brand-green p-4">

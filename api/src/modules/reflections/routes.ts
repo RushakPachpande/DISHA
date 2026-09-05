@@ -29,6 +29,7 @@ import {
   writeReflectionPointsSample,
 } from '../../lib/reflection-points-import.js';
 import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import { emitReflectionGraded } from '../../socket/emitter.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -389,6 +390,18 @@ reflectionsRouter.patch(
           reviewedAt: new Date(),
         },
       });
+      const submission = await prisma.reflectionSubmission.findUnique({
+        where: { id: answer.submissionId },
+        select: { studentId: true, reflection: { select: { courseId: true } } },
+      });
+      if (submission) {
+        emitReflectionGraded({
+          submissionId: answer.submissionId,
+          studentId: submission.studentId,
+          courseId: submission.reflection.courseId,
+          status: body.decision,
+        });
+      }
       res.json({ answer: updated });
     } catch (err) {
       next(err);

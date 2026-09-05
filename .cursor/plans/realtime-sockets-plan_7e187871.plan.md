@@ -4,34 +4,34 @@ overview: Add Socket.IO with Redis adapter for real-time updates across student,
 todos:
   - id: deps
     content: Install socket.io, @socket.io/redis-adapter, and socket.io-client; run audit and builds
-    status: pending
+    status: completed
   - id: server-bootstrap
     content: Create api/src/socket/index.ts and attach it to the HTTP server in api/src/index.ts
-    status: pending
+    status: completed
   - id: server-auth-rooms
     content: Implement socket handshake auth (api/src/socket/auth.ts) and room helpers (api/src/socket/rooms.ts)
-    status: pending
+    status: completed
   - id: server-emitter
     content: Build typed event emitter API (api/src/socket/emitter.ts)
-    status: pending
+    status: completed
   - id: emit-points
     content: Emit events from attendance, attempt-lifecycle, quizzes, reflections, assessments, daily-score-engine, and auth routes
-    status: pending
+    status: completed
   - id: client-lib
     content: Create socket client singletons and providers in student/ and admin/
-    status: pending
+    status: completed
   - id: cache-invalidation
     content: Wire React Query cache invalidation and event-to-query-key mapping on both clients
-    status: pending
+    status: completed
   - id: ui-updates
     content: Add targeted live listeners to attendance, leaderboard, quiz, and dashboard pages
-    status: pending
+    status: completed
   - id: proxy-config
     content: Add /socket.io proxy to Vite configs and update env example comments
-    status: pending
+    status: completed
   - id: deploy-docs
     content: Append deploy/CHANGES.md entry with nginx WebSocket block and SWA proxy note
-    status: pending
+    status: completed
 isProject: false
 ---
 

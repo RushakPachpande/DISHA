@@ -3,6 +3,7 @@ import { shuffle } from './shuffle.js';
 import { scoreMcq } from './scoring.js';
 import { AppError } from './errors.js';
 import { scheduleDailyScoreRefresh } from './daily-score-engine.js';
+import { emitAttemptFinalized } from '../socket/emitter.js';
 
 export function isTimeExpired(attempt: { deadlineAt: Date }) {
   return attempt.deadlineAt.getTime() <= Date.now();
@@ -63,6 +64,12 @@ export async function finalizeAttempt(attemptId: string, autoSubmitted: boolean)
     },
   });
   scheduleDailyScoreRefresh(attempt.quiz.scheduledDate, attempt.quiz.courseId!);
+  emitAttemptFinalized({
+    attemptId: updated.id,
+    quizId: attempt.quizId,
+    studentId: attempt.studentId,
+    courseId: attempt.quiz.courseId,
+  });
   return updated;
 }
 

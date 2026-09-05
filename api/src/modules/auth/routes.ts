@@ -28,6 +28,7 @@ import { resolveProgramScopePair, resolveStudentProgramScope } from '../../lib/p
 import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
+import { emitSessionKick } from '../../socket/emitter.js';
 
 const registerSchema = z
   .object({
@@ -500,6 +501,7 @@ authRouter.post('/logout', requireAuth, async (req: AuthedRequest, res, next) =>
         where: { id: req.auth.sid, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      emitSessionKick(req.auth.sub, { reason: 'logout', sessionId: req.auth.sid });
     }
     clearRefreshCookie(res, audience);
     res.json({ ok: true });
@@ -540,6 +542,7 @@ authRouter.post(
           include: studentPublicInclude,
         });
         await revokeStudentSessions(student.id);
+        emitSessionKick(student.id, { reason: 'password_changed' });
         const { session, rawRefresh } = await createAuthSession({
           studentId: updated.id,
           ipAddress: req.ip,
@@ -581,6 +584,7 @@ authRouter.post(
         },
       });
       await revokeAdminSessions(admin.id);
+      emitSessionKick(admin.id, { reason: 'password_changed' });
       const audience: RefreshAudience = role === 'mentor' ? 'student' : 'admin';
       const created = await createAuthSession({
         adminUserId: updated.id,

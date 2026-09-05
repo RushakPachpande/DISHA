@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ActivityType, type Prisma } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
+import { emitLeaderboardUpdated } from '../socket/emitter.js';
 
 /** Large cohorts (legacy import) can exceed Prisma's default 5s interactive tx limit. */
 const DAILY_SCORE_TX = { maxWait: 30_000, timeout: 60_000 } as const;
@@ -577,9 +578,13 @@ export function scheduleDailyScoreRefresh(ymd: string | Date | null | undefined,
         ? ymdFromDate(ymd)
         : null;
   if (!key) return;
-  void upsertDailyScoresForDate(key, courseId).catch((err) => {
-    console.error('daily score refresh failed', key, err);
-  });
+  void upsertDailyScoresForDate(key, courseId)
+    .then(() => {
+      emitLeaderboardUpdated({ courseId, date: key });
+    })
+    .catch((err) => {
+      console.error('daily score refresh failed', key, err);
+    });
 }
 
 export async function listReportableYmds(untilYmd: string, courseId: string) {

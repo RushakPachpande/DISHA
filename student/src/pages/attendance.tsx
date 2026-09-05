@@ -24,6 +24,7 @@ import {
   type HardwareProbe,
 } from '@/lib/attendance-permissions';
 import { formatDisplayTime } from '@/lib/format-datetime';
+import { useSocketEvent, type AttendanceMarkedPayload } from '@/lib/socket';
 
 type AttendanceContext = {
   status: 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
@@ -155,6 +156,33 @@ export function AttendancePage() {
   useEffect(() => {
     void loadContext();
   }, [loadContext]);
+
+  useSocketEvent(
+    'attendance:session:changed',
+    useCallback(() => {
+      void loadContext();
+    }, [loadContext]),
+  );
+
+  useSocketEvent(
+    'attendance:marked',
+    useCallback(
+      (payload: AttendanceMarkedPayload) => {
+        if (payload.studentId === user?.id) {
+          toast.success('Attendance marked successfully.');
+          void loadContext();
+        }
+      },
+      [loadContext, user?.id],
+    ),
+  );
+
+  useSocketEvent(
+    'invalidate',
+    useCallback((payload) => {
+      if (payload.tags.includes('attendance')) void loadContext();
+    }, [loadContext]),
+  );
 
   const applyProbe = useCallback((result: HardwareProbe) => {
     setProbe(result);

@@ -14,13 +14,22 @@ import {
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
 import { getProgramScopeSnapshot, useProgramScope } from '@/lib/program-scope';
+import { isSocketConnected } from '@/lib/socket';
+import { useSocket } from '@/components/socket-provider';
 
 export function AttendanceQrDisplayPage() {
   const { id } = useParams();
   const stored = useStoredAttendanceQr();
   const { scopeReady } = useProgramScope();
+  const { subscribeSession, unsubscribeSession } = useSocket();
   const [qrScale, setQrScale] = useState(1);
   const match = stored?.sessionId === id ? stored : null;
+
+  useEffect(() => {
+    if (!id) return;
+    subscribeSession(id);
+    return () => unsubscribeSession(id);
+  }, [id, subscribeSession, unsubscribeSession]);
 
   const q = useQuery({
     queryKey: ['att-status', id, stored?.collegeId, stored?.courseId],
@@ -30,7 +39,8 @@ export function AttendanceQrDisplayPage() {
       }),
     enabled: Boolean(id) && scopeReady,
     staleTime: 0,
-    refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.session.active ? (isSocketConnected() ? 15_000 : 2_000) : false,
     refetchIntervalInBackground: true,
   });
 

@@ -34,6 +34,7 @@ import {
   questionsMediaDir,
   resolveQuestionImage,
 } from '../../lib/question-media.js';
+import { emitQuizChanged } from '../../socket/emitter.js';
 
 ensureQuestionsMediaDir();
 
@@ -419,6 +420,7 @@ quizzesRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), valida
         status: body.status ?? 'draft',
       },
     });
+    emitQuizChanged({ quizId: quiz.id, courseId: quiz.courseId, status: quiz.status });
     res.status(201).json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
@@ -674,6 +676,7 @@ quizzesRouter.patch('/:id', requireAuth, requireAdmin, requireProgramScope(), va
       },
     });
     invalidateOverallIndividualCache(scope.courseId);
+    emitQuizChanged({ quizId: quiz.id, courseId: quiz.courseId, status: quiz.status });
     res.json({ quiz: withIstWindow(quiz) });
   } catch (err) {
     next(err);
@@ -717,6 +720,7 @@ quizzesRouter.delete(
         await tx.quiz.delete({ where: { id } });
       });
       invalidateOverallIndividualCache(scope.courseId);
+      emitQuizChanged({ quizId: id, courseId: quiz.courseId, status: quiz.status });
       res.json({ ok: true });
     } catch (err) {
       next(err);

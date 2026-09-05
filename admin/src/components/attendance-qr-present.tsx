@@ -95,7 +95,7 @@ export function AttendanceQrPresentView({
         )}
       </div>
       {announcement ? (
-        <div className="pointer-events-none fixed right-4 bottom-4 z-[60] max-w-sm rounded-2xl border border-brand-green/40 bg-card/95 px-5 py-3 text-right shadow-elevated">
+        <div className="pointer-events-none fixed right-4 bottom-4 z-60 max-w-sm rounded-2xl border border-brand-green/40 bg-card/95 px-5 py-3 text-right shadow-elevated">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Just marked</p>
           <p className="font-display mt-1 text-xl font-bold md:text-2xl">{announcement}</p>
         </div>

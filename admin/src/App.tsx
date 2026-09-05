@@ -8,6 +8,7 @@ import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { SocketProvider } from '@/components/socket-provider';
 // Side-effect: bind localStorage program scope to api() before any display/projector route fetches.
 import { ProgramScopeProvider } from '@/lib/program-scope';
 
@@ -124,6 +125,7 @@ export default function App() {
       <ThemeProvider>
       <TooltipProvider>
       <AuthProvider>
+        <SocketProvider>
         <BrowserRouter>
           <Suspense fallback={<Fallback />}>
             <Routes>
@@ -221,6 +223,7 @@ export default function App() {
         </BrowserRouter>
         <GlobalLoadingOverlay />
         <Toaster position="top-right" style={{ zIndex: 200 }} />
+        </SocketProvider>
       </AuthProvider>
       </TooltipProvider>
       </ThemeProvider>

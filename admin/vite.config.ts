@@ -32,6 +32,7 @@ export default defineConfig({
     proxy: {
       '/api': apiProxy,
       '/media': apiProxy,
+      '/socket.io': { ...apiProxy, ws: true },
     },
   },
 });

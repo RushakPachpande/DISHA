@@ -12,6 +12,7 @@ import {
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { cn } from '@/lib/utils';
+import { isSocketConnected } from '@/lib/socket';
 
 export function LiveAttendanceQrChip({ className }: { className?: string }) {
   const stored = useStoredAttendanceQr();
@@ -23,7 +24,7 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
         skipGlobalLoading: true,
       }),
     enabled: Boolean(sessionId),
-    refetchInterval: 2_000,
+    refetchInterval: () => (isSocketConnected() ? 15_000 : 2_000),
   });
 
   const session = q.data?.session;

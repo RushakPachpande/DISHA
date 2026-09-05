@@ -23,6 +23,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
+import { isSocketConnected } from '@/lib/socket';
 import {
   groupHighlight,
   individualHighlight,
@@ -1020,14 +1021,14 @@ export function LeaderboardPage() {
     queryFn: () => api<Board>(dailyPath, { skipGlobalLoading: true }),
     enabled: todayEnabled,
     retry: (count, err) => !isForbidden(err) && count < 1,
-    refetchInterval: 15_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 15_000),
   });
   const overall = useQuery({
     queryKey: ['lb', 'overall', kind],
     queryFn: () => api<Board>(overallPath, { skipGlobalLoading: true }),
     enabled: overallEnabled,
     retry: (count, err) => !isForbidden(err) && count < 1,
-    refetchInterval: 15_000,
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 15_000),
   });
 
   const overallVisible = overallEnabled && !isForbidden(overall.error);

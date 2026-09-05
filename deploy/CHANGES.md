@@ -1,3 +1,38 @@
+## 2026-09-06 — Add Socket.IO real-time updates
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. In `student/`: `npm ci && npm run build`
+4. In `admin/`: `npm ci && npm run build`
+5. Confirm `REDIS_URL` is set in the API env (used for the Socket.IO Redis adapter; without it the server falls back to in-memory / single-instance only).
+6. Update nginx for Socket.IO (see `deploy/nginx/api.pgdm.http2.conf.example` — new `location /socket.io/` block with WebSocket upgrade headers):
+   ```bash
+   # Preferred: copy the full example over the live site config (review first if you have local edits)
+   sudo cp /var/www/html/PGDM/deploy/nginx/api.pgdm.http2.conf.example /etc/nginx/conf.d/api.pgdm.http2.conf
+
+   # Or: manually insert the /socket.io/ location block from the example into
+   # /etc/nginx/conf.d/api.pgdm.http2.conf (place it before the catch-all location /)
+   ```
+7. Test and reload nginx:
+   ```bash
+   sudo nginx -t
+   sudo systemctl reload nginx
+   ```
+8. Restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+9. Re-serve student and admin static builds (Azure SWA or nginx root)
+10. Smoke-check: open browser DevTools → Network → filter `socket.io` on student or admin; confirm a WebSocket (or polling) connection to `https://api.pgdminduction.nextgeninnov8.com/socket.io/`
+
+### Notes
+- Student/admin production builds set `VITE_API_URL` to the API origin, so Socket.IO connects directly to the API (not via SWA). Ensure CORS allows the SWA origins and nginx exposes `/socket.io/`.
+- If WebSocket is blocked, Socket.IO falls back to long-polling automatically.
+- CloudBeaver’s existing `/cloudbeaver` upgrade handler does not conflict with Socket.IO’s `/socket.io` path.
+- The catch-all `location /` does **not** set `Upgrade` / `Connection` headers; the dedicated `/socket.io/` block is required for reliable WebSockets.
+
+---
+
 ## 2026-09-06 — Fix present-mode realtime updates (program scope on display window)
 
 **Apps affected:** admin
