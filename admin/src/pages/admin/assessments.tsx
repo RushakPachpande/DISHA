@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
@@ -224,57 +223,40 @@ export function AssessmentsPage() {
       {list.isPending ? (
         <Skeleton className="h-48" />
       ) : (
-        <ResponsiveRecordList
-          table={
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead align="start">Name</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead align="start">Window</TableHead>
-                  <TableHead align="end">Questions</TableHead>
-                  <TableHead align="end">Attempts</TableHead>
-                  <TableHead />
+        <div className="overflow-hidden rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead align="start">Name</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead align="start">Window</TableHead>
+                <TableHead align="end">Questions</TableHead>
+                <TableHead align="end">Attempts</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((row) => (
+                <TableRow key={row.id} className="cursor-pointer" onClick={() => navigate(`/admin/assessments/${row.id}`)}>
+                  <TableCell align="start" wrap className="font-medium">
+                    {row.name}
+                  </TableCell>
+                  <TableCell>{statusBadge(row.status)}</TableCell>
+                  <TableCell align="start" className="text-sm text-muted-foreground">
+                    {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {row._count.questions}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {row._count.attempts}
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row) => (
-                  <TableRow key={row.id} className="cursor-pointer" onClick={() => navigate(`/admin/assessments/${row.id}`)}>
-                    <TableCell align="start" wrap className="font-medium">
-                      {row.name}
-                    </TableCell>
-                    <TableCell>{statusBadge(row.status)}</TableCell>
-                    <TableCell align="start" className="text-sm text-muted-foreground">
-                      {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                    </TableCell>
-                    <TableCell align="end" className="tabular-nums">
-                      {row._count.questions}
-                    </TableCell>
-                    <TableCell align="end" className="tabular-nums">
-                      {row._count.attempts}
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          }
-          cards={filtered.map((row) => (
-            <RecordCard key={row.id} onClick={() => navigate(`/admin/assessments/${row.id}`)}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-medium">{row.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatDisplayDateTimeRange(row.startsAt, row.endsAt)}</p>
-                </div>
-                {statusBadge(row.status)}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {row._count.questions} statements · {row._count.attempts} attempts · {Math.round(row.durationSeconds / 60)}m
-              </p>
-              <div onClick={(e) => e.stopPropagation()}>{rowActions(row)}</div>
-            </RecordCard>
-          ))}
-        />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       {filtered.length === 0 && !list.isPending ? (

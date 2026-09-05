@@ -13,7 +13,6 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
@@ -341,107 +340,68 @@ export function ReflectionsPage() {
       </div>
 
       {list.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-28 md:h-64" />
-          <Skeleton className="h-28 md:hidden" />
-        </div>
+        <Skeleton className="h-64" />
       ) : (
-        <ResponsiveRecordList
-          table={
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead
-                      label="Questions"
-                      column="questions"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="end"
-                    />
-                    <SortableHead
-                      label="Responses"
-                      column="responses"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="end"
-                    />
-                    <TableHead>Actions</TableHead>
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst minWidth="min-w-[36rem]">
+            <TableHeader>
+              <TableRow>
+                <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead
+                  label="Questions"
+                  column="questions"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <SortableHead
+                  label="Responses"
+                  column="responses"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-muted-foreground">
+                    {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/admin/reflections/${row.id}`)}
+                  >
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.title}
+                    </TableCell>
+                    <TableCell>{statusBadge(row.status)}</TableCell>
+                    <TableCell align="start" className="text-sm text-muted-foreground">
+                      {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row._count.questions}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row._count.submissions}
+                    </TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-muted-foreground">
-                        {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    rows.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        className="cursor-pointer"
-                        onClick={() => navigate(`/admin/reflections/${row.id}`)}
-                      >
-                        <TableCell align="start" wrap className="font-medium">
-                          {row.title}
-                        </TableCell>
-                        <TableCell>{statusBadge(row.status)}</TableCell>
-                        <TableCell align="start" className="text-sm text-muted-foreground">
-                          {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                        </TableCell>
-                        <TableCell align="end" className="tabular-nums">
-                          {row._count.questions}
-                        </TableCell>
-                        <TableCell align="end" className="tabular-nums">
-                          {row._count.submissions}
-                        </TableCell>
-                        <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          }
-          cards={
-            rows.length === 0 ? (
-              <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
-              </p>
-            ) : (
-              rows.map((row) => (
-                <RecordCard key={row.id} onClick={() => navigate(`/admin/reflections/${row.id}`)}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium leading-snug">{row.title}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                      </p>
-                    </div>
-                    {statusBadge(row.status)}
-                  </div>
-                  <div className="flex gap-4 text-sm">
-                    <span>
-                      <span className="text-muted-foreground">Questions</span>{' '}
-                      <span className="font-medium tabular-nums">{row._count.questions}</span>
-                    </span>
-                    <span>
-                      <span className="text-muted-foreground">Responses</span>{' '}
-                      <span className="font-medium tabular-nums">{row._count.submissions}</span>
-                    </span>
-                  </div>
-                  <div onClick={(e) => e.stopPropagation()}>{rowActions(row)}</div>
-                </RecordCard>
-              ))
-            )
-          }
-        />
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>

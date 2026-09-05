@@ -12,9 +12,8 @@ import {
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -413,119 +412,75 @@ export function AttendancePage() {
             Delete
           </Button>
         </TableSelectBar>
-        <ResponsiveRecordList
-          table={
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10">
-                      <TableSelectCheckbox selection={selection} entityLabel="sessions" />
-                    </TableHead>
-                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((s) => (
-                    <TableRow
-                      key={s.id}
-                      className="cursor-pointer"
-                      onClick={() => navigate(`/admin/attendance/${s.id}`)}
-                    >
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={selection.selectedIds.has(s.id)}
-                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                          aria-label={`Select ${s.name}`}
-                        />
-                      </TableCell>
-                      <TableCell align="start" wrap className="font-medium">
-                        {s.name}
-                      </TableCell>
-                      <TableCell align="start">{formatSessionDate(s.date)}</TableCell>
-                      <TableCell align="start">
-                        {formatDisplayTimeRange(s.startsAt, s.endsAt)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
-                        <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
-                      </TableCell>
-                      <TableCell align="end" className="tabular-nums">
-                        {s.presentCount}
-                      </TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex gap-1">
-                          <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
-                            <Pencil />
-                          </Button>
-                          <SessionExportButton session={s} />
-                          <Button size="sm" asChild>
-                            <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            aria-label={`Delete ${s.name}`}
-                            onClick={() => setDeleteTarget(s)}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          }
-          cards={
-            <>
-              <TableSelectPageLabel selection={selection} entityLabel="sessions" />
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst={2} minWidth="min-w-[40rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <TableSelectCheckbox selection={selection} entityLabel="sessions" />
+                </TableHead>
+                <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((s) => (
-            <RecordCard key={s.id} onClick={() => navigate(`/admin/attendance/${s.id}`)}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span onClick={(e) => e.stopPropagation()}>
+                <TableRow
+                  key={s.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/admin/attendance/${s.id}`)}
+                >
+                  <TableCell onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selection.selectedIds.has(s.id)}
                       onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
                       aria-label={`Select ${s.name}`}
                     />
-                  </span>
-                  <p className="font-medium">{s.name}</p>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-1">
-                  <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
-                  <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {formatSessionDate(s.date)} ·{' '}
-                {formatDisplayTimeRange(s.startsAt, s.endsAt)}
-              </p>
-              <p className="text-xs text-muted-foreground">{s.presentCount} present</p>
-              <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                <Button size="sm" asChild>
-                  <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
-                </Button>
-                <SessionExportButton session={s} />
-                <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
-                  <Pencil />
-                </Button>
-                <Button size="icon" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => setDeleteTarget(s)}>
-                  <Trash2 />
-                </Button>
-              </div>
-            </RecordCard>
+                  </TableCell>
+                  <TableCell align="start" wrap className="font-medium">
+                    {s.name}
+                  </TableCell>
+                  <TableCell align="start">{formatSessionDate(s.date)}</TableCell>
+                  <TableCell align="start">
+                    {formatDisplayTimeRange(s.startsAt, s.endsAt)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
+                      <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {s.presentCount}
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <div className="flex gap-1">
+                      <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
+                        <Pencil />
+                      </Button>
+                      <SessionExportButton session={s} />
+                      <Button size="sm" asChild>
+                        <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Delete ${s.name}`}
+                        onClick={() => setDeleteTarget(s)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
               ))}
-            </>
-          }
-        />
+            </TableBody>
+          </Table>
+        </div>
         </>
       )}
 

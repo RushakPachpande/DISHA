@@ -8,7 +8,6 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -223,132 +222,85 @@ export function MentorsPage() {
         }
       />
 
-      <ResponsiveRecordList
-        table={
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead align="start">Name</TableHead>
-                  <TableHead align="start">Email</TableHead>
-                  <TableHead align="start">Group</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead align="start">Last login</TableHead>
-                  <TableHead className="w-48">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((a) => (
-                  <TableRow
-                    key={a.id}
-                    className="cursor-pointer"
-                    onClick={() => openEdit(a)}
-                  >
-                    <TableCell align="start" wrap className="font-medium">
-                      {a.name}
-                    </TableCell>
-                    <TableCell align="start" wrap>
-                      {a.email}
-                    </TableCell>
-                    <TableCell align="start" wrap onClick={(e) => e.stopPropagation()}>
-                      <Select value={a.groupId ?? ''} onValueChange={(value) => void assignGroup(a, value)}>
-                        <SelectTrigger className="h-8 w-44">
-                          <SelectValue placeholder="Assign group" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {a.groupId ? <SelectItem value={a.groupId}>{a.groupName}</SelectItem> : null}
-                          {freeGroups.map((g) => (
-                            <SelectItem key={g.id} value={g.id}>
-                              {g.code} · {g.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={a.isActive ? 'success' : 'outline'}>
-                        {a.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell align="start" className="text-muted-foreground">
-                      {formatWhen(a.lastLoginAt)}
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
-                          <Pencil />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Reset password"
-                          onClick={() => setResetTarget(a)}
-                        >
-                          <KeyRound />
-                        </Button>
-                        {a.isActive ? (
-                          <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
-                            <UserX className="size-4" />
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
-                            <UserCog className="size-4" />
-                            Activate
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <div className="flex flex-col gap-3">
+      <div className="overflow-hidden rounded-lg border">
+        <Table stickyFirst minWidth="min-w-[36rem]">
+          <TableHeader>
+            <TableRow>
+              <TableHead align="start">Name</TableHead>
+              <TableHead align="start">Email</TableHead>
+              <TableHead align="start">Group</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead align="start">Last login</TableHead>
+              <TableHead className="w-48">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((a) => (
-              <RecordCard key={a.id} onClick={() => openEdit(a)}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{a.name}</p>
-                    <p className="text-sm text-muted-foreground">{a.email}</p>
-                    <p className="text-xs text-muted-foreground">{a.groupName ?? 'No group'}</p>
-                  </div>
+              <TableRow
+                key={a.id}
+                className="cursor-pointer"
+                onClick={() => openEdit(a)}
+              >
+                <TableCell align="start" wrap className="font-medium">
+                  {a.name}
+                </TableCell>
+                <TableCell align="start" wrap>
+                  {a.email}
+                </TableCell>
+                <TableCell align="start" wrap onClick={(e) => e.stopPropagation()}>
+                  <Select value={a.groupId ?? ''} onValueChange={(value) => void assignGroup(a, value)}>
+                    <SelectTrigger className="h-8 w-44">
+                      <SelectValue placeholder="Assign group" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {a.groupId ? <SelectItem value={a.groupId}>{a.groupName}</SelectItem> : null}
+                      {freeGroups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {g.code} · {g.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell>
                   <Badge variant={a.isActive ? 'success' : 'outline'}>
                     {a.isActive ? 'Active' : 'Inactive'}
                   </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
-                    <Pencil />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Reset password"
-                    onClick={() => setResetTarget(a)}
-                  >
-                    <KeyRound />
-                  </Button>
-                  {a.isActive ? (
-                    <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
-                      <UserX className="size-4" />
-                      Deactivate
+                </TableCell>
+                <TableCell align="start" className="text-muted-foreground">
+                  {formatWhen(a.lastLoginAt)}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
+                      <Pencil />
                     </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
-                      <UserCog className="size-4" />
-                      Activate
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Reset password"
+                      onClick={() => setResetTarget(a)}
+                    >
+                      <KeyRound />
                     </Button>
-                  )}
-                </div>
-              </RecordCard>
+                    {a.isActive ? (
+                      <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
+                        <UserX className="size-4" />
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
+                        <UserCog className="size-4" />
+                        Activate
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </div>
-        }
-      />
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog
         open={createOpen}

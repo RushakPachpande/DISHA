@@ -432,7 +432,7 @@ function ScoreBreakdownDialog({
           <div className="flex flex-col gap-5">
             <section>
               <h3 className="mb-2 font-display font-semibold">Quiz scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -481,7 +481,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-display font-semibold">Activity scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -530,7 +530,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-display font-semibold">Reflection scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -590,7 +590,7 @@ function ScoreBreakdownDialog({
           <div className="flex flex-col gap-5">
             <section>
               <h3 className="mb-2 font-display font-semibold">Quiz scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -645,7 +645,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-display font-semibold">Activity scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -708,7 +708,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-display font-semibold">Reflection scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -859,8 +859,8 @@ function LeaderboardTable({
   onOpenRow: (row: IndividualRow | GroupRow) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <Table>
+    <div className="overflow-hidden rounded-lg border">
+      <Table stickyFirst minWidth={kind === 'individual' ? 'min-w-[48rem]' : 'min-w-[36rem]'}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>Rank</TableHead>

@@ -9,7 +9,6 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -153,7 +152,7 @@ export function AdminsPage() {
       return <p className="px-4 py-6 text-sm text-muted-foreground">No accounts in this section.</p>;
     }
     return (
-      <Table>
+      <Table stickyFirst minWidth="min-w-[40rem]">
         <TableHeader>
           <TableRow>
             <TableHead align="start">Name</TableHead>
@@ -199,40 +198,6 @@ export function AdminsPage() {
           })}
         </TableBody>
       </Table>
-    );
-  }
-
-  function renderAdminCards(sectionRows: AdminRow[]) {
-    if (sectionRows.length === 0) {
-      return <p className="text-sm text-muted-foreground">No accounts in this section.</p>;
-    }
-    return (
-      <div className="flex flex-col gap-3">
-        {sectionRows.map((a) => {
-          const isSelf = a.id === user?.id;
-          return (
-            <RecordCard key={a.id} onClick={() => openEdit(a)}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium">
-                    {a.name}
-                    {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
-                  </p>
-                  <p className="text-sm text-muted-foreground">{a.email}</p>
-                </div>
-                <Badge variant={a.isActive ? 'success' : 'outline'}>
-                  {a.isActive ? 'Active' : 'Inactive'}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {a.role === 'super_admin' ? 'Super admin · All programs' : `Course admin · ${programLabel(a)}`}
-              </p>
-              <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-              <div onClick={(e) => e.stopPropagation()}>{renderAdminActions(a)}</div>
-            </RecordCard>
-          );
-        })}
-      </div>
     );
   }
 
@@ -374,48 +339,24 @@ export function AdminsPage() {
         }
       />
 
-      <ResponsiveRecordList
-        table={
-          <div className="flex flex-col gap-6">
-            <section className="overflow-hidden rounded-lg border">
-              <div className="border-b bg-muted/40 px-4 py-2.5">
-                <h2 className="text-sm font-semibold">Course admins</h2>
-                <p className="text-xs text-muted-foreground">
-                  Locked to one college–course. Multiple admins can share the same course.
-                </p>
-              </div>
-              {renderAdminTable(courseAdmins)}
-            </section>
-            <section className="overflow-hidden rounded-lg border">
-              <div className="border-b bg-muted/40 px-4 py-2.5">
-                <h2 className="text-sm font-semibold">Super admins</h2>
-                <p className="text-xs text-muted-foreground">Full access across all programs.</p>
-              </div>
-              {renderAdminTable(superAdmins)}
-            </section>
+      <div className="flex flex-col gap-6">
+        <section className="overflow-hidden rounded-lg border">
+          <div className="border-b bg-muted/40 px-4 py-2.5">
+            <h2 className="text-sm font-semibold">Course admins</h2>
+            <p className="text-xs text-muted-foreground">
+              Locked to one college–course. Multiple admins can share the same course.
+            </p>
           </div>
-        }
-        cards={
-          <div className="flex flex-col gap-6">
-            <section className="flex flex-col gap-3">
-              <div>
-                <h2 className="text-sm font-semibold">Course admins</h2>
-                <p className="text-xs text-muted-foreground">
-                  Locked to one college–course. Multiple admins can share the same course.
-                </p>
-              </div>
-              {renderAdminCards(courseAdmins)}
-            </section>
-            <section className="flex flex-col gap-3">
-              <div>
-                <h2 className="text-sm font-semibold">Super admins</h2>
-                <p className="text-xs text-muted-foreground">Full access across all programs.</p>
-              </div>
-              {renderAdminCards(superAdmins)}
-            </section>
+          {renderAdminTable(courseAdmins)}
+        </section>
+        <section className="overflow-hidden rounded-lg border">
+          <div className="border-b bg-muted/40 px-4 py-2.5">
+            <h2 className="text-sm font-semibold">Super admins</h2>
+            <p className="text-xs text-muted-foreground">Full access across all programs.</p>
           </div>
-        }
-      />
+          {renderAdminTable(superAdmins)}
+        </section>
+      </div>
 
       <Dialog
         open={createOpen}

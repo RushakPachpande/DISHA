@@ -7,9 +7,8 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -572,111 +571,70 @@ export function QuizzesPage() {
         </Button>
       </TableSelectBar>
 
-      <ResponsiveRecordList
-        table={
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
-                  </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                  <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.isLoading
-                  ? Array.from({ length: 5 }).map((_, i) => (
-                      <TableRow key={i}>
-                        <TableCell colSpan={6}>
-                          <Skeleton className="h-8 w-full" />
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  : null}
-                {!list.isLoading && pageRows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
-                      {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10">
+                <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
+              </TableHead>
+              <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+              <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+              <TableHead>Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.isLoading
+              ? Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={6}>
+                      <Skeleton className="h-8 w-full" />
                     </TableCell>
                   </TableRow>
-                ) : null}
-                {pageRows.map((quiz) => (
-                  <TableRow
-                    key={quiz.id}
-                    className="cursor-pointer"
-                    onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selection.selectedIds.has(quiz.id)}
-                        onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
-                        aria-label={`Select ${quiz.name}`}
-                      />
-                    </TableCell>
-                    <TableCell align="start" wrap className="font-medium">
-                      {quiz.name}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
-                    </TableCell>
-                    <TableCell align="end" className="tabular-nums text-muted-foreground">
-                      {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
-                    </TableCell>
-                    <TableCell align="start" className="text-muted-foreground">
-                      {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      {quizRowActions(quiz)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <>
-            <TableSelectPageLabel selection={selection} entityLabel="quizzes" />
-            {list.isLoading ? (
-              Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
-            ) : pageRows.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
-              </p>
-            ) : (
-              pageRows.map((quiz) => (
-                <RecordCard key={quiz.id}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={selection.selectedIds.has(quiz.id)}
-                        onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
-                        aria-label={`Select ${quiz.name}`}
-                      />
-                      <div>
-                        <p className="font-medium">{quiz.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
-                        </p>
-                      </div>
-                    </div>
-                    <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
-                  </p>
+                ))
+              : null}
+            {!list.isLoading && pageRows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
+                  {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {pageRows.map((quiz) => (
+              <TableRow
+                key={quiz.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
+              >
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={selection.selectedIds.has(quiz.id)}
+                    onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
+                    aria-label={`Select ${quiz.name}`}
+                  />
+                </TableCell>
+                <TableCell align="start" wrap className="font-medium">
+                  {quiz.name}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
+                </TableCell>
+                <TableCell align="end" className="tabular-nums text-muted-foreground">
+                  {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
+                </TableCell>
+                <TableCell align="start" className="text-muted-foreground">
+                  {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
                   {quizRowActions(quiz)}
-                </RecordCard>
-              ))
-            )}
-          </>
-        }
-      />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
 
       <AdminPagination
         page={page}

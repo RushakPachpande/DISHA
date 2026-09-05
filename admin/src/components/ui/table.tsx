@@ -11,13 +11,43 @@ const alignClass: Record<TableAlign, string> = {
 
 const wrapClass = 'max-w-[14rem] sm:max-w-[18rem] break-words whitespace-normal';
 
-export function Table({ className, ...props }: ComponentProps<'table'>) {
+const mobileDividerClass =
+  'max-md:[&_th+th]:border-l max-md:[&_td+td]:border-l max-md:[&_th+th]:border-border max-md:[&_td+td]:border-border';
+
+function stickyWrapperClass(stickyFirst: boolean | number | undefined) {
+  const count = stickyFirst === true ? 1 : typeof stickyFirst === 'number' ? stickyFirst : 0;
+  if (count >= 2) return 'table-sticky-2';
+  if (count === 1) return 'table-sticky-1';
+  return undefined;
+}
+
+export function Table({
+  className,
+  containerClassName,
+  minWidth,
+  stickyFirst,
+  ...props
+}: ComponentProps<'table'> & {
+  containerClassName?: string;
+  minWidth?: string;
+  stickyFirst?: boolean | number;
+}) {
   return (
-    <div className="w-full overflow-x-auto">
-      <table className={cn('w-full caption-bottom text-sm', className)} {...props} />
+    <div
+      className={cn(
+        'w-full max-w-full overflow-x-auto overflow-y-hidden bg-card [-webkit-overflow-scrolling:touch]',
+        stickyWrapperClass(stickyFirst),
+        containerClassName,
+      )}
+    >
+      <table
+        className={cn('w-full caption-bottom text-sm', mobileDividerClass, minWidth, className)}
+        {...props}
+      />
     </div>
   );
 }
+
 export function TableHeader({ className, ...props }: ComponentProps<'thead'>) {
   return <thead className={cn('border-b', className)} {...props} />;
 }
@@ -35,11 +65,11 @@ export function TableHead({
   align = 'center',
   wrap = false,
   ...props
-}: ComponentProps<'th'> & { align?: TableAlign; wrap?: boolean }) {
+}: Omit<ComponentProps<'th'>, 'align'> & { align?: TableAlign; wrap?: boolean }) {
   return (
     <th
       className={cn(
-        'h-10 px-3 align-middle font-medium text-muted-foreground',
+        'h-10 px-3 align-middle font-medium text-muted-foreground max-md:h-9 max-md:px-2.5 max-md:py-2.5',
         alignClass[align],
         wrap && wrapClass,
         className,
@@ -53,8 +83,11 @@ export function TableCell({
   align = 'center',
   wrap = false,
   ...props
-}: ComponentProps<'td'> & { align?: TableAlign; wrap?: boolean }) {
+}: Omit<ComponentProps<'td'>, 'align'> & { align?: TableAlign; wrap?: boolean }) {
   return (
-    <td className={cn('p-3 align-middle', alignClass[align], wrap && wrapClass, className)} {...props} />
+    <td
+      className={cn('p-3 align-middle max-md:px-2.5 max-md:py-2.5', alignClass[align], wrap && wrapClass, className)}
+      {...props}
+    />
   );
 }

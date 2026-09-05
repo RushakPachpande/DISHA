@@ -105,8 +105,8 @@ export function ReportsGroupMatrixPage() {
               ) : null}
             </div>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
-            <Table>
+          <CardContent className="overflow-hidden p-0">
+            <Table stickyFirst minWidth="min-w-[48rem]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>

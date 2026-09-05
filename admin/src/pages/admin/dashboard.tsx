@@ -22,7 +22,6 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { BentoGrid, BentoCell } from '@/components/bento-grid';
 import { RankBadge } from '@/components/rank-badge';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -258,8 +257,9 @@ export function AdminDashboardPage() {
           title="Group Leaderboard"
           asOf={d?.displayTo}
           empty="No group scores yet."
+          isEmpty={(d?.groupLeaderboard ?? []).length === 0}
           table={
-            <Table>
+            <Table stickyFirst minWidth="min-w-[36rem]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>
@@ -296,31 +296,14 @@ export function AdminDashboardPage() {
               </TableBody>
             </Table>
           }
-          cards={(d?.groupLeaderboard ?? []).map((row) => (
-            <RecordCard key={row.groupId}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <RankBadge rank={row.rank} />
-                  <div>
-                    <p className="font-medium">{row.groupName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {row.members} members · {row.score} / {row.total}
-                    </p>
-                  </div>
-                </div>
-                <p className="font-display font-bold">
-                  {row.percentage == null ? '—' : `${row.percentage}%`}
-                </p>
-              </div>
-            </RecordCard>
-          ))}
         />
         <LeaderboardCard
           title="Individual Leaderboard"
           asOf={d?.displayTo}
           empty="No student scores yet."
+          isEmpty={(d?.individualLeaderboard ?? []).length === 0}
           table={
-            <Table>
+            <Table stickyFirst minWidth="min-w-[36rem]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>
@@ -357,24 +340,6 @@ export function AdminDashboardPage() {
               </TableBody>
             </Table>
           }
-          cards={(d?.individualLeaderboard ?? []).map((row) => (
-            <RecordCard key={row.studentId}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <RankBadge rank={row.rank} />
-                  <div>
-                    <p className="font-medium">{row.fullName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {row.groupName ?? 'No group'} · {row.score} / {row.total}
-                    </p>
-                  </div>
-                </div>
-                <p className="font-display font-bold">
-                  {row.percentage == null ? '—' : `${row.percentage}%`}
-                </p>
-              </div>
-            </RecordCard>
-          ))}
         />
       </div>
       ) : null}
@@ -391,15 +356,14 @@ function LeaderboardCard({
   asOf,
   empty,
   table,
-  cards,
+  isEmpty,
 }: {
   title: string;
   asOf?: string;
   empty: string;
   table: ReactNode;
-  cards: ReactNode;
+  isEmpty: boolean;
 }) {
-  const isEmpty = Array.isArray(cards) && cards.length === 0;
   return (
     <Card className="lift-card hover-glow">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -411,12 +375,8 @@ function LeaderboardCard({
           <Link to="/admin/leaderboards">View All</Link>
         </Button>
       </CardHeader>
-      <CardContent>
-        {isEmpty ? (
-          <p className="text-sm text-muted-foreground">{empty}</p>
-        ) : (
-          <ResponsiveRecordList table={<div className="overflow-x-auto">{table}</div>} cards={cards} />
-        )}
+      <CardContent className="overflow-hidden">
+        {isEmpty ? <p className="text-sm text-muted-foreground">{empty}</p> : table}
       </CardContent>
     </Card>
   );

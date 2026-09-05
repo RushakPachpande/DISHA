@@ -8,7 +8,6 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { EnneagramReport, type EnneagramResult } from '@/components/enneagram-report';
 import { PageHeader } from '@/components/page-header';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -494,69 +493,46 @@ export function AssessmentDetailPage() {
               </Button>
             </TableSelectBar>
           ) : null}
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {isAdmin ? (
-                        <TableHead className="w-10">
-                          <TableSelectCheckbox selection={questionSelection} entityLabel="statements" />
-                        </TableHead>
-                      ) : null}
-                      <TableHead align="start">Set</TableHead>
-                      <TableHead align="end">No.</TableHead>
-                      <TableHead align="start">Statement</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredQuestions.map((row) => (
-                      <TableRow key={row.id}>
-                        {isAdmin ? (
-                          <TableCell>
-                            <Checkbox
-                              checked={questionSelection.selectedIds.has(row.id)}
-                              onCheckedChange={(checked) => questionSelection.toggleOne(row.id, checked === true)}
-                              aria-label={`Select ${row.setKey} ${row.questionNo}`}
-                            />
-                          </TableCell>
-                        ) : null}
-                        <TableCell align="start" className="font-medium">
-                          {row.setKey}
-                        </TableCell>
-                        <TableCell align="end" className="tabular-nums">
-                          {row.questionNo}
-                        </TableCell>
-                        <TableCell align="start" wrap>
-                          {row.text}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={filteredQuestions.map((row) => (
-              <RecordCard key={row.id}>
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-medium">
-                    {row.setKey} · No. {row.questionNo}
-                  </p>
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
                   {isAdmin ? (
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={questionSelection.selectedIds.has(row.id)}
-                        onCheckedChange={(checked) => questionSelection.toggleOne(row.id, checked === true)}
-                        aria-label={`Select ${row.setKey} ${row.questionNo}`}
-                      />
-                    </div>
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={questionSelection} entityLabel="statements" />
+                    </TableHead>
                   ) : null}
-                </div>
-                <p className="text-sm text-muted-foreground">{row.text}</p>
-              </RecordCard>
-            ))}
-          />
+                  <TableHead align="start">Set</TableHead>
+                  <TableHead align="end">No.</TableHead>
+                  <TableHead align="start">Statement</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredQuestions.map((row) => (
+                  <TableRow key={row.id}>
+                    {isAdmin ? (
+                      <TableCell>
+                        <Checkbox
+                          checked={questionSelection.selectedIds.has(row.id)}
+                          onCheckedChange={(checked) => questionSelection.toggleOne(row.id, checked === true)}
+                          aria-label={`Select ${row.setKey} ${row.questionNo}`}
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell align="start" className="font-medium">
+                      {row.setKey}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.questionNo}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {row.text}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </TabsContent>
 
         <TabsContent value="results" className="flex flex-col gap-4">
@@ -600,125 +576,81 @@ export function AssessmentDetailPage() {
               </Button>
             </TableSelectBar>
           ) : null}
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {isAdmin ? (
-                        <TableHead className="w-10">
-                          <TableSelectCheckbox selection={attemptSelection} entityLabel="attempts" />
-                        </TableHead>
-                      ) : null}
-                      <TableHead align="start">Student</TableHead>
-                      <TableHead align="start">Group</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead align="end">Answered</TableHead>
-                      {isAdmin ? <TableHead /> : null}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredAttempts.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        className={row.result ? 'cursor-pointer' : undefined}
-                        onClick={row.result ? () => openReport(row) : undefined}
-                      >
-                        {isAdmin ? (
-                          <TableCell onClick={(e) => e.stopPropagation()}>
-                            <Checkbox
-                              checked={attemptSelection.selectedIds.has(row.id)}
-                              onCheckedChange={(checked) => attemptSelection.toggleOne(row.id, checked === true)}
-                              aria-label={`Select ${row.student.fullName ?? row.student.email}`}
-                            />
-                          </TableCell>
-                        ) : null}
-                        <TableCell align="start" wrap className="font-medium">
-                          {row.student.fullName ?? row.student.email}
-                        </TableCell>
-                        <TableCell align="start" wrap className="text-primary">
-                          {row.student.groupName ?? '—'}
-                        </TableCell>
-                        <TableCell>{attemptStatusBadge(row)}</TableCell>
-                        <TableCell align="end" className="tabular-nums">
-                          {row.answeredCount}/{questionCount}
-                        </TableCell>
-                        {isAdmin ? (
-                          <TableCell onClick={(e) => e.stopPropagation()}>
-                            <div className="flex flex-wrap justify-center gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  setReattempt({
-                                    mode: row.complete ? 'restart' : 'continue',
-                                    scope: 'one',
-                                    studentId: row.student.id,
-                                  })
-                                }
-                              >
-                                Re-attempt
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-destructive"
-                                onClick={() => setDeleteAttemptRow(row)}
-                                aria-label={`Delete attempt for ${row.student.fullName ?? row.student.email}`}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={filteredAttempts.map((row) => (
-              <RecordCard key={row.id} onClick={row.result ? () => openReport(row) : undefined}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{row.student.fullName ?? row.student.email}</p>
-                    <p className="text-xs text-primary">{row.student.groupName ?? 'Unassigned'}</p>
-                  </div>
-                  {attemptStatusBadge(row)}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Answered {row.answeredCount}/{questionCount}
-                </p>
-                {isAdmin ? (
-                  <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setReattempt({
-                          mode: row.complete ? 'restart' : 'continue',
-                          scope: 'one',
-                          studentId: row.student.id,
-                        })
-                      }
-                    >
-                      Re-attempt
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive"
-                      onClick={() => setDeleteAttemptRow(row)}
-                    >
-                      <Trash2 className="size-4" />
-                      Delete
-                    </Button>
-                  </div>
-                ) : null}
-              </RecordCard>
-            ))}
-          />
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {isAdmin ? (
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={attemptSelection} entityLabel="attempts" />
+                    </TableHead>
+                  ) : null}
+                  <TableHead align="start">Student</TableHead>
+                  <TableHead align="start">Group</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead align="end">Answered</TableHead>
+                  {isAdmin ? <TableHead /> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredAttempts.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className={row.result ? 'cursor-pointer' : undefined}
+                    onClick={row.result ? () => openReport(row) : undefined}
+                  >
+                    {isAdmin ? (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={attemptSelection.selectedIds.has(row.id)}
+                          onCheckedChange={(checked) => attemptSelection.toggleOne(row.id, checked === true)}
+                          aria-label={`Select ${row.student.fullName ?? row.student.email}`}
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.student.fullName ?? row.student.email}
+                    </TableCell>
+                    <TableCell align="start" wrap className="text-primary">
+                      {row.student.groupName ?? '—'}
+                    </TableCell>
+                    <TableCell>{attemptStatusBadge(row)}</TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.answeredCount}/{questionCount}
+                    </TableCell>
+                    {isAdmin ? (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setReattempt({
+                                mode: row.complete ? 'restart' : 'continue',
+                                scope: 'one',
+                                studentId: row.student.id,
+                              })
+                            }
+                          >
+                            Re-attempt
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-destructive"
+                            onClick={() => setDeleteAttemptRow(row)}
+                            aria-label={`Delete attempt for ${row.student.fullName ?? row.student.email}`}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </TabsContent>
 
         {isAdmin ? (

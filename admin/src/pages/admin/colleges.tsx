@@ -6,9 +6,8 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog, type CollegeDeleteImpact } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -345,7 +344,7 @@ export function CollegesPage() {
         {courses.length === 0 ? (
           <p className="text-sm text-muted-foreground">No courses yet.</p>
         ) : (
-          <div className="overflow-x-auto rounded-md border bg-card">
+          <div className="overflow-hidden rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -458,153 +457,96 @@ export function CollegesPage() {
           Delete
         </Button>
       </TableSelectBar>
-      <ResponsiveRecordList
-        table={
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10" />
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="colleges" />
-                  </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead align="end">Courses</TableHead>
-                  <TableHead className="w-52">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((s) => (
-                  <Fragment key={s.id}>
-                    <TableRow>
-                      <TableCell>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={expanded[s.id] ? 'Collapse courses' : 'Expand courses'}
-                          onClick={() => toggleExpanded(s.id)}
-                        >
-                          {expanded[s.id] ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                        </Button>
-                      </TableCell>
-                      <TableCell>
-                        <Checkbox
-                          checked={selection.selectedIds.has(s.id)}
-                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                          aria-label={`Select ${s.name}`}
-                        />
-                      </TableCell>
-                      <TableCell align="start" wrap className="font-medium">
-                        {s.name}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
-                      </TableCell>
-                      <TableCell align="end" className="tabular-nums">
-                        {s.courses?.length ?? 0}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            aria-label="Edit college"
-                            onClick={() => {
-                              setEditTarget(s);
-                              setEditName(s.name);
-                              setEditError('');
-                            }}
-                          >
-                            <Pencil />
-                          </Button>
-                          {s.active ? (
-                            <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
-                              Deactivate
-                            </Button>
-                          ) : (
-                            <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
-                              Activate
-                            </Button>
-                          )}
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            aria-label={`Delete ${s.name}`}
-                            onClick={() => setDeleteTarget(s)}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    {expanded[s.id] ? (
-                      <TableRow key={`${s.id}-courses`}>
-                        <TableCell colSpan={6} className="p-0">
-                          {renderCourses(s)}
-                        </TableCell>
-                      </TableRow>
-                    ) : null}
-                  </Fragment>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <>
-            <TableSelectPageLabel selection={selection} entityLabel="colleges" />
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10" />
+              <TableHead className="w-10">
+                <TableSelectCheckbox selection={selection} entityLabel="colleges" />
+              </TableHead>
+              <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <TableHead align="end">Courses</TableHead>
+              <TableHead className="w-52">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((s) => (
-              <RecordCard key={s.id}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
+              <Fragment key={s.id}>
+                <TableRow>
+                  <TableCell>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={expanded[s.id] ? 'Collapse courses' : 'Expand courses'}
+                      onClick={() => toggleExpanded(s.id)}
+                    >
+                      {expanded[s.id] ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                    </Button>
+                  </TableCell>
+                  <TableCell>
                     <Checkbox
                       checked={selection.selectedIds.has(s.id)}
                       onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
                       aria-label={`Select ${s.name}`}
                     />
-                    <p className="font-medium">{s.name}</p>
-                  </div>
-                  <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground">{s.courses?.length ?? 0} course(s)</p>
-                <div className="flex justify-end gap-1">
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Edit college"
-                    onClick={() => {
-                      setEditTarget(s);
-                      setEditName(s.name);
-                      setEditError('');
-                    }}
-                  >
-                    <Pencil />
-                  </Button>
-                  {s.active ? (
-                    <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
-                      Deactivate
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
-                      Activate
-                    </Button>
-                  )}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Delete ${s.name}`}
-                    onClick={() => setDeleteTarget(s)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-                {renderCourses(s)}
-              </RecordCard>
+                  </TableCell>
+                  <TableCell align="start" wrap className="font-medium">
+                    {s.name}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {s.courses?.length ?? 0}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        aria-label="Edit college"
+                        onClick={() => {
+                          setEditTarget(s);
+                          setEditName(s.name);
+                          setEditError('');
+                        }}
+                      >
+                        <Pencil />
+                      </Button>
+                      {s.active ? (
+                        <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
+                          Deactivate
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
+                          Activate
+                        </Button>
+                      )}
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Delete ${s.name}`}
+                        onClick={() => setDeleteTarget(s)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+                {expanded[s.id] ? (
+                  <TableRow key={`${s.id}-courses`}>
+                    <TableCell colSpan={6} className="p-0">
+                      {renderCourses(s)}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </Fragment>
             ))}
-          </>
-        }
-      />
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog
         open={!!editTarget}

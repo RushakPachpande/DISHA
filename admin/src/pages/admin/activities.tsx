@@ -12,13 +12,11 @@ import {
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
 import {
   TableSelectBar,
   TableSelectCheckbox,
-  TableSelectPageLabel,
 } from '@/components/table-select-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -330,121 +328,71 @@ export function ActivitiesPage() {
           No activities yet. Create an activity to start recording marks.
         </p>
       ) : (
-        <ResponsiveRecordList
-          table={
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10">
-                      <TableSelectCheckbox selection={selection} entityLabel="activities" />
-                    </TableHead>
-                    <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                    <SortableHead label="Scores" column="scores" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <TableHead className="w-25">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((a) => (
-                    <TableRow
-                      key={a.id}
-                      className="cursor-pointer"
-                      onClick={() => navigate(`/admin/activities/${a.id}`)}
-                    >
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={selection.selectedIds.has(a.id)}
-                          onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
-                          aria-label={`Select ${a.name}`}
-                        />
-                      </TableCell>
-                      <TableCell align="start" wrap className="font-medium">
-                        {a.name}
-                      </TableCell>
-                      <TableCell align="start" wrap className="capitalize">
-                        {a.type}
-                      </TableCell>
-                      <TableCell align="end" className="tabular-nums">
-                        {a.maxMarks}
-                      </TableCell>
-                      <TableCell align="start">{formatDisplayDate(a.activityDate)}</TableCell>
-                      <TableCell align="end" className="tabular-nums">
-                        {a.scoreCount ?? 0}
-                      </TableCell>
-                      <TableCell>{statusBadge(a.status)}</TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center">
-                          <FormatExportMenu
-                            ariaLabel={`Export ${a.name}`}
-                            onExport={(format) =>
-                              downloadApiBlob(
-                                `/api/activities/${a.id}/export?format=${format}`,
-                                `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
-                              )
-                            }
-                          />
-                          <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
-                            <Pencil className="size-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          }
-          cards={[
-            <TableSelectPageLabel key="select-page" selection={selection} entityLabel="activities" />,
-            ...rows.map((a) => (
-            <RecordCard key={a.id}>
-              <label className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox
-                  checked={selection.selectedIds.has(a.id)}
-                  onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
-                  aria-label={`Select ${a.name}`}
-                />
-                Select
-              </label>
-              <button
-                type="button"
-                className="w-full text-left"
-                onClick={() => navigate(`/admin/activities/${a.id}`)}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{a.name}</p>
-                    <p className="text-sm text-muted-foreground capitalize">
-                      {a.type} · {a.maxMarks} marks · {formatDisplayDate(a.activityDate)}
-                    </p>
-                  </div>
-                  {statusBadge(a.status)}
-                </div>
-              </button>
-              <div className="mt-2 flex items-center justify-between text-sm">
-                <span>{a.scoreCount ?? 0} scored</span>
-                <div className="flex items-center gap-1">
-                  <FormatExportMenu
-                    ariaLabel={`Export ${a.name}`}
-                    onExport={(format) =>
-                      downloadApiBlob(
-                        `/api/activities/${a.id}/export?format=${format}`,
-                        `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
-                      )
-                    }
-                  />
-                  <Button size="sm" variant="outline" onClick={() => openEdit(a)}>
-                    Edit
-                  </Button>
-                </div>
-              </div>
-            </RecordCard>
-          ))]}
-        />
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst={2} minWidth="min-w-[40rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <TableSelectCheckbox selection={selection} entityLabel="activities" />
+                </TableHead>
+                <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead label="Scores" column="scores" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                <TableHead className="w-25">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((a) => (
+                <TableRow
+                  key={a.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/admin/activities/${a.id}`)}
+                >
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selection.selectedIds.has(a.id)}
+                      onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
+                      aria-label={`Select ${a.name}`}
+                    />
+                  </TableCell>
+                  <TableCell align="start" wrap className="font-medium">
+                    {a.name}
+                  </TableCell>
+                  <TableCell align="start" wrap className="capitalize">
+                    {a.type}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {a.maxMarks}
+                  </TableCell>
+                  <TableCell align="start">{formatDisplayDate(a.activityDate)}</TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {a.scoreCount ?? 0}
+                  </TableCell>
+                  <TableCell>{statusBadge(a.status)}</TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-center gap-1.5">
+                      <FormatExportMenu
+                        ariaLabel={`Export ${a.name}`}
+                        onExport={(format) =>
+                          downloadApiBlob(
+                            `/api/activities/${a.id}/export?format=${format}`,
+                            `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
+                          )
+                        }
+                      />
+                      <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
+                        <Pencil className="size-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>

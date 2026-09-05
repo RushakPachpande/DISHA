@@ -135,7 +135,7 @@ export function StudentPerformanceHistoryDialog({
           ) : (data?.days.length ?? 0) === 0 ? (
             <p className="text-sm text-muted-foreground">No days in the induction window yet.</p>
           ) : (
-            <div className="rounded-lg border">
+            <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>

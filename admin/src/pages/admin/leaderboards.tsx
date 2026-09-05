@@ -6,7 +6,6 @@ import { KpiCard } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { RankHighlights } from '@/components/rank-highlights';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -264,7 +263,7 @@ function ScoreBreakdownDialog({
           <div className="flex flex-col gap-5">
             <section>
               <h3 className="mb-2 font-semibold">Quiz scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -311,7 +310,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-semibold">Activity scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -358,7 +357,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-semibold">Reflection scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -416,7 +415,7 @@ function ScoreBreakdownDialog({
           <div className="flex flex-col gap-5">
             <section>
               <h3 className="mb-2 font-semibold">Quiz scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -467,7 +466,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-semibold">Activity scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -526,7 +525,7 @@ function ScoreBreakdownDialog({
             </section>
             <section>
               <h3 className="mb-2 font-semibold">Reflection scores</h3>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1090,173 +1089,118 @@ export function LeaderboardsPage() {
                 </p>
               ) : (
                 <>
-                  <ResponsiveRecordList
-                    table={
-                      <div className="overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <SortableHead label="Rank" column="rank" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                        <SortableHead
-                          label={kind === 'individual' ? 'Student' : 'Group'}
-                          column="name"
-                          sortBy={sortBy}
-                          sortDir={sortDir}
-                          onSort={onSort}
-                          align="start"
-                        />
-                        {kind === 'individual' ? (
-                          <>
-                            <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                            <SortableHead
-                              label="Specialization"
-                              column="specialization"
-                              sortBy={sortBy}
-                              sortDir={sortDir}
-                              onSort={onSort}
-                              align="start"
-                            />
-                          </>
-                        ) : (
-                          <SortableHead label="Members" column="members" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                        )}
-                        {kind === 'individual' ? (
-                          <SortableHead label="Attempted" column="attempted" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                        ) : null}
-                        <SortableHead label="Total" column="total" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                        <SortableHead label="Score" column="score" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                        <SortableHead label="Percentage" column="percentage" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {kind === 'individual'
-                        ? (pageRows as IndividualRow[]).map((r) => (
-                            <TableRow
-                              key={r.studentId}
-                              className={cn(!r.attempted && 'text-muted-foreground', 'cursor-pointer')}
-                              {...breakdownRowProps(() =>
-                                setTarget({ kind: 'individual', id: r.studentId, name: r.fullName }),
-                              )}
-                            >
-                              <TableCell>
-                                <RankBadge rank={r.rank} />
-                              </TableCell>
-                              <TableCell align="start" wrap>
-                                <div className="min-w-0">
-                                  <p className="font-medium text-foreground">{r.fullName}</p>
-                                  <p className="text-xs text-muted-foreground break-all">{r.email}</p>
-                                </div>
-                              </TableCell>
-                              <TableCell align="start" wrap>
-                                {r.groupName ?? '—'}
-                              </TableCell>
-                              <TableCell align="start" wrap>
-                                {r.specializationName ?? '—'}
-                              </TableCell>
-                              <TableCell align="end" className="tabular-nums">
-                                {period === 'daily'
-                                  ? r.status === 'in_progress'
-                                    ? 'In progress'
-                                    : r.attempted
-                                      ? 'Submitted'
-                                      : '—'
-                                  : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
-                              </TableCell>
-                              <TableCell align="end" className="tabular-nums">
-                                {r.total ?? '—'}
-                              </TableCell>
-                              <TableCell align="end" className="font-semibold tabular-nums text-foreground">
-                                {r.score}
-                              </TableCell>
-                              <TableCell align="end" className="font-medium tabular-nums">
-                                {r.percentage == null ? '—' : `${r.percentage}%`}
-                              </TableCell>
-                            </TableRow>
-                          ))
-                        : (pageRows as GroupRow[]).map((r) => (
-                            <TableRow
-                              key={r.groupId}
-                              className={cn(!r.attempted && 'text-muted-foreground', 'cursor-pointer')}
-                              {...breakdownRowProps(() =>
-                                setTarget({ kind: 'group', id: r.groupId, name: r.groupName }),
-                              )}
-                            >
-                              <TableCell>
-                                <RankBadge rank={r.rank} />
-                              </TableCell>
-                              <TableCell align="start" wrap className="font-medium text-foreground">
-                                {r.groupName}
-                              </TableCell>
-                              <TableCell align="end" className="tabular-nums">
-                                {r.memberCount}
-                              </TableCell>
-                              <TableCell align="end" className="tabular-nums">
-                                {r.total ?? '—'}
-                              </TableCell>
-                              <TableCell align="end" className="font-semibold tabular-nums text-foreground">
-                                {r.score}
-                              </TableCell>
-                              <TableCell align="end" className="font-medium tabular-nums">
-                                {r.percentage == null ? '—' : `${r.percentage}%`}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                    </TableBody>
-                  </Table>
-                      </div>
-                    }
-                    cards={
-                      kind === 'individual'
-                        ? (pageRows as IndividualRow[]).map((r) => (
-                            <RecordCard
-                              key={r.studentId}
-                              onClick={() => setTarget({ kind: 'individual', id: r.studentId, name: r.fullName })}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-3">
+                  <div className="overflow-hidden rounded-lg border">
+                    <Table stickyFirst minWidth={kind === 'individual' ? 'min-w-[48rem]' : 'min-w-[36rem]'}>
+                      <TableHeader>
+                        <TableRow>
+                          <SortableHead label="Rank" column="rank" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                          <SortableHead
+                            label={kind === 'individual' ? 'Student' : 'Group'}
+                            column="name"
+                            sortBy={sortBy}
+                            sortDir={sortDir}
+                            onSort={onSort}
+                            align="start"
+                          />
+                          {kind === 'individual' ? (
+                            <>
+                              <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                              <SortableHead
+                                label="Specialization"
+                                column="specialization"
+                                sortBy={sortBy}
+                                sortDir={sortDir}
+                                onSort={onSort}
+                                align="start"
+                              />
+                            </>
+                          ) : (
+                            <SortableHead label="Members" column="members" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                          )}
+                          {kind === 'individual' ? (
+                            <SortableHead label="Attempted" column="attempted" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                          ) : null}
+                          <SortableHead label="Total" column="total" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                          <SortableHead label="Score" column="score" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                          <SortableHead label="Percentage" column="percentage" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {kind === 'individual'
+                          ? (pageRows as IndividualRow[]).map((r) => (
+                              <TableRow
+                                key={r.studentId}
+                                className={cn(!r.attempted && 'text-muted-foreground', 'cursor-pointer')}
+                                {...breakdownRowProps(() =>
+                                  setTarget({ kind: 'individual', id: r.studentId, name: r.fullName }),
+                                )}
+                              >
+                                <TableCell>
                                   <RankBadge rank={r.rank} />
-                                  <div>
-                                    <p className="font-medium">{r.fullName}</p>
-                                    <p className="text-xs text-muted-foreground">{r.groupName ?? '—'}</p>
+                                </TableCell>
+                                <TableCell align="start" wrap>
+                                  <div className="min-w-0">
+                                    <p className="font-medium text-foreground">{r.fullName}</p>
+                                    <p className="text-xs text-muted-foreground break-all">{r.email}</p>
                                   </div>
-                                </div>
-                                <div className="text-right">
-                                  <p className="font-semibold">
-                                    {r.percentage == null ? r.score : `${r.percentage}%`}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">
-                                    {r.score} / {r.total ?? '—'}
-                                  </p>
-                                </div>
-                              </div>
-                            </RecordCard>
-                          ))
-                        : (pageRows as GroupRow[]).map((r) => (
-                            <RecordCard
-                              key={r.groupId}
-                              onClick={() => setTarget({ kind: 'group', id: r.groupId, name: r.groupName })}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-3">
+                                </TableCell>
+                                <TableCell align="start" wrap>
+                                  {r.groupName ?? '—'}
+                                </TableCell>
+                                <TableCell align="start" wrap>
+                                  {r.specializationName ?? '—'}
+                                </TableCell>
+                                <TableCell align="end" className="tabular-nums">
+                                  {period === 'daily'
+                                    ? r.status === 'in_progress'
+                                      ? 'In progress'
+                                      : r.attempted
+                                        ? 'Submitted'
+                                        : '—'
+                                    : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
+                                </TableCell>
+                                <TableCell align="end" className="tabular-nums">
+                                  {r.total ?? '—'}
+                                </TableCell>
+                                <TableCell align="end" className="font-semibold tabular-nums text-foreground">
+                                  {r.score}
+                                </TableCell>
+                                <TableCell align="end" className="font-medium tabular-nums">
+                                  {r.percentage == null ? '—' : `${r.percentage}%`}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          : (pageRows as GroupRow[]).map((r) => (
+                              <TableRow
+                                key={r.groupId}
+                                className={cn(!r.attempted && 'text-muted-foreground', 'cursor-pointer')}
+                                {...breakdownRowProps(() =>
+                                  setTarget({ kind: 'group', id: r.groupId, name: r.groupName }),
+                                )}
+                              >
+                                <TableCell>
                                   <RankBadge rank={r.rank} />
-                                  <div>
-                                    <p className="font-medium">{r.groupName}</p>
-                                    <p className="text-xs text-muted-foreground">{r.memberCount} members</p>
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <p className="font-semibold">
-                                    {r.percentage == null ? r.score : `${r.percentage}%`}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">
-                                    {r.score} / {r.total ?? '—'}
-                                  </p>
-                                </div>
-                              </div>
-                            </RecordCard>
-                          ))
-                    }
-                  />
+                                </TableCell>
+                                <TableCell align="start" wrap className="font-medium text-foreground">
+                                  {r.groupName}
+                                </TableCell>
+                                <TableCell align="end" className="tabular-nums">
+                                  {r.memberCount}
+                                </TableCell>
+                                <TableCell align="end" className="tabular-nums">
+                                  {r.total ?? '—'}
+                                </TableCell>
+                                <TableCell align="end" className="font-semibold tabular-nums text-foreground">
+                                  {r.score}
+                                </TableCell>
+                                <TableCell align="end" className="font-medium tabular-nums">
+                                  {r.percentage == null ? '—' : `${r.percentage}%`}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                   <AdminPagination
                     page={page}
                     pageSize={pageSize}

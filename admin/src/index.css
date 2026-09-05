@@ -443,6 +443,35 @@ body {
   }
 }
 
+/* Opaque sticky columns — must fully mask cells scrolling underneath */
+.table-sticky-1 > table > :is(thead, tbody) > tr > :is(th, td):first-child,
+.table-sticky-2 > table > :is(thead, tbody) > tr > :is(th, td):first-child,
+.table-sticky-2 > table > :is(thead, tbody) > tr > :is(th, td):nth-child(2) {
+  position: sticky;
+  background-color: var(--card);
+}
+.table-sticky-1 > table > :is(thead, tbody) > tr > :is(th, td):first-child,
+.table-sticky-2 > table > :is(thead, tbody) > tr > :is(th, td):first-child {
+  left: 0;
+  z-index: 2;
+}
+.table-sticky-2 > table > :is(thead, tbody) > tr > :is(th, td):nth-child(2) {
+  left: 2.5rem;
+  z-index: 1;
+}
+.table-sticky-1 > table > thead > tr > th:first-child,
+.table-sticky-2 > table > thead > tr > th:first-child {
+  z-index: 4;
+}
+.table-sticky-2 > table > thead > tr > th:nth-child(2) {
+  z-index: 3;
+}
+.table-sticky-1 > table > tbody > tr:hover > td:first-child,
+.table-sticky-2 > table > tbody > tr:hover > td:first-child,
+.table-sticky-2 > table > tbody > tr:hover > td:nth-child(2) {
+  background-color: color-mix(in srgb, var(--muted) 50%, var(--card));
+}
+
 [data-sonner-toaster] {
   z-index: 100 !important;
 }

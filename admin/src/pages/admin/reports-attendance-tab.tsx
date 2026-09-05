@@ -5,7 +5,6 @@ import { BarChart3, Clock, Download, FilterX, Search, UserCheck, UserMinus, User
 import { AdminPagination } from '@/components/admin-pagination';
 import { AttendanceDayHistoryDialog } from '@/components/attendance-day-history-dialog';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -394,100 +393,79 @@ export function ReportsAttendanceTab({
           </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead align="end">Sr. No.</TableHead>
-                      <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                      <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                      <SortableHead label="Attendance Status (Today)" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                      <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                      <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                      <TableHead>
-                        Last 4 Days
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {pageRows.map((s, index) => (
-                      <TableRow
-                        key={s.studentId}
-                        className="cursor-pointer"
-                        onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
-                      >
-                        <TableCell align="end" className="tabular-nums">
-                          {(safePage - 1) * pageSize + index + 1}
-                        </TableCell>
-                        <TableCell align="start" wrap>
-                          <div className="flex flex-col">
-                            <span className="font-medium">{s.name}</span>
-                            <span className="text-xs text-muted-foreground break-all">{s.email}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell align="start" wrap className="text-primary">
-                          {s.groupName ?? 'Unassigned'}
-                        </TableCell>
-                        <TableCell align="start">{s.registeredAt}</TableCell>
-                        <TableCell>
-                          {s.statusToday == null ? (
-                            '—'
-                          ) : (
-                            <Badge
-                              variant={s.statusToday === 'present' ? 'success' : 'outline'}
-                              className={
-                                s.statusToday === 'absent'
-                                  ? 'border-destructive/40 bg-destructive text-destructive-foreground capitalize'
-                                  : undefined
-                              }
-                            >
-                              {s.statusToday === 'present' ? 'Present' : 'Absent'}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell
-                          align="end"
-                          className={cn('font-medium tabular-nums', attendanceTone(s.attendancePct))}
+          <div className="overflow-hidden rounded-lg border">
+            <Table stickyFirst minWidth="min-w-[48rem]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead align="end">Sr. No.</TableHead>
+                  <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
+                  <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
+                  <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
+                  <SortableHead label="Attendance Status (Today)" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                  <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
+                  <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
+                  <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
+                  <TableHead>
+                    Last 4 Days
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pageRows.map((s, index) => (
+                  <TableRow
+                    key={s.studentId}
+                    className="cursor-pointer"
+                    onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
+                  >
+                    <TableCell align="end" className="tabular-nums">
+                      {(safePage - 1) * pageSize + index + 1}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      <div className="flex flex-col">
+                        <span className="font-medium">{s.name}</span>
+                        <span className="text-xs text-muted-foreground break-all">{s.email}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell align="start" wrap className="text-primary">
+                      {s.groupName ?? 'Unassigned'}
+                    </TableCell>
+                    <TableCell align="start">{s.registeredAt}</TableCell>
+                    <TableCell>
+                      {s.statusToday == null ? (
+                        '—'
+                      ) : (
+                        <Badge
+                          variant={s.statusToday === 'present' ? 'success' : 'outline'}
+                          className={
+                            s.statusToday === 'absent'
+                              ? 'border-destructive/40 bg-destructive text-destructive-foreground capitalize'
+                              : undefined
+                          }
                         >
-                          {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
-                        </TableCell>
-                        <TableCell align="end" className="tabular-nums">
-                          {s.attendancePct == null ? '—' : s.daysPresent}
-                        </TableCell>
-                        <TableCell align="end" className="tabular-nums">
-                          {s.attendancePct == null ? '—' : s.daysAbsent}
-                        </TableCell>
-                        <TableCell>
-                          <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={pageRows.map((s) => (
-              <RecordCard
-                key={s.studentId}
-                onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{s.name}</p>
-                    <p className="text-xs text-primary">{s.groupName ?? 'Unassigned'}</p>
-                  </div>
-                  <p className={cn('text-sm font-semibold', attendanceTone(s.attendancePct))}>
-                    {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
-                  </p>
-                </div>
-                <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
-              </RecordCard>
-            ))}
-          />
+                          {s.statusToday === 'present' ? 'Present' : 'Absent'}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      align="end"
+                      className={cn('font-medium tabular-nums', attendanceTone(s.attendancePct))}
+                    >
+                      {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {s.attendancePct == null ? '—' : s.daysPresent}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {s.attendancePct == null ? '—' : s.daysAbsent}
+                    </TableCell>
+                    <TableCell>
+                      <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <AdminPagination
             page={safePage}
             pageSize={pageSize}

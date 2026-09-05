@@ -9,10 +9,9 @@ import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { ConfigureColumnsDialog } from '@/components/configure-columns-dialog';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import {
   AlertDialog,
@@ -498,184 +497,182 @@ export function StudentsPage() {
       </TableSelectBar>
 
       <div className="min-w-0 w-full">
-      <ResponsiveRecordList
-        table={
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="students" />
-                  </TableHead>
-                  {col('name') ? (
-                    <SortableHead
-                      label="Name"
-                      column="name"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('email') ? (
-                    <SortableHead
-                      label="Email"
-                      column="email"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('collegeEmail') ? <TableHead align="start">College email</TableHead> : null}
-                  {col('phone') ? (
-                    <SortableHead
-                      label="Phone"
-                      column="phone"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('specialization') ? (
-                    <SortableHead
-                      label="Specialization"
-                      column="specialization"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('college') ? (
-                    <SortableHead
-                      label="College"
-                      column="college"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('group') ? (
-                    <SortableHead
-                      label="Group"
-                      column="group"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('video') ? (
-                    <SortableHead
-                      label="Video"
-                      column="video"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('medical') ? <TableHead>Medical</TableHead> : null}
-                  {col('status') ? (
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('registered') ? (
-                    <SortableHead
-                      label="Registered"
-                      column="registered"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                      align="start"
-                    />
-                  ) : null}
-                  {col('actions') ? <TableHead className="w-28">Actions</TableHead> : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.isPending
-                  ? Array.from({ length: 6 }).map((_, i) => (
-                      <TableRow key={i}>
-                        <TableCell colSpan={1 + columnConfig.visible.size}>
-                          <Skeleton className="h-8 w-full" />
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst={2} minWidth="min-w-[56rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <TableSelectCheckbox selection={selection} entityLabel="students" />
+                </TableHead>
+                {col('name') ? (
+                  <SortableHead
+                    label="Name"
+                    column="name"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('email') ? (
+                  <SortableHead
+                    label="Email"
+                    column="email"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('collegeEmail') ? <TableHead align="start">College email</TableHead> : null}
+                {col('phone') ? (
+                  <SortableHead
+                    label="Phone"
+                    column="phone"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('specialization') ? (
+                  <SortableHead
+                    label="Specialization"
+                    column="specialization"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('college') ? (
+                  <SortableHead
+                    label="College"
+                    column="college"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('group') ? (
+                  <SortableHead
+                    label="Group"
+                    column="group"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('video') ? (
+                  <SortableHead
+                    label="Video"
+                    column="video"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('medical') ? <TableHead>Medical</TableHead> : null}
+                {col('status') ? (
+                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                ) : null}
+                {col('registered') ? (
+                  <SortableHead
+                    label="Registered"
+                    column="registered"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('actions') ? <TableHead className="w-28">Actions</TableHead> : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.isPending
+                ? Array.from({ length: 6 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={1 + columnConfig.visible.size}>
+                        <Skeleton className="h-8 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                : students.map((s) => (
+                    <TableRow
+                      key={s.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/admin/students/${s.id}`)}
+                    >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(s.id)}
+                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                          aria-label={`Select ${s.fullName ?? s.email}`}
+                        />
+                      </TableCell>
+                      {col('name') ? (
+                        <TableCell align="start" wrap className="font-medium">
+                          {s.fullName ?? '—'}
                         </TableCell>
-                      </TableRow>
-                    ))
-                  : students.map((s) => (
-                      <TableRow
-                        key={s.id}
-                        className="cursor-pointer"
-                        onClick={() => navigate(`/admin/students/${s.id}`)}
-                      >
-                          <TableCell onClick={(e) => e.stopPropagation()}>
-                            <Checkbox
-                              checked={selectedIds.has(s.id)}
-                              onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                              aria-label={`Select ${s.fullName ?? s.email}`}
-                            />
-                          </TableCell>
-                        {col('name') ? (
-                          <TableCell align="start" wrap className="font-medium">
-                            {s.fullName ?? '—'}
-                          </TableCell>
-                        ) : null}
-                        {col('email') ? (
-                          <TableCell align="start" wrap>
-                            {s.email}
-                          </TableCell>
-                        ) : null}
-                        {col('collegeEmail') ? (
-                          <TableCell align="start" wrap>
-                            {s.collegeEmail ?? '—'}
-                          </TableCell>
-                        ) : null}
-                        {col('phone') ? (
-                          <TableCell align="start" wrap>
-                            {s.phone}
-                          </TableCell>
-                        ) : null}
-                        {col('specialization') ? (
-                          <TableCell align="start" wrap>
-                            {s.specialization?.name ?? '—'}
-                          </TableCell>
-                        ) : null}
-                        {col('college') ? (
-                          <TableCell align="start" wrap>
-                            {s.college?.name ?? '—'}
-                          </TableCell>
-                        ) : null}
-                        {col('group') ? (
-                          <TableCell align="start" wrap>
-                            {s.group?.name ?? '—'}
-                          </TableCell>
-                        ) : null}
-                        {col('video') ? (
-                          <TableCell align="start" wrap>
-                            {videoLabel(s)}
-                          </TableCell>
-                        ) : null}
-                        {col('medical') ? (
-                          <TableCell>{hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}</TableCell>
-                        ) : null}
-                        {col('status') ? (
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-1">
-                              {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                              <Badge variant={s.isActive ? 'success' : 'outline'}>
-                                {s.isActive ? 'Active' : 'Inactive'}
-                              </Badge>
-                            </div>
-                          </TableCell>
-                        ) : null}
-                        {col('registered') ? (
-                          <TableCell align="start">
-                            {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
-                          </TableCell>
-                        ) : null}
-                        {col('actions') ? (
+                      ) : null}
+                      {col('email') ? (
+                        <TableCell align="start" wrap>
+                          {s.email}
+                        </TableCell>
+                      ) : null}
+                      {col('collegeEmail') ? (
+                        <TableCell align="start" wrap>
+                          {s.collegeEmail ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('phone') ? (
+                        <TableCell align="start" wrap>
+                          {s.phone}
+                        </TableCell>
+                      ) : null}
+                      {col('specialization') ? (
+                        <TableCell align="start" wrap>
+                          {s.specialization?.name ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('college') ? (
+                        <TableCell align="start" wrap>
+                          {s.college?.name ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('group') ? (
+                        <TableCell align="start" wrap>
+                          {s.group?.name ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('video') ? (
+                        <TableCell align="start" wrap>
+                          {videoLabel(s)}
+                        </TableCell>
+                      ) : null}
+                      {col('medical') ? (
+                        <TableCell>{hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}</TableCell>
+                      ) : null}
+                      {col('status') ? (
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
+                            <Badge variant={s.isActive ? 'success' : 'outline'}>
+                              {s.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                      ) : null}
+                      {col('registered') ? (
+                        <TableCell align="start">
+                          {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('actions') ? (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-end gap-1">
                             <Button size="icon" variant="outline" aria-label="View student" asChild>
@@ -726,82 +723,12 @@ export function StudentsPage() {
                             )}
                           </div>
                         </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <>
-            {pageIds.length > 0 ? (
-              <TableSelectPageLabel selection={selection} entityLabel="students" />
-            ) : null}
-            {list.isPending
-            ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
-            : students.map((s) => (
-                <RecordCard key={s.id} onClick={() => navigate(`/admin/students/${s.id}`)}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <span onClick={(e) => e.stopPropagation()}>
-                          <Checkbox
-                            checked={selectedIds.has(s.id)}
-                            onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                            aria-label={`Select ${s.fullName ?? s.email}`}
-                          />
-                        </span>
-                      <div>
-                        <p className="font-medium">{s.fullName ?? '—'}</p>
-                        <p className="text-xs text-muted-foreground">{s.email}</p>
-                        {s.collegeEmail ? (
-                          <p className="text-xs text-muted-foreground">College: {s.collegeEmail}</p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                      <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
-                  <p className="text-sm text-muted-foreground">{s.college?.name ?? 'No college'}</p>
-                  <p className="text-sm text-muted-foreground">
-                    Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Registered: {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
-                  </p>
-                  <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                    <Button size="icon" variant="outline" aria-label="View student" asChild>
-                      <Link to={`/admin/students/${s.id}`}>
-                        <Eye />
-                      </Link>
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Reset password"
-                      onClick={() => setResetTarget(s)}
-                    >
-                      <KeyRound />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Edit student"
-                      onClick={() => setEditTarget(s)}
-                    >
-                      <Pencil />
-                    </Button>
-                  </div>
-                </RecordCard>
-              ))
-            }
-          </>
-        }
-      />
-
+                      ) : null}
+                    </TableRow>
+                  ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       {!list.isPending && students.length === 0 ? (

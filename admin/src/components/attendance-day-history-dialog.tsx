@@ -74,7 +74,7 @@ export function AttendanceDayHistoryDialog({
               {q.error instanceof ApiError ? q.error.message : 'Could not load attendance history.'}
             </p>
           ) : (
-            <div className="rounded-lg border">
+            <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>

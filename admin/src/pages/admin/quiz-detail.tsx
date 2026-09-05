@@ -24,7 +24,6 @@ import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
@@ -1001,7 +1000,7 @@ export function QuizDetailPage() {
         </Button>
       </TableSelectBar>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -1112,126 +1111,77 @@ export function QuizDetailPage() {
           ) : responsesQuery.isError ? (
             <p className="text-sm text-destructive">Could not load responses.</p>
           ) : (
-            <ResponsiveRecordList
-              table={
-                <div className="overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead align="start">Student</TableHead>
-                        <TableHead align="start">Group</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead align="end">Score</TableHead>
-                        <TableHead align="start">Submitted</TableHead>
-                        <TableHead>Flag</TableHead>
-                        <TableHead>Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredAttempts.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
-                            {(responsesQuery.data?.attempts.length ?? 0) === 0
-                              ? 'No responses yet.'
-                              : 'No responses match this search.'}
-                          </TableCell>
-                        </TableRow>
-                      ) : null}
-                      {filteredAttempts.map((attempt) => (
-                        <TableRow key={attempt.id}>
-                          <TableCell align="start" wrap>
-                            <div className="font-medium">{attempt.student.fullName || attempt.student.email}</div>
-                            {attempt.student.fullName ? (
-                              <div className="text-xs text-muted-foreground break-all">{attempt.student.email}</div>
-                            ) : null}
-                          </TableCell>
-                          <TableCell align="start" wrap>
-                            {attempt.student.groupName ?? '—'}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={attemptStatusVariant(attempt.status)}>
-                              {attemptStatusLabel(attempt.status)}
-                            </Badge>
-                          </TableCell>
-                          <TableCell align="end" className="tabular-nums">
-                            {attempt.status === 'in_progress'
-                              ? '—'
-                              : `${attempt.score}/${attempt.maxScore}`}
-                          </TableCell>
-                          <TableCell align="start">
-                            {attempt.status !== 'in_progress' && attempt.submittedAt
-                              ? formatDisplayDateTime(attempt.submittedAt)
-                              : '—'}
-                          </TableCell>
-                          <TableCell>
-                            {attempt.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className={
-                                attempt.disqualified
-                                  ? undefined
-                                  : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
-                              }
-                              onClick={() => setDisqualifyTarget(attempt)}
-                            >
-                              {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              }
-              cards={
-                filteredAttempts.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">
-                    {(responsesQuery.data?.attempts.length ?? 0) === 0
-                      ? 'No responses yet.'
-                      : 'No responses match this search.'}
-                  </p>
-                ) : (
-                  filteredAttempts.map((attempt) => (
-                    <RecordCard key={attempt.id}>
-                      <div className="flex flex-col gap-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-medium">{attempt.student.fullName || attempt.student.email}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {attempt.student.groupName ?? 'No group'} · {attemptStatusLabel(attempt.status)}
-                            </p>
-                          </div>
-                          {attempt.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
-                        </div>
-                        <p className="text-sm">
-                          {attempt.status === 'in_progress'
-                            ? 'Score pending'
-                            : `Score ${attempt.score}/${attempt.maxScore}`}
-                          {attempt.status !== 'in_progress' && attempt.submittedAt
-                            ? ` · ${formatDisplayDateTime(attempt.submittedAt)}`
-                            : ''}
-                        </p>
+            <div className="overflow-hidden rounded-lg border">
+              <Table stickyFirst minWidth="min-w-[40rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead align="start">Student</TableHead>
+                    <TableHead align="start">Group</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="end">Score</TableHead>
+                    <TableHead align="start">Submitted</TableHead>
+                    <TableHead>Flag</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAttempts.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
+                        {(responsesQuery.data?.attempts.length ?? 0) === 0
+                          ? 'No responses yet.'
+                          : 'No responses match this search.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                  {filteredAttempts.map((attempt) => (
+                    <TableRow key={attempt.id}>
+                      <TableCell align="start" wrap>
+                        <div className="font-medium">{attempt.student.fullName || attempt.student.email}</div>
+                        {attempt.student.fullName ? (
+                          <div className="text-xs text-muted-foreground break-all">{attempt.student.email}</div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell align="start" wrap>
+                        {attempt.student.groupName ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={attemptStatusVariant(attempt.status)}>
+                          {attemptStatusLabel(attempt.status)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {attempt.status === 'in_progress'
+                          ? '—'
+                          : `${attempt.score}/${attempt.maxScore}`}
+                      </TableCell>
+                      <TableCell align="start">
+                        {attempt.status !== 'in_progress' && attempt.submittedAt
+                          ? formatDisplayDateTime(attempt.submittedAt)
+                          : '—'}
+                      </TableCell>
+                      <TableCell>
+                        {attempt.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
+                      </TableCell>
+                      <TableCell>
                         <Button
                           size="sm"
                           variant="outline"
                           className={
                             attempt.disqualified
-                              ? 'w-fit'
-                              : 'w-fit text-destructive hover:bg-destructive/10 hover:text-destructive'
+                              ? undefined
+                              : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
                           }
                           onClick={() => setDisqualifyTarget(attempt)}
                         >
                           {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
                         </Button>
-                      </div>
-                    </RecordCard>
-                  ))
-                )
-              }
-            />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </TabsContent>
       </Tabs>

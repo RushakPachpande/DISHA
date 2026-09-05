@@ -144,8 +144,8 @@ export function ReportsGroupDetailPage() {
               </Card>
             ))}
           </div>
-          <div className="overflow-x-auto">
-            <Table>
+          <div className="overflow-hidden">
+            <Table stickyFirst minWidth="min-w-[40rem]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>

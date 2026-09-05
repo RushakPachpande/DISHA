@@ -1,3 +1,54 @@
+## 2026-09-05 — Opaque sticky table columns
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sticky columns use solid `var(--card)` (opaque hover mix) so scrolled cells no longer show through
+
+---
+
+## 2026-09-05 — Table corner clip + sticky/hover surface fix
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Table wrappers use `overflow-hidden` so rounded borders clip again
+- Table surface `bg-card`; sticky columns match hover (`bg-muted/50`)
+
+---
+
+## 2026-09-05 — Responsive table-only mobile (no RecordCard swap)
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Admin lists no longer swap to RecordCard on mobile; same Table at all breakpoints
+- Table primitive: contained horizontal scroll, mobile cell dividers, denser padding, optional stickyFirst/minWidth
+- Student Table gains the same scroll wrapper and mobile polish
+
+---
+
 ## 2026-09-05 — Table cell content-type alignment
 
 **Apps affected:** student, admin
@@ -2257,5 +2308,3 @@ Superseded by **Unified daily performance scoring** entry above.
 - Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
 - Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
 - Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
-
----

@@ -8,7 +8,6 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -186,104 +185,65 @@ export function ChairmenPage() {
         }
       />
 
-      <ResponsiveRecordList
-        table={
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead align="start">Name</TableHead>
-                  <TableHead align="start">Email</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead align="start">Last login</TableHead>
-                  <TableHead className="w-48">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id} className="cursor-pointer" onClick={() => openEdit(row)}>
-                    <TableCell align="start" wrap className="font-medium">
-                      {row.name}
-                    </TableCell>
-                    <TableCell align="start" wrap>
-                      {row.email}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={row.isActive ? 'success' : 'outline'}>
-                        {row.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell align="start" className="text-muted-foreground">
-                      {formatWhen(row.lastLoginAt)}
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="outline" aria-label="Edit chairman" onClick={() => openEdit(row)}>
-                          <Pencil />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Reset password"
-                          onClick={() => setResetTarget(row)}
-                        >
-                          <KeyRound />
-                        </Button>
-                        {row.isActive ? (
-                          <Button size="sm" variant="outline" onClick={() => setStatusTarget(row)}>
-                            <UserX className="size-4" />
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="secondary" onClick={() => void setActive(row, true)}>
-                            <UserCog className="size-4" />
-                            Activate
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <div className="flex flex-col gap-3">
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead align="start">Name</TableHead>
+              <TableHead align="start">Email</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead align="start">Last login</TableHead>
+              <TableHead className="w-48">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row) => (
-              <RecordCard key={row.id} onClick={() => openEdit(row)}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{row.name}</p>
-                    <p className="text-sm text-muted-foreground">{row.email}</p>
+              <TableRow key={row.id} className="cursor-pointer" onClick={() => openEdit(row)}>
+                <TableCell align="start" wrap className="font-medium">
+                  {row.name}
+                </TableCell>
+                <TableCell align="start" wrap>
+                  {row.email}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={row.isActive ? 'success' : 'outline'}>
+                    {row.isActive ? 'Active' : 'Inactive'}
+                  </Badge>
+                </TableCell>
+                <TableCell align="start" className="text-muted-foreground">
+                  {formatWhen(row.lastLoginAt)}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon" variant="outline" aria-label="Edit chairman" onClick={() => openEdit(row)}>
+                      <Pencil />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Reset password"
+                      onClick={() => setResetTarget(row)}
+                    >
+                      <KeyRound />
+                    </Button>
+                    {row.isActive ? (
+                      <Button size="sm" variant="outline" onClick={() => setStatusTarget(row)}>
+                        <UserX className="size-4" />
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" onClick={() => void setActive(row, true)}>
+                        <UserCog className="size-4" />
+                        Activate
+                      </Button>
+                    )}
                   </div>
-                  <Badge variant={row.isActive ? 'success' : 'outline'}>{row.isActive ? 'Active' : 'Inactive'}</Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">Last login: {formatWhen(row.lastLoginAt)}</p>
-                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Button size="icon" variant="outline" aria-label="Edit chairman" onClick={() => openEdit(row)}>
-                    <Pencil />
-                  </Button>
-                  <Button size="icon" variant="outline" aria-label="Reset password" onClick={() => setResetTarget(row)}>
-                    <KeyRound />
-                  </Button>
-                  {row.isActive ? (
-                    <Button size="sm" variant="outline" onClick={() => setStatusTarget(row)}>
-                      <UserX className="size-4" />
-                      Deactivate
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void setActive(row, true)}>
-                      <UserCog className="size-4" />
-                      Activate
-                    </Button>
-                  )}
-                </div>
-              </RecordCard>
+                </TableCell>
+              </TableRow>
             ))}
-          </div>
-        }
-      />
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog
         open={createOpen}

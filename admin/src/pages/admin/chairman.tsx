@@ -5,9 +5,8 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import {
   AlertDialog,
@@ -125,12 +124,6 @@ function assignmentPayload(value: string, mappings: Mapping[]) {
     return { chairmanVideoFilename: null, chairmanVideoUrl: value.slice(4) };
   }
   return { chairmanVideoFilename: value, chairmanVideoUrl: null };
-}
-
-function videoLabel(s: Student) {
-  if (s.chairmanVideoFilename) return s.chairmanVideoFilename;
-  if (s.chairmanVideoUrl) return 'External link';
-  return 'No video';
 }
 
 function mappingSourceLabel(v: Mapping) {
@@ -804,219 +797,127 @@ export function ChairmanPage() {
             </Button>
           </TableSelectBar>
 
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-10">
-                        <TableSelectCheckbox selection={mappingSelection} entityLabel="mappings" />
-                      </TableHead>
-                      <SortableHead
-                        label="First name"
-                        column="firstName"
-                        sortBy={mappingSort.sortBy}
-                        sortDir={mappingSort.sortDir}
-                        onSort={mappingSort.onSort}
-                        align="start"
-                      />
-                      <SortableHead
-                        label="Source"
-                        column="source"
-                        sortBy={mappingSort.sortBy}
-                        sortDir={mappingSort.sortDir}
-                        onSort={mappingSort.onSort}
-                        align="start"
-                      />
-                      <SortableHead
-                        label="Ready"
-                        column="ready"
-                        sortBy={mappingSort.sortBy}
-                        sortDir={mappingSort.sortDir}
-                        onSort={mappingSort.onSort}
-                      />
-                      <SortableHead
-                        label="Status"
-                        column="status"
-                        sortBy={mappingSort.sortBy}
-                        sortDir={mappingSort.sortDir}
-                        onSort={mappingSort.onSort}
-                      />
-                      <TableHead className="w-40">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {mappings.isPending
-                      ? Array.from({ length: 4 }).map((_, i) => (
-                          <TableRow key={i}>
-                            <TableCell colSpan={6}>
-                              <Skeleton className="h-8 w-full" />
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      : mappingRows.map((v) => (
-                          <TableRow key={v.id}>
-                            <TableCell>
-                              <Checkbox
-                                checked={mappingSelection.selectedIds.has(v.id)}
-                                onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
-                                aria-label={`Select ${v.firstNameKey}`}
-                              />
-                            </TableCell>
-                            <TableCell align="start" wrap className="font-medium">
-                              {v.firstNameKey}
-                            </TableCell>
-                            <TableCell align="start" wrap title={mappingSourceLabel(v)}>
-                              <span className="mr-2 text-xs text-muted-foreground">
-                                {v.sourceType === 'URL' ? 'Link' : 'File'}
-                              </span>
-                              {mappingSourceLabel(v)}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={v.sourceReady ? 'success' : 'warning'}>
-                                {v.sourceType === 'URL' ? (v.sourceReady ? 'Link' : 'Missing') : v.fileExists ? 'On disk' : 'Missing'}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex justify-end gap-1">
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  aria-label="Edit mapping"
-                                  onClick={() => {
-                                    setEditTarget(v);
-                                    setEditKey(v.firstNameKey);
-                                    setEditSourceType(v.sourceType);
-                                    setEditFile(v.filename ?? '');
-                                    setEditUrl(v.sourceUrl ?? '');
-                                    setEditActive(v.active);
-                                  }}
-                                >
-                                  <Pencil />
-                                </Button>
-                                <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
-                                  {v.active ? 'Off' : 'On'}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={!v.sourceReady}
-                                  onClick={() => {
-                                    setApplyResetViewed(true);
-                                    setApplyTarget(v);
-                                  }}
-                                >
-                                  Apply
-                                </Button>
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  aria-label="Delete mapping"
-                                  onClick={() => setDeleteTarget(v)}
-                                >
-                                  <Trash2 />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={
-              mappings.isPending
-                ? Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)
-                : (
-                  <>
-                    <TableSelectPageLabel selection={mappingSelection} entityLabel="mappings" />
-                    {mappingRows.map((v) => (
-                    <RecordCard key={v.id}>
-                      <div className="flex items-start gap-2">
-                        <Checkbox
-                          className="mt-1 shrink-0"
-                          checked={mappingSelection.selectedIds.has(v.id)}
-                          onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
-                          aria-label={`Select ${v.firstNameKey}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="min-w-0 truncate font-medium">{v.firstNameKey}</p>
-                            <Badge className="shrink-0" variant={v.active ? 'success' : 'outline'}>
-                              {v.active ? 'Active' : 'Inactive'}
-                            </Badge>
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={mappingSelection} entityLabel="mappings" />
+                  </TableHead>
+                  <SortableHead
+                    label="First name"
+                    column="firstName"
+                    sortBy={mappingSort.sortBy}
+                    sortDir={mappingSort.sortDir}
+                    onSort={mappingSort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Source"
+                    column="source"
+                    sortBy={mappingSort.sortBy}
+                    sortDir={mappingSort.sortDir}
+                    onSort={mappingSort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Ready"
+                    column="ready"
+                    sortBy={mappingSort.sortBy}
+                    sortDir={mappingSort.sortDir}
+                    onSort={mappingSort.onSort}
+                  />
+                  <SortableHead
+                    label="Status"
+                    column="status"
+                    sortBy={mappingSort.sortBy}
+                    sortDir={mappingSort.sortDir}
+                    onSort={mappingSort.onSort}
+                  />
+                  <TableHead className="w-40">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {mappings.isPending
+                  ? Array.from({ length: 4 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={6}>
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  : mappingRows.map((v) => (
+                      <TableRow key={v.id}>
+                        <TableCell>
+                          <Checkbox
+                            checked={mappingSelection.selectedIds.has(v.id)}
+                            onCheckedChange={(checked) => mappingSelection.toggleOne(v.id, checked === true)}
+                            aria-label={`Select ${v.firstNameKey}`}
+                          />
+                        </TableCell>
+                        <TableCell align="start" wrap className="font-medium">
+                          {v.firstNameKey}
+                        </TableCell>
+                        <TableCell align="start" wrap title={mappingSourceLabel(v)}>
+                          <span className="mr-2 text-xs text-muted-foreground">
+                            {v.sourceType === 'URL' ? 'Link' : 'File'}
+                          </span>
+                          {mappingSourceLabel(v)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={v.sourceReady ? 'success' : 'warning'}>
+                            {v.sourceType === 'URL' ? (v.sourceReady ? 'Link' : 'Missing') : v.fileExists ? 'On disk' : 'Missing'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={v.active ? 'success' : 'outline'}>{v.active ? 'Active' : 'Inactive'}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Edit mapping"
+                              onClick={() => {
+                                setEditTarget(v);
+                                setEditKey(v.firstNameKey);
+                                setEditSourceType(v.sourceType);
+                                setEditFile(v.filename ?? '');
+                                setEditUrl(v.sourceUrl ?? '');
+                                setEditActive(v.active);
+                              }}
+                            >
+                              <Pencil />
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
+                              {v.active ? 'Off' : 'On'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={!v.sourceReady}
+                              onClick={() => {
+                                setApplyResetViewed(true);
+                                setApplyTarget(v);
+                              }}
+                            >
+                              Apply
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Delete mapping"
+                              onClick={() => setDeleteTarget(v)}
+                            >
+                              <Trash2 />
+                            </Button>
                           </div>
-                          <p
-                            className="mt-0.5 break-all text-xs leading-snug text-muted-foreground"
-                            title={mappingSourceLabel(v)}
-                          >
-                            <span className="mr-1 text-muted-foreground/80">
-                              {v.sourceType === 'URL' ? 'Link' : 'File'}
-                            </span>
-                            {mappingSourceLabel(v)}
-                          </p>
-                          <div className="mt-1.5">
-                            <Badge variant={v.sourceReady ? 'success' : 'warning'}>
-                              {v.sourceType === 'URL'
-                                ? v.sourceReady
-                                  ? 'Link ready'
-                                  : 'Missing'
-                                : v.fileExists
-                                  ? 'On disk'
-                                  : 'Missing'}
-                            </Badge>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap justify-end gap-1">
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Edit mapping"
-                          onClick={() => {
-                            setEditTarget(v);
-                            setEditKey(v.firstNameKey);
-                            setEditSourceType(v.sourceType);
-                            setEditFile(v.filename ?? '');
-                            setEditUrl(v.sourceUrl ?? '');
-                            setEditActive(v.active);
-                          }}
-                        >
-                          <Pencil />
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => void toggleActive(v)}>
-                          {v.active ? 'Off' : 'On'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={!v.sourceReady}
-                          onClick={() => {
-                            setApplyResetViewed(true);
-                            setApplyTarget(v);
-                          }}
-                        >
-                          Apply
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Delete mapping"
-                          onClick={() => setDeleteTarget(v)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    </RecordCard>
-                  ))}
-                  </>
-                )
-            }
-          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+              </TableBody>
+            </Table>
+          </div>
 
           {!mappings.isPending && videos.length === 0 ? (
             <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
@@ -1099,145 +1000,113 @@ export function ChairmanPage() {
                 </Button>
           </TableSelectBar>
 
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">
-                  <TableSelectCheckbox selection={studentSelection} entityLabel="students" />
-                </TableHead>
-                <SortableHead
-                  label="Name"
-                  column="name"
-                  sortBy={studentSort.sortBy}
-                  sortDir={studentSort.sortDir}
-                  onSort={studentSort.onSort}
-                  align="start"
-                />
-                <SortableHead
-                  label="Email"
-                  column="email"
-                  sortBy={studentSort.sortBy}
-                  sortDir={studentSort.sortDir}
-                  onSort={studentSort.onSort}
-                  align="start"
-                  className="hidden sm:table-cell"
-                />
-                <SortableHead
-                  label="Group"
-                  column="group"
-                  sortBy={studentSort.sortBy}
-                  sortDir={studentSort.sortDir}
-                  onSort={studentSort.onSort}
-                  align="start"
-                  className="hidden md:table-cell"
-                />
-                <SortableHead
-                  label="Video"
-                  column="video"
-                  sortBy={studentSort.sortBy}
-                  sortDir={studentSort.sortDir}
-                  onSort={studentSort.onSort}
-                  align="start"
-                />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {students.isPending
-                ? Array.from({ length: 6 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell colSpan={5}>
-                        <Skeleton className="h-8 w-full" />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                : rows.map((s) => {
-                    const items = studentVideoItems(s, videoFiles, videos);
-                    return (
-                    <TableRow key={s.id}>
-                      <TableCell>
-                        <Checkbox
-                          checked={studentSelection.selectedIds.has(s.id)}
-                          onCheckedChange={(checked) => studentSelection.toggleOne(s.id, checked === true)}
-                          aria-label={`Select ${s.fullName ?? s.email}`}
-                        />
-                      </TableCell>
-                      <TableCell align="start" wrap className="font-medium">
-                        {s.fullName ?? '—'}
-                      </TableCell>
-                      <TableCell align="start" wrap className="hidden sm:table-cell">
-                        {s.email}
-                      </TableCell>
-                      <TableCell align="start" wrap className="hidden md:table-cell">
-                        {s.group?.name ?? '—'}
-                      </TableCell>
-                      <TableCell align="start" wrap>
-                        <Select
-                          value={studentVideoValue(s, videos)}
-                          onValueChange={(value) => void assignStudent(s.id, value)}
-                          disabled={rowSavingId === s.id}
-                        >
-                          <SelectTrigger className="max-w-56">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectGroup>
-                              <SelectItem value={VIDEO_NONE}>No video</SelectItem>
-                              {items.files.map((file) => (
-                                <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
-                                  {file}
-                                </SelectItem>
-                              ))}
-                              {items.links.map((v) => (
-                                <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
-                                  {v.firstNameKey} (link)
-                                </SelectItem>
-                              ))}
-                              {items.orphanUrl ? (
-                                <SelectItem value={`url:${items.orphanUrl}`}>{items.orphanUrl}</SelectItem>
-                              ) : null}
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                    </TableRow>
-                    );
-                  })}
-            </TableBody>
-          </Table>
-              </div>
-            }
-            cards={
-              students.isPending
-                ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)
-                : (
-                  <>
-                    <TableSelectPageLabel selection={studentSelection} entityLabel="students" />
-                    {rows.map((s) => (
-                    <RecordCard key={s.id}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={studentSelection} entityLabel="students" />
+                  </TableHead>
+                  <SortableHead
+                    label="Name"
+                    column="name"
+                    sortBy={studentSort.sortBy}
+                    sortDir={studentSort.sortDir}
+                    onSort={studentSort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Email"
+                    column="email"
+                    sortBy={studentSort.sortBy}
+                    sortDir={studentSort.sortDir}
+                    onSort={studentSort.onSort}
+                    align="start"
+                    className="hidden sm:table-cell"
+                  />
+                  <SortableHead
+                    label="Group"
+                    column="group"
+                    sortBy={studentSort.sortBy}
+                    sortDir={studentSort.sortDir}
+                    onSort={studentSort.onSort}
+                    align="start"
+                    className="hidden md:table-cell"
+                  />
+                  <SortableHead
+                    label="Video"
+                    column="video"
+                    sortBy={studentSort.sortBy}
+                    sortDir={studentSort.sortDir}
+                    onSort={studentSort.onSort}
+                    align="start"
+                  />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {students.isPending
+                  ? Array.from({ length: 6 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={5}>
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  : rows.map((s) => {
+                      const items = studentVideoItems(s, videoFiles, videos);
+                      return (
+                      <TableRow key={s.id}>
+                        <TableCell>
                           <Checkbox
                             checked={studentSelection.selectedIds.has(s.id)}
                             onCheckedChange={(checked) => studentSelection.toggleOne(s.id, checked === true)}
                             aria-label={`Select ${s.fullName ?? s.email}`}
                           />
-                          <div>
-                            <p className="font-medium">{s.fullName ?? '—'}</p>
-                            <p className="text-xs text-muted-foreground">{s.email}</p>
-                          </div>
-                        </div>
-                      </div>
-                      <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
-                      <p className="text-xs text-muted-foreground">{videoLabel(s)}</p>
-                    </RecordCard>
-                  ))}
-                  </>
-                )
-            }
-          />
+                        </TableCell>
+                        <TableCell align="start" wrap className="font-medium">
+                          {s.fullName ?? '—'}
+                        </TableCell>
+                        <TableCell align="start" wrap className="hidden sm:table-cell">
+                          {s.email}
+                        </TableCell>
+                        <TableCell align="start" wrap className="hidden md:table-cell">
+                          {s.group?.name ?? '—'}
+                        </TableCell>
+                        <TableCell align="start" wrap>
+                          <Select
+                            value={studentVideoValue(s, videos)}
+                            onValueChange={(value) => void assignStudent(s.id, value)}
+                            disabled={rowSavingId === s.id}
+                          >
+                            <SelectTrigger className="max-w-56">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                <SelectItem value={VIDEO_NONE}>No video</SelectItem>
+                                {items.files.map((file) => (
+                                  <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
+                                    {file}
+                                  </SelectItem>
+                                ))}
+                                {items.links.map((v) => (
+                                  <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                                    {v.firstNameKey} (link)
+                                  </SelectItem>
+                                ))}
+                                {items.orphanUrl ? (
+                                  <SelectItem value={`url:${items.orphanUrl}`}>{items.orphanUrl}</SelectItem>
+                                ) : null}
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                      </TableRow>
+                      );
+                    })}
+              </TableBody>
+            </Table>
+          </div>
 
           {!students.isPending && rows.length === 0 ? (
             <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
