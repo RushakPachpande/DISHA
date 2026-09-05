@@ -229,24 +229,30 @@ export function AssessmentsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
+                  <TableHead align="start">Name</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Window</TableHead>
-                  <TableHead>Questions</TableHead>
-                  <TableHead>Attempts</TableHead>
+                  <TableHead align="start">Window</TableHead>
+                  <TableHead align="end">Questions</TableHead>
+                  <TableHead align="end">Attempts</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((row) => (
                   <TableRow key={row.id} className="cursor-pointer" onClick={() => navigate(`/admin/assessments/${row.id}`)}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.name}
+                    </TableCell>
                     <TableCell>{statusBadge(row.status)}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell align="start" className="text-sm text-muted-foreground">
                       {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
                     </TableCell>
-                    <TableCell className="tabular-nums">{row._count.questions}</TableCell>
-                    <TableCell className="tabular-nums">{row._count.attempts}</TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row._count.questions}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row._count.attempts}
+                    </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                   </TableRow>
                 ))}

@@ -349,19 +349,21 @@ export function CollegesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Induction</TableHead>
+                  <TableHead align="start">Name</TableHead>
+                  <TableHead align="start">Code</TableHead>
+                  <TableHead align="start">Induction</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-32 text-right">Actions</TableHead>
+                  <TableHead className="w-32">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {courses.map((course) => (
                   <TableRow key={course.id}>
-                    <TableCell className="font-medium">{course.name}</TableCell>
-                    <TableCell>{course.code}</TableCell>
-                    <TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {course.name}
+                    </TableCell>
+                    <TableCell align="start">{course.code}</TableCell>
+                    <TableCell align="start">
                       {course.inductionStartDate && course.inductionEndDate ? (
                         <Badge variant="secondary" className="font-normal">
                           {formatDisplayDate(course.inductionStartDate)} – {formatDisplayDate(course.inductionEndDate)}
@@ -376,7 +378,7 @@ export function CollegesPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-1">
+                      <div className="flex gap-1">
                         <Button
                           size="icon"
                           variant="outline"
@@ -466,9 +468,9 @@ export function CollegesPage() {
                   <TableHead className="w-10">
                     <TableSelectCheckbox selection={selection} entityLabel="colleges" />
                   </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead>Courses</TableHead>
+                  <TableHead align="end">Courses</TableHead>
                   <TableHead className="w-52">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -493,13 +495,17 @@ export function CollegesPage() {
                           aria-label={`Select ${s.name}`}
                         />
                       </TableCell>
-                      <TableCell className="font-medium">{s.name}</TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {s.name}
+                      </TableCell>
                       <TableCell>
                         <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
                       </TableCell>
-                      <TableCell>{s.courses?.length ?? 0}</TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {s.courses?.length ?? 0}
+                      </TableCell>
                       <TableCell>
-                        <div className="flex justify-end gap-1">
+                        <div className="flex gap-1">
                           <Button
                             size="icon"
                             variant="outline"

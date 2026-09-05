@@ -179,13 +179,6 @@ function isForbidden(err: unknown) {
   return err instanceof ApiError && err.status === 403;
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
-
 function rankChipClass(rank: number) {
   if (rank === 1) return 'bg-medal-gold text-medal-gold-foreground';
   if (rank === 2) return 'bg-medal-silver text-medal-silver-foreground';
@@ -275,20 +268,24 @@ function ScoreBreakdownDialog({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Quiz</TableHead>
-                      <TableHead>Date</TableHead>
+                      <TableHead align="start">Quiz</TableHead>
+                      <TableHead align="start">Date</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Score</TableHead>
+                      <TableHead align="end">Score</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {student.attempts.length ? (
                       student.attempts.map((attempt) => (
                         <TableRow key={attempt.id}>
-                          <TableCell className="font-medium">{attempt.quizName}</TableCell>
-                          <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {attempt.quizName}
+                          </TableCell>
+                          <TableCell align="start">{formatDisplayDate(attempt.scheduledDate)}</TableCell>
                           <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
-                          <TableCell>{scoreLabel(attempt.score, attempt.maxScore)}</TableCell>
+                          <TableCell align="end" className="tabular-nums">
+                            {scoreLabel(attempt.score, attempt.maxScore)}
+                          </TableCell>
                         </TableRow>
                       ))
                     ) : (
@@ -301,8 +298,12 @@ function ScoreBreakdownDialog({
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={3}>Quiz points</TableCell>
-                      <TableCell>{student.summary.quizPoints}</TableCell>
+                      <TableCell align="start" colSpan={3}>
+                        Quiz points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {student.summary.quizPoints}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -314,20 +315,22 @@ function ScoreBreakdownDialog({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Activity</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Score</TableHead>
+                      <TableHead align="start">Activity</TableHead>
+                      <TableHead align="start">Type</TableHead>
+                      <TableHead align="start">Date</TableHead>
+                      <TableHead align="end">Score</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {studentActivities.length ? (
                       studentActivities.map((entry) => (
                         <TableRow key={`${entry.type}-${entry.id}`}>
-                          <TableCell className="font-medium">{entry.name}</TableCell>
-                          <TableCell>{entry.type}</TableCell>
-                          <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
-                          <TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {entry.name}
+                          </TableCell>
+                          <TableCell align="start">{entry.type}</TableCell>
+                          <TableCell align="start">{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell align="end" className="tabular-nums">
                             {entry.marks} / {entry.maxMarks}
                           </TableCell>
                         </TableRow>
@@ -342,8 +345,12 @@ function ScoreBreakdownDialog({
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={3}>Leaderboard activity points</TableCell>
-                      <TableCell>{student.summary.activityPoints}</TableCell>
+                      <TableCell align="start" colSpan={3}>
+                        Leaderboard activity points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {student.summary.activityPoints}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -355,20 +362,22 @@ function ScoreBreakdownDialog({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Reflection</TableHead>
-                      <TableHead>Date</TableHead>
+                      <TableHead align="start">Reflection</TableHead>
+                      <TableHead align="start">Date</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Score</TableHead>
+                      <TableHead align="end">Score</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {(student.reflections ?? []).length ? (
                       (student.reflections ?? []).map((entry) => (
                         <TableRow key={entry.id}>
-                          <TableCell className="font-medium">{entry.title}</TableCell>
-                          <TableCell>{formatDisplayDate(entry.scheduledDate)}</TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {entry.title}
+                          </TableCell>
+                          <TableCell align="start">{formatDisplayDate(entry.scheduledDate)}</TableCell>
                           <TableCell className="capitalize">{entry.status.replace('_', ' ')}</TableCell>
-                          <TableCell>
+                          <TableCell align="end" className="tabular-nums">
                             {entry.points} / {entry.maxPoints}
                           </TableCell>
                         </TableRow>
@@ -383,14 +392,20 @@ function ScoreBreakdownDialog({
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={3}>Reflection points</TableCell>
-                      <TableCell>{student.summary.reflectionPoints ?? 0}</TableCell>
+                      <TableCell align="start" colSpan={3}>
+                        Reflection points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {student.summary.reflectionPoints ?? 0}
+                      </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell colSpan={3} className="font-bold">
+                      <TableCell align="start" colSpan={3} className="font-bold">
                         Combined total
                       </TableCell>
-                      <TableCell className="font-bold">{student.summary.total}</TableCell>
+                      <TableCell align="end" className="font-bold tabular-nums">
+                        {student.summary.total}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -405,22 +420,28 @@ function ScoreBreakdownDialog({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Quiz</TableHead>
-                      <TableHead>Student</TableHead>
-                      <TableHead>Date</TableHead>
+                      <TableHead align="start">Quiz</TableHead>
+                      <TableHead align="start">Student</TableHead>
+                      <TableHead align="start">Date</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Score</TableHead>
+                      <TableHead align="end">Score</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {group.attempts.length ? (
                       group.attempts.map((attempt) => (
                         <TableRow key={attempt.id}>
-                          <TableCell className="font-medium">{attempt.quizName}</TableCell>
-                          <TableCell>{attempt.studentName}</TableCell>
-                          <TableCell>{formatDisplayDate(attempt.scheduledDate)}</TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {attempt.quizName}
+                          </TableCell>
+                          <TableCell align="start" wrap>
+                            {attempt.studentName}
+                          </TableCell>
+                          <TableCell align="start">{formatDisplayDate(attempt.scheduledDate)}</TableCell>
                           <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
-                          <TableCell>{scoreLabel(attempt.score, attempt.maxScore)}</TableCell>
+                          <TableCell align="end" className="tabular-nums">
+                            {scoreLabel(attempt.score, attempt.maxScore)}
+                          </TableCell>
                         </TableRow>
                       ))
                     ) : (
@@ -433,8 +454,12 @@ function ScoreBreakdownDialog({
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={4}>Quiz points</TableCell>
-                      <TableCell>{group.summary.quizPoints}</TableCell>
+                      <TableCell align="start" colSpan={4}>
+                        Quiz points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {group.summary.quizPoints}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -446,22 +471,26 @@ function ScoreBreakdownDialog({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Activity</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Student</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Score</TableHead>
+                      <TableHead align="start">Activity</TableHead>
+                      <TableHead align="start">Type</TableHead>
+                      <TableHead align="start">Student</TableHead>
+                      <TableHead align="start">Date</TableHead>
+                      <TableHead align="end">Score</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {groupActivities.length ? (
                       groupActivities.map((entry) => (
                         <TableRow key={`${entry.type}-${entry.id}`}>
-                          <TableCell className="font-medium">{entry.name}</TableCell>
-                          <TableCell>{entry.type}</TableCell>
-                          <TableCell>{entry.studentName}</TableCell>
-                          <TableCell>{formatDisplayDate(entry.activityDate)}</TableCell>
-                          <TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {entry.name}
+                          </TableCell>
+                          <TableCell align="start">{entry.type}</TableCell>
+                          <TableCell align="start" wrap>
+                            {entry.studentName}
+                          </TableCell>
+                          <TableCell align="start">{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell align="end" className="tabular-nums">
                             {entry.marks} / {entry.maxMarks}
                           </TableCell>
                         </TableRow>
@@ -476,12 +505,20 @@ function ScoreBreakdownDialog({
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={4}>Member activity points</TableCell>
-                      <TableCell>{memberActivityPoints}</TableCell>
+                      <TableCell align="start" colSpan={4}>
+                        Member activity points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {memberActivityPoints}
+                      </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell colSpan={4}>Group activity points</TableCell>
-                      <TableCell>{group.summary.activityPoints}</TableCell>
+                      <TableCell align="start" colSpan={4}>
+                        Group activity points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {group.summary.activityPoints}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -493,22 +530,26 @@ function ScoreBreakdownDialog({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Reflection</TableHead>
-                      <TableHead>Student</TableHead>
-                      <TableHead>Date</TableHead>
+                      <TableHead align="start">Reflection</TableHead>
+                      <TableHead align="start">Student</TableHead>
+                      <TableHead align="start">Date</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Score</TableHead>
+                      <TableHead align="end">Score</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {(group.reflections ?? []).length ? (
                       (group.reflections ?? []).map((entry) => (
                         <TableRow key={entry.id}>
-                          <TableCell className="font-medium">{entry.title}</TableCell>
-                          <TableCell>{entry.studentName}</TableCell>
-                          <TableCell>{formatDisplayDate(entry.scheduledDate)}</TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {entry.title}
+                          </TableCell>
+                          <TableCell align="start" wrap>
+                            {entry.studentName}
+                          </TableCell>
+                          <TableCell align="start">{formatDisplayDate(entry.scheduledDate)}</TableCell>
                           <TableCell className="capitalize">{entry.status.replace('_', ' ')}</TableCell>
-                          <TableCell>
+                          <TableCell align="end" className="tabular-nums">
                             {entry.points} / {entry.maxPoints}
                           </TableCell>
                         </TableRow>
@@ -523,14 +564,20 @@ function ScoreBreakdownDialog({
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={4}>Reflection points</TableCell>
-                      <TableCell>{group.summary.reflectionPoints ?? 0}</TableCell>
+                      <TableCell align="start" colSpan={4}>
+                        Reflection points
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {group.summary.reflectionPoints ?? 0}
+                      </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell colSpan={4} className="font-bold">
+                      <TableCell align="start" colSpan={4} className="font-bold">
                         Combined total
                       </TableCell>
-                      <TableCell className="font-bold">{group.summary.total}</TableCell>
+                      <TableCell align="end" className="font-bold tabular-nums">
+                        {group.summary.total}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -1056,27 +1103,29 @@ export function LeaderboardsPage() {
                           sortBy={sortBy}
                           sortDir={sortDir}
                           onSort={onSort}
+                          align="start"
                         />
                         {kind === 'individual' ? (
                           <>
-                            <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                            <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                             <SortableHead
                               label="Specialization"
                               column="specialization"
                               sortBy={sortBy}
                               sortDir={sortDir}
                               onSort={onSort}
+                              align="start"
                             />
                           </>
                         ) : (
-                          <SortableHead label="Members" column="members" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                          <SortableHead label="Members" column="members" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
                         )}
                         {kind === 'individual' ? (
-                          <SortableHead label="Attempted" column="attempted" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                          <SortableHead label="Attempted" column="attempted" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
                         ) : null}
-                        <SortableHead label="Total" column="total" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                        <SortableHead label="Score" column="score" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                        <SortableHead label="Percentage" column="percentage" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                        <SortableHead label="Total" column="total" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                        <SortableHead label="Score" column="score" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                        <SortableHead label="Percentage" column="percentage" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1092,20 +1141,19 @@ export function LeaderboardsPage() {
                               <TableCell>
                                 <RankBadge rank={r.rank} />
                               </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-3">
-                                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-                                    {initials(r.fullName)}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="truncate font-medium text-foreground">{r.fullName}</p>
-                                    <p className="truncate text-xs text-muted-foreground">{r.email}</p>
-                                  </div>
+                              <TableCell align="start" wrap>
+                                <div className="min-w-0">
+                                  <p className="font-medium text-foreground">{r.fullName}</p>
+                                  <p className="text-xs text-muted-foreground break-all">{r.email}</p>
                                 </div>
                               </TableCell>
-                              <TableCell>{r.groupName ?? '—'}</TableCell>
-                              <TableCell>{r.specializationName ?? '—'}</TableCell>
-                              <TableCell>
+                              <TableCell align="start" wrap>
+                                {r.groupName ?? '—'}
+                              </TableCell>
+                              <TableCell align="start" wrap>
+                                {r.specializationName ?? '—'}
+                              </TableCell>
+                              <TableCell align="end" className="tabular-nums">
                                 {period === 'daily'
                                   ? r.status === 'in_progress'
                                     ? 'In progress'
@@ -1114,9 +1162,13 @@ export function LeaderboardsPage() {
                                       : '—'
                                   : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
                               </TableCell>
-                              <TableCell className="tabular-nums">{r.total ?? '—'}</TableCell>
-                              <TableCell className="font-semibold tabular-nums text-foreground">{r.score}</TableCell>
-                              <TableCell className="font-medium tabular-nums">
+                              <TableCell align="end" className="tabular-nums">
+                                {r.total ?? '—'}
+                              </TableCell>
+                              <TableCell align="end" className="font-semibold tabular-nums text-foreground">
+                                {r.score}
+                              </TableCell>
+                              <TableCell align="end" className="font-medium tabular-nums">
                                 {r.percentage == null ? '—' : `${r.percentage}%`}
                               </TableCell>
                             </TableRow>
@@ -1132,11 +1184,19 @@ export function LeaderboardsPage() {
                               <TableCell>
                                 <RankBadge rank={r.rank} />
                               </TableCell>
-                              <TableCell className="font-medium text-foreground">{r.groupName}</TableCell>
-                              <TableCell>{r.memberCount}</TableCell>
-                              <TableCell className="tabular-nums">{r.total ?? '—'}</TableCell>
-                              <TableCell className="font-semibold tabular-nums text-foreground">{r.score}</TableCell>
-                              <TableCell className="font-medium tabular-nums">
+                              <TableCell align="start" wrap className="font-medium text-foreground">
+                                {r.groupName}
+                              </TableCell>
+                              <TableCell align="end" className="tabular-nums">
+                                {r.memberCount}
+                              </TableCell>
+                              <TableCell align="end" className="tabular-nums">
+                                {r.total ?? '—'}
+                              </TableCell>
+                              <TableCell align="end" className="font-semibold tabular-nums text-foreground">
+                                {r.score}
+                              </TableCell>
+                              <TableCell align="end" className="font-medium tabular-nums">
                                 {r.percentage == null ? '—' : `${r.percentage}%`}
                               </TableCell>
                             </TableRow>

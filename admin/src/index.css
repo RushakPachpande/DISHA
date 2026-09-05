@@ -166,7 +166,7 @@
   --primary-foreground: #152433;
   --secondary: #1E3A2A;
   --secondary-foreground: #9FDB8A;
-  --muted: #1A2E3C;
+  --muted: #121F2A;
   --muted-foreground: #8AA0B5;
   --accent: #1E3A2A;
   --accent-foreground: #9FDB8A;
@@ -179,7 +179,7 @@
   --brand-green-foreground: #152433;
   --scrollbar-size: 10px;
   --scrollbar-track-inset: 4px;
-  --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #1A2E3C);
+  --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #121F2A);
   --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 70%, #A8F08C);
   --scrollbar-thumb-hover: #7BC06A;
   --scrollbar-thumb-active: #66AB45;
@@ -207,8 +207,8 @@
   --sidebar-foreground: #E8F1F8;
   --sidebar-primary: #3A9AD4;
   --sidebar-primary-foreground: #152433;
-  --sidebar-accent: #1A2E3C;
-  --sidebar-accent-foreground: #E8F1F8;
+  --sidebar-accent: #243D4F;
+  --sidebar-accent-foreground: #F0F7FC;
   --sidebar-border: #2A3F4E;
   --sidebar-ring: #3A9AD4;
 }

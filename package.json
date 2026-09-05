@@ -10,7 +10,8 @@
     "db:stack:down": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml down",
     "db:wait": "node scripts/wait-for-db.mjs",
     "db:migrate": "npm run prisma:deploy --prefix api",
-    "db:setup": "npm run db:up && npm run db:wait && npm run db:migrate"
+    "db:setup": "npm run db:up && npm run db:wait && npm run db:migrate",
+    "db:import-prod": "node scripts/import-prod-to-disha.mjs"
   },
   "engines": {
     "node": ">=24"

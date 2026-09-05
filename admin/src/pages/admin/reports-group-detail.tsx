@@ -149,12 +149,12 @@ export function ReportsGroupDetailPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Attendance %</TableHead>
-                  <TableHead>Reflection %</TableHead>
-                  <TableHead>Quiz</TableHead>
-                  <TableHead>Activity</TableHead>
-                  <TableHead>Total %</TableHead>
+                  <TableHead align="start">Student</TableHead>
+                  <TableHead align="end">Attendance %</TableHead>
+                  <TableHead align="end">Reflection %</TableHead>
+                  <TableHead align="end">Quiz</TableHead>
+                  <TableHead align="end">Activity</TableHead>
+                  <TableHead align="end">Total %</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -162,14 +162,24 @@ export function ReportsGroupDetailPage() {
                 {d.students.map((row) => (
                   <TableRow key={row.studentId}>
                     <TableCell>{row.rank ?? '—'}</TableCell>
-                    <TableCell className="font-medium">{row.studentName}</TableCell>
-                    <TableCell>{formatMetric(row.attendance)}</TableCell>
-                    <TableCell>{formatMetric(row.reflection)}</TableCell>
-                    <TableCell>{marksLabel(row.quizMarks, row.quizMax, row.quiz)}</TableCell>
-                    <TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.studentName}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.attendance)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.reflection)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {marksLabel(row.quizMarks, row.quizMax, row.quiz)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
                       {marksLabel(row.activityMarks, row.activityMax, row.activity)}
                     </TableCell>
-                    <TableCell className="font-medium">{formatMetric(row.total)}</TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
+                      {formatMetric(row.total)}
+                    </TableCell>
                     <TableCell>
                       <StatusBadge status={row.status} />
                     </TableCell>

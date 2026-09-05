@@ -808,11 +808,13 @@ export function ReflectionDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Submitted</TableHead>
-                  <TableHead>Points</TableHead>
+                  <TableHead align="start">Student</TableHead>
+                  <TableHead align="start">Submitted</TableHead>
+                  <TableHead align="end">Points</TableHead>
                   {questions.map((question, i) => (
-                    <TableHead key={question.id}>Q{i + 1}</TableHead>
+                    <TableHead key={question.id} align="start">
+                      Q{i + 1}
+                    </TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
@@ -821,29 +823,29 @@ export function ReflectionDetailPage() {
                   const byQuestion = Object.fromEntries(row.answers.map((a) => [a.questionId, a]));
                   return (
                     <TableRow key={row.id}>
-                      <TableCell>
+                      <TableCell align="start" wrap>
                         <div className="font-medium">{row.student.fullName ?? 'Student'}</div>
-                        <div className="text-xs text-muted-foreground">{row.student.email}</div>
+                        <div className="text-xs text-muted-foreground break-all">{row.student.email}</div>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                      <TableCell align="start" className="whitespace-nowrap text-sm text-muted-foreground">
                         {formatDisplayDateTime(row.submittedAt)}
                       </TableCell>
-                      <TableCell className="align-top">
+                      <TableCell align="end" className="align-top">
                         {row.completedAt ? (
                           <div className="flex min-w-40 flex-col gap-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center justify-end gap-2">
                               <Input
                                 type="number"
                                 min={0}
                                 max={responseMaxPoints}
-                                className="h-9 w-20"
+                                className="h-9 w-20 tabular-nums"
                                 value={pointDrafts[row.id] ?? (row.points != null ? String(row.points) : '')}
                                 placeholder="—"
                                 onChange={(e) =>
                                   setPointDrafts((prev) => ({ ...prev, [row.id]: e.target.value }))
                                 }
                               />
-                              <span className="text-xs text-muted-foreground">/ {responseMaxPoints}</span>
+                              <span className="text-xs text-muted-foreground tabular-nums">/ {responseMaxPoints}</span>
                             </div>
                             <Button
                               size="sm"
@@ -866,21 +868,21 @@ export function ReflectionDetailPage() {
                         const answer = byQuestion[question.id];
                         if (!answer) {
                           return (
-                            <TableCell key={question.id} className="max-w-56 align-top text-sm">
+                            <TableCell key={question.id} align="start" wrap className="align-top text-sm">
                               —
                             </TableCell>
                           );
                         }
                         const badge = reviewBadge(answer.reviewStatus);
                         return (
-                          <TableCell key={question.id} className="max-w-56 align-top text-sm">
+                          <TableCell key={question.id} align="start" wrap className="align-top text-sm">
                             <p>{answer.text || '—'}</p>
                             <div className="mt-1 flex flex-wrap items-center gap-1">
                               <Badge variant={badge.variant} title={answer.matchScore != null ? `${Math.round(answer.matchScore)}% match` : 'No score'}>
                                 {badge.label}
                               </Badge>
                               {answer.matchScore != null ? (
-                                <span className="text-xs text-muted-foreground">{Math.round(answer.matchScore)}%</span>
+                                <span className="tabular-nums text-xs text-muted-foreground">{Math.round(answer.matchScore)}%</span>
                               ) : null}
                             </div>
                           </TableCell>
@@ -959,15 +961,19 @@ export function ReflectionDetailPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Student</TableHead>
-                        <TableHead>Points</TableHead>
+                        <TableHead align="start">Student</TableHead>
+                        <TableHead align="end">Points</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {pointsImportPreview.valid.slice(0, 50).map((row) => (
                         <TableRow key={row.submissionId}>
-                          <TableCell>{row.displayName}</TableCell>
-                          <TableCell>{row.points}</TableCell>
+                          <TableCell align="start" wrap>
+                            {row.displayName}
+                          </TableCell>
+                          <TableCell align="end" className="tabular-nums">
+                            {row.points}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

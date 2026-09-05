@@ -156,12 +156,12 @@ export function AdminsPage() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Email</TableHead>
+            <TableHead align="start">Name</TableHead>
+            <TableHead align="start">Email</TableHead>
             <TableHead>Role</TableHead>
-            <TableHead>College / Course</TableHead>
+            <TableHead align="start">College / Course</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead>Last login</TableHead>
+            <TableHead align="start">Last login</TableHead>
             <TableHead className="w-48">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -170,23 +170,29 @@ export function AdminsPage() {
             const isSelf = a.id === user?.id;
             return (
               <TableRow key={a.id} className="cursor-pointer" onClick={() => openEdit(a)}>
-                <TableCell className="font-medium">
+                <TableCell align="start" wrap className="font-medium">
                   {a.name}
                   {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
                 </TableCell>
-                <TableCell>{a.email}</TableCell>
+                <TableCell align="start" wrap>
+                  {a.email}
+                </TableCell>
                 <TableCell>
                   <Badge variant={a.role === 'super_admin' ? 'default' : 'secondary'}>
                     {a.role === 'super_admin' ? 'Super admin' : 'Course admin'}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{programLabel(a)}</TableCell>
+                <TableCell align="start" wrap className="text-muted-foreground">
+                  {programLabel(a)}
+                </TableCell>
                 <TableCell>
                   <Badge variant={a.isActive ? 'success' : 'outline'}>
                     {a.isActive ? 'Active' : 'Inactive'}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
+                <TableCell align="start" className="text-muted-foreground">
+                  {formatWhen(a.lastLoginAt)}
+                </TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>{renderAdminActions(a)}</TableCell>
               </TableRow>
             );

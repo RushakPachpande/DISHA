@@ -7,14 +7,19 @@ export function useTableSort<K extends string>(initial: K | '' = '') {
 
   const onSort = useCallback(
     (column: K) => {
-      if (sortBy === column) {
-        setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
+      if (sortBy !== column) {
         setSortBy(column);
         setSortDir('asc');
+        return;
       }
+      if (sortDir === 'asc') {
+        setSortDir('desc');
+        return;
+      }
+      setSortBy(initial);
+      setSortDir('asc');
     },
-    [sortBy],
+    [sortBy, sortDir, initial],
   );
 
   const setSort = useCallback((column: K | '', dir: SortDir = 'asc') => {

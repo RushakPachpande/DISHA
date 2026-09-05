@@ -168,7 +168,7 @@ function Nav({ groups }: { groups: { label: string; items: NavItem[] }[] }) {
                         'tab-highlight relative',
                         danger
                           ? 'text-destructive hover:bg-destructive/10 hover:text-destructive data-[active=true]:bg-destructive/15 data-[active=true]:text-destructive'
-                          : undefined,
+                          : 'data-[active=true]:bg-primary/15 data-[active=true]:text-primary dark:data-[active=true]:bg-primary/25',
                       )}
                     >
                       <Link to={item.to}>

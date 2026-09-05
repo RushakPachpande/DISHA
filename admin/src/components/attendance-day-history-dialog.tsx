@@ -78,8 +78,8 @@ export function AttendanceDayHistoryDialog({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Day</TableHead>
+                    <TableHead align="start">Date</TableHead>
+                    <TableHead align="start">Day</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -91,15 +91,15 @@ export function AttendanceDayHistoryDialog({
                         key={day.ymd}
                         className={cn(day.mark === 'sunday' && 'bg-muted/40 text-muted-foreground')}
                       >
-                        <TableCell>
-                          <div className="flex flex-col items-center">
+                        <TableCell align="start">
+                          <div className="flex flex-col">
                             <span>{day.label}</span>
                             {day.relative ? (
                               <span className="text-xs text-muted-foreground">{day.relative}</span>
                             ) : null}
                           </div>
                         </TableCell>
-                        <TableCell>{day.weekday}</TableCell>
+                        <TableCell align="start">{day.weekday}</TableCell>
                         <TableCell>
                           {day.mark === 'P' || day.mark === 'A' ? (
                             <Badge variant={status.variant} className={status.className}>

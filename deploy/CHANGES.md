@@ -1,3 +1,98 @@
+## 2026-09-05 — Table cell content-type alignment
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `TableHead` / `TableCell` support `align` + `wrap`; text left+wrap, numbers right, badges/actions stay centered
+
+---
+
+## 2026-09-05 — Remove student initials avatars from tables
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Leaderboard / dashboard tables show student name only (no initials chip)
+
+---
+
+## 2026-09-05 — Dark theme active page/tab contrast
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Dark `--muted` and `--sidebar-accent` raised for visible active tab/nav vs track
+- Active `TabsTrigger` uses a stronger dark surface + ring
+
+---
+
+## 2026-09-05 — TabsList / TabsTrigger cylindrical radius
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `TabsList` and `TabsTrigger` use `rounded-full` so outer track and inner pills stay parallel
+
+---
+
+## 2026-09-05 — Three-state table header sort (asc → desc → default)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sortable column headers cycle ascending → descending → reset to the page default sort
+
+---
+
+## 2026-09-05 — Ghost button variant outline border
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `variant="ghost"` buttons now include a `border-input` outline in both apps
+
+---
+
 ## 2026-09-05 — Archive destructive wipe seed (no npm entry)
 
 **Apps affected:** api (tooling only)

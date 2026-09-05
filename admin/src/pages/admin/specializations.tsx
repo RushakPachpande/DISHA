@@ -236,7 +236,7 @@ export function SpecializationsPage() {
                   <TableHead className="w-10">
                     <TableSelectCheckbox selection={selection} entityLabel="specializations" />
                   </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                   <TableHead className="w-48">Actions</TableHead>
                 </TableRow>
@@ -251,12 +251,14 @@ export function SpecializationsPage() {
                         aria-label={`Select ${s.name}`}
                       />
                     </TableCell>
-                    <TableCell className="font-medium">{s.name}</TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {s.name}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-1">
+                      <div className="flex gap-1">
                         <Button
                           size="icon"
                           variant="outline"

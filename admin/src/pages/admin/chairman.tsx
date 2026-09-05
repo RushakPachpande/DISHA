@@ -819,6 +819,7 @@ export function ChairmanPage() {
                         sortBy={mappingSort.sortBy}
                         sortDir={mappingSort.sortDir}
                         onSort={mappingSort.onSort}
+                        align="start"
                       />
                       <SortableHead
                         label="Source"
@@ -826,6 +827,7 @@ export function ChairmanPage() {
                         sortBy={mappingSort.sortBy}
                         sortDir={mappingSort.sortDir}
                         onSort={mappingSort.onSort}
+                        align="start"
                       />
                       <SortableHead
                         label="Ready"
@@ -862,8 +864,10 @@ export function ChairmanPage() {
                                 aria-label={`Select ${v.firstNameKey}`}
                               />
                             </TableCell>
-                            <TableCell className="font-medium">{v.firstNameKey}</TableCell>
-                            <TableCell className="max-w-64 truncate" title={mappingSourceLabel(v)}>
+                            <TableCell align="start" wrap className="font-medium">
+                              {v.firstNameKey}
+                            </TableCell>
+                            <TableCell align="start" wrap title={mappingSourceLabel(v)}>
                               <span className="mr-2 text-xs text-muted-foreground">
                                 {v.sourceType === 'URL' ? 'Link' : 'File'}
                               </span>
@@ -1110,6 +1114,7 @@ export function ChairmanPage() {
                   sortBy={studentSort.sortBy}
                   sortDir={studentSort.sortDir}
                   onSort={studentSort.onSort}
+                  align="start"
                 />
                 <SortableHead
                   label="Email"
@@ -1117,6 +1122,7 @@ export function ChairmanPage() {
                   sortBy={studentSort.sortBy}
                   sortDir={studentSort.sortDir}
                   onSort={studentSort.onSort}
+                  align="start"
                   className="hidden sm:table-cell"
                 />
                 <SortableHead
@@ -1125,6 +1131,7 @@ export function ChairmanPage() {
                   sortBy={studentSort.sortBy}
                   sortDir={studentSort.sortDir}
                   onSort={studentSort.onSort}
+                  align="start"
                   className="hidden md:table-cell"
                 />
                 <SortableHead
@@ -1133,6 +1140,7 @@ export function ChairmanPage() {
                   sortBy={studentSort.sortBy}
                   sortDir={studentSort.sortDir}
                   onSort={studentSort.onSort}
+                  align="start"
                 />
               </TableRow>
             </TableHeader>
@@ -1156,10 +1164,16 @@ export function ChairmanPage() {
                           aria-label={`Select ${s.fullName ?? s.email}`}
                         />
                       </TableCell>
-                      <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell>
-                      <TableCell className="hidden sm:table-cell">{s.email}</TableCell>
-                      <TableCell className="hidden md:table-cell">{s.group?.name ?? '—'}</TableCell>
-                      <TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {s.fullName ?? '—'}
+                      </TableCell>
+                      <TableCell align="start" wrap className="hidden sm:table-cell">
+                        {s.email}
+                      </TableCell>
+                      <TableCell align="start" wrap className="hidden md:table-cell">
+                        {s.group?.name ?? '—'}
+                      </TableCell>
+                      <TableCell align="start" wrap>
                         <Select
                           value={studentVideoValue(s, videos)}
                           onValueChange={(value) => void assignStudent(s.id, value)}

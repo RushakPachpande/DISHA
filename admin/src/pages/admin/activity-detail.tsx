@@ -558,10 +558,10 @@ export function ActivityDetailPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{activity.type === 'group' ? 'Group' : 'Student'}</TableHead>
-                    <TableHead>Identifier</TableHead>
-                    {activity.type !== 'group' ? <TableHead>Group</TableHead> : null}
-                    <TableHead>Marks</TableHead>
+                    <TableHead align="start">{activity.type === 'group' ? 'Group' : 'Student'}</TableHead>
+                    <TableHead align="start">Identifier</TableHead>
+                    {activity.type !== 'group' ? <TableHead align="start">Group</TableHead> : null}
+                    <TableHead align="end">Marks</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-35">Actions</TableHead>
                   </TableRow>
@@ -569,12 +569,18 @@ export function ActivityDetailPage() {
                 <TableBody>
                   {rows.map((r) => (
                     <TableRow key={r.entityId}>
-                      <TableCell className="font-medium">{r.displayName}</TableCell>
-                      <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {r.displayName}
+                      </TableCell>
+                      <TableCell align="start" wrap className="text-muted-foreground">
+                        {r.identifier}
+                      </TableCell>
                       {activity.type !== 'group' ? (
-                        <TableCell>{r.groupName ?? '—'}</TableCell>
+                        <TableCell align="start" wrap>
+                          {r.groupName ?? '—'}
+                        </TableCell>
                       ) : null}
-                      <TableCell>
+                      <TableCell align="end" className="tabular-nums">
                         {r.scored ? `${r.marks} / ${individualMax}` : '—'}
                       </TableCell>
                       <TableCell>
@@ -585,7 +591,7 @@ export function ActivityDetailPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex gap-1">
+                        <div className="flex justify-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openScore(r)}>
                             {r.scored ? 'Edit' : 'Enter'}
                           </Button>
@@ -640,9 +646,9 @@ export function ActivityDetailPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Group</TableHead>
-                        <TableHead>Identifier</TableHead>
-                        <TableHead>Marks</TableHead>
+                        <TableHead align="start">Group</TableHead>
+                        <TableHead align="start">Identifier</TableHead>
+                        <TableHead align="end">Marks</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead className="w-35">Actions</TableHead>
                       </TableRow>
@@ -650,16 +656,20 @@ export function ActivityDetailPage() {
                     <TableBody>
                       {groupRows.map((r) => (
                         <TableRow key={r.entityId}>
-                          <TableCell className="font-medium">{r.displayName}</TableCell>
-                          <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
-                          <TableCell>
+                          <TableCell align="start" wrap className="font-medium">
+                            {r.displayName}
+                          </TableCell>
+                          <TableCell align="start" wrap className="text-muted-foreground">
+                            {r.identifier}
+                          </TableCell>
+                          <TableCell align="end" className="tabular-nums">
                             {r.scored ? `${r.marks} / ${groupMax}` : '—'}
                           </TableCell>
                           <TableCell>
                             {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
                           </TableCell>
                           <TableCell>
-                            <div className="flex gap-1">
+                            <div className="flex justify-center gap-1">
                               <Button size="sm" variant="ghost" onClick={() => openScore(r, 'group')}>
                                 {r.scored ? 'Edit' : 'Enter'}
                               </Button>
@@ -893,15 +903,19 @@ export function ActivityDetailPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Marks</TableHead>
+                        <TableHead align="start">Name</TableHead>
+                        <TableHead align="end">Marks</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {importPreview.valid.slice(0, 50).map((r) => (
                         <TableRow key={r.entityId}>
-                          <TableCell>{r.displayName}</TableCell>
-                          <TableCell>{r.marks}</TableCell>
+                          <TableCell align="start" wrap>
+                            {r.displayName}
+                          </TableCell>
+                          <TableCell align="end" className="tabular-nums">
+                            {r.marks}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

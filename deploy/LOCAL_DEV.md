@@ -53,6 +53,29 @@ Student / admin: usual Vite apps against `http://localhost:3001`.
 CloudBeaver (with API running): [http://localhost:3001/cloudbeaver/](http://localhost:3001/cloudbeaver/)  
 First login: `cbadmin` / value from root `.env` (`CLOUDBEAVER_ADMIN_PASSWORD`, default in `.env.dev.example`).
 
+## Import a prod dump
+
+Load a legacy/prod `pg_dump` into local DISHA for realistic testing. Restores into local **induction-postgres (5433)** first, then copies data into DISHA (**5435**), remaps all students to **ASM → PGDM**, resets student passwords to `Test@1234`, and promotes `webadmin@nextgeninnov8.com` to `super_admin` (admin/mentor/chairman passwords unchanged).
+
+**Prerequisites:** both Docker stacks running and healthy (`induction-postgres` on 5433 + `disha-induction-postgres` on 5435).
+
+```powershell
+# Preview steps only
+npm run db:import-prod -- --sql=".\legacy-db.sql" --dry-run
+
+# Full import (wipes local 5433 clone + DISHA data — never production)
+npm run db:import-prod -- --sql=".\legacy-db.sql"
+# or: npm run db:import-prod -- --sql="D:\path\induction_YYYYMMDD.sql"
+```
+
+Optional flags: `--skip-restore` (reuse already-loaded local legacy), `--skip-catalog` (skip additive IBMR/IPS seed).
+
+**After import**
+- Students: `Test@1234`
+- Admins / mentors / chairman: **legacy passwords**
+- `webadmin@nextgeninnov8.com`: legacy password + `super_admin`
+- Admin UI scope: select **ASM → PGDM**
+
 ## Commands
 
 | Command | Action |
@@ -62,6 +85,7 @@ First login: `cbadmin` / value from root `.env` (`CLOUDBEAVER_ADMIN_PASSWORD`, d
 | `npm run db:stack:down` | Stop DISHA stack (volumes kept) |
 | `npm run db:migrate` | `prisma migrate deploy` against `.env.dev` |
 | `npm run db:setup` | up → wait → migrate |
+| `npm run db:import-prod -- --sql=<path>` | Restore dump → DISHA + ASM/PGDM + student password reset |
 | `cd api && npm run dev` | API on 3001 |
 | `cd api && npm run prisma:seed:catalog` | Additive IBMR/IPS catalog |
 

@@ -110,13 +110,13 @@ export function ReportsGroupMatrixPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead>Mentor</TableHead>
-                  <TableHead>Attendance %</TableHead>
-                  <TableHead>Reflection %</TableHead>
-                  <TableHead>Quiz %</TableHead>
-                  <TableHead>Activity %</TableHead>
-                  <TableHead>Total %</TableHead>
+                  <TableHead align="start">Group</TableHead>
+                  <TableHead align="start">Mentor</TableHead>
+                  <TableHead align="end">Attendance %</TableHead>
+                  <TableHead align="end">Reflection %</TableHead>
+                  <TableHead align="end">Quiz %</TableHead>
+                  <TableHead align="end">Activity %</TableHead>
+                  <TableHead align="end">Total %</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -128,13 +128,27 @@ export function ReportsGroupMatrixPage() {
                     onClick={() => navigate(`/admin/reports/group-matrix/${row.groupId}?date=${day.ymd}`)}
                   >
                     <TableCell>{row.rank ?? '—'}</TableCell>
-                    <TableCell className="font-medium">{row.groupName}</TableCell>
-                    <TableCell>{row.mentorName ?? '—'}</TableCell>
-                    <TableCell>{formatMetric(row.attendance)}</TableCell>
-                    <TableCell>{formatMetric(row.reflection)}</TableCell>
-                    <TableCell>{formatMetric(row.quiz)}</TableCell>
-                    <TableCell>{formatMetric(row.activity)}</TableCell>
-                    <TableCell className="font-medium">{formatMetric(row.total)}</TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.groupName}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {row.mentorName ?? '—'}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.attendance)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.reflection)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.quiz)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.activity)}
+                    </TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
+                      {formatMetric(row.total)}
+                    </TableCell>
                     <TableCell>
                       <StatusBadge status={row.status} />
                     </TableCell>

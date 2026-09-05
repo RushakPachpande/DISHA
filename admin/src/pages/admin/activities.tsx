@@ -339,11 +339,11 @@ export function ActivitiesPage() {
                     <TableHead className="w-10">
                       <TableSelectCheckbox selection={selection} entityLabel="activities" />
                     </TableHead>
-                    <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Scores" column="scores" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                    <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                    <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                    <SortableHead label="Scores" column="scores" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
                     <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
                     <TableHead className="w-25">Actions</TableHead>
                   </TableRow>
@@ -362,14 +362,22 @@ export function ActivitiesPage() {
                           aria-label={`Select ${a.name}`}
                         />
                       </TableCell>
-                      <TableCell className="font-medium">{a.name}</TableCell>
-                      <TableCell className="capitalize">{a.type}</TableCell>
-                      <TableCell>{a.maxMarks}</TableCell>
-                      <TableCell>{formatDisplayDate(a.activityDate)}</TableCell>
-                      <TableCell>{a.scoreCount ?? 0}</TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {a.name}
+                      </TableCell>
+                      <TableCell align="start" wrap className="capitalize">
+                        {a.type}
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {a.maxMarks}
+                      </TableCell>
+                      <TableCell align="start">{formatDisplayDate(a.activityDate)}</TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {a.scoreCount ?? 0}
+                      </TableCell>
                       <TableCell>{statusBadge(a.status)}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center">
+                        <div className="flex items-center justify-center">
                           <FormatExportMenu
                             ariaLabel={`Export ${a.name}`}
                             onExport={(format) =>

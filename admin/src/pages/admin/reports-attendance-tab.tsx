@@ -400,14 +400,14 @@ export function ReportsAttendanceTab({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Sr. No.</TableHead>
-                      <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <TableHead align="end">Sr. No.</TableHead>
+                      <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
+                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
+                      <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
                       <SortableHead label="Attendance Status (Today)" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                      <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
+                      <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
+                      <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
                       <TableHead>
                         Last 4 Days
                       </TableHead>
@@ -420,15 +420,19 @@ export function ReportsAttendanceTab({
                         className="cursor-pointer"
                         onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
                       >
-                        <TableCell>{(safePage - 1) * pageSize + index + 1}</TableCell>
-                        <TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {(safePage - 1) * pageSize + index + 1}
+                        </TableCell>
+                        <TableCell align="start" wrap>
                           <div className="flex flex-col">
                             <span className="font-medium">{s.name}</span>
-                            <span className="text-xs text-muted-foreground">{s.email}</span>
+                            <span className="text-xs text-muted-foreground break-all">{s.email}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-primary">{s.groupName ?? 'Unassigned'}</TableCell>
-                        <TableCell>{s.registeredAt}</TableCell>
+                        <TableCell align="start" wrap className="text-primary">
+                          {s.groupName ?? 'Unassigned'}
+                        </TableCell>
+                        <TableCell align="start">{s.registeredAt}</TableCell>
                         <TableCell>
                           {s.statusToday == null ? (
                             '—'
@@ -445,11 +449,18 @@ export function ReportsAttendanceTab({
                             </Badge>
                           )}
                         </TableCell>
-                        <TableCell className={cn('font-medium', attendanceTone(s.attendancePct))}>
+                        <TableCell
+                          align="end"
+                          className={cn('font-medium tabular-nums', attendanceTone(s.attendancePct))}
+                        >
                           {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
                         </TableCell>
-                        <TableCell>{s.attendancePct == null ? '—' : s.daysPresent}</TableCell>
-                        <TableCell>{s.attendancePct == null ? '—' : s.daysAbsent}</TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {s.attendancePct == null ? '—' : s.daysPresent}
+                        </TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {s.attendancePct == null ? '—' : s.daysAbsent}
+                        </TableCell>
                         <TableCell>
                           <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
                         </TableCell>
@@ -516,10 +527,18 @@ function GroupAttendanceSummary({
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">#</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2 text-left">Group</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">Present</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">Absent</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2 text-right">%</TableHead>
+                <TableHead align="start" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  Group
+                </TableHead>
+                <TableHead align="end" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  Present
+                </TableHead>
+                <TableHead align="end" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  Absent
+                </TableHead>
+                <TableHead align="end" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  %
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -530,23 +549,21 @@ function GroupAttendanceSummary({
                       {g.rank}
                     </span>
                   </TableCell>
-                  <TableCell className="px-2 py-2 text-left [&>div]:justify-start">
-                    <span className="block truncate text-sm font-medium leading-tight">{g.groupName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                  <TableCell align="start" wrap className="px-2 py-2">
+                    <span className="block text-sm font-medium leading-tight">{g.groupName}</span>
+                    <span className="block text-xs text-muted-foreground">
                       {g.totalStudents} {g.totalStudents === 1 ? 'student' : 'students'}
                     </span>
                   </TableCell>
-                  <TableCell className="px-2 py-2 text-sm font-medium tabular-nums text-brand-green">
+                  <TableCell align="end" className="px-2 py-2 text-sm font-medium tabular-nums text-brand-green">
                     {g.present ?? '—'}
                   </TableCell>
-                  <TableCell className="px-2 py-2 text-sm font-medium tabular-nums text-destructive">
+                  <TableCell align="end" className="px-2 py-2 text-sm font-medium tabular-nums text-destructive">
                     {g.absent ?? '—'}
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      'px-2 py-2 text-right text-xs font-semibold tabular-nums',
-                      attendanceTone(g.attendancePct),
-                    )}
+                    align="end"
+                    className={cn('px-2 py-2 text-xs font-semibold tabular-nums', attendanceTone(g.attendancePct))}
                   >
                     {g.attendancePct == null ? '—' : `${g.attendancePct}%`}
                   </TableCell>

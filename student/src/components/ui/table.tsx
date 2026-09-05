@@ -1,6 +1,16 @@
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
+export type TableAlign = 'start' | 'center' | 'end';
+
+const alignClass: Record<TableAlign, string> = {
+  start: 'text-left [&>button]:mx-0 [&>button]:mr-auto [&>div]:justify-start',
+  center: 'text-center [&>button]:mx-auto [&>div]:justify-center',
+  end: 'text-right [&>button]:mx-0 [&>button]:ml-auto [&>div]:justify-end',
+};
+
+const wrapClass = 'max-w-[14rem] sm:max-w-[18rem] break-words whitespace-normal';
+
 export function Table({ className, ...props }: ComponentProps<'table'>) {
   return <table className={cn('w-full caption-bottom text-sm', className)} {...props} />;
 }
@@ -21,11 +31,18 @@ export function TableRow({ className, ...props }: ComponentProps<'tr'>) {
   return <tr className={cn('border-b transition-colors hover:bg-muted/50', className)} {...props} />;
 }
 
-export function TableHead({ className, ...props }: ComponentProps<'th'>) {
+export function TableHead({
+  className,
+  align = 'center',
+  wrap = false,
+  ...props
+}: ComponentProps<'th'> & { align?: TableAlign; wrap?: boolean }) {
   return (
     <th
       className={cn(
-        'h-10 px-3 text-center align-middle font-medium text-muted-foreground [&>button]:mx-auto',
+        'h-10 px-3 align-middle font-medium text-muted-foreground',
+        alignClass[align],
+        wrap && wrapClass,
         className,
       )}
       {...props}
@@ -33,11 +50,13 @@ export function TableHead({ className, ...props }: ComponentProps<'th'>) {
   );
 }
 
-export function TableCell({ className, ...props }: ComponentProps<'td'>) {
+export function TableCell({
+  className,
+  align = 'center',
+  wrap = false,
+  ...props
+}: ComponentProps<'td'> & { align?: TableAlign; wrap?: boolean }) {
   return (
-    <td
-      className={cn('p-3 text-center align-middle [&>button]:mx-auto [&>div]:justify-center', className)}
-      {...props}
-    />
+    <td className={cn('p-3 align-middle', alignClass[align], wrap && wrapClass, className)} {...props} />
   );
 }

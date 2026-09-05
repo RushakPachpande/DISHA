@@ -365,7 +365,6 @@ export function ProgramScopeSelector({ placement = 'inline' }: { placement?: 'in
     return (
       <div className={cn('space-y-1', isSidebar && 'text-xs')}>
         <p className="font-medium">{label}</p>
-        <p className="text-muted-foreground">Locked to your assigned college–course</p>
         {programWindow ? (
           <ProgramWindowFields
             programWindow={programWindow}

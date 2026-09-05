@@ -1008,7 +1008,7 @@ export function QuizDetailPage() {
               <TableHead className="w-10">
                 <TableSelectCheckbox selection={selection} entityLabel="questions" />
               </TableHead>
-              <SortableHead label="Question" column="text" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead label="Question" column="text" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
               <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
               <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
               <TableHead>Actions</TableHead>
@@ -1033,7 +1033,7 @@ export function QuizDetailPage() {
                     aria-label={`Select ${question.text}`}
                   />
                 </TableCell>
-                <TableCell className="max-w-xl">
+                <TableCell align="start" wrap>
                   <p className="line-clamp-2 font-medium">{question.text}</p>
                 </TableCell>
                 <TableCell>
@@ -1045,7 +1045,7 @@ export function QuizDetailPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <div className="flex justify-end gap-1">
+                  <div className="flex justify-center gap-1">
                     <Button
                       size="icon"
                       variant="ghost"
@@ -1118,13 +1118,13 @@ export function QuizDetailPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Student</TableHead>
-                        <TableHead>Group</TableHead>
+                        <TableHead align="start">Student</TableHead>
+                        <TableHead align="start">Group</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead>Score</TableHead>
-                        <TableHead>Submitted</TableHead>
+                        <TableHead align="end">Score</TableHead>
+                        <TableHead align="start">Submitted</TableHead>
                         <TableHead>Flag</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead>Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1139,24 +1139,26 @@ export function QuizDetailPage() {
                       ) : null}
                       {filteredAttempts.map((attempt) => (
                         <TableRow key={attempt.id}>
-                          <TableCell>
+                          <TableCell align="start" wrap>
                             <div className="font-medium">{attempt.student.fullName || attempt.student.email}</div>
                             {attempt.student.fullName ? (
-                              <div className="text-xs text-muted-foreground">{attempt.student.email}</div>
+                              <div className="text-xs text-muted-foreground break-all">{attempt.student.email}</div>
                             ) : null}
                           </TableCell>
-                          <TableCell>{attempt.student.groupName ?? '—'}</TableCell>
+                          <TableCell align="start" wrap>
+                            {attempt.student.groupName ?? '—'}
+                          </TableCell>
                           <TableCell>
                             <Badge variant={attemptStatusVariant(attempt.status)}>
                               {attemptStatusLabel(attempt.status)}
                             </Badge>
                           </TableCell>
-                          <TableCell>
+                          <TableCell align="end" className="tabular-nums">
                             {attempt.status === 'in_progress'
                               ? '—'
                               : `${attempt.score}/${attempt.maxScore}`}
                           </TableCell>
-                          <TableCell>
+                          <TableCell align="start">
                             {attempt.status !== 'in_progress' && attempt.submittedAt
                               ? formatDisplayDateTime(attempt.submittedAt)
                               : '—'}
@@ -1164,7 +1166,7 @@ export function QuizDetailPage() {
                           <TableCell>
                             {attempt.disqualified ? <Badge variant="warning">Disqualified</Badge> : null}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell>
                             <Button
                               size="sm"
                               variant="outline"

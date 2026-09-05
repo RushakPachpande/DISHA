@@ -581,10 +581,10 @@ export function QuizzesPage() {
                   <TableHead className="w-10">
                     <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
                   </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                   <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                  <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
+                  <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -618,14 +618,16 @@ export function QuizzesPage() {
                         aria-label={`Select ${quiz.name}`}
                       />
                     </TableCell>
-                    <TableCell className="font-medium">{quiz.name}</TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {quiz.name}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell align="end" className="tabular-nums text-muted-foreground">
                       {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell align="start" className="text-muted-foreground">
                       {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>

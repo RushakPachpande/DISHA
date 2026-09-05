@@ -229,11 +229,11 @@ export function MentorsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Group</TableHead>
+                  <TableHead align="start">Name</TableHead>
+                  <TableHead align="start">Email</TableHead>
+                  <TableHead align="start">Group</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Last login</TableHead>
+                  <TableHead align="start">Last login</TableHead>
                   <TableHead className="w-48">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -244,9 +244,13 @@ export function MentorsPage() {
                     className="cursor-pointer"
                     onClick={() => openEdit(a)}
                   >
-                    <TableCell className="font-medium">{a.name}</TableCell>
-                    <TableCell>{a.email}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
+                    <TableCell align="start" wrap className="font-medium">
+                      {a.name}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {a.email}
+                    </TableCell>
+                    <TableCell align="start" wrap onClick={(e) => e.stopPropagation()}>
                       <Select value={a.groupId ?? ''} onValueChange={(value) => void assignGroup(a, value)}>
                         <SelectTrigger className="h-8 w-44">
                           <SelectValue placeholder="Assign group" />
@@ -266,7 +270,9 @@ export function MentorsPage() {
                         {a.isActive ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
+                    <TableCell align="start" className="text-muted-foreground">
+                      {formatWhen(a.lastLoginAt)}
+                    </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>

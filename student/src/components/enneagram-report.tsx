@@ -59,17 +59,25 @@ function BandTable({ title, rows }: { title: string; rows: EnneagramBand[] }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Code</TableHead>
-                <TableHead>Value</TableHead>
-                <TableHead>Personality type</TableHead>
+                <TableHead align="start">Code</TableHead>
+                <TableHead align="end">Value</TableHead>
+                <TableHead align="start" wrap>
+                  Personality type
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
                 <TableRow key={row.code} className={row.code === 'P0' || row.code === 'D0' ? 'bg-primary/5 font-medium' : undefined}>
-                  <TableCell className="font-medium">{row.code}</TableCell>
-                  <TableCell className="tabular-nums">{row.value}</TableCell>
-                  <TableCell>{formatTypes(row.types)}</TableCell>
+                  <TableCell align="start" className="font-medium">
+                    {row.code}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {row.value}
+                  </TableCell>
+                  <TableCell align="start" wrap>
+                    {formatTypes(row.types)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -111,7 +119,7 @@ export function EnneagramReport({
               <TableHeader>
                 <TableRow>
                   <TableHead>Enneagram Number</TableHead>
-                  <TableHead className="text-right">Total 'Yes' Count</TableHead>
+                  <TableHead align="end">Total 'Yes' Count</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -123,12 +131,18 @@ export function EnneagramReport({
                     <TableCell>
                       <EnneagramNumberBadge number={row.number} />
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{row.yesCount}</TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.yesCount}
+                    </TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/40">
-                  <TableCell className="font-semibold">Total 'Yes' Counts (1 to 9)</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{result.totalYes}</TableCell>
+                  <TableCell align="start" wrap className="font-semibold">
+                    Total 'Yes' Counts (1 to 9)
+                  </TableCell>
+                  <TableCell align="end" className="font-semibold tabular-nums">
+                    {result.totalYes}
+                  </TableCell>
                 </TableRow>
               </TableBody>
             </Table>

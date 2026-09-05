@@ -508,14 +508,35 @@ export function StudentsPage() {
                     <TableSelectCheckbox selection={selection} entityLabel="students" />
                   </TableHead>
                   {col('name') ? (
-                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="Name"
+                      column="name"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                      align="start"
+                    />
                   ) : null}
                   {col('email') ? (
-                    <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="Email"
+                      column="email"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                      align="start"
+                    />
                   ) : null}
-                  {col('collegeEmail') ? <TableHead>College email</TableHead> : null}
+                  {col('collegeEmail') ? <TableHead align="start">College email</TableHead> : null}
                   {col('phone') ? (
-                    <SortableHead label="Phone" column="phone" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="Phone"
+                      column="phone"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                      align="start"
+                    />
                   ) : null}
                   {col('specialization') ? (
                     <SortableHead
@@ -524,16 +545,38 @@ export function StudentsPage() {
                       sortBy={sortBy}
                       sortDir={sortDir}
                       onSort={onSort}
+                      align="start"
                     />
                   ) : null}
                   {col('college') ? (
-                    <SortableHead label="College" column="college" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="College"
+                      column="college"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                      align="start"
+                    />
                   ) : null}
                   {col('group') ? (
-                    <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="Group"
+                      column="group"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                      align="start"
+                    />
                   ) : null}
                   {col('video') ? (
-                    <SortableHead label="Video" column="video" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead
+                      label="Video"
+                      column="video"
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSort={onSort}
+                      align="start"
+                    />
                   ) : null}
                   {col('medical') ? <TableHead>Medical</TableHead> : null}
                   {col('status') ? (
@@ -546,6 +589,7 @@ export function StudentsPage() {
                       sortBy={sortBy}
                       sortDir={sortDir}
                       onSort={onSort}
+                      align="start"
                     />
                   ) : null}
                   {col('actions') ? <TableHead className="w-28">Actions</TableHead> : null}
@@ -573,16 +617,46 @@ export function StudentsPage() {
                               aria-label={`Select ${s.fullName ?? s.email}`}
                             />
                           </TableCell>
-                        {col('name') ? <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell> : null}
-                        {col('email') ? <TableCell>{s.email}</TableCell> : null}
-                        {col('collegeEmail') ? <TableCell>{s.collegeEmail ?? '—'}</TableCell> : null}
-                        {col('phone') ? <TableCell>{s.phone}</TableCell> : null}
-                        {col('specialization') ? (
-                          <TableCell>{s.specialization?.name ?? '—'}</TableCell>
+                        {col('name') ? (
+                          <TableCell align="start" wrap className="font-medium">
+                            {s.fullName ?? '—'}
+                          </TableCell>
                         ) : null}
-                        {col('college') ? <TableCell>{s.college?.name ?? '—'}</TableCell> : null}
-                        {col('group') ? <TableCell>{s.group?.name ?? '—'}</TableCell> : null}
-                        {col('video') ? <TableCell>{videoLabel(s)}</TableCell> : null}
+                        {col('email') ? (
+                          <TableCell align="start" wrap>
+                            {s.email}
+                          </TableCell>
+                        ) : null}
+                        {col('collegeEmail') ? (
+                          <TableCell align="start" wrap>
+                            {s.collegeEmail ?? '—'}
+                          </TableCell>
+                        ) : null}
+                        {col('phone') ? (
+                          <TableCell align="start" wrap>
+                            {s.phone}
+                          </TableCell>
+                        ) : null}
+                        {col('specialization') ? (
+                          <TableCell align="start" wrap>
+                            {s.specialization?.name ?? '—'}
+                          </TableCell>
+                        ) : null}
+                        {col('college') ? (
+                          <TableCell align="start" wrap>
+                            {s.college?.name ?? '—'}
+                          </TableCell>
+                        ) : null}
+                        {col('group') ? (
+                          <TableCell align="start" wrap>
+                            {s.group?.name ?? '—'}
+                          </TableCell>
+                        ) : null}
+                        {col('video') ? (
+                          <TableCell align="start" wrap>
+                            {videoLabel(s)}
+                          </TableCell>
+                        ) : null}
                         {col('medical') ? (
                           <TableCell>{hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}</TableCell>
                         ) : null}
@@ -597,7 +671,9 @@ export function StudentsPage() {
                           </TableCell>
                         ) : null}
                         {col('registered') ? (
-                          <TableCell>{s.createdAt ? formatDisplayDate(s.createdAt) : '—'}</TableCell>
+                          <TableCell align="start">
+                            {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
+                          </TableCell>
                         ) : null}
                         {col('actions') ? (
                         <TableCell onClick={(e) => e.stopPropagation()}>

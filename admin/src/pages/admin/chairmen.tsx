@@ -192,24 +192,30 @@ export function ChairmenPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
+                  <TableHead align="start">Name</TableHead>
+                  <TableHead align="start">Email</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Last login</TableHead>
+                  <TableHead align="start">Last login</TableHead>
                   <TableHead className="w-48">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
                   <TableRow key={row.id} className="cursor-pointer" onClick={() => openEdit(row)}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
-                    <TableCell>{row.email}</TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.name}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {row.email}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={row.isActive ? 'success' : 'outline'}>
                         {row.isActive ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{formatWhen(row.lastLoginAt)}</TableCell>
+                    <TableCell align="start" className="text-muted-foreground">
+                      {formatWhen(row.lastLoginAt)}
+                    </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="outline" aria-label="Edit chairman" onClick={() => openEdit(row)}>

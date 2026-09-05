@@ -9,12 +9,10 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, Filter } from 'lucide-react';
+import { Check, ChevronDown, Filter } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { bindProgramFilter } from '@/lib/api';
 import { isCourseScopedAdmin, useAuth } from '@/lib/auth';
 import { type CollegeOption, useProgramScope } from '@/lib/program-scope';
@@ -33,7 +31,7 @@ type ProgramFilterState = {
   canUseFilter: boolean;
   setCollegeIds: (collegeIds: string[]) => void;
   toggleCollege: (collegeId: string) => void;
-  toggleCourseName: (courseName: string) => void;
+  toggleCourse: (courseId: string, collegeId: string) => void;
   applyFilter: () => Promise<void>;
   clearFilter: () => Promise<void>;
   draftCollegeIds: string[];
@@ -83,10 +81,6 @@ const bootFilter = readStoredFilter();
 setFilterSnapshot(bootFilter);
 bindProgramFilter(getProgramFilterSnapshot);
 
-function normalizeCourseName(name: string) {
-  return name.trim().toLowerCase();
-}
-
 function activeColleges(colleges: CollegeOption[]) {
   return colleges.filter((c) => c.active);
 }
@@ -101,7 +95,6 @@ function allActiveCourseEntries(colleges: CollegeOption[]) {
       collegeId: college.id,
       courseId: course.id,
       name: course.name,
-      key: normalizeCourseName(course.name),
     })),
   );
 }
@@ -131,37 +124,6 @@ function defaultFilter(colleges: CollegeOption[]): ProgramFilter | null {
   };
 }
 
-function expandByCourseName(
-  colleges: CollegeOption[],
-  collegeIds: string[],
-  courseIds: string[],
-  courseName: string,
-  selected: boolean,
-): ProgramFilter {
-  const key = normalizeCourseName(courseName);
-  const matches = allActiveCourseEntries(colleges).filter((e) => e.key === key);
-  const matchCourseIds = new Set(matches.map((e) => e.courseId));
-  const matchCollegeIds = new Set(matches.map((e) => e.collegeId));
-
-  if (selected) {
-    return {
-      collegeIds: [...new Set([...collegeIds, ...matchCollegeIds])],
-      courseIds: [...new Set([...courseIds, ...matchCourseIds])],
-    };
-  }
-
-  const nextCourseIds = courseIds.filter((id) => !matchCourseIds.has(id));
-  const stillNeededColleges = new Set(
-    allActiveCourseEntries(colleges)
-      .filter((e) => nextCourseIds.includes(e.courseId))
-      .map((e) => e.collegeId),
-  );
-  return {
-    collegeIds: collegeIds.filter((id) => stillNeededColleges.has(id)),
-    courseIds: nextCourseIds,
-  };
-}
-
 function filterLabelFrom(colleges: CollegeOption[], filter: ProgramFilter | null) {
   if (!filter) return '';
   const collegeNames = activeColleges(colleges)
@@ -183,6 +145,18 @@ function filterLabelFrom(colleges: CollegeOption[], filter: ProgramFilter | null
   const coursePart =
     names.length === 0 ? 'No courses' : names.length <= 2 ? names.join(', ') : `${names.length} courses`;
   return `${collegePart} · ${coursePart}`;
+}
+
+function collegeCourseSelection(
+  college: CollegeOption,
+  draftCourseIds: string[],
+): { selectedCount: number; total: number; checked: boolean | 'indeterminate' } {
+  const courses = activeCoursesForCollege(college);
+  const total = courses.length;
+  const selectedCount = courses.filter((c) => draftCourseIds.includes(c.id)).length;
+  if (total === 0 || selectedCount === 0) return { selectedCount, total, checked: false };
+  if (selectedCount === total) return { selectedCount, total, checked: true };
+  return { selectedCount, total, checked: 'indeterminate' };
 }
 
 export function ProgramFilterProvider({ children }: { children: ReactNode }) {
@@ -293,32 +267,45 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
 
   const toggleCollege = useCallback(
     (collegeId: string) => {
-      const selected = draftCollegeIds.includes(collegeId);
-      if (selected) {
-        setCollegeIds(draftCollegeIds.filter((id) => id !== collegeId));
+      const college = colleges.find((c) => c.id === collegeId);
+      if (!college) return;
+      const courseIds = activeCoursesForCollege(college).map((c) => c.id);
+      const selectedCount = courseIds.filter((id) => draftCourseIds.includes(id)).length;
+      const fullySelected = courseIds.length > 0 && selectedCount === courseIds.length;
+
+      if (fullySelected) {
+        setDraftCollegeIds((prev) => prev.filter((id) => id !== collegeId));
+        setDraftCourseIds((prev) => prev.filter((id) => !courseIds.includes(id)));
         return;
       }
-      const college = colleges.find((c) => c.id === collegeId);
-      const courseIds = activeCoursesForCollege(college ?? { id: '', name: '', active: true, courses: [] }).map(
-        (c) => c.id,
-      );
-      setDraftCollegeIds([...draftCollegeIds, collegeId]);
+
+      setDraftCollegeIds((prev) => (prev.includes(collegeId) ? prev : [...prev, collegeId]));
       setDraftCourseIds((prev) => [...new Set([...prev, ...courseIds])]);
     },
-    [colleges, draftCollegeIds, setCollegeIds],
+    [colleges, draftCourseIds],
   );
 
-  const toggleCourseName = useCallback(
-    (courseName: string) => {
-      const key = normalizeCourseName(courseName);
-      const selected = allActiveCourseEntries(colleges).some(
-        (e) => e.key === key && draftCourseIds.includes(e.courseId),
-      );
-      const next = expandByCourseName(colleges, draftCollegeIds, draftCourseIds, courseName, !selected);
-      setDraftCollegeIds(next.collegeIds);
-      setDraftCourseIds(next.courseIds);
+  const toggleCourse = useCallback(
+    (courseId: string, collegeId: string) => {
+      const college = colleges.find((c) => c.id === collegeId);
+      if (!college) return;
+      const collegeCourseIds = activeCoursesForCollege(college).map((c) => c.id);
+      const selected = draftCourseIds.includes(courseId);
+
+      if (selected) {
+        const nextCourseIds = draftCourseIds.filter((id) => id !== courseId);
+        const stillHasCourses = collegeCourseIds.some((id) => nextCourseIds.includes(id));
+        setDraftCourseIds(nextCourseIds);
+        if (!stillHasCourses) {
+          setDraftCollegeIds((prev) => prev.filter((id) => id !== collegeId));
+        }
+        return;
+      }
+
+      setDraftCourseIds((prev) => [...new Set([...prev, courseId])]);
+      setDraftCollegeIds((prev) => (prev.includes(collegeId) ? prev : [...prev, collegeId]));
     },
-    [colleges, draftCollegeIds, draftCourseIds],
+    [colleges, draftCourseIds],
   );
 
   const pending = useMemo(() => {
@@ -337,7 +324,7 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
       canUseFilter: Boolean(canUseFilter && !locked),
       setCollegeIds,
       toggleCollege,
-      toggleCourseName,
+      toggleCourse,
       applyFilter,
       clearFilter,
       draftCollegeIds,
@@ -359,7 +346,7 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
       pending,
       setCollegeIds,
       toggleCollege,
-      toggleCourseName,
+      toggleCourse,
     ],
   );
 
@@ -378,46 +365,12 @@ export function programFilterQueryKey(filter: ProgramFilter | null | undefined):
   return `${[...filter.collegeIds].sort().join(',')}|${[...filter.courseIds].sort().join(',')}`;
 }
 
-function MultiSelectPopover({
-  label,
-  summary,
-  children,
-}: {
-  label: string;
-  summary: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Label className="text-xs">{label}</Label>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 w-full min-w-0 justify-between font-normal"
-          >
-            <span className="truncate">{summary}</span>
-            <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-2">
-          <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">{children}</div>
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
-
 export function ProgramFilterBar({ className }: { className?: string }) {
   const {
     canUseFilter,
-    draftCollegeIds,
     draftCourseIds,
     toggleCollege,
-    toggleCourseName,
+    toggleCourse,
     applyFilter,
     clearFilter,
     pending,
@@ -426,116 +379,138 @@ export function ProgramFilterBar({ className }: { className?: string }) {
     filter,
   } = useProgramFilter();
   const { colleges, collegesLoading } = useProgramScope();
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   if (!canUseFilter) return null;
   if (collegesLoading) return null;
 
   const collegesList = activeColleges(colleges);
-  const courseNames = [
-    ...new Map(
-      allActiveCourseEntries(colleges)
-        .filter((e) => draftCollegeIds.includes(e.collegeId) || draftCollegeIds.length === 0)
-        .map((e) => [e.key, e.name]),
-    ).entries(),
-  ].map(([, name]) => name);
 
-  const collegeSummary =
-    draftCollegeIds.length === 0
-      ? 'Select colleges'
-      : draftCollegeIds.length === collegesList.length
-        ? 'All colleges'
-        : `${draftCollegeIds.length} selected`;
-  const courseSummary =
-    draftCourseIds.length === 0
-      ? 'Select courses'
-      : `${[...new Set(allActiveCourseEntries(colleges).filter((e) => draftCourseIds.includes(e.courseId)).map((e) => e.name))].length} selected`;
+  function isExpanded(collegeId: string) {
+    return expandedIds[collegeId] === true;
+  }
+
+  function setExpanded(collegeId: string, open: boolean) {
+    setExpandedIds((prev) => ({ ...prev, [collegeId]: open }));
+  }
+
+  function onToggleCollege(collegeId: string) {
+    const college = colleges.find((c) => c.id === collegeId);
+    if (!college) return;
+    const { checked } = collegeCourseSelection(college, draftCourseIds);
+    toggleCollege(collegeId);
+    if (checked !== true) {
+      setExpanded(collegeId, true);
+    }
+  }
 
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-xl border bg-muted/40 px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-end',
+        'flex min-w-0 flex-col gap-2 rounded-xl border bg-muted/40 px-2.5 py-2 sm:flex-col sm:items-stretch',
         className,
       )}
     >
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground sm:pb-1.5">
-        <Filter className="size-3.5" />
-        Program filter
-      </div>
+      <p className="text-sm font-semibold text-foreground">Program filter</p>
       {filter && filterLabel ? (
         <Badge
           variant="outline"
-          className="w-fit max-w-full truncate border-brand-green/25 bg-brand-green/5 px-2.5 py-1 text-sm font-medium text-foreground"
+          className="w-fit max-w-full truncate border-brand-green/25 bg-brand-green/5 px-2.5 py-1 text-xs font-medium text-foreground"
         >
+          <Filter className="mr-1 size-3 shrink-0" />
           {filterLabel}
         </Badge>
       ) : null}
-      <MultiSelectPopover label="College" summary={collegeSummary}>
+
+      <div className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
         {collegesList.map((college) => {
-          const checked = draftCollegeIds.includes(college.id);
+          const courses = activeCoursesForCollege(college);
+          const { checked } = collegeCourseSelection(college, draftCourseIds);
+          const expanded = isExpanded(college.id);
+
           return (
-            <label
-              key={college.id}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
-            >
-              <Checkbox
-                checked={checked}
-                onCheckedChange={() => toggleCollege(college.id)}
-                disabled={filterTransitioning}
-              />
-              <span className="truncate">{college.name}</span>
-            </label>
+            <div key={college.id} className="min-w-0">
+              <div className="flex items-center gap-1">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted/60">
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={() => onToggleCollege(college.id)}
+                    disabled={filterTransitioning || courses.length === 0}
+                  />
+                  <span className="truncate text-primary">{college.name}</span>
+                </label>
+                {courses.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 shrink-0"
+                    aria-expanded={expanded}
+                    aria-label={expanded ? `Collapse ${college.name} courses` : `Expand ${college.name} courses`}
+                    disabled={filterTransitioning}
+                    onClick={() => setExpanded(college.id, !expanded)}
+                  >
+                    <ChevronDown
+                      className={cn('size-4 text-muted-foreground transition-transform', expanded && 'rotate-180')}
+                    />
+                  </Button>
+                ) : null}
+              </div>
+
+              {expanded && courses.length > 0 ? (
+                <div className="ml-3 border-l border-border pl-3">
+                  <p className="pb-1 pt-0.5 text-xs font-semibold text-foreground">Courses</p>
+                  <div className="flex flex-col gap-0.5 pb-1">
+                    {courses.map((course) => {
+                      const courseChecked = draftCourseIds.includes(course.id);
+                      return (
+                        <label
+                          key={course.id}
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted/60"
+                        >
+                          <Checkbox
+                            checked={courseChecked}
+                            onCheckedChange={() => toggleCourse(course.id, college.id)}
+                            disabled={filterTransitioning}
+                          />
+                          <span className="truncate text-primary">{course.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           );
         })}
-      </MultiSelectPopover>
-      <MultiSelectPopover label="Course" summary={courseSummary}>
-        {courseNames.length === 0 ? (
-          <p className="px-2 py-1.5 text-sm text-muted-foreground">Select a college first</p>
-        ) : (
-          courseNames.map((name) => {
-            const key = normalizeCourseName(name);
-            const checked = allActiveCourseEntries(colleges).some(
-              (e) => e.key === key && draftCourseIds.includes(e.courseId),
-            );
-            return (
-              <label
-                key={key}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
-              >
-                <Checkbox
-                  checked={checked}
-                  onCheckedChange={() => toggleCourseName(name)}
-                  disabled={filterTransitioning}
-                />
-                <span className="truncate">{name}</span>
-              </label>
-            );
-          })
-        )}
-      </MultiSelectPopover>
-      {pending ? (
-        <Button
-          type="button"
-          size="sm"
-          className="h-9 shrink-0"
-          disabled={filterTransitioning}
-          onClick={() => void applyFilter()}
-        >
-          <Check className="size-4" />
-          Apply
-        </Button>
-      ) : null}
-      {filter ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-9 shrink-0"
-          disabled={filterTransitioning}
-          onClick={() => void clearFilter()}
-        >
-          Reset
-        </Button>
-      ) : null}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {pending ? (
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 shrink-0"
+            disabled={filterTransitioning}
+            onClick={() => void applyFilter()}
+          >
+            <Check className="size-4" />
+            Apply
+          </Button>
+        ) : null}
+        {filter ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-9 shrink-0"
+            disabled={filterTransitioning}
+            onClick={() => void clearFilter()}
+          >
+            Reset
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

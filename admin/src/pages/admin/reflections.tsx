@@ -352,15 +352,16 @@ export function ReflectionsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                     <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                     <SortableHead
                       label="Questions"
                       column="questions"
                       sortBy={sortBy}
                       sortDir={sortDir}
                       onSort={onSort}
+                      align="end"
                     />
                     <SortableHead
                       label="Responses"
@@ -368,6 +369,7 @@ export function ReflectionsPage() {
                       sortBy={sortBy}
                       sortDir={sortDir}
                       onSort={onSort}
+                      align="end"
                     />
                     <TableHead>Actions</TableHead>
                   </TableRow>
@@ -386,13 +388,19 @@ export function ReflectionsPage() {
                         className="cursor-pointer"
                         onClick={() => navigate(`/admin/reflections/${row.id}`)}
                       >
-                        <TableCell className="font-medium">{row.title}</TableCell>
+                        <TableCell align="start" wrap className="font-medium">
+                          {row.title}
+                        </TableCell>
                         <TableCell>{statusBadge(row.status)}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell align="start" className="text-sm text-muted-foreground">
                           {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
                         </TableCell>
-                        <TableCell>{row._count.questions}</TableCell>
-                        <TableCell>{row._count.submissions}</TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {row._count.questions}
+                        </TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {row._count.submissions}
+                        </TableCell>
                         <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                       </TableRow>
                     ))

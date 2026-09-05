@@ -172,19 +172,19 @@ async function ensureCampusPresets() {
 
 async function ensureAdmins() {
   for (const admin of ADMINS) {
-    const passwordHash = await bcrypt.hash(admin.password, 10);
     const existing = await prisma.adminUser.findUnique({ where: { email: admin.email } });
     if (existing) {
+      // Keep existing password hash (e.g. legacy import) — only role / active.
       await prisma.adminUser.update({
         where: { id: existing.id },
         data: {
-          passwordHash,
           role: admin.role,
           isActive: true,
         },
       });
-      console.log(`  admin updated: ${admin.email} (${admin.role})`);
+      console.log(`  admin updated (password kept): ${admin.email} (${admin.role})`);
     } else {
+      const passwordHash = await bcrypt.hash(admin.password, 10);
       await prisma.adminUser.create({
         data: {
           email: admin.email,

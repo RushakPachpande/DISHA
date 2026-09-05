@@ -422,11 +422,11 @@ export function AttendancePage() {
                     <TableHead className="w-10">
                       <TableSelectCheckbox selection={selection} entityLabel="sessions" />
                     </TableHead>
-                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
                     <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                    <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
                     <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -444,18 +444,22 @@ export function AttendancePage() {
                           aria-label={`Select ${s.name}`}
                         />
                       </TableCell>
-                      <TableCell className="font-medium">{s.name}</TableCell>
-                      <TableCell>{formatSessionDate(s.date)}</TableCell>
-                      <TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {s.name}
+                      </TableCell>
+                      <TableCell align="start">{formatSessionDate(s.date)}</TableCell>
+                      <TableCell align="start">
                         {formatDisplayTimeRange(s.startsAt, s.endsAt)}
                       </TableCell>
                       <TableCell>
                         <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
                         <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
                       </TableCell>
-                      <TableCell>{s.presentCount}</TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {s.presentCount}
+                      </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-1">
+                        <div className="flex gap-1">
                           <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
                             <Pencil />
                           </Button>

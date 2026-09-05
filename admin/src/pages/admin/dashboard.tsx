@@ -21,7 +21,7 @@ import { KpiCard, type KpiTrend } from '@/components/kpi-card';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { BentoGrid, BentoCell } from '@/components/bento-grid';
-import { RankBadge, nameInitials } from '@/components/rank-badge';
+import { RankBadge } from '@/components/rank-badge';
 import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { api, ApiError } from '@/lib/api';
 import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { downloadReportExport } from '@/lib/reports-export';
-import { cn } from '@/lib/utils';
 
 type MetricTrend = {
   value: number | null;
@@ -84,17 +83,6 @@ function displayValue(value: number | null, suffix = '') {
 function toTrend(metric: MetricTrend, suffix?: string): KpiTrend | null {
   if (metric.delta == null || metric.direction == null || metric.direction === 'flat') return null;
   return { delta: metric.delta, direction: metric.direction, suffix };
-}
-
-function initialsTone(name: string) {
-  const tones = [
-    'bg-primary/15 text-primary',
-    'bg-brand-green/20 text-brand-green',
-    'bg-warning-muted text-warning-muted-foreground',
-  ];
-  let n = 0;
-  for (const ch of name) n += ch.charCodeAt(0);
-  return tones[n % tones.length];
 }
 
 export function AdminDashboardPage() {
@@ -275,11 +263,11 @@ export function AdminDashboardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead>Members</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Score</TableHead>
-                  <TableHead>Percentage</TableHead>
+                  <TableHead align="start">Group</TableHead>
+                  <TableHead align="end">Members</TableHead>
+                  <TableHead align="end">Total</TableHead>
+                  <TableHead align="end">Score</TableHead>
+                  <TableHead align="end">Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -288,11 +276,19 @@ export function AdminDashboardPage() {
                     <TableCell>
                       <RankBadge rank={row.rank} />
                     </TableCell>
-                    <TableCell className="font-medium">{row.groupName}</TableCell>
-                    <TableCell>{row.members}</TableCell>
-                    <TableCell>{row.total}</TableCell>
-                    <TableCell className="font-medium">{row.score}</TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.groupName}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.members}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.total}
+                    </TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
+                      {row.score}
+                    </TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
                       {row.percentage == null ? '—' : `${row.percentage}%`}
                     </TableCell>
                   </TableRow>
@@ -328,11 +324,11 @@ export function AdminDashboardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Rank</TableHead>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Score</TableHead>
-                  <TableHead>Percentage</TableHead>
+                  <TableHead align="start">Student</TableHead>
+                  <TableHead align="start">Group</TableHead>
+                  <TableHead align="end">Total</TableHead>
+                  <TableHead align="end">Score</TableHead>
+                  <TableHead align="end">Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -341,23 +337,19 @@ export function AdminDashboardPage() {
                     <TableCell>
                       <RankBadge rank={row.rank} />
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                            initialsTone(row.fullName),
-                          )}
-                        >
-                          {nameInitials(row.fullName)}
-                        </span>
-                        <span className="font-medium">{row.fullName}</span>
-                      </div>
+                    <TableCell align="start" wrap>
+                      <span className="font-medium">{row.fullName}</span>
                     </TableCell>
-                    <TableCell>{row.groupName ?? '—'}</TableCell>
-                    <TableCell>{row.total}</TableCell>
-                    <TableCell className="font-medium">{row.score}</TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell align="start" wrap>
+                      {row.groupName ?? '—'}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.total}
+                    </TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
+                      {row.score}
+                    </TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
                       {row.percentage == null ? '—' : `${row.percentage}%`}
                     </TableCell>
                   </TableRow>
@@ -370,14 +362,6 @@ export function AdminDashboardPage() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <RankBadge rank={row.rank} />
-                  <span
-                    className={cn(
-                      'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                      initialsTone(row.fullName),
-                    )}
-                  >
-                    {nameInitials(row.fullName)}
-                  </span>
                   <div>
                     <p className="font-medium">{row.fullName}</p>
                     <p className="text-xs text-muted-foreground">

@@ -220,10 +220,12 @@ export function GroupPerformanceHeatmap() {
           <Table className="min-w-max border-separate border-spacing-0">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="sticky left-0 z-20 min-w-36 bg-card">Group</TableHead>
+                <TableHead align="start" wrap className="sticky left-0 z-20 min-w-36 bg-card">
+                  Group
+                </TableHead>
                 {data.days.map((day) => (
-                  <TableHead key={day.ymd} className="min-w-18 px-1 text-center">
-                    <div className="inline-flex items-center justify-center gap-1 text-foreground">
+                  <TableHead key={day.ymd} align="end" className="min-w-18 px-1 tabular-nums">
+                    <div className="inline-flex items-center gap-1 text-foreground">
                       <span>{shortDayLabel(day.ymd)}</span>
                       {day.activityApplicable ? (
                         <span className="flex size-4 items-center justify-center rounded-full bg-info/20 text-[10px] font-semibold text-info">
@@ -233,18 +235,22 @@ export function GroupPerformanceHeatmap() {
                     </div>
                   </TableHead>
                 ))}
-                <TableHead className="sticky right-0 z-20 min-w-24 bg-card text-center">Overall (Avg.)</TableHead>
+                <TableHead align="end" className="sticky right-0 z-20 min-w-24 bg-card tabular-nums">
+                  Overall (Avg.)
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.groups.map((group) => (
                 <TableRow key={group.groupId} className="hover:bg-transparent">
-                  <TableCell className="sticky left-0 z-10 bg-card font-medium">{group.groupName}</TableCell>
+                  <TableCell align="start" wrap className="sticky left-0 z-10 bg-card font-medium">
+                    {group.groupName}
+                  </TableCell>
                   {group.cells.map((cell, index) => {
                     const day = data.days[index];
                     const clickable = Boolean(day);
                     return (
-                      <TableCell key={cell.ymd} className="p-1 text-center">
+                      <TableCell key={cell.ymd} align="end" className="p-1 tabular-nums">
                         <button
                           type="button"
                           disabled={!clickable}
@@ -253,7 +259,7 @@ export function GroupPerformanceHeatmap() {
                             setBreakdown({ groupName: group.groupName, day, cell });
                           }}
                           className={cn(
-                            'relative mx-auto flex h-11 w-full min-w-16 items-center justify-center rounded-md text-sm font-semibold',
+                            'relative flex h-11 w-full min-w-16 items-center justify-center rounded-md text-sm font-semibold',
                             cellTone(cell.dailyScore),
                             clickable ? 'cursor-pointer hover:ring-2 hover:ring-ring/40' : 'cursor-default',
                           )}
@@ -268,10 +274,10 @@ export function GroupPerformanceHeatmap() {
                       </TableCell>
                     );
                   })}
-                  <TableCell className={cn('sticky right-0 z-10 p-1 text-center', 'bg-card')}>
+                  <TableCell align="end" className={cn('sticky right-0 z-10 p-1 tabular-nums', 'bg-card')}>
                     <div
                       className={cn(
-                        'mx-auto flex h-11 w-full min-w-20 items-center justify-center rounded-md text-sm font-semibold',
+                        'flex h-11 w-full min-w-20 items-center justify-center rounded-md text-sm font-semibold',
                         cellTone(group.overall),
                       )}
                     >

@@ -72,7 +72,9 @@ export function MentorStudentsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Student</TableHead>
+                <TableHead align="start" wrap>
+                  Student
+                </TableHead>
                 {q.data.sessions.map((session) => (
                   <TableHead key={session.id}>{session.name}</TableHead>
                 ))}
@@ -81,16 +83,16 @@ export function MentorStudentsPage() {
             <TableBody>
               {q.data.students.map((student) => (
                 <TableRow key={student.id}>
-                  <TableCell>
+                  <TableCell align="start" wrap>
                     <p className="font-medium">{student.fullName || student.email}</p>
-                    <p className="text-xs text-muted-foreground">{student.email}</p>
+                    <p className="text-xs text-muted-foreground break-all">{student.email}</p>
                   </TableCell>
                   {q.data.sessions.map((session) => {
                     const mark = student.marks[session.id];
                     const present = isPresent(mark);
                     return (
                       <TableCell key={session.id}>
-                        <div className="flex flex-wrap items-center gap-1">
+                        <div className="flex flex-wrap items-center justify-center gap-1">
                           <Badge variant={present ? 'success' : 'outline'}>
                             {present ? 'Present' : 'Absent'}
                           </Badge>

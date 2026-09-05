@@ -6,6 +6,37 @@ export const AUTH_AUDIENCE = 'admin' as const;
 
 const PLEASE_WAIT = 'Please wait while we process your request...';
 const RETRY_BUDGET_MS = 30_000;
+/** Cap hung fetches (e.g. Vite proxy when API is down) so the global overlay cannot stick forever. */
+const REQUEST_TIMEOUT_MS = 20_000;
+const API_UNREACHABLE = 'Cannot reach the API. Check that it is running on port 3001.';
+const API_TIMED_OUT = 'Request timed out. Check that the API is running on port 3001.';
+
+function mergeAbortSignals(userSignal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!userSignal) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([userSignal, timeout]);
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  if (userSignal.aborted || timeout.aborted) {
+    ctrl.abort();
+    return ctrl.signal;
+  }
+  userSignal.addEventListener('abort', onAbort, { once: true });
+  timeout.addEventListener('abort', onAbort, { once: true });
+  return ctrl.signal;
+}
+
+function mapFetchFailure(err: unknown): never {
+  if (err instanceof ApiError) throw err;
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'AbortError' || name === 'TimeoutError') {
+    throw new ApiError(504, API_TIMED_OUT);
+  }
+  if (err instanceof TypeError) {
+    throw new ApiError(503, API_UNREACHABLE);
+  }
+  throw err;
+}
 
 export type ApiProgramScope = { collegeId: string; courseId: string };
 export type ApiProgramFilter = { collegeIds: string[]; courseIds: string[] };
@@ -213,7 +244,7 @@ export type ApiRequestOptions = RequestInit & {
 
 export async function api<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const scopedPath = withProgramScopeParams(path);
-  const { token, headers, skipAuthRetry, skipGlobalLoading, ...rest } = options;
+  const { token, headers, skipAuthRetry, skipGlobalLoading, signal, ...rest } = options;
   const method = (rest.method ?? 'GET').toUpperCase();
   const shouldShowLoading = isMutationMethod(method) && !skipGlobalLoading;
 
@@ -236,6 +267,7 @@ export async function api<T>(path: string, options: ApiRequestOptions = {}): Pro
     const doFetch = (bearer: string | null) =>
       fetch(`${API_URL}${scopedPath}`, {
         ...rest,
+        signal: mergeAbortSignals(signal, REQUEST_TIMEOUT_MS),
         credentials: 'include',
         headers: {
           ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
@@ -282,6 +314,8 @@ export async function api<T>(path: string, options: ApiRequestOptions = {}): Pro
       throw err;
     }
     return (await res.blob()) as T;
+  } catch (err) {
+    mapFetchFailure(err);
   } finally {
     releaseLoading();
   }

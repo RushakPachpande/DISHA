@@ -139,7 +139,7 @@ export function StudentPerformanceHistoryDialog({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
+                    <TableHead align="start">Date</TableHead>
                     <TableHead>Attendance</TableHead>
                     <TableHead>Reflection</TableHead>
                     <TableHead>Quiz</TableHead>
@@ -149,7 +149,7 @@ export function StudentPerformanceHistoryDialog({
                 <TableBody>
                   {(data?.days ?? []).map((day) => (
                     <TableRow key={day.ymd}>
-                      <TableCell>
+                      <TableCell align="start">
                         <div className="flex flex-col">
                           <span>{day.displayDate}</span>
                           <span className="text-xs text-muted-foreground">{day.weekday}</span>

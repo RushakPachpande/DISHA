@@ -505,9 +505,9 @@ export function AssessmentDetailPage() {
                           <TableSelectCheckbox selection={questionSelection} entityLabel="statements" />
                         </TableHead>
                       ) : null}
-                      <TableHead>Set</TableHead>
-                      <TableHead>No.</TableHead>
-                      <TableHead>Statement</TableHead>
+                      <TableHead align="start">Set</TableHead>
+                      <TableHead align="end">No.</TableHead>
+                      <TableHead align="start">Statement</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -522,9 +522,15 @@ export function AssessmentDetailPage() {
                             />
                           </TableCell>
                         ) : null}
-                        <TableCell className="font-medium">{row.setKey}</TableCell>
-                        <TableCell className="tabular-nums">{row.questionNo}</TableCell>
-                        <TableCell>{row.text}</TableCell>
+                        <TableCell align="start" className="font-medium">
+                          {row.setKey}
+                        </TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {row.questionNo}
+                        </TableCell>
+                        <TableCell align="start" wrap>
+                          {row.text}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -605,10 +611,10 @@ export function AssessmentDetailPage() {
                           <TableSelectCheckbox selection={attemptSelection} entityLabel="attempts" />
                         </TableHead>
                       ) : null}
-                      <TableHead>Student</TableHead>
-                      <TableHead>Group</TableHead>
+                      <TableHead align="start">Student</TableHead>
+                      <TableHead align="start">Group</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Answered</TableHead>
+                      <TableHead align="end">Answered</TableHead>
                       {isAdmin ? <TableHead /> : null}
                     </TableRow>
                   </TableHeader>
@@ -628,15 +634,19 @@ export function AssessmentDetailPage() {
                             />
                           </TableCell>
                         ) : null}
-                        <TableCell className="font-medium">{row.student.fullName ?? row.student.email}</TableCell>
-                        <TableCell className="text-primary">{row.student.groupName ?? '—'}</TableCell>
+                        <TableCell align="start" wrap className="font-medium">
+                          {row.student.fullName ?? row.student.email}
+                        </TableCell>
+                        <TableCell align="start" wrap className="text-primary">
+                          {row.student.groupName ?? '—'}
+                        </TableCell>
                         <TableCell>{attemptStatusBadge(row)}</TableCell>
-                        <TableCell className="tabular-nums">
+                        <TableCell align="end" className="tabular-nums">
                           {row.answeredCount}/{questionCount}
                         </TableCell>
                         {isAdmin ? (
                           <TableCell onClick={(e) => e.stopPropagation()}>
-                            <div className="flex flex-wrap justify-end gap-2">
+                            <div className="flex flex-wrap justify-center gap-2">
                               <Button
                                 size="sm"
                                 variant="outline"

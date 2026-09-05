@@ -199,41 +199,45 @@ export function ReattemptPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Student</TableHead>
-                      <TableHead className="hidden lg:table-cell">Group</TableHead>
-                      <TableHead>Quiz</TableHead>
-                      <TableHead>Granted</TableHead>
-                      <TableHead>Reason</TableHead>
+                      <TableHead align="start">Student</TableHead>
+                      <TableHead align="start" className="hidden lg:table-cell">
+                        Group
+                      </TableHead>
+                      <TableHead align="start">Quiz</TableHead>
+                      <TableHead align="start">Granted</TableHead>
+                      <TableHead align="start">Reason</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Utilized at</TableHead>
+                      <TableHead align="start">Utilized at</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {grants.map((grant) => (
                       <TableRow key={grant.id}>
-                        <TableCell>
+                        <TableCell align="start" wrap>
                           <div className="flex flex-col gap-0.5">
                             <span className="flex flex-wrap items-center gap-2 font-medium">
                               {studentLabel(grant)}
                               {grant.student.isGhost ? <Badge variant="warning">Test</Badge> : null}
                             </span>
-                            <span className="text-xs text-muted-foreground">{grant.student.email}</span>
+                            <span className="text-xs text-muted-foreground break-all">{grant.student.email}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="hidden lg:table-cell text-muted-foreground">
+                        <TableCell align="start" wrap className="hidden lg:table-cell text-muted-foreground">
                           {grant.student.groupName ?? 'No group'}
                         </TableCell>
-                        <TableCell>{grant.quiz.name}</TableCell>
-                        <TableCell>
+                        <TableCell align="start" wrap>
+                          {grant.quiz.name}
+                        </TableCell>
+                        <TableCell align="start">
                           <GrantDateTime value={grant.grantedAt} />
                         </TableCell>
-                        <TableCell className="max-w-56 truncate" title={reasonText(grant.note)}>
+                        <TableCell align="start" wrap title={reasonText(grant.note)}>
                           {reasonText(grant.note)}
                         </TableCell>
                         <TableCell>
                           <GrantStatusBadge consumedAt={grant.consumedAt} />
                         </TableCell>
-                        <TableCell>
+                        <TableCell align="start">
                           <GrantDateTime value={grant.consumedAt} />
                         </TableCell>
                       </TableRow>

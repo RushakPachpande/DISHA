@@ -21,6 +21,7 @@
     "prisma:seed:ghost": "tsx prisma/seeds/ghost-student.ts",
     "prisma:restore-backup": "tsx prisma/restore-from-backup.ts",
     "prisma:backfill-multi-course": "tsx prisma/backfill-multi-course.ts",
+    "prisma:post-import-prod": "tsx prisma/post-import-prod-transforms.ts",
     "reconcile:leaderboard": "tsx scripts/reconcile-leaderboard.ts",
     "prune:students": "tsx scripts/prune-students.ts",
     "prune:reports": "tsx scripts/prune-reports.ts",

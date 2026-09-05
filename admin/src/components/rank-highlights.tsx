@@ -81,15 +81,23 @@ function HighlightTable({
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={hall ? 'h-12 px-4' : undefined}>Rank</TableHead>
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>
+                  <TableHead align="start" wrap className={hall ? 'h-12 px-4' : undefined}>
                     {kind === 'individual' ? 'Student' : 'Group'}
                   </TableHead>
                   {showGroup ? (
-                    <TableHead className={hall ? 'h-12 px-4' : undefined}>Group</TableHead>
+                    <TableHead align="start" wrap className={hall ? 'h-12 px-4' : undefined}>
+                      Group
+                    </TableHead>
                   ) : null}
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Total</TableHead>
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Score</TableHead>
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Percentage</TableHead>
+                  <TableHead align="end" className={hall ? 'h-12 px-4' : undefined}>
+                    Total
+                  </TableHead>
+                  <TableHead align="end" className={hall ? 'h-12 px-4' : undefined}>
+                    Score
+                  </TableHead>
+                  <TableHead align="end" className={hall ? 'h-12 px-4' : undefined}>
+                    Percentage
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -98,35 +106,33 @@ function HighlightTable({
                     <TableCell className={hall ? 'p-4' : undefined}>
                       <RankBadge rank={row.rank} size={size} />
                     </TableCell>
-                    <TableCell className={cn('font-medium', hall && 'p-4 text-xl md:text-2xl')}>
+                    <TableCell align="start" wrap className={cn('font-medium', hall && 'p-4 text-xl md:text-2xl')}>
                       {row.name}
                     </TableCell>
                     {showGroup ? (
-                      <TableCell className={cn('text-muted-foreground', hall && 'p-4 text-lg md:text-xl')}>
+                      <TableCell
+                        align="start"
+                        wrap
+                        className={cn('text-muted-foreground', hall && 'p-4 text-lg md:text-xl')}
+                      >
                         {row.groupName ?? '—'}
                       </TableCell>
                     ) : null}
                     <TableCell
-                      className={cn(
-                        'tabular-nums',
-                        hall && 'p-4 text-xl md:text-2xl',
-                      )}
+                      align="end"
+                      className={cn('tabular-nums', hall && 'p-4 text-xl md:text-2xl')}
                     >
                       {row.total ?? '—'}
                     </TableCell>
                     <TableCell
-                      className={cn(
-                        'font-semibold tabular-nums',
-                        hall && 'p-4 text-xl md:text-2xl',
-                      )}
+                      align="end"
+                      className={cn('font-semibold tabular-nums', hall && 'p-4 text-xl md:text-2xl')}
                     >
                       {row.score}
                     </TableCell>
                     <TableCell
-                      className={cn(
-                        'font-medium tabular-nums',
-                        hall && 'p-4 text-xl md:text-2xl',
-                      )}
+                      align="end"
+                      className={cn('font-medium tabular-nums', hall && 'p-4 text-xl md:text-2xl')}
                     >
                       {row.percentage == null ? '—' : `${row.percentage}%`}
                     </TableCell>
