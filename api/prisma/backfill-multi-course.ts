@@ -1,16 +1,22 @@
 /**
- * Backfill ASM college + PGDM course and assign courseId to all scoped entities.
+ * Backfill courseId onto scoped entities after a legacy → DISHA data copy.
  * Run only against a migrated database you control — never production without explicit approval.
  *
  * Usage (from api/): npx tsx prisma/backfill-multi-course.ts
  *
- * Set BACKFILL_FORCE_ASM_PGDM=1 when importing legacy data — remaps every student to
- * ASM → PGDM (IBMR/IIBR → ASM) and assigns shared entities to that course.
+ * Set BACKFILL_CLONE_PER_COLLEGE=1 (default import path) — keep IBMR/IIBR college_ids,
+ * create PGDM under each college, clone shared program content onto both, remap FKs.
  *
- * Set BACKFILL_PRESERVE_COLLEGE_IDS=1 to keep student college_id values and create a
- * PGDM course per college (not used by the DISHA import clone script).
+ * Set BACKFILL_FORCE_ASM_PGDM=1 — remaps every student to ASM → PGDM (emergency sandbox only).
+ *
+ * Set BACKFILL_PRESERVE_COLLEGE_IDS=1 — legacy broken mode (students per college, content
+ * stamped onto primary only). Prefer CLONE_PER_COLLEGE instead.
  */
 import '../src/config/load-env.js';
+import {
+  runClonePerCollegeBackfill,
+  verifyClonePerCollegeBackfill,
+} from './backfill-clone-per-college.js';
 import { prisma } from '../src/lib/prisma.js';
 
 const COLLEGE_NAME = 'ASM';
@@ -18,6 +24,7 @@ const COURSE_NAME = 'PGDM';
 const COURSE_CODE = 'PGDM';
 const DEACTIVATE_COLLEGE_NAMES = ['IBMR', 'IIBR'] as const;
 
+const clonePerCollege = process.env.BACKFILL_CLONE_PER_COLLEGE === '1';
 const forceAsmPgdm = process.env.BACKFILL_FORCE_ASM_PGDM === '1';
 const preserveCollegeIds = process.env.BACKFILL_PRESERVE_COLLEGE_IDS === '1';
 
@@ -373,9 +380,18 @@ async function verifyBackfill(collegeId: string, courseId: string) {
 }
 
 async function main() {
-  if (forceAsmPgdm && preserveCollegeIds) {
-    console.error('Set only one of BACKFILL_FORCE_ASM_PGDM or BACKFILL_PRESERVE_COLLEGE_IDS.');
+  const modeCount = [clonePerCollege, forceAsmPgdm, preserveCollegeIds].filter(Boolean).length;
+  if (modeCount > 1) {
+    console.error(
+      'Set only one of BACKFILL_CLONE_PER_COLLEGE, BACKFILL_FORCE_ASM_PGDM, or BACKFILL_PRESERVE_COLLEGE_IDS.',
+    );
     process.exitCode = 1;
+    return;
+  }
+
+  if (clonePerCollege) {
+    const result = await runClonePerCollegeBackfill();
+    await verifyClonePerCollegeBackfill(result);
     return;
   }
 

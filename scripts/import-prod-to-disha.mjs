@@ -1,16 +1,17 @@
 /**
  * Restore a legacy/prod pg_dump into local induction-postgres (5433), copy data into
- * DISHA (5435), force ASM→PGDM backfill, reset student passwords to Test@1234, promote
- * webadmin to super_admin (password kept), then optionally run additive catalog seed.
+ * DISHA (5435), clone PGDM content per college (IBMR/IIBR), reset student passwords to
+ * Test@1234, ensure superadmin@disha.internal, then optionally run additive catalog seed.
  *
  * Usage (repo root):
  *   npm run db:import-prod -- --sql=.\legacy-db.sql
  *   npm run db:import-prod -- --sql=D:\dumps\induction.sql --dry-run
  *   npm run db:import-prod -- --skip-restore
  *   npm run db:import-prod -- --sql=.\legacy-db.sql --skip-catalog
+ *   npm run db:import-prod -- --sql=.\legacy-db.sql --force-asm
  *
  * Wipes local 5433 induction DB (unless --skip-restore) and all DISHA data tables.
- * Never touches production / remote hosts.
+ * Never touches production / remote hosts. Does not modify docker-compose.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,6 +25,7 @@ const LEGACY_USER = 'induction';
 const LEGACY_DB = 'induction';
 const DISHA_USER = 'disha';
 const DISHA_DB = 'disha_induction';
+const SUPERADMIN_EMAIL = 'superadmin@disha.internal';
 
 const BLOCKED_HOST_PATTERNS = [
   /amazonaws\.com/i,
@@ -42,6 +44,7 @@ const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const skipRestore = args.includes('--skip-restore');
 const skipCatalog = args.includes('--skip-catalog');
+const forceAsm = args.includes('--force-asm');
 
 function parseSqlPath() {
   const flag = args.find((a) => a.startsWith('--sql='));
@@ -283,15 +286,24 @@ function copyData() {
 }
 
 function runBackfill() {
-  log('backfill', 'Running multi-course backfill (force ASM → PGDM)…');
+  if (forceAsm) {
+    log('backfill', 'Running multi-course backfill (FORCE ASM → PGDM)…');
+    run('npm run prisma:backfill-multi-course --prefix api', {
+      label: 'backfill',
+      env: { BACKFILL_FORCE_ASM_PGDM: '1' },
+    });
+    return;
+  }
+
+  log('backfill', 'Running multi-course backfill (clone PGDM per college)…');
   run('npm run prisma:backfill-multi-course --prefix api', {
     label: 'backfill',
-    env: { BACKFILL_FORCE_ASM_PGDM: '1' },
+    env: { BACKFILL_CLONE_PER_COLLEGE: '1' },
   });
 }
 
 function runPostTransforms() {
-  log('transform', 'Student passwords → Test@1234; webadmin → super_admin…');
+  log('transform', 'Students → Test@1234; ensure superadmin@disha.internal…');
   run('npm run prisma:post-import-prod --prefix api', { label: 'post-import-prod' });
 }
 
@@ -331,29 +343,33 @@ function verify() {
   }
 
   const byCollege = spawnSync(
-    `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -c "SELECT c.name, count(s.id) AS students FROM colleges c LEFT JOIN students s ON s.college_id = c.id GROUP BY c.name ORDER BY c.name;"`,
+    `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -c "SELECT col.name AS college, c.code AS course, count(s.id) AS students, (SELECT count(*) FROM quizzes q WHERE q.course_id = c.id) AS quizzes, (SELECT count(*) FROM attendance_sessions a WHERE a.course_id = c.id) AS sessions FROM courses c JOIN colleges col ON col.id = c.college_id LEFT JOIN students s ON s.course_id = c.id GROUP BY col.name, c.code, c.id ORDER BY col.name, c.code;"`,
     { encoding: 'utf8', shell: true },
   );
   if (byCollege.status === 0) {
-    log('verify', 'Students by college:');
+    log('verify', 'Per college/course:');
     console.log(byCollege.stdout.trim());
   }
 
-  const webadmin = spawnSync(
-    `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -t -A -c "SELECT role FROM admin_users WHERE email = 'webadmin@nextgeninnov8.com';"`,
+  const superadmin = spawnSync(
+    `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -t -A -c "SELECT role FROM admin_users WHERE email = '${SUPERADMIN_EMAIL}';"`,
     { encoding: 'utf8', shell: true },
   );
-  if (webadmin.status === 0) {
-    const role = webadmin.stdout.trim();
-    if (role && role !== 'super_admin') {
-      fail(`webadmin role is "${role}", expected super_admin`);
+  if (superadmin.status === 0) {
+    const role = superadmin.stdout.trim();
+    if (!role) {
+      fail(`${SUPERADMIN_EMAIL} not found after import`);
     }
-    if (role) log('verify', `webadmin role: ${role}`);
+    if (role !== 'super_admin') {
+      fail(`${SUPERADMIN_EMAIL} role is "${role}", expected super_admin`);
+    }
+    log('verify', `${SUPERADMIN_EMAIL} role: ${role}`);
   }
 }
 
 function main() {
-  console.log('=== Import prod dump → DISHA (ASM/PGDM + student password reset) ===\n');
+  const mode = forceAsm ? 'ASM/PGDM force' : 'clone PGDM per college (IBMR/IIBR)';
+  console.log(`=== Import prod dump → DISHA (${mode}) ===\n`);
   if (dryRun) console.log('(dry-run mode — no changes will be made)\n');
 
   const sqlAbs = preflight(parseSqlPath());
@@ -369,9 +385,14 @@ function main() {
   console.log('\n=== Import complete ===');
   console.log('Start API: cd api && npm run dev');
   console.log('Students: Test@1234');
-  console.log('Admins / mentors / chairman: legacy passwords');
-  console.log('webadmin@nextgeninnov8.com: legacy password + super_admin');
-  console.log('Admin scope: ASM → PGDM');
+  console.log('Admins / mentors / chairman: legacy passwords (roles unchanged)');
+  console.log(`${SUPERADMIN_EMAIL}: SuperAdmin@123 (super_admin)`);
+  if (forceAsm) {
+    console.log('Admin scope: ASM → PGDM');
+  } else {
+    console.log('Admin scope: PGDM → IBMR and/or IIBR');
+    console.log('Optional DEV: cd api && npm run prisma:seed:dummy');
+  }
 }
 
 main();

@@ -1,3 +1,30 @@
+## 2026-09-05 — Dual-college PGDM legacy → DISHA import
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Ensure DISHA stack is on ports **5435** (Postgres), **6380** (Redis), **8979** (CloudBeaver); leave legacy containers/ports unchanged
+3. Take a read-only dump from legacy (do not write to legacy)
+4. In `api/`: `npm ci`
+5. Point `DATABASE_URL` at DISHA; set `DISHA_IMPORT_OK=1` for cutover scripts under production NODE_ENV
+6. Migrate: `npx prisma migrate deploy`
+7. Load dump into DISHA (data-only copy), then:
+   - `BACKFILL_CLONE_PER_COLLEGE=1 npx tsx prisma/backfill-multi-course.ts`
+   - `npm run prisma:post-import-prod`
+   - `npm run prisma:seed:catalog`
+8. Restart API service: `pm2 restart api` (or equivalent)
+9. Rebuild/re-serve admin + student if needed
+10. Smoke-test admin filter **PGDM → IBMR** and **PGDM → IIBR**
+
+### Notes
+- Do **not** run `prisma:seed:dummy` on production
+- Do **not** use `BACKFILL_FORCE_ASM_PGDM` for this cutover
+- Students → `Test@1234`; legacy admin passwords unchanged; `superadmin@disha.internal` / `SuperAdmin@123`
+- Local rehearsal: `npm run db:import-prod -- --sql=.\legacy-db.sql`
+
+---
+
 ## 2026-09-05 — Guard dashboard dates before induction start
 
 **Apps affected:** admin

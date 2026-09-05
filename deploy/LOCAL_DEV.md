@@ -55,9 +55,9 @@ First login: `cbadmin` / value from root `.env` (`CLOUDBEAVER_ADMIN_PASSWORD`, d
 
 ## Import a prod dump
 
-Load a legacy/prod `pg_dump` into local DISHA for realistic testing. Restores into local **induction-postgres (5433)** first, then copies data into DISHA (**5435**), remaps all students to **ASM → PGDM**, resets student passwords to `Test@1234`, and promotes `webadmin@nextgeninnov8.com` to `super_admin` (admin/mentor/chairman passwords unchanged).
+Load a legacy/prod `pg_dump` into local DISHA for realistic testing. Restores into local **induction-postgres (5433)** first, then copies data into DISHA (**5435**), **clones PGDM content onto each college** (IBMR + IIBR), resets **student** passwords to `Test@1234`, and ensures `superadmin@disha.internal` (`SuperAdmin@123`). Legacy admin/mentor/chairman passwords and roles are unchanged.
 
-**Prerequisites:** both Docker stacks running and healthy (`induction-postgres` on 5433 + `disha-induction-postgres` on 5435).
+**Prerequisites:** both Docker stacks running and healthy (`induction-postgres` on 5433 + `disha-induction-postgres` on 5435). No docker-compose changes.
 
 ```powershell
 # Preview steps only
@@ -68,13 +68,19 @@ npm run db:import-prod -- --sql=".\legacy-db.sql"
 # or: npm run db:import-prod -- --sql="D:\path\induction_YYYYMMDD.sql"
 ```
 
-Optional flags: `--skip-restore` (reuse already-loaded local legacy), `--skip-catalog` (skip additive IBMR/IPS seed).
+Optional flags:
+
+- `--skip-restore` — reuse already-loaded local legacy staging
+- `--skip-catalog` — skip additive IBMR/IPS MBA/MCA seed
+- `--force-asm` — emergency sandbox: remap everyone to ASM → PGDM (not the default cutover path)
 
 **After import**
+
 - Students: `Test@1234`
-- Admins / mentors / chairman: **legacy passwords**
-- `webadmin@nextgeninnov8.com`: legacy password + `super_admin`
-- Admin UI scope: select **ASM → PGDM**
+- Admins / mentors / chairman: **legacy passwords and roles**
+- `superadmin@disha.internal`: `SuperAdmin@123` (`super_admin`)
+- Admin UI scope: **PGDM → IBMR** and/or **IIBR** (course-first filter)
+- Optional DEV only: `cd api && npm run prisma:seed:dummy`
 
 ## Commands
 
@@ -85,9 +91,10 @@ Optional flags: `--skip-restore` (reuse already-loaded local legacy), `--skip-ca
 | `npm run db:stack:down` | Stop DISHA stack (volumes kept) |
 | `npm run db:migrate` | `prisma migrate deploy` against `.env.dev` |
 | `npm run db:setup` | up → wait → migrate |
-| `npm run db:import-prod -- --sql=<path>` | Restore dump → DISHA + ASM/PGDM + student password reset |
+| `npm run db:import-prod -- --sql=<path>` | Restore dump → DISHA + dual-college PGDM + student password reset |
 | `cd api && npm run dev` | API on 3001 |
 | `cd api && npm run prisma:seed:catalog` | Additive IBMR/IPS catalog |
+| `cd api && npm run prisma:seed:dummy` | DEV-only dummy MBA/MCA data |
 
 ## Rollback to legacy
 

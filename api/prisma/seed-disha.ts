@@ -1,9 +1,10 @@
 /**
  * Additive DISHA catalog seed — never wipes.
- * Leaves ASM → PGDM students and all imported program data untouched.
+ * Leaves imported PGDM students and program data untouched.
  * Layers IBMR/IPS courses, groups, induction windows, campus presets, and admins.
  *
  * Usage: npm run prisma:seed:catalog  (from api/)
+ * Production NODE_ENV requires DISHA_IMPORT_OK=1.
  */
 import '../src/config/load-env.js';
 import bcrypt from 'bcryptjs';
@@ -44,7 +45,8 @@ const CATALOG = [
   },
 ] as const;
 
-const ADMINS = [
+/** Bootstrap-only when missing (empty DB). Never overwrite legacy role/password. */
+const BOOTSTRAP_ADMINS = [
   {
     email: 'chairman@asmedu.org',
     password: 'Chairman@1234',
@@ -54,10 +56,17 @@ const ADMINS = [
   {
     email: 'webadmin@nextgeninnov8.com',
     password: 'SuperAdmin@1234',
-    role: 'super_admin' as const,
+    role: 'admin' as const,
     defaultName: 'Web Admin',
   },
 ] as const;
+
+const SUPERADMIN = {
+  email: 'superadmin@disha.internal',
+  password: 'SuperAdmin@123',
+  role: 'super_admin' as const,
+  defaultName: 'DISHA Super Admin',
+} as const;
 
 function assertDishaTarget() {
   const url = process.env.DATABASE_URL ?? '';
@@ -70,8 +79,10 @@ function assertDishaTarget() {
     );
   }
 
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('seed-disha.ts refuses to run when NODE_ENV=production.');
+  if (process.env.NODE_ENV === 'production' && process.env.DISHA_IMPORT_OK !== '1') {
+    throw new Error(
+      'seed-disha.ts refuses to run when NODE_ENV=production unless DISHA_IMPORT_OK=1.',
+    );
   }
 }
 
@@ -171,38 +182,67 @@ async function ensureCampusPresets() {
 }
 
 async function ensureAdmins() {
-  for (const admin of ADMINS) {
+  for (const admin of BOOTSTRAP_ADMINS) {
     const existing = await prisma.adminUser.findUnique({ where: { email: admin.email } });
     if (existing) {
-      // Keep existing password hash (e.g. legacy import) — only role / active.
-      await prisma.adminUser.update({
-        where: { id: existing.id },
-        data: {
-          role: admin.role,
-          isActive: true,
-        },
-      });
-      console.log(`  admin updated (password kept): ${admin.email} (${admin.role})`);
-    } else {
-      const passwordHash = await bcrypt.hash(admin.password, 10);
-      await prisma.adminUser.create({
-        data: {
-          email: admin.email,
-          passwordHash,
-          name: admin.defaultName,
-          role: admin.role,
-          isActive: true,
-        },
-      });
-      console.log(`  admin created: ${admin.email} (${admin.role})`);
+      // Keep legacy password hash and role — only ensure active.
+      if (!existing.isActive) {
+        await prisma.adminUser.update({
+          where: { id: existing.id },
+          data: { isActive: true },
+        });
+        console.log(`  admin activated (role/password kept): ${admin.email}`);
+      } else {
+        console.log(`  admin found (role/password kept): ${admin.email}`);
+      }
+      continue;
     }
+    const passwordHash = await bcrypt.hash(admin.password, 10);
+    await prisma.adminUser.create({
+      data: {
+        email: admin.email,
+        passwordHash,
+        name: admin.defaultName,
+        role: admin.role,
+        isActive: true,
+      },
+    });
+    console.log(`  admin created: ${admin.email} (${admin.role})`);
+  }
+
+  const existingSuper = await prisma.adminUser.findUnique({
+    where: { email: SUPERADMIN.email },
+  });
+  if (!existingSuper) {
+    const passwordHash = await bcrypt.hash(SUPERADMIN.password, 10);
+    await prisma.adminUser.create({
+      data: {
+        email: SUPERADMIN.email,
+        passwordHash,
+        name: SUPERADMIN.defaultName,
+        role: SUPERADMIN.role,
+        isActive: true,
+      },
+    });
+    console.log(`  admin created: ${SUPERADMIN.email} (${SUPERADMIN.role})`);
+  } else {
+    await prisma.adminUser.update({
+      where: { id: existingSuper.id },
+      data: {
+        role: SUPERADMIN.role,
+        isActive: true,
+        passwordHash: await bcrypt.hash(SUPERADMIN.password, 10),
+        name: existingSuper.name || SUPERADMIN.defaultName,
+      },
+    });
+    console.log(`  admin upserted: ${SUPERADMIN.email} (${SUPERADMIN.role})`);
   }
 }
 
-async function asmPgdmStudentCount() {
-  const asm = await prisma.college.findFirst({ where: { name: 'ASM' } });
-  if (!asm) return 0;
-  return prisma.student.count({ where: { collegeId: asm.id } });
+async function pgdmStudentCount() {
+  return prisma.student.count({
+    where: { course: { code: 'PGDM' } },
+  });
 }
 
 async function main() {
@@ -210,8 +250,8 @@ async function main() {
 
   console.log('=== Additive DISHA catalog seed ===\n');
 
-  const asmBefore = await asmPgdmStudentCount();
-  console.log(`ASM students before: ${asmBefore}\n`);
+  const pgdmBefore = await pgdmStudentCount();
+  console.log(`PGDM students before: ${pgdmBefore}\n`);
 
   console.log('Colleges & courses');
   let coursesCreated = 0;
@@ -244,11 +284,11 @@ async function main() {
   console.log('\nAdmins');
   await ensureAdmins();
 
-  const asmAfter = await asmPgdmStudentCount();
-  console.log(`\nASM students after: ${asmAfter}`);
-  if (asmAfter !== asmBefore) {
+  const pgdmAfter = await pgdmStudentCount();
+  console.log(`\nPGDM students after: ${pgdmAfter}`);
+  if (pgdmAfter !== pgdmBefore) {
     throw new Error(
-      `ASM student count changed (${asmBefore} → ${asmAfter}). Aborting — seed must not alter ASM PGDM data.`,
+      `PGDM student count changed (${pgdmBefore} → ${pgdmAfter}). Aborting — seed must not alter PGDM data.`,
     );
   }
 
