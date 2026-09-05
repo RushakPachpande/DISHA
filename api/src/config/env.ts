@@ -16,6 +16,7 @@ const envSchema = z.object({
   STUDENT_APP_URL: z.string().url().default('http://localhost:5173'),
   ADMIN_APP_URL: z.string().url().default('http://localhost:5174'),
   CORS_ALLOW_PRIVATE_NETWORK: z.coerce.boolean().default(true),
+  ALLOW_GLOBAL_CORS: z.coerce.boolean().default(false),
   DEV_PRUNE_PASSWORD: z.string().optional(),
   CLOUDBEAVER_UPSTREAM: z.string().url().default('http://127.0.0.1:8978'),
   OPENROUTER_API_KEY: z.string().optional(),
