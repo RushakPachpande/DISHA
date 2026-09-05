@@ -1,3 +1,55 @@
+## 2026-09-06 — Fix present-mode realtime updates (program scope on display window)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Root cause: `/admin/attendance/:id/display` sat outside `ProgramScopeProvider`, so status polls omitted `collegeId`/`courseId` and failed for super admins after multi-college scoping (QR still showed from localStorage).
+- Display and leaderboard projector routes now wrap `ProgramScopeProvider`.
+- Stored QR also freezes college/course ids used by status polls.
+- Restored React Query `refetchInterval` (2s) with `refetchIntervalInBackground` like the working commit.
+- Name flash is fixed to the bottom-right of the viewport so the QR stays clear.
+
+---
+
+## 2026-09-06 — Present mode background polling for live attendance popups
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Restore the Sonner toast that fires when a new record appears in `recentMarks` (`{studentName} just marked attendance in {sessionName}`).
+- Name flash sits bottom-right of the present-mode viewport so the QR stays fully visible.
+- Keep polling so the projector window keeps fetching session status.
+
+---
+
+## 2026-09-06 — Mobile attendance WebView guard and permission recovery
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Global WebView roadblock on app load detects WhatsApp, Instagram, Discord, Telegram, and generic in-app browsers
+- Android: intent button opens the current page in Chrome / default browser
+- iOS: Safari share-sheet instructions plus Copy Link button
+- Attendance permission probe is now triggered by the primary **Check in** / **Scan QR code** button
+- Permission recovery UI restyled as a native utility card with status badges and numbered OS-specific steps
+
+---
+
 ## 2026-09-06 — Program filter expand/collapse all courses
 
 **Apps affected:** admin

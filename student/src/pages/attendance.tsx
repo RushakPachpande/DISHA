@@ -163,36 +163,72 @@ export function AttendancePage() {
     cameraIdRef.current = result.cameraId;
   }, []);
 
-  const runSilentCheck = useCallback(async () => {
-    setChecking(true);
+  const submitCheckIn = useCallback(async () => {
+    if (markingRef.current) return;
+    markingRef.current = true;
+    setValidating(true);
     try {
-      applyProbe(await (isCheckIn ? probeLocationOnly() : probeAttendanceHardware()));
-    } catch {
-      applyProbe({ kind: 'needs-prompt' });
-    } finally {
-      setChecking(false);
-    }
-  }, [applyProbe, isCheckIn]);
-
-  useEffect(() => {
-    if (!canScan) return;
-    let cancelled = false;
-    setChecking(true);
-    const probeFn = isCheckIn ? probeLocationOnly : probeAttendanceHardware;
-    void probeFn()
-      .then((result) => {
-        if (!cancelled) applyProbe(result);
-      })
-      .catch(() => {
-        if (!cancelled) applyProbe({ kind: 'needs-prompt' });
-      })
-      .finally(() => {
-        if (!cancelled) setChecking(false);
+      const loc = await requestLocationFix();
+      if (loc.status !== 'granted') {
+        markingRef.current = false;
+        if (loc.status === 'permission-denied') {
+          applyProbe({ kind: 'blocked', locationDenied: true, cameraDenied: false });
+        } else {
+          applyProbe({ kind: 'location', issue: loc.status });
+        }
+        return;
+      }
+      locationRef.current = loc.position;
+      await api('/api/attendance/check-in', {
+        method: 'POST',
+        body: JSON.stringify({
+          latitude: loc.position.latitude,
+          longitude: loc.position.longitude,
+          accuracy: loc.position.accuracy,
+        }),
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [canScan, isCheckIn, applyProbe]);
+      toast.success('Attendance marked successfully.');
+      await loadContext();
+    } catch (err) {
+      markingRef.current = false;
+      if (
+        err instanceof ApiError &&
+        (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
+      ) {
+        await loadContext();
+        return;
+      }
+      setFailure(failureFromError(err));
+    } finally {
+      setValidating(false);
+    }
+  }, [applyProbe, loadContext, user]);
+
+  const proceedWithAction = useCallback(async () => {
+    if (isCheckIn) {
+      await submitCheckIn();
+    } else {
+      shouldAutoStartRef.current = true;
+    }
+  }, [isCheckIn, submitCheckIn]);
+
+  const runSilentCheck = useCallback(
+    async (shouldProceed: boolean) => {
+      setChecking(true);
+      try {
+        const result = await (isCheckIn ? probeLocationOnly() : probeAttendanceHardware());
+        applyProbe(result);
+        if (result.kind === 'ready' && shouldProceed) {
+          await proceedWithAction();
+        }
+      } catch {
+        applyProbe({ kind: 'needs-prompt' });
+      } finally {
+        setChecking(false);
+      }
+    },
+    [applyProbe, isCheckIn, proceedWithAction],
+  );
 
   const stopScan = useCallback(async () => {
     scanningRef.current = false;
@@ -340,7 +376,7 @@ export function AttendancePage() {
       if (document.visibilityState === 'hidden') return;
       if (!gateOpenRef.current || checking || enabling) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void runSilentCheck(), 300);
+      timer = window.setTimeout(() => void runSilentCheck(true), 300);
     }
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('focus', onResume);
@@ -357,7 +393,11 @@ export function AttendancePage() {
     shouldAutoStartRef.current = !isCheckIn;
     setEnabling(true);
     try {
-      applyProbe(await (isCheckIn ? enableLocationAccess() : enableAttendanceAccess()));
+      const result = await (isCheckIn ? enableLocationAccess() : enableAttendanceAccess());
+      applyProbe(result);
+      if (result.kind === 'ready') {
+        await proceedWithAction();
+      }
     } catch {
       applyProbe({ kind: 'needs-prompt' });
     } finally {
@@ -367,48 +407,7 @@ export function AttendancePage() {
 
   function onRetryHardware() {
     shouldAutoStartRef.current = !isCheckIn;
-    void runSilentCheck();
-  }
-
-  async function submitCheckIn() {
-    if (markingRef.current) return;
-    markingRef.current = true;
-    setValidating(true);
-    try {
-      const loc = await requestLocationFix();
-      if (loc.status !== 'granted') {
-        markingRef.current = false;
-        if (loc.status === 'permission-denied') {
-          applyProbe({ kind: 'blocked', locationDenied: true, cameraDenied: false });
-        } else {
-          applyProbe({ kind: 'location', issue: loc.status });
-        }
-        return;
-      }
-      locationRef.current = loc.position;
-      await api('/api/attendance/check-in', {
-        method: 'POST',
-        body: JSON.stringify({
-          latitude: loc.position.latitude,
-          longitude: loc.position.longitude,
-          accuracy: loc.position.accuracy,
-        }),
-      });
-      toast.success('Attendance marked successfully.');
-      await loadContext();
-    } catch (err) {
-      markingRef.current = false;
-      if (
-        err instanceof ApiError &&
-        (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
-      ) {
-        await loadContext();
-        return;
-      }
-      setFailure(failureFromError(err));
-    } finally {
-      setValidating(false);
-    }
+    void runSilentCheck(true);
   }
 
   function onFailureRetry() {
@@ -420,14 +419,14 @@ export function AttendancePage() {
         void submitCheckIn();
         return;
       }
-      void runSilentCheck();
+      void runSilentCheck(true);
       return;
     }
     if (hardwareReady) {
-      void startCamera();
+      void startCameraRef.current();
       return;
     }
-    void runSilentCheck();
+    void runSilentCheck(true);
   }
 
   if (loadError) return <PageError message={loadError} />;
@@ -497,14 +496,28 @@ export function AttendancePage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {!hardwareReady ? (
-            <AttendancePermissionGate
-              probe={probe}
-              checking={checking}
-              enabling={enabling}
-              locationOnly={isCheckIn}
-              onEnableAccess={() => void onEnableAccess()}
-              onRetry={onRetryHardware}
-            />
+            probe === null && !checking && !enabling ? (
+              <div className="flex flex-col gap-4">
+                <p className="text-sm text-muted-foreground">
+                  {isCheckIn
+                    ? 'Tap below to verify your location and mark attendance.'
+                    : 'Tap below to allow camera and location, then scan the QR code on the screen.'}
+                </p>
+                <Button size="lg" variant="success" onClick={() => void runSilentCheck(true)}>
+                  {isCheckIn ? <MapPin data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
+                  {isCheckIn ? 'Check in' : 'Scan QR code'}
+                </Button>
+              </div>
+            ) : (
+              <AttendancePermissionGate
+                probe={probe}
+                checking={checking}
+                enabling={enabling}
+                locationOnly={isCheckIn}
+                onEnableAccess={() => void onEnableAccess()}
+                onRetry={onRetryHardware}
+              />
+            )
           ) : null}
 
           {isCheckIn && hardwareReady ? (

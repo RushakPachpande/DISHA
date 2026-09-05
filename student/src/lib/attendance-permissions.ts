@@ -29,7 +29,7 @@ const HIGH_ACCURACY_MS = 20_000;
 const LOW_ACCURACY_MS = 15_000;
 const CAMERA_PROBE_MS = 10_000;
 
-const IN_APP_UA = /instagram|fbav|fban|fb_iab|line\/|whatsapp|twitter|tiktok|bytedance|snapchat|micromessenger/i;
+const IN_APP_UA = /instagram|fbav|fban|fb_iab|line\/|whatsapp|twitter|tiktok|bytedance|snapchat|micromessenger|discord|telegram|webview|; ?wv\)|version\/4\.0/i;
 const REAR_LABEL = /back|rear|environment|world|facing back/i;
 const FRONT_LABEL = /front|user|face|selfie|facing front/i;
 
@@ -39,6 +39,12 @@ export function classifyDevice(ua = navigator.userAgent): DeviceKind {
   const android = /Android/i.test(ua);
   if (iOS) return /CriOS|FxiOS|EdgiOS/i.test(ua) ? 'ios-chrome' : 'ios-safari';
   if (android) return 'android-chrome';
+  return 'other';
+}
+
+export function classifyDevicePlatform(ua = navigator.userAgent): 'ios' | 'android' | 'other' {
+  if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
   return 'other';
 }
 

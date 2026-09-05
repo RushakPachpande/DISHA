@@ -6,6 +6,7 @@ import {
   setStoredAttendanceQr,
   type AttendanceSessionInfo,
 } from '@/lib/attendance-qr-session';
+import { getProgramScopeSnapshot } from '@/lib/program-scope';
 
 /**
  * Keeps every admin/projector screen that already shows this session's QR in sync:
@@ -59,12 +60,15 @@ export function useAttendanceQrLiveSync(
         });
         const nextGen = res.session?.qrGeneration ?? gen;
         lastSyncedGen.current = nextGen;
+        const scope = getProgramScopeSnapshot();
         setStoredAttendanceQr({
           sessionId,
           sessionName: res.session?.name ?? sessionName ?? 'Attendance',
           qrDataUrl: res.qrDataUrl,
           deepLink: res.deepLink ?? null,
           qrGeneration: nextGen,
+          collegeId: scope?.collegeId ?? stored.collegeId,
+          courseId: scope?.courseId ?? stored.courseId,
         });
       } catch {
         /* next status poll retries */

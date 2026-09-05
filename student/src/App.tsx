@@ -10,6 +10,7 @@ import { BrandLoading } from '@/components/brand';
 import { GlobalLoadingOverlay } from '@/components/global-loading-overlay';
 import { StudentShell } from '@/components/student-shell';
 import { MentorShell } from '@/components/mentor-shell';
+import { WebViewGate } from '@/components/webview-roadblock';
 
 const LoginPage = lazy(() => import('@/pages/login').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() =>
@@ -80,8 +81,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
+        <WebViewGate>
+          <AuthProvider>
+            <BrowserRouter>
           <Suspense fallback={<Fallback />}>
             <Routes>
               <Route
@@ -211,9 +213,10 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <GlobalLoadingOverlay />
-        <Toaster position="top-center" />
-      </AuthProvider>
+            <GlobalLoadingOverlay />
+            <Toaster position="top-center" />
+          </AuthProvider>
+        </WebViewGate>
       </ThemeProvider>
     </QueryClientProvider>
   );

@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { api, ApiError } from '@/lib/api';
 import { useAttendanceMarkToasts } from '@/lib/attendance-mark-toasts';
 import {
+  attendanceStatusPath,
   clearAttendanceQrSession,
   getStoredAttendanceQr,
   openAttendanceDisplayWindow,
@@ -24,6 +25,7 @@ import {
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
+import { getProgramScopeSnapshot } from '@/lib/program-scope';
 import {
   canExportSession,
   downloadSessionExport,
@@ -73,10 +75,13 @@ export function AttendanceQrPage() {
   const q = useQuery({
     queryKey: ['att-status', id],
     queryFn: () =>
-      api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`, {
+      api<AttendanceStatusResponse>(attendanceStatusPath(String(id)), {
         skipGlobalLoading: true,
       }),
+    enabled: Boolean(id),
+    staleTime: 0,
     refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
+    refetchIntervalInBackground: true,
   });
 
   const session = q.data?.session;
@@ -87,12 +92,13 @@ export function AttendanceQrPage() {
   const rosterQ = useQuery({
     queryKey: ['att-status-roster', id],
     queryFn: () =>
-      api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status?roster=1`, {
+      api<AttendanceStatusResponse>(attendanceStatusPath(String(id), true), {
         skipGlobalLoading: true,
       }),
     enabled: marksOpen && Boolean(id),
     refetchInterval: (query) =>
       marksOpen && query.state.data?.session.active ? 2000 : false,
+    refetchIntervalInBackground: true,
   });
 
   useEffect(() => {
@@ -108,12 +114,15 @@ export function AttendanceQrPage() {
 
   async function storeIssuedQr(qrDataUrl: string, deepLink: string | null, qrGeneration: number) {
     if (!id) return;
+    const scope = getProgramScopeSnapshot();
     setStoredAttendanceQr({
       sessionId: id,
       sessionName: session?.name ?? 'Attendance',
       qrDataUrl,
       deepLink,
       qrGeneration,
+      collegeId: scope?.collegeId,
+      courseId: scope?.courseId,
     });
     setQr(qrDataUrl);
     setDeepLink(deepLink);

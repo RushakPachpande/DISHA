@@ -9,6 +9,9 @@ export interface StoredAttendanceQr {
   qrDataUrl: string;
   deepLink: string | null;
   qrGeneration: number;
+  /** Program scope frozen when the QR was issued — projector popups need these for status polls. */
+  collegeId?: string;
+  courseId?: string;
 }
 
 export interface AttendanceSessionInfo {
@@ -78,6 +81,8 @@ function parseStored(raw: string | null): StoredAttendanceQr | null {
       qrDataUrl: parsed.qrDataUrl,
       deepLink: parsed.deepLink ?? null,
       qrGeneration: typeof parsed.qrGeneration === 'number' ? parsed.qrGeneration : 0,
+      collegeId: typeof parsed.collegeId === 'string' ? parsed.collegeId : undefined,
+      courseId: typeof parsed.courseId === 'string' ? parsed.courseId : undefined,
     };
   } catch {
     return null;
@@ -120,6 +125,21 @@ export function getStoredAttendanceQr(): StoredAttendanceQr | null {
   bindStorageListener();
   if (cached === undefined) cached = readFromStorage();
   return cached ?? null;
+}
+
+/** Status URL with college/course from the stored QR when the live scope snapshot is missing. */
+export function attendanceStatusPath(sessionId: string, roster = false) {
+  const params = new URLSearchParams();
+  if (roster) params.set('roster', '1');
+  const stored = getStoredAttendanceQr();
+  if (stored?.sessionId === sessionId && stored.collegeId && stored.courseId) {
+    params.set('collegeId', stored.collegeId);
+    params.set('courseId', stored.courseId);
+  }
+  const qs = params.toString();
+  return qs
+    ? `/api/attendance/admin/${sessionId}/status?${qs}`
+    : `/api/attendance/admin/${sessionId}/status`;
 }
 
 export function setStoredAttendanceQr(next: StoredAttendanceQr) {

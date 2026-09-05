@@ -8,6 +8,8 @@ import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
 import { TooltipProvider } from '@/components/ui/tooltip';
+// Side-effect: bind localStorage program scope to api() before any display/projector route fetches.
+import { ProgramScopeProvider } from '@/lib/program-scope';
 
 const AdminLoginPage = lazy(() =>
   import('@/pages/admin-login').then((m) => ({ default: m.AdminLoginPage })),
@@ -138,7 +140,9 @@ export default function App() {
                 path="/admin/attendance/:id/display"
                 element={
                   <RequireAdmin adminOnly>
-                    <AttendanceQrDisplayPage />
+                    <ProgramScopeProvider>
+                      <AttendanceQrDisplayPage />
+                    </ProgramScopeProvider>
                   </RequireAdmin>
                 }
               />
@@ -146,7 +150,9 @@ export default function App() {
                 path="/admin/leaderboards/display"
                 element={
                   <RequireAdmin adminOnly>
-                    <LeaderboardDisplayPage />
+                    <ProgramScopeProvider>
+                      <LeaderboardDisplayPage />
+                    </ProgramScopeProvider>
                   </RequireAdmin>
                 }
               />

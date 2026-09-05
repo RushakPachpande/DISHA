@@ -1,15 +1,10 @@
-import { Camera, CheckCircle2, MapPin, ShieldAlert } from 'lucide-react';
+import { Camera, CheckCircle2, Loader2, MapPin, ShieldAlert, XCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import {
-  classifyDevice,
-  type CameraIssue,
-  type DeviceKind,
-  type HardwareProbe,
-  type LocationIssue,
-} from '@/lib/attendance-permissions';
-import { cn } from '@/lib/utils';
+import { classifyDevice, type DeviceKind, type HardwareProbe } from '@/lib/attendance-permissions';
 
 type Props = {
   probe: HardwareProbe | null;
@@ -31,188 +26,159 @@ export function AttendancePermissionGate({
 }: Props) {
   const device = classifyDevice();
   const busy = checking || enabling;
-  const locationOk = locationReady(probe);
-  const cameraOk = cameraReady(probe);
+  const { locationStatus, cameraStatus } = permissionStatuses(probe, locationOnly);
+  const steps = stepsFor(probe, device, locationOnly);
 
   return (
-    <div className="flex flex-col gap-4">
-      {checking && !probe ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner /> {locationOnly ? 'Checking location…' : 'Checking camera and location…'}
-        </p>
-      ) : null}
-
-      {probe?.kind === 'in-app' ? (
-        <Alert variant="warning">
-          <AlertTitle>Open in Safari or Chrome</AlertTitle>
-          <AlertDescription>
-            Location{locationOnly ? '' : ' and camera'} do not work inside Instagram, WhatsApp, or similar in-app
-            browsers. Tap the menu and choose <span className="font-medium">Open in Safari</span> or{' '}
-            <span className="font-medium">Open in Chrome</span>, then return to attendance.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {probe?.kind === 'insecure' ? (
-        <Alert variant="destructive">
-          <AlertTitle>HTTPS required</AlertTitle>
-          <AlertDescription>
-            Location{locationOnly ? '' : ' and camera'} only work on a secure page. Open the student app at the{' '}
-            <span className="font-mono">https://</span> address, then return here.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      <ChecklistRow
-        icon={MapPin}
-        label="Location"
-        ok={locationOk}
-        waiting={busy && !locationOk}
-        detail={locationDetail(probe)}
-      />
-      {!locationOnly ? (
-        <ChecklistRow
-          icon={Camera}
-          label="Back camera"
-          ok={cameraOk}
-          waiting={busy && !cameraOk}
-          detail={cameraDetail(probe)}
-        />
-      ) : null}
-
-      {probe && probe.kind !== 'needs-prompt' && probe.kind !== 'in-app' && probe.kind !== 'insecure' ? (
-        <StepList probe={probe} device={device} locationOnly={locationOnly} />
-      ) : null}
-
-      {probe?.kind === 'needs-prompt' ? (
-        <p className="text-sm text-muted-foreground">
+    <Card className="border-l-4 border-l-amber-500">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <ShieldAlert className="size-5 text-amber-600 dark:text-amber-400" />
+          {locationOnly ? 'Allow location access' : 'Allow camera and location'}
+        </CardTitle>
+        <CardDescription>
           {locationOnly
-            ? 'The browser will ask for location. Allow it so you can check in at the venue.'
-            : 'The browser will ask for location and camera. Allow both so you can scan the attendance QR with the back camera.'}
-        </p>
-      ) : null}
+            ? 'Location is needed to confirm you are inside the attendance zone.'
+            : 'Camera and location are needed to scan the attendance QR code and confirm you are on site.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {checking && !probe ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner /> {locationOnly ? 'Checking location…' : 'Checking camera and location…'}
+          </p>
+        ) : null}
 
-      {probe?.kind === 'needs-prompt' ? (
-        <Button size="lg" disabled={busy} onClick={onEnableAccess}>
-          {busy ? <Spinner data-icon="inline-start" /> : <ShieldAlert data-icon="inline-start" />}
-          {enabling ? 'Waiting for permission…' : 'Enable access'}
-        </Button>
-      ) : probe && probe.kind !== 'insecure' ? (
-        <Button size="lg" disabled={busy} onClick={onRetry}>
-          {busy ? <Spinner data-icon="inline-start" /> : <CheckCircle2 data-icon="inline-start" />}
-          {checking ? 'Checking…' : 'I’ve allowed it — Try again'}
-        </Button>
-      ) : null}
-    </div>
+        {probe?.kind === 'in-app' ? (
+          <Alert variant="warning">
+            <AlertTitle>Open in Safari or Chrome</AlertTitle>
+            <AlertDescription>
+              Location{locationOnly ? '' : ' and camera'} do not work inside Instagram, WhatsApp, or similar in-app
+              browsers. Open this link in your phone&apos;s native browser, then return to attendance.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {probe?.kind === 'insecure' ? (
+          <Alert variant="destructive">
+            <AlertTitle>HTTPS required</AlertTitle>
+            <AlertDescription>
+              Location{locationOnly ? '' : ' and camera'} only work on a secure page. Open the student app at the{' '}
+              <span className="font-mono">https://</span> address, then return here.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="space-y-2">
+          <StatusRow icon={MapPin} label="Location" status={locationStatus} busy={busy} />
+          {!locationOnly ? <StatusRow icon={Camera} label="Back camera" status={cameraStatus} busy={busy} /> : null}
+        </div>
+
+        {steps.items.length > 0 ? (
+          <div className="rounded-lg bg-muted/60 p-4 dark:bg-muted/40">
+            <p className="mb-2 text-sm font-medium">{steps.title}</p>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+              {steps.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
+        {probe?.kind === 'needs-prompt' ? (
+          <p className="text-sm text-muted-foreground">
+            {locationOnly
+              ? 'The browser will ask for location. Allow it so you can check in at the venue.'
+              : 'The browser will ask for location and camera. Allow both so you can scan the attendance QR with the back camera.'}
+          </p>
+        ) : null}
+
+        {probe?.kind === 'needs-prompt' ? (
+          <Button size="lg" className="w-full" disabled={busy} onClick={onEnableAccess}>
+            {busy ? <Spinner data-icon="inline-start" /> : <ShieldAlert data-icon="inline-start" />}
+            {enabling ? 'Waiting for permission…' : 'Enable access'}
+          </Button>
+        ) : probe && probe.kind !== 'insecure' ? (
+          <Button size="lg" className="w-full" disabled={busy} onClick={onRetry}>
+            {busy ? <Spinner data-icon="inline-start" /> : <CheckCircle2 data-icon="inline-start" />}
+            {checking ? 'Checking…' : 'I’ve allowed it — Try again'}
+          </Button>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
-function locationReady(probe: HardwareProbe | null): boolean {
-  if (!probe) return false;
-  if (probe.kind === 'camera') return true;
-  if (probe.kind === 'blocked') return !probe.locationDenied;
-  return false;
+type Status = 'idle' | 'checking' | 'ready' | 'blocked' | 'unavailable';
+
+function permissionStatuses(probe: HardwareProbe | null, locationOnly: boolean): { locationStatus: Status; cameraStatus: Status } {
+  if (!probe) return { locationStatus: 'idle', cameraStatus: 'idle' };
+  if (probe.kind === 'in-app' || probe.kind === 'insecure') {
+    return { locationStatus: 'unavailable', cameraStatus: locationOnly ? 'idle' : 'unavailable' };
+  }
+  if (probe.kind === 'needs-prompt') return { locationStatus: 'idle', cameraStatus: locationOnly ? 'idle' : 'idle' };
+  if (probe.kind === 'ready') return { locationStatus: 'ready', cameraStatus: locationOnly ? 'idle' : 'ready' };
+  if (probe.kind === 'blocked') {
+    return {
+      locationStatus: probe.locationDenied ? 'blocked' : 'ready',
+      cameraStatus: locationOnly ? 'idle' : probe.cameraDenied ? 'blocked' : 'ready',
+    };
+  }
+  if (probe.kind === 'location') return { locationStatus: 'blocked', cameraStatus: locationOnly ? 'idle' : 'idle' };
+  return { locationStatus: 'ready', cameraStatus: locationOnly ? 'idle' : 'blocked' };
 }
 
-function cameraReady(probe: HardwareProbe | null): boolean {
-  if (!probe) return false;
-  if (probe.kind === 'blocked') return !probe.cameraDenied;
-  return false;
-}
-
-function ChecklistRow({
+function StatusRow({
   icon: Icon,
   label,
-  ok,
-  waiting,
-  detail,
+  status,
+  busy,
 }: {
   icon: typeof MapPin;
   label: string;
-  ok: boolean;
-  waiting: boolean;
-  detail: string;
+  status: Status;
+  busy: boolean;
 }) {
+  if (status === 'idle') return null;
+  const badge = statusBadge(status, busy);
   return (
-    <div className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
-      <Icon className="mt-0.5 size-4 shrink-0" />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="flex items-center gap-2 text-sm font-medium">
-          {label}
-          <span className={cn('text-xs font-normal', ok ? 'text-brand-green' : 'text-muted-foreground')}>
-            {waiting ? 'Checking…' : ok ? 'Ready' : 'Needs action'}
-          </span>
-        </p>
-        <p className="text-sm text-muted-foreground">{detail}</p>
+    <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <Icon className="size-4 text-muted-foreground" />
+        <span className="text-sm font-medium">{label}</span>
       </div>
+      <Badge variant={badge.variant} className="gap-1">
+        {badge.icon}
+        {badge.label}
+      </Badge>
     </div>
   );
 }
 
-function locationDetail(probe: HardwareProbe | null): string {
-  if (!probe || probe.kind === 'needs-prompt') return 'Not granted yet';
-  if (probe.kind === 'camera' && probe.position) return `Ready (${Math.round(probe.position.accuracy)} m)`;
-  if (probe.kind === 'blocked' && probe.locationDenied) return 'Blocked for this site';
-  if (probe.kind === 'location') return locationIssueCopy(probe.issue);
-  if (probe.kind === 'insecure' || probe.kind === 'in-app') return 'Unavailable here';
-  if (probe.kind === 'blocked') return 'Ready';
-  return 'Needs action';
-}
-
-function cameraDetail(probe: HardwareProbe | null): string {
-  if (!probe || probe.kind === 'needs-prompt') return 'Not granted yet';
-  if (probe.kind === 'blocked' && probe.cameraDenied) return 'Blocked for this site';
-  if (probe.kind === 'camera') return cameraIssueCopy(probe.issue);
-  if (probe.kind === 'location') return 'Waiting for location';
-  if (probe.kind === 'insecure' || probe.kind === 'in-app') return 'Unavailable here';
-  if (probe.kind === 'blocked') return 'Ready';
-  return 'Needs action';
-}
-
-function locationIssueCopy(issue: LocationIssue): string {
-  if (issue === 'permission-denied') return 'Blocked for this site';
-  if (issue === 'services-off') return 'Phone location is off';
-  if (issue === 'timeout') return 'Could not get a GPS fix in time';
-  return 'Location is not supported on this device';
-}
-
-function cameraIssueCopy(issue: CameraIssue): string {
-  if (issue === 'permission-denied') return 'Blocked for this site';
-  if (issue === 'in-use') return 'Camera is in use by another app';
-  if (issue === 'not-found') return 'No camera was found';
-  return 'Camera needs HTTPS';
-}
-
-function StepList({
-  probe,
-  device,
-  locationOnly = false,
-}: {
-  probe: HardwareProbe;
-  device: DeviceKind;
-  locationOnly?: boolean;
-}) {
-  const steps = stepsFor(probe, device, locationOnly);
-  if (steps.items.length === 0) return null;
-  return (
-    <Alert variant={probe.kind === 'blocked' ? 'destructive' : 'warning'}>
-      <AlertTitle>{steps.title}</AlertTitle>
-      <AlertDescription>
-        <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
-          {steps.items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ol>
-      </AlertDescription>
-    </Alert>
-  );
+function statusBadge(status: Status, busy: boolean): { variant: 'default' | 'secondary' | 'outline' | 'success' | 'warning'; label: string; icon: React.ReactNode } {
+  if (busy && status !== 'ready') {
+    return { variant: 'secondary', label: 'Checking…', icon: <Loader2 className="size-3 animate-spin" /> };
+  }
+  switch (status) {
+    case 'ready':
+      return { variant: 'success', label: 'Ready', icon: <CheckCircle2 className="size-3" /> };
+    case 'blocked':
+      return { variant: 'warning', label: 'Blocked', icon: <XCircle className="size-3" /> };
+    case 'unavailable':
+      return { variant: 'outline', label: 'Unavailable', icon: <XCircle className="size-3" /> };
+    default:
+      return { variant: 'secondary', label: 'Idle', icon: null };
+  }
 }
 
 function stepsFor(
-  probe: HardwareProbe,
+  probe: HardwareProbe | null,
   device: DeviceKind,
   locationOnly = false,
 ): { title: string; items: string[] } {
+  if (!probe || probe.kind === 'needs-prompt' || probe.kind === 'in-app' || probe.kind === 'insecure') {
+    return { title: '', items: [] };
+  }
   if (probe.kind === 'blocked') {
     return {
       title: locationOnly ? 'Allow location for this site' : 'Allow camera and location for this site',

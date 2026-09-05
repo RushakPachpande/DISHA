@@ -5,27 +5,33 @@ import { AttendanceQrPresentView } from '@/components/attendance-qr-present';
 import { api, ApiError } from '@/lib/api';
 import { useAttendanceMarkToasts } from '@/lib/attendance-mark-toasts';
 import {
+  attendanceStatusPath,
   clearAttendanceQrSession,
   getStoredAttendanceQr,
+  setStoredAttendanceQr,
   useStoredAttendanceQr,
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
+import { getProgramScopeSnapshot, useProgramScope } from '@/lib/program-scope';
 
 export function AttendanceQrDisplayPage() {
   const { id } = useParams();
   const stored = useStoredAttendanceQr();
+  const { scopeReady } = useProgramScope();
   const [qrScale, setQrScale] = useState(1);
   const match = stored?.sessionId === id ? stored : null;
 
   const q = useQuery({
-    queryKey: ['att-status', id],
+    queryKey: ['att-status', id, stored?.collegeId, stored?.courseId],
     queryFn: () =>
-      api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`, {
+      api<AttendanceStatusResponse>(attendanceStatusPath(String(id)), {
         skipGlobalLoading: true,
       }),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && scopeReady,
+    staleTime: 0,
     refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
+    refetchIntervalInBackground: true,
   });
 
   const session = q.data?.session;
@@ -33,6 +39,19 @@ export function AttendanceQrDisplayPage() {
   useAttendanceQrLiveSync(id, session);
   const inactive = Boolean(session && !session.active);
   const missing = q.error instanceof ApiError && q.error.status === 404;
+
+  useEffect(() => {
+    if (!scopeReady || !id) return;
+    const scope = getProgramScopeSnapshot();
+    const current = getStoredAttendanceQr();
+    if (!scope || !current || current.sessionId !== id) return;
+    if (current.collegeId && current.courseId) return;
+    setStoredAttendanceQr({
+      ...current,
+      collegeId: scope.collegeId,
+      courseId: scope.courseId,
+    });
+  }, [scopeReady, id]);
 
   useEffect(() => {
     if (missing && id && getStoredAttendanceQr()?.sessionId === id) clearAttendanceQrSession();

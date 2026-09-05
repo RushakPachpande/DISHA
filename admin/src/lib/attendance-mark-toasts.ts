@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { AttendanceMark } from '@/lib/attendance-qr-session';
 
-function rememberNewMarks(
+function rememberAndToastMarks(
   seenIds: Set<string>,
   baselined: { current: boolean },
+  sessionName: string,
   marks: AttendanceMark[],
   onNewMark: (mark: AttendanceMark) => void,
 ) {
@@ -15,6 +17,7 @@ function rememberNewMarks(
   for (const mark of marks) {
     if (seenIds.has(mark.id)) continue;
     seenIds.add(mark.id);
+    toast.success(`${mark.studentName} just marked attendance in ${sessionName}`);
     onNewMark(mark);
   }
 }
@@ -37,7 +40,7 @@ export function useAttendanceMarkToasts(
 
   useEffect(() => {
     if (!marks || !sessionName) return;
-    rememberNewMarks(seenIds.current, baselined, marks, (mark) => {
+    rememberAndToastMarks(seenIds.current, baselined, sessionName, marks, (mark) => {
       setAnnouncement(mark.studentName);
       setAnnouncementKey((key) => key + 1);
     });
