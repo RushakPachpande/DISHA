@@ -29,6 +29,7 @@ import { signToken } from '../../lib/jwt.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { getSettings, upsertSettings } from '../../lib/settings.js';
+import { emitInvalidate } from '../../socket/emitter.js';
 import {
   ensurePoliciesDir,
   policiesDir,
@@ -350,6 +351,13 @@ adminRouter.put(
         // Keep the acting admin signed in when course-admin sessions are kicked by a toggle change.
         await signOutRolesForCourse(scope.courseId, affected, req.auth?.sub);
       }
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['settings', 'leaderboards', 'dashboard', 'attendance'],
+          courseId: scope.courseId,
+        },
+      );
       res.json({ settings, signedOutRoles: affected });
     } catch (err) {
       next(err);
@@ -514,6 +522,10 @@ adminRouter.post(
         registrationPolicyFilename: req.file.filename,
         registrationPolicySourceType: 'FILE',
       });
+      emitInvalidate(
+        { courseId: scope.courseId },
+        { tags: ['settings', 'dashboard'], courseId: scope.courseId },
+      );
       res.json({ settings, filename: req.file.filename });
     } catch (err) {
       next(err);

@@ -42,6 +42,7 @@ import {
   type ProgramScope,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
+import { emitInvalidate } from '../../socket/emitter.js';
 
 const createSchema = z
   .object({
@@ -290,6 +291,10 @@ activitiesRouter.post(
           applicableGroups: true,
         },
       });
+      emitInvalidate(
+        { courseId: scope.courseId },
+        { tags: ['activities', 'dashboard'], courseId: scope.courseId, ids: [created.id] },
+      );
       res.status(201).json({ activity: serializeActivity(created) });
     } catch (err) {
       next(err);
@@ -430,6 +435,14 @@ activitiesRouter.put(
           applicableGroups: true,
         },
       });
+      emitInvalidate(
+        { courseId: scopeQuery(req).courseId },
+        {
+          tags: ['activities', 'dashboard', 'leaderboards'],
+          courseId: scopeQuery(req).courseId,
+          ids: [updated.id],
+        },
+      );
       res.json({ activity: serializeActivity(updated) });
     } catch (err) {
       next(err);
@@ -464,6 +477,14 @@ activitiesRouter.delete(
       });
       await prisma.activity.delete({ where: { id: existing.id } });
       invalidateOverallIndividualCache(scopeQuery(req).courseId);
+      emitInvalidate(
+        { courseId: scopeQuery(req).courseId },
+        {
+          tags: ['activities', 'dashboard', 'leaderboards'],
+          courseId: scopeQuery(req).courseId,
+          ids: [existing.id],
+        },
+      );
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -659,6 +680,14 @@ activitiesRouter.put(
         });
         invalidateOverallIndividualCache(scope.courseId);
         scheduleDailyScoreRefresh(activity.activityDate, scope.courseId);
+        emitInvalidate(
+          { courseId: scope.courseId, userId: student.id },
+          {
+            tags: ['activities', 'dashboard', 'leaderboards'],
+            courseId: scope.courseId,
+            ids: [activity.id, student.id],
+          },
+        );
         res.json({ score });
         return;
       }
@@ -691,6 +720,14 @@ activitiesRouter.put(
       });
       invalidateOverallIndividualCache(scope.courseId);
       scheduleDailyScoreRefresh(activity.activityDate, scope.courseId);
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['activities', 'dashboard', 'leaderboards'],
+          courseId: scope.courseId,
+          ids: [activity.id, group.id],
+        },
+      );
       res.json({ score });
     } catch (err) {
       next(err);
@@ -717,6 +754,15 @@ activitiesRouter.delete(
         });
       }
       invalidateOverallIndividualCache(scopeQuery(req).courseId);
+      scheduleDailyScoreRefresh(activity.activityDate, scopeQuery(req).courseId);
+      emitInvalidate(
+        { courseId: scopeQuery(req).courseId },
+        {
+          tags: ['activities', 'dashboard', 'leaderboards'],
+          courseId: scopeQuery(req).courseId,
+          ids: [activity.id, req.params.entityId],
+        },
+      );
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -1117,6 +1163,15 @@ activitiesRouter.post(
       });
 
       invalidateOverallIndividualCache(scopeQuery(req).courseId);
+      scheduleDailyScoreRefresh(activity.activityDate, scope.courseId);
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['activities', 'dashboard', 'leaderboards'],
+          courseId: scope.courseId,
+          ids: [activity.id],
+        },
+      );
       res.json({ created, updated, errors: 0 });
     } catch (err) {
       next(err);

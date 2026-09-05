@@ -29,6 +29,7 @@ import {
   type ScopedRequest,
 } from '../../lib/program-scope.js';
 import { isAdminPortalRole } from '../../lib/jwt.js';
+import { emitInvalidate } from '../../socket/emitter.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -137,6 +138,10 @@ groupsRouter.post(
           active: req.body.active ?? true,
         },
       });
+      emitInvalidate(
+        { courseId: scope.courseId },
+        { tags: ['groups', 'dashboard'], courseId: scope.courseId, ids: [created.id] },
+      );
       res.status(201).json({ group: created });
     } catch (err) {
       next(err);
@@ -184,6 +189,10 @@ groupsRouter.patch(
         }
       }
       const updated = await prisma.group.update({ where: { id: existing!.id }, data: req.body });
+      emitInvalidate(
+        { courseId: scope.courseId },
+        { tags: ['groups', 'dashboard'], courseId: scope.courseId, ids: [updated.id] },
+      );
       res.json({ group: updated });
     } catch (err) {
       next(err);
@@ -237,6 +246,14 @@ groupsRouter.delete(
         await tx.group.delete({ where: { id: existing!.id } });
       });
       invalidateOverallIndividualCache(scope.courseId);
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['groups', 'students', 'dashboard', 'leaderboards'],
+          courseId: scope.courseId,
+          ids: [existing!.id],
+        },
+      );
       res.json({
         ok: true,
         unassignedStudentCount: existing!._count.students,

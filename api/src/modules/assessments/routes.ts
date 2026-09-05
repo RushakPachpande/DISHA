@@ -37,6 +37,7 @@ import {
   type ProgramScope,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
+import { emitInvalidate } from '../../socket/emitter.js';
 import {
   expireAssessmentIfNeeded,
   finalizeAssessmentAttempt,
@@ -410,6 +411,10 @@ assessmentsRouter.post(
           status: body.status ?? 'draft',
         },
       });
+      emitInvalidate(
+        { courseId: scope.courseId },
+        { tags: ['assessments', 'dashboard'], courseId: scope.courseId, ids: [assessment.id] },
+      );
       res.status(201).json({ assessment: withIstWindow(assessment) });
     } catch (err) {
       next(err);
@@ -667,6 +672,17 @@ assessmentsRouter.delete(
         },
       });
       await prisma.assessmentAttempt.delete({ where: { id: attempt.id } });
+      emitInvalidate(
+        {
+          courseId: scopeQuery(req).courseId,
+          userId: attempt.student.id,
+        },
+        {
+          tags: ['assessments', 'attempts', 'dashboard'],
+          courseId: scopeQuery(req).courseId,
+          ids: [attempt.assessment.id, attempt.id],
+        },
+      );
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -829,6 +845,25 @@ assessmentsRouter.post(
           skipped,
         },
       });
+      const studentIds = [...new Set(attempts.map((a) => a.studentId))];
+      emitInvalidate(
+        { courseId: assessment.courseId },
+        {
+          tags: ['assessments', 'attempts', 'dashboard'],
+          courseId: assessment.courseId!,
+          ids: [assessment.id, ...studentIds],
+        },
+      );
+      for (const studentId of studentIds) {
+        emitInvalidate(
+          { userId: studentId },
+          {
+            tags: ['assessments', 'attempts', 'dashboard'],
+            courseId: assessment.courseId!,
+            ids: [assessment.id],
+          },
+        );
+      }
       res.json({ ok: true, continued, restarted, skipped });
     } catch (err) {
       next(err);
@@ -909,6 +944,14 @@ assessmentsRouter.patch(
           ...(body.status != null ? { status: body.status } : {}),
         },
       });
+      emitInvalidate(
+        { courseId: assessment.courseId },
+        {
+          tags: ['assessments', 'dashboard'],
+          courseId: assessment.courseId!,
+          ids: [assessment.id],
+        },
+      );
       res.json({ assessment: withIstWindow(assessment) });
     } catch (err) {
       next(err);
@@ -945,6 +988,16 @@ assessmentsRouter.delete(
         },
       });
       await prisma.assessment.delete({ where: { id } });
+      if (assessment.courseId) {
+        emitInvalidate(
+          { courseId: assessment.courseId },
+          {
+            tags: ['assessments', 'dashboard'],
+            courseId: assessment.courseId,
+            ids: [id],
+          },
+        );
+      }
       res.json({ ok: true });
     } catch (err) {
       next(err);

@@ -43,7 +43,7 @@ import {
   studentWhere,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
-import { emitAttendanceSessionChanged, emitInvalidate } from '../../socket/emitter.js';
+import { emitAttendanceMarked, emitAttendanceSessionChanged, emitInvalidate } from '../../socket/emitter.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),
@@ -515,10 +515,26 @@ attendanceRouter.delete(
       await assertCourseResource(scope, session);
       const record = await prisma.attendanceRecord.findFirst({
         where: { id: req.params.recordId, sessionId: req.params.id },
-        include: { session: { select: { date: true } } },
+        include: {
+          session: { select: { date: true } },
+          student: { select: { fullName: true, email: true } },
+        },
       });
       if (!record) throw new AppError(404, 'Attendance record not found');
       await prisma.attendanceRecord.delete({ where: { id: record.id } });
+      const presentCount = await prisma.attendanceRecord.count({
+        where: { sessionId: record.sessionId, ...realPresentAttendanceWhere },
+      });
+      emitAttendanceMarked({
+        sessionId: record.sessionId,
+        recordId: record.id,
+        studentId: record.studentId,
+        studentName: record.student.fullName?.trim() || record.student.email,
+        status: 'absent',
+        source: 'admin',
+        presentCount,
+        courseId: session?.courseId ?? scope.courseId,
+      });
       scheduleDailyScoreRefresh(record.session.date, scope.courseId);
       res.json({ ok: true });
     } catch (err) {

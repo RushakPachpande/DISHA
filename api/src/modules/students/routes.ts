@@ -56,6 +56,7 @@ import { writeAudit } from '../../lib/audit.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { CHAIRMAN_MODULE_ENABLED } from '../../lib/chairman-module.js';
 import { requireProgramScope, studentWhere, type ScopedRequest } from '../../lib/program-scope.js';
+import { emitInvalidate, emitSessionKick } from '../../socket/emitter.js';
 
 const profileSchema = z
   .object({
@@ -789,6 +790,7 @@ studentsRouter.post(
         },
       });
       await revokeStudentSessions(student.id);
+      emitSessionKick(student.id, { reason: 'password_changed' });
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -821,6 +823,16 @@ studentsRouter.delete(
         },
       });
       await prisma.student.delete({ where: { id } });
+      if (student.courseId) {
+        emitInvalidate(
+          { courseId: student.courseId },
+          {
+            tags: ['students', 'groups', 'dashboard', 'leaderboards'],
+            courseId: student.courseId,
+            ids: [id],
+          },
+        );
+      }
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -1196,6 +1208,31 @@ studentsRouter.post(
         invalidateOverallIndividualCache();
       }
 
+      const courseIds = [
+        ...new Set(
+          (
+            await prisma.student.findMany({
+              where: { id: { in: ids } },
+              select: { courseId: true },
+            })
+          )
+            .map((s) => s.courseId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      for (const courseId of courseIds) {
+        emitInvalidate(
+          { courseId },
+          { tags: ['students', 'groups', 'dashboard', 'leaderboards'], courseId, ids },
+        );
+      }
+      for (const studentId of ids) {
+        emitInvalidate(
+          { userId: studentId },
+          { tags: ['students', 'dashboard'], ids: [studentId] },
+        );
+      }
+
       res.json({ updated });
     } catch (err) {
       next(err);
@@ -1267,6 +1304,17 @@ studentsRouter.patch(
         where: { id: student.id },
         include: studentPublicInclude,
       });
+      const courseId = updated?.courseId ?? student.courseId;
+      if (courseId) {
+        emitInvalidate(
+          { courseId, userId: student.id },
+          {
+            tags: ['students', 'groups', 'dashboard', 'leaderboards'],
+            courseId,
+            ids: [student.id],
+          },
+        );
+      }
       res.json({ student: publicStudent(updated!) });
     } catch (err) {
       next(err);

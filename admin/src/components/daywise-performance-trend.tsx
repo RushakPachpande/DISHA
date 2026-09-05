@@ -28,6 +28,7 @@ import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
+import { isSocketConnected } from '@/lib/socket';
 
 type TrendWeights = {
   quiz: number;
@@ -291,7 +292,7 @@ export function DaywisePerformanceTrend() {
     queryKey: ['dashboard-daywise-trend', filterKey, range.preset, range.from, range.to, groupId],
     queryFn: () => api<TrendPayload>(trendPath(range, groupId), { skipGlobalLoading: true }),
     enabled: reportsReady,
-    refetchInterval: reportsReady ? 30_000 : false,
+    refetchInterval: reportsReady ? () => (isSocketConnected() ? 60_000 : 30_000) : false,
   });
 
   const data = trendQuery.data;

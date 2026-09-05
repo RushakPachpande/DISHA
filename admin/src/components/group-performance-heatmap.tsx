@@ -26,6 +26,7 @@ import { api } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
+import { isSocketConnected } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 
 type HeatmapWeights = {
@@ -221,7 +222,10 @@ export function GroupPerformanceHeatmap() {
         { skipGlobalLoading: true },
       ),
     enabled: reportsReady && multiDayRange,
-    refetchInterval: reportsReady && multiDayRange ? 30_000 : false,
+    refetchInterval:
+      reportsReady && multiDayRange
+        ? () => (isSocketConnected() ? 60_000 : 30_000)
+        : false,
   });
 
   const data = q.data;

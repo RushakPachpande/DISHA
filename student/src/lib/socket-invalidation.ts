@@ -2,14 +2,39 @@ import { queryClient } from '@/lib/query-client';
 import type { InvalidatePayload } from '@/lib/socket';
 
 const TAG_QUERY_KEYS: Record<string, string[][]> = {
-  attendance: [['attendance'], ['attendance-history'], ['dashboard']],
-  leaderboards: [['lb'], ['leaderboard'], ['dashboard']],
-  quizzes: [['quizzes'], ['quiz'], ['dashboard']],
-  attempts: [['attempt'], ['quiz'], ['dashboard']],
-  reflections: [['reflections'], ['reflection'], ['dashboard']],
-  assessments: [['assessments'], ['assessment'], ['assessments-active'], ['dashboard']],
-  dashboard: [['dashboard']],
-  activities: [['activities'], ['dashboard']],
+  attendance: [
+    ['attendance'],
+    ['attendance-history'],
+    ['attendance-context'],
+    ['dashboard'],
+    ['mentor-attendance'],
+    ['mentor-home'],
+  ],
+  leaderboards: [['lb'], ['leaderboard'], ['dashboard'], ['mentor-home']],
+  quizzes: [['quizzes'], ['quizzes-active'], ['quiz'], ['dashboard'], ['mentor-quizzes'], ['mentor-home']],
+  attempts: [['attempt'], ['quiz'], ['assessment-attempt'], ['dashboard']],
+  reflections: [
+    ['reflections'],
+    ['reflections-active'],
+    ['reflection'],
+    ['dashboard'],
+    ['mentor-reflections'],
+    ['mentor-home'],
+  ],
+  assessments: [
+    ['assessments'],
+    ['assessments-active'],
+    ['assessment'],
+    ['assessment-attempt'],
+    ['dashboard'],
+    ['mentor-assessments'],
+    ['mentor-home'],
+  ],
+  dashboard: [['dashboard'], ['mentor-home']],
+  activities: [['activities'], ['dashboard'], ['mentor-activities'], ['mentor-home']],
+  settings: [['dashboard'], ['mentor-home'], ['settings']],
+  groups: [['dashboard'], ['mentor-home'], ['group']],
+  students: [['dashboard'], ['mentor-home']],
   notifications: [['notifications']],
 };
 

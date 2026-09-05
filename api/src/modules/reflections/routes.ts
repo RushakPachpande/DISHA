@@ -38,7 +38,7 @@ import {
   confirmAdminPasswordSchema,
   verifyActingAdminPassword,
 } from '../../lib/verify-admin-password.js';
-import { emitReflectionGraded } from '../../socket/emitter.js';
+import { emitInvalidate, emitReflectionGraded } from '../../socket/emitter.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
 const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -308,6 +308,10 @@ reflectionsRouter.post(
           maxPoints: body.maxPoints ?? 100,
         },
       });
+      emitInvalidate(
+        { courseId: scope.courseId },
+        { tags: ['reflections', 'dashboard'], courseId: scope.courseId, ids: [reflection.id] },
+      );
       res.status(201).json({ reflection: withIstWindow(reflection) });
     } catch (err) {
       next(err);
@@ -395,6 +399,14 @@ reflectionsRouter.patch(
         data: { points: body.points },
       });
       scheduleDailyScoreRefresh(reflectionMeta.scheduledDate, reflectionMeta.courseId!);
+      emitInvalidate(
+        { courseId: reflectionMeta.courseId, userId: submission.studentId },
+        {
+          tags: ['reflections', 'leaderboards', 'dashboard'],
+          courseId: reflectionMeta.courseId!,
+          ids: [submission.id],
+        },
+      );
       res.json({ submission: updated });
     } catch (err) {
       next(err);
@@ -456,6 +468,16 @@ reflectionsRouter.post(
     try {
       const reflection = await loadReflection(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof bulkReviewSchema>;
+      const pending = await prisma.reflectionAnswer.findMany({
+        where: {
+          reviewStatus: 'pending_review',
+          submission: { reflectionId: reflection.id },
+        },
+        select: {
+          submissionId: true,
+          submission: { select: { studentId: true } },
+        },
+      });
       const result = await prisma.reflectionAnswer.updateMany({
         where: {
           reviewStatus: 'pending_review',
@@ -466,6 +488,27 @@ reflectionsRouter.post(
           reviewedAt: new Date(),
         },
       });
+      const seen = new Set<string>();
+      for (const row of pending) {
+        if (seen.has(row.submissionId)) continue;
+        seen.add(row.submissionId);
+        emitReflectionGraded({
+          submissionId: row.submissionId,
+          studentId: row.submission.studentId,
+          courseId: reflection.courseId,
+          status: body.decision,
+        });
+      }
+      if (pending.length === 0 && reflection.courseId) {
+        emitInvalidate(
+          { courseId: reflection.courseId },
+          {
+            tags: ['reflections', 'dashboard'],
+            courseId: reflection.courseId,
+            ids: [reflection.id],
+          },
+        );
+      }
       res.json({ updated: result.count });
     } catch (err) {
       next(err);
@@ -605,6 +648,14 @@ reflectionsRouter.post(
       const body = req.body as z.infer<typeof pointsImportCommitSchema>;
       const updated = await commitReflectionPointsRows(reflectionMeta.id, body.rows);
       scheduleDailyScoreRefresh(reflectionMeta.scheduledDate, reflectionMeta.courseId!);
+      emitInvalidate(
+        { courseId: reflectionMeta.courseId },
+        {
+          tags: ['reflections', 'leaderboards', 'dashboard'],
+          courseId: reflectionMeta.courseId!,
+          ids: [reflectionMeta.id],
+        },
+      );
       res.json({ updated });
     } catch (err) {
       next(err);
@@ -750,6 +801,10 @@ reflectionsRouter.patch(
           },
         },
       });
+      emitInvalidate(
+        { courseId: reflection.courseId },
+        { tags: ['reflections', 'dashboard'], courseId: reflection.courseId!, ids: [reflection.id] },
+      );
       res.json({ reflection: withIstWindow(reflection) });
     } catch (err) {
       next(err);
@@ -786,7 +841,14 @@ reflectionsRouter.delete(
           submissionCount,
         },
       });
+      const courseId = reflection.courseId;
       await prisma.reflection.delete({ where: { id } });
+      if (courseId) {
+        emitInvalidate(
+          { courseId },
+          { tags: ['reflections', 'dashboard', 'leaderboards'], courseId, ids: [id] },
+        );
+      }
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -816,6 +878,16 @@ reflectionsRouter.post(
           orderIndex: body.orderIndex ?? count,
         },
       });
+      if (reflection.courseId) {
+        emitInvalidate(
+          { courseId: reflection.courseId },
+          {
+            tags: ['reflections', 'dashboard'],
+            courseId: reflection.courseId,
+            ids: [reflection.id],
+          },
+        );
+      }
       res.status(201).json({ question });
     } catch (err) {
       next(err);
@@ -844,6 +916,20 @@ reflectionsRouter.patch(
           ...(body.orderIndex != null ? { orderIndex: body.orderIndex } : {}),
         },
       });
+      const reflection = await prisma.reflection.findFirst({
+        where: { id: req.params.id },
+        select: { courseId: true, id: true },
+      });
+      if (reflection?.courseId) {
+        emitInvalidate(
+          { courseId: reflection.courseId },
+          {
+            tags: ['reflections', 'dashboard'],
+            courseId: reflection.courseId,
+            ids: [reflection.id],
+          },
+        );
+      }
       res.json({ question: updated });
     } catch (err) {
       next(err);
@@ -861,7 +947,21 @@ reflectionsRouter.delete(
         where: { id: req.params.questionId, reflectionId: req.params.id },
       });
       if (!question) throw new AppError(404, 'Question not found');
+      const reflection = await prisma.reflection.findFirst({
+        where: { id: req.params.id },
+        select: { courseId: true, id: true },
+      });
       await prisma.reflectionQuestion.delete({ where: { id: question.id } });
+      if (reflection?.courseId) {
+        emitInvalidate(
+          { courseId: reflection.courseId },
+          {
+            tags: ['reflections', 'dashboard'],
+            courseId: reflection.courseId,
+            ids: [reflection.id],
+          },
+        );
+      }
       res.status(204).end();
     } catch (err) {
       next(err);
@@ -1089,6 +1189,16 @@ reflectionsRouter.post(
         return submission.id;
       });
       const completed = await markCompleteIfReady(submissionId, reflection.id);
+      if (completed && reflection.courseId) {
+        emitInvalidate(
+          { courseId: reflection.courseId, userId: studentId },
+          {
+            tags: ['reflections', 'dashboard', 'leaderboards'],
+            courseId: reflection.courseId,
+            ids: [reflection.id, submissionId],
+          },
+        );
+      }
       res.status(201).json({ completed });
     } catch (err) {
       next(err);

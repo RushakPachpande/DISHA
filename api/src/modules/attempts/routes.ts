@@ -22,6 +22,8 @@ import {
   studentWhere,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
+import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
+import { emitInvalidate } from '../../socket/emitter.js';
 
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
@@ -311,6 +313,16 @@ attemptsRouter.post(
           data: { studentId, quizId, note: note ?? null },
         });
       });
+      invalidateOverallIndividualCache(scope.courseId);
+      if (quiz?.scheduledDate) scheduleDailyScoreRefresh(quiz.scheduledDate, scope.courseId);
+      emitInvalidate(
+        { courseId: scope.courseId, userId: studentId },
+        {
+          tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+          courseId: scope.courseId,
+          ids: [quizId, studentId],
+        },
+      );
       res.json({ grant });
     } catch (err) {
       next(err);

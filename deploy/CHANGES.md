@@ -1,4 +1,20 @@
-## 2026-09-06 — Standardize attendance realtime via enriched Socket.IO marks
+## 2026-09-06 — Fill Socket.IO emit gaps across mutations
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+4. In `student/`: `npm ci && npm run build` then re-serve student `dist/`
+
+### Notes
+- Adds missing `invalidate` / domain emits for reattempts, attendance record delete, reflections (CRUD/bulk/points/submit), assessments CRUD/reset, activities CRUD/scores, settings, groups, and student password reset/delete
+- Admin heatmap and day-wise trend use socket-aware polling fallback intervals
+- Ensure `/socket.io/` nginx WebSocket proxy remains deployed from the Socket.IO rollout
+
+---
+
 
 **Apps affected:** api, admin, student
 
