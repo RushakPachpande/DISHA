@@ -10,10 +10,12 @@ export type InvalidatePayload = {
 
 export type AttendanceMarkedPayload = {
   sessionId: string;
+  recordId: string;
   studentId: string;
+  studentName: string;
   status: 'present' | 'absent';
   source: string;
-  presentCount?: number;
+  presentCount: number;
   courseId?: string | null;
 };
 

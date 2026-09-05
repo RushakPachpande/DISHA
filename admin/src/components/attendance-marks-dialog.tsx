@@ -30,7 +30,7 @@ interface RosterRow {
   collegeName: string;
   status: 'present' | 'absent';
   scannedAt?: string | null;
-  source?: 'qr' | 'admin' | null;
+  source?: 'qr' | 'admin' | 'check_in' | null;
   mark?: AttendanceMark;
 }
 
@@ -88,11 +88,14 @@ function SourceTrail({
   source,
   scannedAt,
 }: {
-  source?: 'qr' | 'admin' | null;
+  source?: 'qr' | 'admin' | 'check_in' | null;
   scannedAt?: string | null;
 }) {
   if (source === 'admin') {
     return <Badge variant="outline">Admin</Badge>;
+  }
+  if (source === 'check_in') {
+    return <Badge variant="outline">Check-in</Badge>;
   }
   if (scannedAt) {
     return <span className="tabular-nums text-muted-foreground">{formatMarkTime(scannedAt)}</span>;

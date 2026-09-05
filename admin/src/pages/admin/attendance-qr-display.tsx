@@ -13,23 +13,15 @@ import {
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
+import { livePollMs, useAttendanceSessionLive } from '@/hooks/use-attendance-session-live';
 import { getProgramScopeSnapshot, useProgramScope } from '@/lib/program-scope';
-import { isSocketConnected } from '@/lib/socket';
-import { useSocket } from '@/components/socket-provider';
 
 export function AttendanceQrDisplayPage() {
   const { id } = useParams();
   const stored = useStoredAttendanceQr();
   const { scopeReady } = useProgramScope();
-  const { subscribeSession, unsubscribeSession } = useSocket();
   const [qrScale, setQrScale] = useState(1);
   const match = stored?.sessionId === id ? stored : null;
-
-  useEffect(() => {
-    if (!id) return;
-    subscribeSession(id);
-    return () => unsubscribeSession(id);
-  }, [id, subscribeSession, unsubscribeSession]);
 
   const q = useQuery({
     queryKey: ['att-status', id, stored?.collegeId, stored?.courseId],
@@ -39,13 +31,13 @@ export function AttendanceQrDisplayPage() {
       }),
     enabled: Boolean(id) && scopeReady,
     staleTime: 0,
-    refetchInterval: (query) =>
-      query.state.data?.session.active ? (isSocketConnected() ? 15_000 : 2_000) : false,
+    refetchInterval: (query) => (query.state.data?.session.active ? livePollMs() : false),
     refetchIntervalInBackground: true,
   });
 
   const session = q.data?.session;
-  const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  const announcer = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  useAttendanceSessionLive(id, announcer, session?.name);
   useAttendanceQrLiveSync(id, session);
   const inactive = Boolean(session && !session.active);
   const missing = q.error instanceof ApiError && q.error.status === 404;
@@ -77,7 +69,7 @@ export function AttendanceQrDisplayPage() {
       qr={match?.qrDataUrl ?? null}
       qrScale={qrScale}
       onScaleChange={setQrScale}
-      announcement={announcement}
+      announcement={announcer.announcement}
       emptyLabel="Waiting for a live QR… If another admin rotates the code, this screen refreshes automatically."
       footer={
         <p className="max-w-md text-center text-xs text-muted-foreground">

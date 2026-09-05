@@ -4,15 +4,16 @@ import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
+import { livePollMs, useAttendanceSessionLive } from '@/hooks/use-attendance-session-live';
 import { api, ApiError } from '@/lib/api';
 import {
+  attendanceStatusPath,
   clearAttendanceQrSession,
   openAttendanceDisplayWindow,
   useStoredAttendanceQr,
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { cn } from '@/lib/utils';
-import { isSocketConnected } from '@/lib/socket';
 
 export function LiveAttendanceQrChip({ className }: { className?: string }) {
   const stored = useStoredAttendanceQr();
@@ -20,14 +21,17 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
   const q = useQuery({
     queryKey: ['att-status', sessionId],
     queryFn: () =>
-      api<AttendanceStatusResponse>(`/api/attendance/admin/${sessionId}/status`, {
+      api<AttendanceStatusResponse>(attendanceStatusPath(String(sessionId)), {
         skipGlobalLoading: true,
       }),
     enabled: Boolean(sessionId),
-    refetchInterval: () => (isSocketConnected() ? 15_000 : 2_000),
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.session.active ? livePollMs() : false),
+    refetchIntervalInBackground: true,
   });
 
   const session = q.data?.session;
+  useAttendanceSessionLive(sessionId);
   useAttendanceQrLiveSync(sessionId, session);
 
   const inactive = Boolean(session && !session.active);

@@ -677,7 +677,13 @@ export async function validateAndMark(
   const { token, latitude, longitude, accuracy } = input;
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    select: { courseId: true },
+    select: {
+      courseId: true,
+      fullName: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+    },
   });
   if (!student?.courseId) {
     throw new AppError(400, 'Student program is not configured');
@@ -765,7 +771,9 @@ export async function validateAndMark(
   });
   emitAttendanceMarked({
     sessionId: session.id,
+    recordId: record.id,
     studentId,
+    studentName: studentDisplayName(student),
     status: 'present',
     source: 'qr',
     presentCount,
@@ -784,7 +792,13 @@ export async function validateAndCheckIn(
   const { latitude, longitude, accuracy } = input;
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    select: { courseId: true },
+    select: {
+      courseId: true,
+      fullName: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+    },
   });
   if (!student?.courseId) {
     throw new AppError(400, 'Student program is not configured');
@@ -871,7 +885,9 @@ export async function validateAndCheckIn(
   });
   emitAttendanceMarked({
     sessionId: session.id,
+    recordId: record.id,
     studentId,
+    studentName: studentDisplayName(student),
     status: 'present',
     source: 'check_in',
     presentCount,
@@ -925,7 +941,14 @@ export async function adminMarkAttendance(input: {
   if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
   const student = await prisma.student.findFirst({
     where: { id: input.studentId, ...realStudentWhere },
-    select: { id: true, courseId: true },
+    select: {
+      id: true,
+      courseId: true,
+      fullName: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+    },
   });
   if (!student) throw new AppError(404, 'Student not found');
   if (!student.courseId || student.courseId !== session.courseId) {
@@ -936,7 +959,7 @@ export async function adminMarkAttendance(input: {
     where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },
   });
 
-  await prisma.attendanceRecord.upsert({
+  const record = await prisma.attendanceRecord.upsert({
     where: { studentId_sessionId: { studentId: input.studentId, sessionId: input.sessionId } },
     create: {
       studentId: input.studentId,
@@ -965,7 +988,9 @@ export async function adminMarkAttendance(input: {
   const roster = await attendanceAdminStatus(input.sessionId, { roster: true });
   emitAttendanceMarked({
     sessionId: input.sessionId,
+    recordId: record.id,
     studentId: input.studentId,
+    studentName: studentDisplayName(student),
     status: input.status,
     source: 'admin',
     presentCount: roster.session.presentCount,

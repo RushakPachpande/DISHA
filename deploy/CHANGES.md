@@ -1,3 +1,20 @@
+## 2026-09-06 — Standardize attendance realtime via enriched Socket.IO marks
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+4. In `student/`: `npm ci && npm run build` then re-serve student `dist/` (client type sync only)
+
+### Notes
+- `attendance:marked` now includes `recordId`, `studentName`, and required `presentCount`
+- Admin projector/session/chip patch live count and name flash from the socket event; HTTP poll is fallback only (2s offline / 15s when connected)
+- Ensure `/socket.io/` nginx WebSocket proxy is already deployed from the Socket.IO rollout
+
+---
+
 ## 2026-09-06 — Add ESLint + root check/verify validation scripts
 
 **Apps affected:** api, admin, student

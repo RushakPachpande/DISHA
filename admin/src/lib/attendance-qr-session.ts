@@ -38,7 +38,7 @@ export interface AttendanceMark {
   collegeName?: string;
   scannedAt: string;
   status?: 'present' | 'absent';
-  source?: 'qr' | 'admin';
+  source?: 'qr' | 'admin' | 'check_in';
   markedByAdminName?: string | null;
 }
 
@@ -48,7 +48,7 @@ export interface AbsentStudent {
   groupName?: string;
   groupCode?: string;
   collegeName?: string;
-  source?: 'qr' | 'admin' | null;
+  source?: 'qr' | 'admin' | 'check_in' | null;
   scannedAt?: string | null;
   markedByAdminName?: string | null;
 }

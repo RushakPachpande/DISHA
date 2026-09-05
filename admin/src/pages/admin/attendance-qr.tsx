@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, Trash2 } from 'lucide-react';
@@ -8,7 +8,6 @@ import { AttendanceQrPresentView, QrZoomControls } from '@/components/attendance
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
-import { useSocket } from '@/components/socket-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -26,6 +25,7 @@ import {
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
+import { livePollMs, useAttendanceSessionLive } from '@/hooks/use-attendance-session-live';
 import { getProgramScopeSnapshot } from '@/lib/program-scope';
 import {
   canExportSession,
@@ -34,7 +34,6 @@ import {
   sessionExportFilename,
 } from '@/lib/session-export';
 import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
-import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
 function statusVariant(
   status: AttendanceStatusResponse['session']['status'],
@@ -60,7 +59,6 @@ export function AttendanceQrPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { subscribeSession, unsubscribeSession } = useSocket();
   const stored = useStoredAttendanceQr();
   const initial = storedQrForSession(id);
   const [qr, setQr] = useState<string | null>(initial?.qrDataUrl ?? null);
@@ -77,8 +75,6 @@ export function AttendanceQrPage() {
   const [marksOpen, setMarksOpen] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
 
-  const livePollMs = () => (isSocketConnected() ? 15_000 : 2_000);
-
   const q = useQuery({
     queryKey: ['att-status', id],
     queryFn: () =>
@@ -93,40 +89,9 @@ export function AttendanceQrPage() {
 
   const session = q.data?.session;
   const isCheckIn = session?.markMode === 'check_in';
-  const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  const announcer = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
+  useAttendanceSessionLive(id, announcer, session?.name);
   useAttendanceQrLiveSync(id, isCheckIn ? undefined : session);
-
-  useEffect(() => {
-    if (!id) return;
-    subscribeSession(id);
-    return () => unsubscribeSession(id);
-  }, [id, subscribeSession, unsubscribeSession]);
-
-  useSocketEvent(
-    'attendance:marked',
-    useCallback(
-      (payload) => {
-        if (payload.sessionId === id) {
-          void qc.invalidateQueries({ queryKey: ['att-status', id] });
-        }
-      },
-      [id, qc],
-    ),
-    Boolean(id),
-  );
-
-  useSocketEvent(
-    'attendance:qr:rotated',
-    useCallback(
-      (payload) => {
-        if (payload.sessionId === id) {
-          void qc.invalidateQueries({ queryKey: ['att-status', id] });
-        }
-      },
-      [id, qc],
-    ),
-    Boolean(id),
-  );
 
   const rosterQ = useQuery({
     queryKey: ['att-status-roster', id],
@@ -297,7 +262,7 @@ export function AttendanceQrPage() {
         qr={qr}
         qrScale={qrScale}
         onScaleChange={setQrScale}
-        announcement={announcement}
+        announcement={announcer.announcement}
         footer={
           <Button variant="outline" onClick={() => setPresent(false)}>
             Exit present mode
