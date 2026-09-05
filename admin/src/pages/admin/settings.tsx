@@ -55,6 +55,10 @@ type Settings = {
   studentGroupTodayEnabled: boolean;
   studentGroupOverallEnabled: boolean;
   nonAdminLoginsFrozen: boolean;
+  multiDeviceMaster: boolean;
+  multiDeviceStudent: boolean;
+  multiDeviceMentor: boolean;
+  multiDeviceAdmin: boolean;
   inductionStartDate: string | null;
   inductionEndDate: string | null;
 };
@@ -174,6 +178,10 @@ function toForm(settings: Settings): SettingsForm {
     studentGroupTodayEnabled: settings.studentGroupTodayEnabled ?? true,
     studentGroupOverallEnabled: settings.studentGroupOverallEnabled ?? true,
     nonAdminLoginsFrozen: settings.nonAdminLoginsFrozen ?? false,
+    multiDeviceMaster: settings.multiDeviceMaster ?? false,
+    multiDeviceStudent: settings.multiDeviceStudent ?? false,
+    multiDeviceMentor: settings.multiDeviceMentor ?? false,
+    multiDeviceAdmin: settings.multiDeviceAdmin ?? false,
     inductionStartDate: settings.inductionStartDate ?? null,
     inductionEndDate: settings.inductionEndDate ?? null,
   };
@@ -186,10 +194,10 @@ export function SettingsPage() {
   const superAdmin = isSuperAdmin(user?.role);
   const [saving, setSaving] = useState(false);
   const [uploadingPolicy, setUploadingPolicy] = useState(false);
-  const [signOutAllOpen, setSignOutAllOpen] = useState(false);
+  const [signOutTarget, setSignOutTarget] = useState<'student' | 'mentor' | 'admin' | 'all' | null>(null);
   const [freezeLogins, setFreezeLogins] = useState(false);
   const [signOutPassword, setSignOutPassword] = useState('');
-  const [signOutAllBusy, setSignOutAllBusy] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [presetId, setPresetId] = useState<string>('');
   const [presetEditor, setPresetEditor] = useState<{
@@ -357,7 +365,7 @@ export function SettingsPage() {
         inductionStartDate: start,
         inductionEndDate: end,
       };
-      await api('/api/admin/settings', {
+      const saved = await api<{ settings: Settings; signedOutRoles?: string[] }>('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify({
           ...form,
@@ -374,6 +382,11 @@ export function SettingsPage() {
       await qc.invalidateQueries({ queryKey: ['settings'] });
       await qc.invalidateQueries({ queryKey: ['program-window'] });
       toast.success('Settings saved');
+      if (saved.signedOutRoles && saved.signedOutRoles.length > 0) {
+        toast.message(
+          `Session policy changed — signed out: ${saved.signedOutRoles.join(', ')} for this course.`,
+        );
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Save failed');
     } finally {
@@ -427,8 +440,9 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Sessions</CardTitle>
             <CardDescription>
-              Freeze non-admin logins or sign everyone else out for this course only. Other programs are unaffected.
-              Administrators can always sign in.
+              Program-scoped session policy for {scopeLabel ?? 'this course'}. Both the master toggle and a role toggle
+              must be ON for that role to allow multi-device logins. Saving session toggles or freeze signs out affected
+              roles. Super admins and chairmen are not included in program sign-out.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
@@ -436,7 +450,8 @@ export function SettingsPage() {
               <div className="min-w-0 flex-1">
                 <FieldLabel>Non-admin logins frozen</FieldLabel>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Students and mentors for this course cannot sign in while this is on. Save settings to apply.
+                  Students and mentors for this course cannot sign in while this is on. Save settings to apply (signs
+                  students out).
                 </p>
               </div>
               <Switch
@@ -444,28 +459,87 @@ export function SettingsPage() {
                 onCheckedChange={(value) => set('nonAdminLoginsFrozen', value)}
               />
             </Field>
-            <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0 sm:max-w-xl">
-                <p className="font-medium">Sign out all</p>
+            <div className="flex flex-col gap-4 border-t pt-4">
+              <p className="text-sm text-muted-foreground">
+                Multi-device: both master and the role toggle must be ON. When OFF, a new login ends that user’s other
+                sessions.
+              </p>
+              <Field orientation="horizontal" className="items-start sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <FieldLabel>Master: allow multi-device sessions</FieldLabel>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Gate for all roles below. Save signs out students, mentors, and course admins for this course.
+                  </p>
+                </div>
+                <Switch
+                  checked={form.multiDeviceMaster}
+                  onCheckedChange={(value) => set('multiDeviceMaster', value)}
+                />
+              </Field>
+              <Field orientation="horizontal" className="items-start sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <FieldLabel>Students can use multiple devices</FieldLabel>
+                </div>
+                <Switch
+                  checked={form.multiDeviceStudent}
+                  onCheckedChange={(value) => set('multiDeviceStudent', value)}
+                  disabled={!form.multiDeviceMaster}
+                />
+              </Field>
+              <Field orientation="horizontal" className="items-start sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <FieldLabel>Mentors can use multiple devices</FieldLabel>
+                </div>
+                <Switch
+                  checked={form.multiDeviceMentor}
+                  onCheckedChange={(value) => set('multiDeviceMentor', value)}
+                  disabled={!form.multiDeviceMaster}
+                />
+              </Field>
+              <Field orientation="horizontal" className="items-start sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <FieldLabel>Course admins can use multiple devices</FieldLabel>
+                </div>
+                <Switch
+                  checked={form.multiDeviceAdmin}
+                  onCheckedChange={(value) => set('multiDeviceAdmin', value)}
+                  disabled={!form.multiDeviceMaster}
+                />
+              </Field>
+            </div>
+            <div className="flex flex-col gap-3 border-t pt-4">
+              <div className="min-w-0">
+                <p className="font-medium">Sign out by role</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Ends sessions for this course only
-                  {scopeLabel ? ` (${scopeLabel})` : ''}: students, mentors, other course admins, and your other
-                  devices. Only this device stays signed in. Requires your admin password.
+                  Ends all sessions for that role in this course only
+                  {scopeLabel ? ` (${scopeLabel})` : ''}. Requires your admin password.
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="destructive"
-                className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
-                onClick={() => {
-                  setFreezeLogins(form.nonAdminLoginsFrozen);
-                  setSignOutPassword('');
-                  setSignOutAllOpen(true);
-                }}
-              >
-                <ShieldOff className="size-4" />
-                Sign out all
-              </Button>
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                {(
+                  [
+                    { role: 'student' as const, label: 'Sign out students' },
+                    { role: 'mentor' as const, label: 'Sign out mentors' },
+                    { role: 'admin' as const, label: 'Sign out course admins' },
+                    { role: 'all' as const, label: 'Sign out all in this course' },
+                  ] as const
+                ).map((item) => (
+                  <Button
+                    key={item.role}
+                    type="button"
+                    variant="destructive"
+                    className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
+                    onClick={() => {
+                      setFreezeLogins(form.nonAdminLoginsFrozen);
+                      setSignOutPassword('');
+                      setSignOutTarget(item.role);
+                    }}
+                  >
+                    <ShieldOff className="size-4" />
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -947,18 +1021,36 @@ export function SettingsPage() {
         onConfirm={() => void deletePreset()}
       />
       <ConfirmDialog
-        open={signOutAllOpen}
+        open={Boolean(signOutTarget)}
         onOpenChange={(open) => {
-          setSignOutAllOpen(open);
           if (!open) {
+            setSignOutTarget(null);
             setSignOutPassword('');
             setFreezeLogins(false);
           }
         }}
-        title={scopeLabel ? `Sign out everyone in ${scopeLabel}?` : 'Sign out everyone in this course?'}
+        title={
+          signOutTarget === 'all'
+            ? scopeLabel
+              ? `Sign out everyone in ${scopeLabel}?`
+              : 'Sign out everyone in this course?'
+            : signOutTarget === 'student'
+              ? 'Sign out all students?'
+              : signOutTarget === 'mentor'
+                ? 'Sign out all mentors?'
+                : 'Sign out all course admins?'
+        }
         variant="destructive"
-        confirmLabel="Sign out all"
-        loading={signOutAllBusy}
+        confirmLabel={
+          signOutTarget === 'all'
+            ? 'Sign out all'
+            : signOutTarget === 'student'
+              ? 'Sign out students'
+              : signOutTarget === 'mentor'
+                ? 'Sign out mentors'
+                : 'Sign out course admins'
+        }
+        loading={signOutBusy}
         requirePassword
         passwordLabel="Your admin password"
         passwordPlaceholder="Enter your admin password"
@@ -967,45 +1059,60 @@ export function SettingsPage() {
         description={
           <span className="flex flex-col gap-3">
             <span>
-              This immediately ends sessions for students, mentors, and other course admins in the selected program
-              only. Your other devices are signed out too — only this device stays active. Other colleges and courses
-              stay signed in. They can sign back in unless you also freeze logins for this course.
+              {signOutTarget === 'all'
+                ? 'Ends sessions for students, mentors, and course admins in this program. Your other devices are signed out too — only this device stays active. Super admins and chairmen are not affected.'
+                : signOutTarget === 'student'
+                  ? 'Ends all student sessions for this course only. Mentors and admins stay signed in.'
+                  : signOutTarget === 'mentor'
+                    ? 'Ends all mentor sessions for this course only. Students and admins stay signed in.'
+                    : 'Ends sessions for other course admins assigned to this course. You stay signed in. Super admins and chairmen are not affected.'}
             </span>
-            <label className="flex items-start gap-2 text-sm font-normal text-current">
-              <Checkbox
-                checked={freezeLogins}
-                onCheckedChange={(checked) => setFreezeLogins(checked === true)}
-                className="mt-0.5"
-              />
-              <span>
-                Also freeze further logins for this course. Students and mentors cannot sign in until an admin turns the
-                freeze off on this page. Administrators can always sign in.
-              </span>
-            </label>
+            {signOutTarget === 'all' ? (
+              <label className="flex items-start gap-2 text-sm font-normal text-current">
+                <Checkbox
+                  checked={freezeLogins}
+                  onCheckedChange={(checked) => setFreezeLogins(checked === true)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Also freeze further logins for this course. Students and mentors cannot sign in until an admin turns
+                  the freeze off on this page. Administrators can always sign in.
+                </span>
+              </label>
+            ) : null}
           </span>
         }
         onConfirm={async () => {
-          if (!signOutPassword.trim()) return;
-          setSignOutAllBusy(true);
+          if (!signOutPassword.trim() || !signOutTarget) return;
+          setSignOutBusy(true);
           try {
             const data = await api<{
               ok: boolean;
               freezeLogins: boolean;
-              token: string;
-            }>('/api/admin/emergency/sign-out-all', {
+              role: string;
+              token?: string;
+            }>('/api/admin/emergency/sign-out-role', {
               method: 'POST',
-              body: JSON.stringify({ freezeLogins, password: signOutPassword }),
+              body: JSON.stringify({
+                role: signOutTarget,
+                password: signOutPassword,
+                ...(signOutTarget === 'all' ? { freezeLogins } : {}),
+              }),
             });
             if (data.token) replaceAccessToken(data.token);
-            toast.success(
-              freezeLogins
-                ? 'Everyone else in this course was signed out (including your other devices). Non-admin logins are frozen for this course.'
+            const labels: Record<string, string> = {
+              student: 'Students were signed out for this course.',
+              mentor: 'Mentors were signed out for this course.',
+              admin: 'Other course admins were signed out for this course.',
+              all: freezeLogins
+                ? 'Everyone else in this course was signed out (including your other devices). Non-admin logins are frozen.'
                 : 'Everyone else in this course was signed out, including your other devices.',
-            );
-            setSignOutAllOpen(false);
+            };
+            toast.success(labels[signOutTarget] ?? 'Signed out.');
+            setSignOutTarget(null);
             setSignOutPassword('');
             setFreezeLogins(false);
-            if (freezeLogins) {
+            if (data.freezeLogins) {
               setForm((prev) => {
                 if (!prev) return prev;
                 const next = { ...prev, nonAdminLoginsFrozen: true };
@@ -1015,9 +1122,9 @@ export function SettingsPage() {
               await qc.invalidateQueries({ queryKey: ['settings'] });
             }
           } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : 'Could not sign everyone out');
+            toast.error(err instanceof ApiError ? err.message : 'Could not sign out');
           } finally {
-            setSignOutAllBusy(false);
+            setSignOutBusy(false);
           }
         }}
       />

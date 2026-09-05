@@ -12,10 +12,12 @@ import {
   readRefreshCookie,
   revokeAdminSessions,
   revokeFamily,
+  revokePriorSessionsForLogin,
   revokeSessionById,
   revokeStudentSessions,
   rotateRefreshToken,
   setRefreshCookie,
+  shouldKickPriorSessionsOnLogin,
   type RefreshAudience,
 } from '../../lib/auth-sessions.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
@@ -250,11 +252,14 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       if (!student.courseId) throw new AppError(400, 'Student program is not configured');
       await assertNonAdminLoginsAllowed(student.courseId);
 
-      // Do not bump sessionVersion on login — multi-device sessions stay valid until
-      // password change, deactivation, or emergency sign-out-all.
+      const kick = await shouldKickPriorSessionsOnLogin('student', student.courseId);
+      if (kick) await revokePriorSessionsForLogin({ studentId: student.id });
       const updated = await prisma.student.update({
         where: { id: student.id },
-        data: { lastLoginAt: new Date() },
+        data: {
+          lastLoginAt: new Date(),
+          ...(kick ? { sessionVersion: { increment: 1 } } : {}),
+        },
         include: studentPublicInclude,
       });
       const { session, rawRefresh } = await createAuthSession({
@@ -286,9 +291,14 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     if (!mentor.group?.courseId) throw new AppError(400, 'Mentor group program is not configured');
     await assertNonAdminLoginsAllowed(mentor.group.courseId);
 
+    const kick = await shouldKickPriorSessionsOnLogin('mentor', mentor.group.courseId);
+    if (kick) await revokePriorSessionsForLogin({ adminUserId: mentor.id });
     const updatedMentor = await prisma.adminUser.update({
       where: { id: mentor.id },
-      data: { lastLoginAt: new Date() },
+      data: {
+        lastLoginAt: new Date(),
+        ...(kick ? { sessionVersion: { increment: 1 } } : {}),
+      },
       include: { group: { select: { name: true, code: true, courseId: true } } },
     });
     const mentorSession = await createAuthSession({
@@ -327,11 +337,18 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     const ok = await bcrypt.compare(password, admin.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
 
-    // Multi-device: do not bump sessionVersion or revoke other AuthSessions on login.
-    // Sessions end on password change, deactivation, or emergency sign-out-all.
+    // Course admins follow program multi-device policy; global roles (super_admin/chairman) stay multi-device.
+    const kick =
+      admin.role === 'admin'
+        ? await shouldKickPriorSessionsOnLogin('admin', admin.courseId)
+        : false;
+    if (kick) await revokePriorSessionsForLogin({ adminUserId: admin.id });
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
-      data: { lastLoginAt: new Date() },
+      data: {
+        lastLoginAt: new Date(),
+        ...(kick ? { sessionVersion: { increment: 1 } } : {}),
+      },
       include: {
         group: { select: { name: true, code: true } },
         course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },

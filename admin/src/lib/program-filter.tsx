@@ -9,7 +9,15 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, GraduationCap, Lock } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  GraduationCap,
+  Lock,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { bindProgramFilter } from '@/lib/api';
@@ -19,6 +27,7 @@ import { type CollegeOption, useProgramScope } from '@/lib/program-scope';
 import { cn } from '@/lib/utils';
 
 export const PROGRAM_FILTER_STORAGE_KEY = 'disha.admin.programFilter';
+export const PROGRAM_FILTER_PANEL_STORAGE_KEY = 'disha.admin.programFilterPanelOpen';
 
 /** Multi-college under one course name; courseIds are per-college course row UUIDs. */
 export type ProgramFilter = {
@@ -494,13 +503,30 @@ export function programFilterQueryKey(filter: ProgramFilter | null | undefined):
   return `${[...filter.collegeIds].sort().join(',')}|${[...filter.courseIds].sort().join(',')}`;
 }
 
+function readPanelOpen(): boolean {
+  try {
+    const raw = localStorage.getItem(PROGRAM_FILTER_PANEL_STORAGE_KEY);
+    if (raw === null) return true;
+    return raw === '1' || raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+function writePanelOpen(open: boolean) {
+  try {
+    localStorage.setItem(PROGRAM_FILTER_PANEL_STORAGE_KEY, open ? '1' : '0');
+  } catch {
+    /* ignore */
+  }
+}
+
 export function ProgramFilterBar({ className }: { className?: string }) {
   const { user } = useAuth();
   const {
     canUseFilter,
     draftCourseName,
     draftCollegeIds,
-    selectCourseType,
     selectCollegeUnderCourse,
     applyFilter,
     resetFilter,
@@ -512,6 +538,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
   } = useProgramFilter();
   const { colleges, collegesLoading, programWindow, scopeLocked } = useProgramScope();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [panelOpen, setPanelOpen] = useState(readPanelOpen);
   const locked = isCourseScopedAdmin(user) || scopeLocked;
   const groups = useMemo(() => buildCourseGroups(colleges), [colleges]);
 
@@ -521,6 +548,30 @@ export function ProgramFilterBar({ className }: { className?: string }) {
     const key = normalizeCourseName(name);
     setExpandedKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
   }, [colleges, draftCourseName, filter]);
+
+  function togglePanel() {
+    setPanelOpen((prev) => {
+      const next = !prev;
+      writePanelOpen(next);
+      return next;
+    });
+  }
+
+  function toggleCourseExpand(groupKey: string) {
+    setExpandedKeys((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  }
+
+  function expandAllCourses() {
+    const next: Record<string, boolean> = {};
+    for (const group of groups) next[group.key] = true;
+    setExpandedKeys(next);
+  }
+
+  function collapseAllCourses() {
+    const next: Record<string, boolean> = {};
+    for (const group of groups) next[group.key] = false;
+    setExpandedKeys(next);
+  }
 
   if (collegesLoading) {
     return (
@@ -532,11 +583,21 @@ export function ProgramFilterBar({ className }: { className?: string }) {
   }
 
   const activeName = draftCourseName ?? courseNameForFilter(colleges, filter);
+  const windowLabel =
+    programWindow?.start || programWindow?.end
+      ? `${programWindow.start ? formatDisplayDate(programWindow.start) : '—'} – ${programWindow.end ? formatDisplayDate(programWindow.end) : '—'}`
+      : null;
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2.5', className)}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+    <div className={cn('flex min-w-0 flex-col gap-2', className)}>
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded-md px-0.5 py-0.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-expanded={panelOpen}
+        aria-controls="program-filter-panel"
+        onClick={togglePanel}
+      >
+        <p className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
           Program
         </p>
         {locked ? (
@@ -545,167 +606,200 @@ export function ProgramFilterBar({ className }: { className?: string }) {
             Locked
           </span>
         ) : null}
-      </div>
+        <ChevronDown
+          className={cn(
+            'size-3.5 shrink-0 text-muted-foreground transition-transform duration-200',
+            !panelOpen && '-rotate-90',
+          )}
+          aria-hidden
+        />
+      </button>
 
       {filterLabel ? (
-        <div className="rounded-lg border border-brand-green/25 bg-brand-green/5 px-2.5 py-2">
-          <p className="truncate text-xs font-semibold leading-snug text-foreground" title={filterLabel}>
-            {filterLabel}
+        <div
+          className={cn(
+            'rounded-lg border border-brand-green/30 bg-linear-to-br from-brand-green/10 to-brand-green/5 px-2.5 py-2 shadow-xs',
+            !panelOpen && 'ring-1 ring-brand-green/20',
+          )}
+        >
+          <p
+            className="text-[13px] font-semibold leading-snug text-foreground"
+            title={filterLabel}
+          >
+            <span className="line-clamp-2 wrap-break-word">{filterLabel}</span>
           </p>
           {primaryLabel ? (
-            <p className="mt-0.5 truncate text-[10px] font-medium text-brand-green">{primaryLabel}</p>
+            <p className="mt-1 truncate text-[11px] font-medium text-brand-green" title={primaryLabel}>
+              {primaryLabel}
+            </p>
           ) : null}
-          {programWindow?.start || programWindow?.end ? (
-            <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-              {programWindow.start ? formatDisplayDate(programWindow.start) : '—'}
-              {' – '}
-              {programWindow.end ? formatDisplayDate(programWindow.end) : '—'}
+          {windowLabel ? (
+            <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground" title={windowLabel}>
+              {windowLabel}
             </p>
           ) : null}
         </div>
       ) : null}
 
-      <div
-        className={cn(
-          'flex max-h-[min(22rem,50vh)] flex-col gap-0.5 overflow-y-auto rounded-lg border bg-card/60 p-1',
-          filterTransitioning && 'pointer-events-none opacity-70',
-        )}
-        role="radiogroup"
-        aria-label="Select one course, then colleges"
-      >
-        {groups.length === 0 ? (
-          <p className="px-2 py-3 text-xs text-muted-foreground">No active courses yet.</p>
-        ) : (
-          groups.map((group) => {
-            const expanded = expandedKeys[group.key] === true;
-            const isActiveType = activeName === group.name;
-            const selectedCount = isActiveType
-              ? group.offerings.filter((o) => draftCollegeIds.includes(o.collegeId)).length
-              : 0;
-
-            return (
-              <div key={group.key} className="min-w-0">
-                <div
-                  className={cn(
-                    'flex w-full items-center gap-0.5 rounded-md transition-colors',
-                    isActiveType && 'bg-brand-green/10 ring-1 ring-brand-green/25',
-                  )}
-                >
-                  <button
-                    type="button"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label={expanded ? `Collapse ${group.name}` : `Expand ${group.name}`}
-                    aria-expanded={expanded}
-                    onClick={() =>
-                      setExpandedKeys((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
-                    }
-                  >
-                    <ChevronRight
-                      className={cn(
-                        'size-3.5 transition-transform duration-200',
-                        expanded && 'rotate-90',
-                      )}
-                      aria-hidden
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={isActiveType}
-                    className={cn(
-                      'flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-2 text-left text-sm transition-colors',
-                      'hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    )}
-                    disabled={locked || !canUseFilter || filterTransitioning}
-                    onClick={() => {
-                      if (locked || !canUseFilter || isActiveType) return;
-                      void selectCourseType(group.name);
-                      setExpandedKeys((prev) => ({ ...prev, [group.key]: true }));
-                    }}
-                  >
-                    <GraduationCap
-                      className={cn(
-                        'size-3.5 shrink-0',
-                        isActiveType ? 'text-brand-green' : 'text-muted-foreground',
-                      )}
-                      aria-hidden
-                    />
-                    <span
-                      className={cn(
-                        'min-w-0 flex-1 truncate font-medium',
-                        isActiveType ? 'text-foreground' : 'text-muted-foreground',
-                      )}
-                    >
-                      {group.name}
-                    </span>
-                    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
-                      {isActiveType ? `${selectedCount}/${group.offerings.length}` : group.offerings.length}
-                    </span>
-                  </button>
-                </div>
-
-                {expanded && group.offerings.length > 0 ? (
-                  <div className="relative ml-3.5 space-y-0.5 border-l border-border/80 py-0.5 pl-2.5">
-                    {group.offerings.map((offering) => {
-                      const checked = isActiveType && draftCollegeIds.includes(offering.collegeId);
-                      return (
-                        <label
-                          key={offering.courseId}
-                          className={cn(
-                            'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',
-                            checked
-                              ? 'bg-brand-green/10 text-foreground'
-                              : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                            (locked || !canUseFilter) && 'cursor-default opacity-70',
-                          )}
-                        >
-                          <Checkbox
-                            checked={checked}
-                            disabled={locked || !canUseFilter || filterTransitioning}
-                            onCheckedChange={() => {
-                              void selectCollegeUnderCourse(group.name, offering.collegeId);
-                              setExpandedKeys((prev) => ({ ...prev, [group.key]: true }));
-                            }}
-                          />
-                          <span className={cn('min-w-0 flex-1 truncate', checked && 'font-medium')}>
-                            {offering.collegeName}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {canUseFilter && !locked ? (
-        <div className="flex w-full gap-2">
-          {pending ? (
-            <Button
-              type="button"
-              size="sm"
-              className="h-9 min-w-0 flex-1"
-              disabled={filterTransitioning || draftCollegeIds.length === 0}
-              onClick={() => void applyFilter()}
-            >
-              <Check className="size-4" />
-              Apply
-            </Button>
+      {panelOpen ? (
+        <div id="program-filter-panel" className="flex min-w-0 flex-col gap-2.5">
+          {groups.length > 0 ? (
+            <div className="flex w-full items-center gap-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] font-medium"
+                disabled={filterTransitioning}
+                onClick={expandAllCourses}
+              >
+                <ChevronsUpDown className="size-3.5 shrink-0" aria-hidden />
+                Expand all
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] font-medium"
+                disabled={filterTransitioning}
+                onClick={collapseAllCourses}
+              >
+                <ChevronsDownUp className="size-3.5 shrink-0" aria-hidden />
+                Collapse all
+              </Button>
+            </div>
           ) : null}
-          {filter ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-9 min-w-0 flex-1"
-              disabled={filterTransitioning}
-              onClick={() => void resetFilter()}
-            >
-              Reset
-            </Button>
+
+          <div
+            className={cn(
+              'flex max-h-[min(22rem,50vh)] flex-col gap-0.5 overflow-y-auto rounded-lg border bg-card/60 p-1',
+              filterTransitioning && 'pointer-events-none opacity-70',
+            )}
+            aria-label="Expand a course, then select colleges"
+          >
+            {groups.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-muted-foreground">No active courses yet.</p>
+            ) : (
+              groups.map((group) => {
+                const expanded = expandedKeys[group.key] === true;
+                const isActiveType = activeName === group.name;
+                const selectedCount = isActiveType
+                  ? group.offerings.filter((o) => draftCollegeIds.includes(o.collegeId)).length
+                  : 0;
+
+                return (
+                  <div key={group.key} className="min-w-0">
+                    <button
+                      type="button"
+                      className={cn(
+                        'flex w-full items-center gap-1.5 rounded-md px-1.5 py-2 text-left text-sm transition-colors',
+                        'hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isActiveType && 'bg-brand-green/10 ring-1 ring-brand-green/25',
+                      )}
+                      aria-expanded={expanded}
+                      aria-label={
+                        expanded
+                          ? `Collapse colleges for ${group.name}`
+                          : `Expand colleges for ${group.name}`
+                      }
+                      onClick={() => toggleCourseExpand(group.key)}
+                    >
+                      <ChevronRight
+                        className={cn(
+                          'size-3.5 shrink-0 text-muted-foreground transition-transform duration-200',
+                          expanded && 'rotate-90',
+                        )}
+                        aria-hidden
+                      />
+                      <GraduationCap
+                        className={cn(
+                          'size-3.5 shrink-0',
+                          isActiveType ? 'text-brand-green' : 'text-muted-foreground',
+                        )}
+                        aria-hidden
+                      />
+                      <span
+                        className={cn(
+                          'min-w-0 flex-1 truncate font-medium',
+                          isActiveType ? 'text-foreground' : 'text-muted-foreground',
+                        )}
+                      >
+                        {group.name}
+                      </span>
+                      <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                        {isActiveType
+                          ? `${selectedCount}/${group.offerings.length}`
+                          : group.offerings.length}
+                      </span>
+                    </button>
+
+                    {expanded && group.offerings.length > 0 ? (
+                      <div className="relative ml-3.5 space-y-0.5 border-l border-border/80 py-0.5 pl-2.5">
+                        {group.offerings.map((offering) => {
+                          const checked =
+                            isActiveType && draftCollegeIds.includes(offering.collegeId);
+                          return (
+                            <label
+                              key={offering.courseId}
+                              className={cn(
+                                'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',
+                                checked
+                                  ? 'bg-brand-green/10 text-foreground'
+                                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                                (locked || !canUseFilter) && 'cursor-default opacity-70',
+                              )}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                disabled={locked || !canUseFilter || filterTransitioning}
+                                onCheckedChange={() => {
+                                  void selectCollegeUnderCourse(group.name, offering.collegeId);
+                                  setExpandedKeys((prev) => ({ ...prev, [group.key]: true }));
+                                }}
+                              />
+                              <span
+                                className={cn('min-w-0 flex-1 truncate', checked && 'font-medium')}
+                              >
+                                {offering.collegeName}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {canUseFilter && !locked ? (
+            <div className="flex w-full gap-2">
+              {pending ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9 min-w-0 flex-1"
+                  disabled={filterTransitioning || draftCollegeIds.length === 0}
+                  onClick={() => void applyFilter()}
+                >
+                  <Check className="size-4" />
+                  Apply
+                </Button>
+              ) : null}
+              {filter ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-9 min-w-0 flex-1"
+                  disabled={filterTransitioning}
+                  onClick={() => void resetFilter()}
+                >
+                  Reset
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

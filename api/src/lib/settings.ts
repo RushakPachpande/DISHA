@@ -26,6 +26,11 @@ export type AppSettings = {
   studentGroupTodayEnabled: boolean;
   studentGroupOverallEnabled: boolean;
   nonAdminLoginsFrozen: boolean;
+  /** Master gate: both this and the role toggle must be ON for multi-device. */
+  multiDeviceMaster: boolean;
+  multiDeviceStudent: boolean;
+  multiDeviceMentor: boolean;
+  multiDeviceAdmin: boolean;
   inductionStartDate: string | null;
   inductionEndDate: string | null;
 };
@@ -53,6 +58,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   studentGroupTodayEnabled: true,
   studentGroupOverallEnabled: true,
   nonAdminLoginsFrozen: false,
+  multiDeviceMaster: false,
+  multiDeviceStudent: false,
+  multiDeviceMentor: false,
+  multiDeviceAdmin: false,
   inductionStartDate: null,
   inductionEndDate: null,
 };
@@ -231,6 +240,10 @@ function mapSettingsRows(map: Record<string, unknown>): AppSettings {
       map.studentGroupOverallEnabled ?? DEFAULT_SETTINGS.studentGroupOverallEnabled,
     ),
     nonAdminLoginsFrozen: Boolean(map.nonAdminLoginsFrozen ?? DEFAULT_SETTINGS.nonAdminLoginsFrozen),
+    multiDeviceMaster: Boolean(map.multiDeviceMaster ?? DEFAULT_SETTINGS.multiDeviceMaster),
+    multiDeviceStudent: Boolean(map.multiDeviceStudent ?? DEFAULT_SETTINGS.multiDeviceStudent),
+    multiDeviceMentor: Boolean(map.multiDeviceMentor ?? DEFAULT_SETTINGS.multiDeviceMentor),
+    multiDeviceAdmin: Boolean(map.multiDeviceAdmin ?? DEFAULT_SETTINGS.multiDeviceAdmin),
     inductionStartDate: ymdSetting(map.inductionStartDate),
     inductionEndDate: ymdSetting(map.inductionEndDate),
   };

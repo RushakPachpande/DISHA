@@ -1,3 +1,50 @@
+## 2026-09-06 — Program filter expand/collapse all courses
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+
+### Notes
+- Expand all / Collapse all toggles every course’s college list in the sidebar Program panel
+
+---
+
+## 2026-09-06 — Collapsible program filter panel (manual college select)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sidebar Program block collapses via header; active summary stays visible when collapsed
+- Course row expands colleges only — no select-all; colleges stay checkbox-manual
+
+---
+
+## 2026-09-05 — Program-scoped multi-device toggles and per-role sign-out
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API (`pm2 restart api` or equivalent)
+3. In `admin/`: `npm ci && npm run build` then re-serve the admin static build
+
+### Notes
+- New course settings: `multiDeviceMaster`, `multiDeviceStudent`, `multiDeviceMentor`, `multiDeviceAdmin` (default OFF)
+- Multi-device for a role requires master AND that role’s toggle both ON; otherwise new login kicks prior sessions
+- Settings → Sessions: per-role Sign out buttons + `POST /api/admin/emergency/sign-out-role`
+- Saving Sessions-card toggles (including freeze) signs out affected roles for that course
+- Super admin / chairman are not included in program-scoped sign-out
+
+---
+
 ## 2026-09-05 — Sign out all is program-scoped
 
 **Apps affected:** api, admin

@@ -9,6 +9,12 @@ import {
   revokeAdminSessions,
   revokeProgramSessionsExcept,
   bumpProgramSessionVersionsExcept,
+  signOutStudentsForCourse,
+  signOutMentorsForCourse,
+  signOutCourseAdminsForCourse,
+  signOutRolesForCourse,
+  sessionRolesAffectedBySettingsChange,
+  type SignOutRole,
 } from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
@@ -80,6 +86,10 @@ const settingsSchema = z
     studentGroupTodayEnabled: z.boolean().optional(),
     studentGroupOverallEnabled: z.boolean().optional(),
     nonAdminLoginsFrozen: z.boolean().optional(),
+    multiDeviceMaster: z.boolean().optional(),
+    multiDeviceStudent: z.boolean().optional(),
+    multiDeviceMentor: z.boolean().optional(),
+    multiDeviceAdmin: z.boolean().optional(),
     inductionStartDate: z
       .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()])
       .optional()
@@ -326,40 +336,118 @@ adminRouter.put(
   requireAdmin,
   requireProgramScope(),
   validateBody(settingsSchema),
-  async (req: ScopedRequest, res, next) => {
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       const scope = scopeQuery(req);
+      const previous = await getSettings(scope.courseId);
       const settings = await upsertSettings(scope.courseId, req.body);
-      res.json({ settings });
+      const affected = sessionRolesAffectedBySettingsChange(previous, settings);
+      if (affected.length > 0) {
+        // Keep the acting admin signed in when course-admin sessions are kicked by a toggle change.
+        await signOutRolesForCourse(scope.courseId, affected, req.auth?.sub);
+      }
+      res.json({ settings, signedOutRoles: affected });
     } catch (err) {
       next(err);
     }
   },
 );
 
-const signOutAllSchema = z.object({
-  freezeLogins: z.boolean(),
+const signOutRoleSchema = z.object({
+  role: z.enum(['student', 'mentor', 'admin', 'all']),
   password: z.string().min(1),
+  freezeLogins: z.boolean().optional(),
 });
 
 adminRouter.post(
-  '/emergency/sign-out-all',
+  '/emergency/sign-out-role',
   requireAuth,
   requireAdmin,
   requireProgramScope(),
-  validateBody(signOutAllSchema),
+  validateBody(signOutRoleSchema),
   async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       const scope = scopeQuery(req);
       const sid = req.auth?.sid;
       const adminId = req.auth?.sub;
       if (!sid || !adminId) throw new AppError(401, 'Unauthorized');
-      const { freezeLogins, password } = req.body as z.infer<typeof signOutAllSchema>;
+      const body = req.body as z.infer<typeof signOutRoleSchema>;
+      const role = body.role as SignOutRole;
+      await verifyActingAdminPassword(adminId, body.password);
+
+      let token: string | undefined;
+      if (role === 'all') {
+        await revokeProgramSessionsExcept(scope.courseId, sid, adminId);
+        await bumpProgramSessionVersionsExcept(scope.courseId, adminId);
+        const actor = await prisma.adminUser.update({
+          where: { id: adminId },
+          data: { sessionVersion: { increment: 1 } },
+          select: { id: true, role: true, sessionVersion: true },
+        });
+        token = signToken({
+          sub: actor.id,
+          role: actor.role,
+          sid,
+          sessionVersion: actor.sessionVersion,
+          typ: 'admin',
+        });
+      } else if (role === 'student') {
+        await signOutStudentsForCourse(scope.courseId);
+      } else if (role === 'mentor') {
+        await signOutMentorsForCourse(scope.courseId);
+      } else {
+        // Course admins only; keep acting admin signed in (all their devices).
+        await signOutCourseAdminsForCourse(scope.courseId, adminId);
+      }
+
+      if (body.freezeLogins) {
+        await upsertSettings(scope.courseId, { nonAdminLoginsFrozen: true });
+      }
+
+      await writeAudit({
+        actorId: adminId,
+        actorRole: 'admin',
+        action: 'emergency.sign_out_role',
+        entityType: 'AuthSession',
+        entityId: sid,
+        metadata: {
+          role,
+          freezeLogins: Boolean(body.freezeLogins),
+          collegeId: scope.collegeId,
+          courseId: scope.courseId,
+        },
+      });
+      res.json({
+        ok: true,
+        role,
+        freezeLogins: Boolean(body.freezeLogins),
+        collegeId: scope.collegeId,
+        courseId: scope.courseId,
+        ...(token ? { token } : {}),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/** @deprecated Prefer POST /emergency/sign-out-role with role=all */
+adminRouter.post(
+  '/emergency/sign-out-all',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(z.object({ freezeLogins: z.boolean(), password: z.string().min(1) })),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const sid = req.auth?.sid;
+      const adminId = req.auth?.sub;
+      if (!sid || !adminId) throw new AppError(401, 'Unauthorized');
+      const { freezeLogins, password } = req.body as { freezeLogins: boolean; password: string };
       await verifyActingAdminPassword(adminId, password);
-      // Program-scoped kick + acting admin's other devices; only this session stays.
       await revokeProgramSessionsExcept(scope.courseId, sid, adminId);
       await bumpProgramSessionVersionsExcept(scope.courseId, adminId);
-      // Bump acting admin so their other devices' JWTs die; re-issue token for this device.
       const actor = await prisma.adminUser.update({
         where: { id: adminId },
         data: { sessionVersion: { increment: 1 } },
