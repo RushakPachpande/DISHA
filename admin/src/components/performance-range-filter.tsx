@@ -23,6 +23,9 @@ export type PerformanceRange = {
 export function calendarLast7Range(window?: ProgramWindow): PerformanceRange {
   const today = todayYmd();
   const clamped = clampRange(shiftYmd(today, -6), today, window);
+  if (!clamped.hasReportableDays) {
+    return { preset: 'last7', from: today, to: today };
+  }
   return { preset: 'last7', from: clamped.from, to: clamped.to };
 }
 
@@ -89,6 +92,7 @@ export function PerformanceRangeFilter({
   useEffect(() => {
     if (!clampOnWindowChange || !windowQ.isSuccess || value.preset !== 'last7' || !value.from || !value.to) return;
     const next = clampRange(value.from, value.to, windowQ.data);
+    if (!next.hasReportableDays) return;
     if (next.from !== value.from || next.to !== value.to) {
       onApply({ ...value, from: next.from, to: next.to });
     }

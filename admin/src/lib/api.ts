@@ -62,7 +62,7 @@ function shouldAttachProgramScope(path: string): boolean {
   return true;
 }
 
-/** Dashboard / reports / stats / leaderboard / groups reads use multi collegeIds+courseIds when available. */
+/** Dashboard / reports / stats / leaderboard / groups reads use collegeIds+courseIds when the nested program filter is set. */
 function isMultiFilterPath(path: string): boolean {
   const pathname = path.split('?')[0] ?? path;
   if (pathname === '/api/admin/stats') return true;
@@ -82,6 +82,7 @@ function withProgramScopeParams(path: string): string {
     if (filter?.collegeIds.length && filter?.courseIds.length) {
       if (!params.has('collegeIds')) params.set('collegeIds', filter.collegeIds.join(','));
       if (!params.has('courseIds')) params.set('courseIds', filter.courseIds.join(','));
+      // Singular params only when exactly one college is selected.
       if (filter.collegeIds.length === 1 && filter.courseIds.length === 1) {
         if (!params.has('collegeId')) params.set('collegeId', filter.collegeIds[0]!);
         if (!params.has('courseId')) params.set('courseId', filter.courseIds[0]!);

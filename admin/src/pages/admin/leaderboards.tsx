@@ -611,7 +611,7 @@ function breakdownRowProps(open: () => void) {
 }
 
 export function LeaderboardsPage() {
-  const { filter, canUseFilter, filterReady } = useProgramFilter();
+  const { filter, filterReady } = useProgramFilter();
   const filterKey = programFilterQueryKey(filter);
   const [kind, setKind] = useState<Kind>('individual');
   const [period, setPeriod] = useState<Period>('overall');
@@ -633,14 +633,14 @@ export function LeaderboardsPage() {
     queryKey: ['admin-quizzes-list', filterKey],
     queryFn: () => {
       const params = new URLSearchParams();
-      if (canUseFilter && filter?.collegeIds.length && filter.courseIds.length) {
+      if (filter?.collegeIds.length && filter.courseIds.length) {
         params.set('collegeIds', filter.collegeIds.join(','));
         params.set('courseIds', filter.courseIds.join(','));
       }
       const qs = params.toString();
       return api<{ quizzes: QuizOption[] }>(`/api/quizzes${qs ? `?${qs}` : ''}`);
     },
-    enabled: !canUseFilter || filterReady,
+    enabled: filterReady,
   });
 
   const dailyQuery = selectedQuizId === 'auto' ? '?quizId=all' : `?quizId=${selectedQuizId}`;
@@ -649,14 +649,14 @@ export function LeaderboardsPage() {
     queryFn: () => api<Board>(`${dailyPath}${dailyQuery}`, { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
-    enabled: !canUseFilter || filterReady,
+    enabled: filterReady,
   });
   const overall = useQuery({
     queryKey: ['admin-lb', 'overall', kind, filterKey],
     queryFn: () => api<Board>(overallPath, { skipGlobalLoading: true }),
     retry: (count, err) => !isForbidden(err) && count < 1,
     refetchInterval: 15_000,
-    enabled: !canUseFilter || filterReady,
+    enabled: filterReady,
   });
 
   const overallVisible = !isForbidden(overall.error);

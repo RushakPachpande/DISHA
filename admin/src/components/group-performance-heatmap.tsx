@@ -10,6 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/format-datetime';
+import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { cn } from '@/lib/utils';
 
 type HeatmapWeights = {
@@ -161,15 +164,22 @@ function BreakdownDialog({
 export function GroupPerformanceHeatmap() {
   const [range, setRange] = useState<PerformanceRange>(() => calendarLast7Range());
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
+  const { filter } = useProgramFilter();
+  const filterKey = programFilterQueryKey(filter);
+  const windowQ = useProgramWindow();
+  const bounds = filterDateBounds(windowQ.data);
+  const reportsReady = windowQ.isSuccess && bounds.hasReportableDays;
+  const multiDayRange = range.from !== range.to;
 
   const q = useQuery({
-    queryKey: ['dashboard-group-performance', range.from, range.to],
+    queryKey: ['dashboard-group-performance', filterKey, range.from, range.to],
     queryFn: () =>
       api<HeatmapPayload>(
         `/api/reports/dashboard/group-performance?from=${range.from}&to=${range.to}`,
         { skipGlobalLoading: true },
       ),
-    refetchInterval: 30_000,
+    enabled: reportsReady && multiDayRange,
+    refetchInterval: reportsReady && multiDayRange ? 30_000 : false,
   });
 
   const data = q.data;
@@ -209,6 +219,18 @@ export function GroupPerformanceHeatmap() {
             Activity day
           </span>
         </div>
+
+        {windowQ.isSuccess && !bounds.hasReportableDays ? (
+          <p className="text-sm text-muted-foreground">
+            {windowQ.data?.start
+              ? `Program starts on ${formatDisplayDate(windowQ.data.start)}. Heatmap will be available from that day.`
+              : 'No reportable days in the current program window.'}
+          </p>
+        ) : null}
+
+        {reportsReady && !multiDayRange ? (
+          <p className="text-sm text-muted-foreground">Select at least two days to view group performance.</p>
+        ) : null}
 
         {q.isPending && !data ? <Skeleton className="h-48" /> : null}
         {q.isError && !data ? (

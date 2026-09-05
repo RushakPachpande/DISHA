@@ -1,3 +1,64 @@
+## 2026-09-05 — Guard dashboard dates before induction start
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Stops 400 spam when “today” is before the selected program’s start date
+- Dashboard / heatmap / trend show a “starts on …” message instead of polling invalid ranges
+
+---
+
+## 2026-09-05 — Course-first program filter (Course → Colleges)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sidebar Program picker is Course → Colleges; multi-select colleges under one course name
+- Dashboard / reports / leaderboards receive all selected college course UUIDs
+
+---
+
+## 2026-09-05 — Viewport-centered loading spinners
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Program switch and brand loading overlays use `fixed inset-0` so the spinner stays in the visible viewport
+
+---
+
+## 2026-09-05 — Unified single-course nested program picker
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sidebar uses one nested Program picker (single course) on all pages
+- College/course dropdown “Program scope” control removed
+
+---
+
 ## 2026-09-05 — Fix multi-program filter calculations
 
 **Apps affected:** api, admin

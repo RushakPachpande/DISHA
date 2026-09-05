@@ -7,7 +7,7 @@ export function ScopeTransitionOverlay() {
 
   return (
     <div
-      className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-background/60 backdrop-blur-[2px]"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-[2px]"
       aria-busy="true"
       aria-live="polite"
     >

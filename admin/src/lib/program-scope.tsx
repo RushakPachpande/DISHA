@@ -9,17 +9,12 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, GraduationCap } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import { BrandLoading } from '@/components/brand';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { bindProgramScope, api } from '@/lib/api';
 import { isCourseScopedAdmin, useAuth } from '@/lib/auth';
 import { formatDisplayDate } from '@/lib/format-datetime';
-import { cn } from '@/lib/utils';
 
 export const PROGRAM_SCOPE_STORAGE_KEY = 'disha.admin.programScope';
 
@@ -90,34 +85,6 @@ function findValidScope(
   const course = college.courses.find((c) => c.id === candidate.courseId && c.active);
   if (!course) return null;
   return { collegeId: college.id, courseId: course.id };
-}
-
-function formatProgramDate(value: string | null | undefined) {
-  return value ? formatDisplayDate(value) : 'Not set';
-}
-
-function ProgramWindowFields({
-  programWindow,
-  labelClassName,
-}: {
-  programWindow: ProgramWindow | undefined;
-  labelClassName?: string;
-}) {
-  return (
-    <div className="flex items-stretch gap-2">
-      <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-        <Label className={labelClassName}>Start Date</Label>
-        <p className="text-[11px] leading-snug text-muted-foreground">{formatProgramDate(programWindow?.start)}</p>
-      </div>
-      <span className="self-center text-sm text-muted-foreground/50" aria-hidden>
-        |
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-        <Label className={labelClassName}>End Date</Label>
-        <p className="text-[11px] leading-snug text-muted-foreground">{formatProgramDate(programWindow?.end)}</p>
-      </div>
-    </div>
-  );
 }
 
 type ProgramScopeState = {
@@ -325,158 +292,6 @@ export function useProgramScope() {
   return ctx;
 }
 
-function activeCourses(college: CollegeOption | undefined) {
-  return college?.courses.filter((c) => c.active) ?? college?.courses ?? [];
-}
-
-export function ProgramScopeSelector({ placement = 'inline' }: { placement?: 'inline' | 'sidebar' }) {
-  const { user } = useAuth();
-  const {
-    colleges,
-    collegesLoading,
-    collegeId,
-    courseId,
-    scopeLabel,
-    programWindow,
-    programWindowLabel,
-    setCollegeId,
-    setCourseId,
-    applyScope,
-    scope,
-    scopeTransitioning,
-  } = useProgramScope();
-
-  const selectedCollege = colleges.find((c) => c.id === collegeId);
-  const courses = activeCourses(selectedCollege);
-  const pending = scope?.collegeId !== collegeId || scope?.courseId !== courseId;
-  const isSidebar = placement === 'sidebar';
-  const locked = isCourseScopedAdmin(user);
-
-  if (collegesLoading) {
-    return isSidebar ? (
-      <p className="text-xs text-muted-foreground">Loading programs…</p>
-    ) : null;
-  }
-
-  if (locked) {
-    const label =
-      scopeLabel ||
-      (user?.collegeName && user?.courseName ? `${user.collegeName} · ${user.courseName}` : 'Assigned course');
-    return (
-      <div className={cn('space-y-1', isSidebar && 'text-xs')}>
-        <p className="font-medium">{label}</p>
-        {programWindow ? (
-          <ProgramWindowFields
-            programWindow={programWindow}
-            labelClassName="text-[10px] uppercase tracking-wide text-muted-foreground"
-          />
-        ) : null}
-      </div>
-    );
-  }
-
-  const selects = (
-    <>
-      <div className={cn('flex min-w-0 flex-col gap-1', isSidebar && 'gap-1.5')}>
-        <Label htmlFor="program-college" className={isSidebar ? 'text-xs' : undefined}>
-          College
-        </Label>
-        <Select value={collegeId || undefined} onValueChange={setCollegeId}>
-          <SelectTrigger id="program-college" className="h-9 w-full min-w-0">
-            <SelectValue placeholder="College" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {colleges
-                .filter((c) => c.active)
-                .map((college) => (
-                  <SelectItem key={college.id} value={college.id}>
-                    {college.name}
-                  </SelectItem>
-                ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className={cn('flex min-w-0 flex-col gap-1', isSidebar && 'gap-1.5')}>
-        <Label htmlFor="program-course" className={isSidebar ? 'text-xs' : undefined}>
-          Course
-        </Label>
-        <Select value={courseId || undefined} onValueChange={setCourseId} disabled={!collegeId || courses.length === 0}>
-          <SelectTrigger id="program-course" className="h-9 w-full min-w-0">
-            <SelectValue placeholder="Course" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {courses.map((course) => (
-                <SelectItem key={course.id} value={course.id}>
-                  {course.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-    </>
-  );
-
-  const applyControl = pending ? (
-    <Button
-      type="button"
-      size="sm"
-      className={cn('h-9 shrink-0 press-scale', isSidebar && 'w-full')}
-      disabled={scopeTransitioning}
-      onClick={() => void applyScope()}
-    >
-      <Check className="size-4" />
-      Apply
-    </Button>
-  ) : !isSidebar && scopeLabel ? (
-    <Badge variant="secondary" className="max-w-full truncate font-normal">
-      {scopeLabel}
-    </Badge>
-  ) : null;
-
-  if (isSidebar) {
-    return (
-      <div className="flex w-full min-w-0 flex-col gap-3">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Program scope</p>
-        <div className="flex flex-col gap-2">{selects}</div>
-        {applyControl}
-        {scopeLabel ? <ProgramWindowFields programWindow={programWindow} labelClassName="text-xs" /> : null}
-      </div>
-    );
-  }
-
-  if (placement === 'inline') {
-    return (
-      <div className="flex min-w-0 max-w-full flex-col gap-1.5 rounded-xl border bg-muted/40 px-2.5 py-2 sm:max-w-md">
-        <div className="grid min-w-0 grid-cols-2 items-end gap-2">{selects}</div>
-        <div className="flex shrink-0 items-center gap-2">{applyControl}</div>
-        {scopeLabel ? (
-          <p className="truncate text-[11px] text-muted-foreground" title={programWindowLabel}>
-            {programWindowLabel}
-          </p>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="min-w-0">
-        <p className="text-sm font-medium">Program scope</p>
-        {scopeLabel ? <p className="text-xs text-muted-foreground">{scopeLabel}</p> : null}
-        <p className="text-xs text-muted-foreground">{programWindowLabel}</p>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <div className="grid min-w-0 grid-cols-2 gap-2">{selects}</div>
-        {applyControl}
-      </div>
-    </div>
-  );
-}
-
 export function ProgramScopeGate({ children }: { children: ReactNode }) {
   const { scopeReady, collegesLoading, colleges, collegesError } = useProgramScope();
 
@@ -491,11 +306,11 @@ export function ProgramScopeGate({ children }: { children: ReactNode }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <GraduationCap className="size-5" />
-          Select program scope
+          Select a program
         </CardTitle>
         <CardDescription>
-          Choose a college and course before managing induction data. Settings, students, groups, and reports are scoped
-          to the selected course.
+          Choose a college and course in the sidebar before managing induction data. Settings, students, groups, and
+          reports are scoped to the selected course.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -504,10 +319,12 @@ export function ProgramScopeGate({ children }: { children: ReactNode }) {
         ) : null}
         {!hasCourses ? (
           <p className="text-sm text-muted-foreground">
-            No active courses yet. Add courses under Colleges before selecting a program scope.
+            No active courses yet. Add courses under Colleges before selecting a program.
           </p>
         ) : (
-          <ProgramScopeSelector />
+          <p className="text-sm text-muted-foreground">
+            Use the nested Program picker in the sidebar to select one course.
+          </p>
         )}
       </CardContent>
     </Card>

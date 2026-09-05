@@ -53,7 +53,6 @@ import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
 import {
   ProgramScopeGate,
   ProgramScopeProvider,
-  ProgramScopeSelector,
 } from '@/lib/program-scope';
 import { ProgramFilterProvider, ProgramFilterBar } from '@/lib/program-filter';
 import { ScopeTransitionOverlay } from '@/components/scope-transition-overlay';
@@ -209,26 +208,8 @@ function scopeExemptPath(pathname: string) {
   );
 }
 
-function isMultiFilterPage(pathname: string) {
-  if (pathname === '/admin' || pathname === '/admin/') return true;
-  return ['/admin/leaderboards', '/admin/reports'].some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
-  );
-}
-
-function SidebarProgramControls({
-  pathname,
-  role,
-}: {
-  pathname: string;
-  role: string;
-}) {
-  const showMultiFilter =
-    (role === 'super_admin' || role === 'chairman') && isMultiFilterPage(pathname);
-  if (showMultiFilter) {
-    return <ProgramFilterBar className="border-0 bg-transparent p-0 sm:flex-col sm:items-stretch" />;
-  }
-  return <ProgramScopeSelector placement="sidebar" />;
+function SidebarProgramControls() {
+  return <ProgramFilterBar className="min-w-0" />;
 }
 
 export function AdminLayout() {
@@ -265,8 +246,8 @@ export function AdminLayout() {
             <SidebarHeader className="border-b-[3px] border-b-brand-green p-4">
               <BrandMark subtitle={user.name} />
             </SidebarHeader>
-            <div className="border-b border-b-brand-green/30 px-4 py-3">
-              <SidebarProgramControls pathname={loc.pathname} role={user.role} />
+            <div className="border-b border-b-brand-green/30 px-3 py-3">
+              <SidebarProgramControls />
             </div>
             <SidebarContent>
               <Nav groups={navGroups} />
@@ -301,8 +282,7 @@ export function AdminLayout() {
             </header>
             <main className="relative flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
               <ScopeTransitionOverlay />
-              {scopeExemptPath(loc.pathname) ||
-              ((user.role === 'super_admin' || user.role === 'chairman') && isMultiFilterPage(loc.pathname)) ? (
+              {scopeExemptPath(loc.pathname) ? (
                 <Outlet />
               ) : (
                 <ProgramScopeGate>

@@ -37,7 +37,8 @@ function rangeForPreset(
   maxTo?: string,
 ): TimelineValue {
   let ymd = preset === 'yesterday' ? shiftYmd(today, -1) : today;
-  if (minFrom && maxTo) ymd = clampYmd(ymd, minFrom, maxTo);
+  // Only clamp when the program window already has reportable days (minFrom <= maxTo).
+  if (minFrom && maxTo && minFrom <= maxTo) ymd = clampYmd(ymd, minFrom, maxTo);
   return { preset, from: ymd, to: ymd };
 }
 
@@ -95,6 +96,8 @@ export function FilterTimeline({
   useEffect(() => {
     if (!windowQ.isSuccess) return;
     const next = clampRange(value.from, value.to, windowQ.data);
+    // Skip when induction has not started — clamping would push dates into the future.
+    if (!next.hasReportableDays) return;
     if (next.from !== value.from || next.to !== value.to) {
       onApply({ ...value, from: next.from, to: next.to });
     }

@@ -18,6 +18,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/format-datetime';
+import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 
 type TrendWeights = {
   quiz: number;
@@ -244,16 +247,23 @@ export function DaywisePerformanceTrend() {
   const [range, setRange] = useState<PerformanceRange>(trendDefaultRange);
   const [groupId, setGroupId] = useState('');
   const [hiddenSeries, setHiddenSeries] = useState<Set<ScoreKey>>(new Set());
+  const { filter } = useProgramFilter();
+  const filterKey = programFilterQueryKey(filter);
+  const windowQ = useProgramWindow();
+  const bounds = filterDateBounds(windowQ.data);
+  const reportsReady = windowQ.isSuccess && bounds.hasReportableDays;
 
   const groupsQuery = useQuery({
-    queryKey: ['dashboard-trend-groups'],
+    queryKey: ['dashboard-trend-groups', filterKey],
     queryFn: () => api<{ groups: GroupOption[] }>('/api/groups/'),
+    enabled: Boolean(filter?.courseIds.length),
   });
 
   const trendQuery = useQuery({
-    queryKey: ['dashboard-daywise-trend', range.preset, range.from, range.to, groupId],
+    queryKey: ['dashboard-daywise-trend', filterKey, range.preset, range.from, range.to, groupId],
     queryFn: () => api<TrendPayload>(trendPath(range, groupId), { skipGlobalLoading: true }),
-    refetchInterval: 30_000,
+    enabled: reportsReady,
+    refetchInterval: reportsReady ? 30_000 : false,
   });
 
   const data = trendQuery.data;
@@ -307,6 +317,13 @@ export function DaywisePerformanceTrend() {
         </div>
       </CardHeader>
       <CardContent>
+        {windowQ.isSuccess && !bounds.hasReportableDays ? (
+          <p className="text-sm text-muted-foreground">
+            {windowQ.data?.start
+              ? `Program starts on ${formatDisplayDate(windowQ.data.start)}. Trend charts will be available from that day.`
+              : 'No reportable days in the current program window.'}
+          </p>
+        ) : null}
         {trendQuery.isPending && !data ? <Skeleton className="h-72" /> : null}
         {trendQuery.isError && !data ? (
           <p className="text-sm text-destructive">

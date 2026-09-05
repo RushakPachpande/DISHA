@@ -30,7 +30,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { downloadReportExport } from '@/lib/reports-export';
+import { formatDisplayDate } from '@/lib/format-datetime';
 
 type MetricTrend = {
   value: number | null;
@@ -90,23 +92,36 @@ export function AdminDashboardPage() {
   const [exporting, setExporting] = useState(false);
   const { filter } = useProgramFilter();
   const filterKey = programFilterQueryKey(filter);
+  const windowQ = useProgramWindow();
+  const bounds = filterDateBounds(windowQ.data);
+  const reportsReady = windowQ.isSuccess && bounds.hasReportableDays;
 
   const groupsQuery = useQuery({
     queryKey: ['dashboard-groups', filterKey],
     queryFn: () => api<{ groups: GroupOption[] }>('/api/groups/'),
+    enabled: Boolean(filter?.courseIds.length),
   });
 
   const q = useQuery({
     queryKey: ['admin-dash', filterKey, timeline.from, timeline.to, groupId],
     queryFn: () =>
       api<Dash>(dashQuery(timeline.from, timeline.to, groupId), { skipGlobalLoading: true }),
-    refetchInterval: 30_000,
+    enabled: reportsReady,
+    refetchInterval: reportsReady ? 30_000 : false,
   });
 
   const d = q.data;
   const groups = groupsQuery.data?.groups ?? [];
 
   async function exportReport() {
+    if (!reportsReady) {
+      toast.error(
+        windowQ.data?.start
+          ? `Program starts on ${formatDisplayDate(windowQ.data.start)}`
+          : 'No reportable days yet',
+      );
+      return;
+    }
     setExporting(true);
     try {
       await downloadReportExport('dashboard', 'xlsx', 'dashboard', {
@@ -139,7 +154,7 @@ export function AdminDashboardPage() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <Button onClick={() => void exportReport()} disabled={exporting || q.isPending}>
+      <Button onClick={() => void exportReport()} disabled={exporting || q.isPending || !reportsReady}>
         <Download />
         Export Report
       </Button>
@@ -154,7 +169,17 @@ export function AdminDashboardPage() {
     <PageShell>
       <PageHeader title="Dashboard" description="Management reports." actions={filters} />
 
-      {q.isPending && !d ? (
+      {windowQ.isSuccess && !bounds.hasReportableDays ? (
+        <Alert>
+          <AlertDescription>
+            {windowQ.data?.start
+              ? `This program starts on ${formatDisplayDate(windowQ.data.start)}. Dashboard metrics will be available from that day.`
+              : 'No reportable days in the current program window.'}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {reportsReady && q.isPending && !d ? (
         <BentoGrid className="sm:grid-cols-2 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
             <BentoCell key={i}>
