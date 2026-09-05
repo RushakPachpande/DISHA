@@ -4,9 +4,24 @@ import { AppError } from '../../lib/errors.js';
 import { AuthedRequest, requireAuth, requireMentor } from '../../middleware/auth.js';
 import { requireMentorGroup } from '../../lib/portal-actor.js';
 import { contentWhere, resolveMentorProgramScope } from '../../lib/program-scope.js';
-import { activityHasGroup, activityHasIndividual, groupMax, individualMax } from '../../lib/activity-caps.js';
-import { calendarYmd, istDateOnly, istDayBounds, istYmd, serializeIstWindow } from '../../lib/ist-date.js';
-import { presentAssessmentAttempt, expireAssessmentIfNeeded, isAttemptComplete } from '../../lib/assessment-lifecycle.js';
+import {
+  activityHasGroup,
+  activityHasIndividual,
+  groupMax,
+  individualMax,
+} from '../../lib/activity-caps.js';
+import {
+  calendarYmd,
+  istDateOnly,
+  istDayBounds,
+  istYmd,
+  serializeIstWindow,
+} from '../../lib/ist-date.js';
+import {
+  presentAssessmentAttempt,
+  expireAssessmentIfNeeded,
+  isAttemptComplete,
+} from '../../lib/assessment-lifecycle.js';
 import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 
 export const mentorRouter = Router();
@@ -44,7 +59,9 @@ mentorRouter.get('/home', async (req: AuthedRequest, res, next) => {
         orderBy: { startsAt: 'asc' },
       }),
     ]);
-    const presentIds = new Set(sessions.flatMap((session) => session.records.map((row) => row.studentId)));
+    const presentIds = new Set(
+      sessions.flatMap((session) => session.records.map((row) => row.studentId)),
+    );
     res.json({
       mentor: {
         id: actor.id,
@@ -156,8 +173,18 @@ mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
         where: { status: { in: ['published', 'closed'] }, ...contentWhere(scope) },
         include: {
           attempts: {
-            where: { student: { groupId: actor.groupId, ...realStudentWhere }, isAuthoritative: true },
-            select: { studentId: true, score: true, maxScore: true, status: true, submittedAt: true },
+            where: {
+              student: { groupId: actor.groupId, ...realStudentWhere },
+              isAuthoritative: true,
+            },
+            select: {
+              studentId: true,
+              score: true,
+              maxScore: true,
+              status: true,
+              submittedAt: true,
+              disqualified: true,
+            },
           },
         },
         orderBy: [{ scheduledDate: 'desc' }, { startsAt: 'desc' }],
@@ -181,6 +208,7 @@ mentorRouter.get('/quizzes', async (req: AuthedRequest, res, next) => {
               status: attempt?.status ?? null,
               score: attempt?.score ?? null,
               maxScore: attempt?.maxScore ?? null,
+              disqualified: attempt?.disqualified ?? false,
             };
           }),
         };
@@ -253,35 +281,37 @@ mentorRouter.get('/activities', async (req: AuthedRequest, res, next) => {
       }),
     ]);
     res.json({
-      activities: activities.filter((activity) => appliesToGroup(activity, actor.groupId)).map((activity) => {
-        const groupScore = activity.groupScores[0] ?? null;
-        const byStudent = new Map(activity.individualScores.map((row) => [row.studentId, row]));
-        return {
-          id: activity.id,
-          name: activity.name,
-          type: activity.type,
-          activityDate: activity.activityDate,
-          status: activity.status,
-          group: activityHasGroup(activity.type)
-            ? {
-                marks: groupScore?.marks ?? null,
-                maxMarks: groupMax(activity),
-              }
-            : null,
-          students: activityHasIndividual(activity.type)
-            ? students.map((student) => {
-                const score = byStudent.get(student.id);
-                return {
-                  id: student.id,
-                  fullName: student.fullName,
-                  email: student.email,
-                  marks: score?.marks ?? null,
-                  maxMarks: individualMax(activity),
-                };
-              })
-            : [],
-        };
-      }),
+      activities: activities
+        .filter((activity) => appliesToGroup(activity, actor.groupId))
+        .map((activity) => {
+          const groupScore = activity.groupScores[0] ?? null;
+          const byStudent = new Map(activity.individualScores.map((row) => [row.studentId, row]));
+          return {
+            id: activity.id,
+            name: activity.name,
+            type: activity.type,
+            activityDate: activity.activityDate,
+            status: activity.status,
+            group: activityHasGroup(activity.type)
+              ? {
+                  marks: groupScore?.marks ?? null,
+                  maxMarks: groupMax(activity),
+                }
+              : null,
+            students: activityHasIndividual(activity.type)
+              ? students.map((student) => {
+                  const score = byStudent.get(student.id);
+                  return {
+                    id: student.id,
+                    fullName: student.fullName,
+                    email: student.email,
+                    marks: score?.marks ?? null,
+                    maxMarks: individualMax(activity),
+                  };
+                })
+              : [],
+          };
+        }),
     });
   } catch (err) {
     next(err);
@@ -335,7 +365,8 @@ mentorRouter.get('/assessments', async (req: AuthedRequest, res, next) => {
               status: attempt?.status ?? null,
               submittedAt: attempt?.submittedAt ?? null,
               complete: attempt
-                ? attempt.status !== 'in_progress' && isAttemptComplete(row.questions, attempt.responses)
+                ? attempt.status !== 'in_progress' &&
+                  isAttemptComplete(row.questions, attempt.responses)
                 : false,
             };
           }),
@@ -395,4 +426,3 @@ mentorRouter.get('/assessments/:id/students/:studentId', async (req: AuthedReque
     next(err);
   }
 });
-

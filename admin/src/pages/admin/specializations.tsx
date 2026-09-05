@@ -6,17 +6,29 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
@@ -174,7 +186,10 @@ export function SpecializationsPage() {
     try {
       await Promise.all(
         ids.map((id) =>
-          api(`/api/specializations/${id}`, { method: 'DELETE', body: JSON.stringify({ password }) }),
+          api(`/api/specializations/${id}`, {
+            method: 'DELETE',
+            body: JSON.stringify({ password }),
+          }),
         ),
       );
       await invalidateSpecs();
@@ -196,7 +211,13 @@ export function SpecializationsPage() {
       />
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
-          <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
+          <Input
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={creating}
+            aria-invalid={!!createError}
+          />
           {createError ? <p className="text-sm text-destructive">{createError}</p> : null}
         </div>
         <Button disabled={creating} onClick={() => void create()}>
@@ -227,125 +248,87 @@ export function SpecializationsPage() {
           Delete
         </Button>
       </TableSelectBar>
-      <ResponsiveRecordList
-        table={
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="specializations" />
-                  </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead className="w-48">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell>
-                      <Checkbox
-                        checked={selection.selectedIds.has(s.id)}
-                        onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                        aria-label={`Select ${s.name}`}
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell>
-                      <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Edit specialization"
-                          onClick={() => {
-                            setEditTarget(s);
-                            setEditName(s.name);
-                            setEditError('');
-                          }}
-                        >
-                          <Pencil />
-                        </Button>
-                        {s.active ? (
-                          <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
-                            Activate
-                          </Button>
-                        )}
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`Delete ${s.name}`}
-                          onClick={() => setDeleteTarget(s)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <>
-            <TableSelectPageLabel selection={selection} entityLabel="specializations" />
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10">
+                <TableSelectCheckbox selection={selection} entityLabel="specializations" />
+              </TableHead>
+              <SortableHead
+                label="Name"
+                column="name"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
+              <SortableHead
+                label="Status"
+                column="status"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
+              <TableHead className="w-48">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((s) => (
-          <RecordCard key={s.id}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  checked={selection.selectedIds.has(s.id)}
-                  onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                  aria-label={`Select ${s.name}`}
-                />
-                <p className="font-medium">{s.name}</p>
-              </div>
-              <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
-            </div>
-            <div className="flex justify-end gap-1">
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label="Edit specialization"
-                onClick={() => {
-                  setEditTarget(s);
-                  setEditName(s.name);
-                    setEditError('');
-                }}
-              >
-                <Pencil />
-              </Button>
-              {s.active ? (
-                <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
-                  Deactivate
-                </Button>
-              ) : (
-                <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
-                  Activate
-                </Button>
-              )}
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={`Delete ${s.name}`}
-                onClick={() => setDeleteTarget(s)}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          </RecordCard>
+              <TableRow key={s.id}>
+                <TableCell>
+                  <Checkbox
+                    checked={selection.selectedIds.has(s.id)}
+                    onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                    aria-label={`Select ${s.name}`}
+                  />
+                </TableCell>
+                <TableCell align="start" wrap className="font-medium">
+                  {s.name}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={s.active ? 'success' : 'outline'}>
+                    {s.active ? 'Active' : 'Inactive'}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex gap-1">
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Edit specialization"
+                      onClick={() => {
+                        setEditTarget(s);
+                        setEditName(s.name);
+                        setEditError('');
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                    {s.active ? (
+                      <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
+                        Activate
+                      </Button>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Delete ${s.name}`}
+                      onClick={() => setDeleteTarget(s)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </>
-        }
-      />
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog
         open={!!editTarget}
@@ -359,11 +342,17 @@ export function SpecializationsPage() {
             <DialogTitle>Edit specialization</DialogTitle>
           </DialogHeader>
           <fieldset disabled={saving} className="contents">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="spec-name">Name</Label>
-            <Input id="spec-name" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={saving} aria-invalid={!!editError} />
-            {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
-          </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="spec-name">Name</Label>
+              <Input
+                id="spec-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                disabled={saving}
+                aria-invalid={!!editError}
+              />
+              {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
+            </div>
           </fieldset>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>

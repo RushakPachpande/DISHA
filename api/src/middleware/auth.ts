@@ -1,5 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
-import { verifyToken, JwtPayload, JwtRole, isAdminPortalRole, tryVerifyMediaToken, type MediaJwtPayload } from '../lib/jwt.js';
+import {
+  verifyToken,
+  JwtPayload,
+  JwtRole,
+  isAdminPortalRole,
+  tryVerifyMediaToken,
+  type MediaJwtPayload,
+} from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../lib/errors.js';
 import { sessionStatus, touchSessionActivity } from '../lib/auth-sessions.js';
@@ -40,7 +47,8 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
 
   if (payload.typ === 'student' && payload.role === 'mentor') {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || admin.role !== 'mentor') throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || admin.role !== 'mentor')
+      throw new AppError(401, 'Unauthorized');
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
@@ -58,13 +66,18 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
     }
   } else {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role))
+      throw new AppError(401, 'Unauthorized');
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
     if (session.adminUserId !== admin.id) {
       throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
     }
+    // Prefer live DB role so promotions (e.g. to super_admin) apply without forced re-login.
+    req.auth = { ...payload, role: admin.role as JwtRole };
+    await touchSessionActivity(session);
+    return;
   }
 
   await touchSessionActivity(session);
@@ -109,9 +122,10 @@ export function requireRoles(...roles: JwtRole[]) {
   };
 }
 
-export const requireAdmin = requireRoles('admin');
-export const requireAdminOrChairman = requireRoles('admin', 'chairman');
-export const requireStaff = requireRoles('admin', 'mentor');
-export const requireStaffOrChairman = requireRoles('admin', 'mentor', 'chairman');
+export const requireAdmin = requireRoles('admin', 'super_admin');
+export const requireSuperAdmin = requireRoles('super_admin');
+export const requireAdminOrChairman = requireRoles('admin', 'chairman', 'super_admin');
+export const requireStaff = requireRoles('admin', 'mentor', 'super_admin');
+export const requireStaffOrChairman = requireRoles('admin', 'mentor', 'chairman', 'super_admin');
 export const requireMentor = requireRoles('mentor');
 export const requireStudent = requireRoles('student');

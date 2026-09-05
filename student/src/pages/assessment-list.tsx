@@ -36,7 +36,9 @@ export function AssessmentListPage() {
   const q = useQuery({
     queryKey: ['assessments-active'],
     queryFn: () =>
-      api<{ assessments: AssessmentRow[]; attendanceMarkedToday: boolean }>('/api/assessments/active'),
+      api<{ assessments: AssessmentRow[]; attendanceMarkedToday: boolean }>(
+        '/api/assessments/active',
+      ),
   });
   const attendanceMarkedToday = q.data?.attendanceMarkedToday ?? false;
 
@@ -68,7 +70,9 @@ export function AssessmentListPage() {
         return;
       }
       setStarting(true);
-      const res = await api<{ attempt: { id: string } }>(`/api/assessments/${row.id}/start`, { method: 'POST' });
+      const res = await api<{ attempt: { id: string } }>(`/api/assessments/${row.id}/start`, {
+        method: 'POST',
+      });
       setPrestart(null);
       navigate(`/assessment/${res.attempt.id}`);
     } catch (err) {
@@ -92,7 +96,11 @@ export function AssessmentListPage() {
     );
   }
   if (q.isError) {
-    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load assessments.'} />;
+    return (
+      <PageError
+        message={q.error instanceof Error ? q.error.message : 'Could not load assessments.'}
+      />
+    );
   }
 
   const rows = q.data?.assessments ?? [];
@@ -101,7 +109,9 @@ export function AssessmentListPage() {
       <div className="flex flex-col items-center gap-2 py-12 text-center">
         <Hexagon className="size-10 text-muted-foreground" />
         <h1 className="font-display text-2xl font-bold">No assessments yet</h1>
-        <p className="text-sm text-muted-foreground">When an assessment is published, it will appear here.</p>
+        <p className="text-sm text-muted-foreground">
+          When an assessment is published, it will appear here.
+        </p>
       </div>
     );
   }
@@ -110,7 +120,9 @@ export function AssessmentListPage() {
     <PageShell>
       <div>
         <h1 className="font-display text-2xl font-bold">Assessments</h1>
-        <p className="text-sm text-muted-foreground">Answer honestly. There are no right or wrong answers.</p>
+        <p className="text-sm text-muted-foreground">
+          Answer honestly. There are no right or wrong answers.
+        </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {rows.map((row) => {
@@ -135,15 +147,29 @@ export function AssessmentListPage() {
               }
               footer={
                 completed ? (
-                  <Button className="w-full sm:w-auto" variant="outline" onClick={() => requestStart(row)}>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="outline"
+                    onClick={() => requestStart(row)}
+                  >
                     {completeReport ? 'View report' : 'Incomplete'}
                   </Button>
                 ) : inProgress ? (
-                  <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => void start(row)}>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="success"
+                    size="lg"
+                    onClick={() => void start(row)}
+                  >
                     Resume
                   </Button>
                 ) : showStart ? (
-                  <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => requestStart(row)}>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="success"
+                    size="lg"
+                    onClick={() => requestStart(row)}
+                  >
                     Start
                   </Button>
                 ) : (
@@ -155,7 +181,9 @@ export function AssessmentListPage() {
                 )
               }
             >
-              <p className="text-sm text-muted-foreground">{formatDisplayQuizWindow(row.startsAt, row.endsAt)}</p>
+              <p className="text-sm text-muted-foreground">
+                {formatDisplayQuizWindow(row.startsAt, row.endsAt)}
+              </p>
             </ActionCard>
           );
         })}

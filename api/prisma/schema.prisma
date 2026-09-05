@@ -32,6 +32,12 @@ enum AttendanceRecordStatus {
 enum AttendanceMarkSource {
   qr
   admin
+  check_in
+}
+
+enum AttendanceMarkMode {
+  qr
+  check_in
 }
 
 enum ChairmanVideoSource {
@@ -68,6 +74,7 @@ enum AdminRole {
   admin
   mentor
   chairman
+  super_admin
 }
 
 enum DailyScoreStatus {
@@ -106,6 +113,7 @@ model AdminUser {
   name                String
   role                AdminRole @default(admin)
   groupId             String?   @unique @map("group_id")
+  courseId            String?   @map("course_id")
   isActive            Boolean   @default(true) @map("is_active")
   mustChangePassword  Boolean   @default(false) @map("must_change_password")
   sessionVersion      Int       @default(0) @map("session_version")
@@ -114,10 +122,13 @@ model AdminUser {
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   group        Group?        @relation(fields: [groupId], references: [id])
+  course       Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
   authSessions AuthSession[]
   attendanceOverrides AttendanceRecord[]
   issuedAttendanceQrTokens AttendanceQrToken[]
+  disqualifiedQuizAttempts QuizAttempt[] @relation("QuizAttemptDisqualifiedBy")
 
+  @@index([courseId])
   @@map("admin_users")
 }
 
@@ -248,6 +259,7 @@ model Course {
   assessments          Assessment[]
   attendanceSessions   AttendanceSession[]
   programSettings      CourseProgramSetting[]
+  admins               AdminUser[]
 
   @@unique([collegeId, code])
   @@unique([collegeId, name])
@@ -312,22 +324,36 @@ model SystemSetting {
   @@map("system_settings")
 }
 
+model CampusLocationPreset {
+  id         String   @id @default(uuid())
+  name       String   @unique
+  latitude   Float
+  longitude  Float
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([sortOrder])
+  @@map("campus_location_presets")
+}
+
 model AttendanceSession {
-  id           String   @id @default(uuid())
-  courseId     String?  @map("course_id")
-  date         DateTime @db.Date
+  id           String            @id @default(uuid())
+  courseId     String?           @map("course_id")
+  date         DateTime          @db.Date
   name         String
-  startsAt     DateTime @map("starts_at")
-  endsAt       DateTime @map("ends_at")
-  qrTokenHash  String   @unique @map("qr_token_hash")
-  qrExpiresAt  DateTime @map("qr_expires_at")
-  qrGeneration Int      @default(0) @map("qr_generation")
-  active       Boolean  @default(false)
+  startsAt     DateTime          @map("starts_at")
+  endsAt       DateTime          @map("ends_at")
+  markMode     AttendanceMarkMode @default(qr) @map("mark_mode")
+  qrTokenHash  String            @unique @map("qr_token_hash")
+  qrExpiresAt  DateTime          @map("qr_expires_at")
+  qrGeneration Int               @default(0) @map("qr_generation")
+  active       Boolean           @default(false)
   latitude     Float
   longitude    Float
-  radiusMeters Int      @map("radius_meters")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  radiusMeters Int               @map("radius_meters")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
 
   records AttendanceRecord[]
   qrTokens AttendanceQrToken[]
@@ -446,29 +472,35 @@ model QuestionOption {
 }
 
 model QuizAttempt {
-  id              String        @id @default(uuid())
-  studentId       String        @map("student_id")
-  quizId          String        @map("quiz_id")
-  startedAt       DateTime      @map("started_at")
-  deadlineAt      DateTime      @map("deadline_at")
-  submittedAt     DateTime?     @map("submitted_at")
-  status          AttemptStatus @default(in_progress)
-  score           Int           @default(0)
-  maxScore        Int           @default(0) @map("max_score")
-  isAuthoritative Boolean       @default(true) @map("is_authoritative")
-  reattemptOf     String?       @map("reattempt_of")
-  questionOrder   String[]      @map("question_order")
-  optionOrders    Json          @map("option_orders")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+  id                    String        @id @default(uuid())
+  studentId             String        @map("student_id")
+  quizId                String        @map("quiz_id")
+  startedAt             DateTime      @map("started_at")
+  deadlineAt            DateTime      @map("deadline_at")
+  submittedAt           DateTime?     @map("submitted_at")
+  status                AttemptStatus @default(in_progress)
+  score                 Int           @default(0)
+  maxScore              Int           @default(0) @map("max_score")
+  isAuthoritative       Boolean       @default(true) @map("is_authoritative")
+  disqualified          Boolean       @default(false)
+  disqualifiedAt        DateTime?     @map("disqualified_at")
+  disqualifiedByAdminId String?       @map("disqualified_by_admin_id")
+  reattemptOf           String?       @map("reattempt_of")
+  questionOrder         String[]      @map("question_order")
+  optionOrders          Json          @map("option_orders")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
 
-  student   Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  quiz      Quiz              @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  responses StudentResponse[]
+  student             Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  quiz                Quiz              @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  disqualifiedByAdmin AdminUser?        @relation("QuizAttemptDisqualifiedBy", fields: [disqualifiedByAdminId], references: [id], onDelete: SetNull)
+  responses           StudentResponse[]
 
   @@index([studentId, quizId])
   @@index([quizId, status, isAuthoritative])
+  @@index([quizId, isAuthoritative, disqualified])
   @@index([deadlineAt, status])
+  @@index([disqualifiedByAdminId])
   @@map("quiz_attempts")
 }
 

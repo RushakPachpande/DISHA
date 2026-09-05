@@ -7,7 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -79,7 +86,9 @@ export function ProfileSetupPage() {
       <BrandMark variant="hero" subtitle="Onboarding" />
       <Card className="mt-6">
         <CardHeader>
-          <p className="text-xs font-semibold tracking-wide text-brand-green uppercase">Step 1 of 1</p>
+          <p className="text-xs font-semibold tracking-wide text-brand-green uppercase">
+            Step 1 of 1
+          </p>
           <CardTitle className="font-display text-2xl">Complete your profile</CardTitle>
           <CardDescription>A short form so we can personalise your induction.</CardDescription>
         </CardHeader>
@@ -113,7 +122,9 @@ export function ProfileSetupPage() {
                   required
                   autoComplete="given-name"
                 />
-                {errors.firstName ? <p className="text-sm text-destructive">{errors.firstName}</p> : null}
+                {errors.firstName ? (
+                  <p className="text-sm text-destructive">{errors.firstName}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.lastName) || undefined}>
                 <FieldLabel htmlFor="lastName">Last name</FieldLabel>
@@ -126,7 +137,9 @@ export function ProfileSetupPage() {
                   required
                   autoComplete="family-name"
                 />
-                {errors.lastName ? <p className="text-sm text-destructive">{errors.lastName}</p> : null}
+                {errors.lastName ? (
+                  <p className="text-sm text-destructive">{errors.lastName}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.specializationId) || undefined}>
                 <FieldLabel htmlFor="spec">Specialization</FieldLabel>
@@ -136,7 +149,9 @@ export function ProfileSetupPage() {
                   disabled={busy || !courseId}
                 >
                   <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
-                    <SelectValue placeholder={courseId ? 'Select specialization' : 'Course not configured'} />
+                    <SelectValue
+                      placeholder={courseId ? 'Select specialization' : 'Course not configured'}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>

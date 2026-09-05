@@ -28,7 +28,9 @@ export function ProfilePage() {
   const dash = useQuery({
     queryKey: ['dashboard'],
     queryFn: () =>
-      api<{ ranks: { individualRank: number | null; groupRank: number | null } }>('/api/students/me/dashboard'),
+      api<{ ranks: { individualRank: number | null; groupRank: number | null } }>(
+        '/api/students/me/dashboard',
+      ),
   });
   const hist = useQuery({
     queryKey: ['history'],
@@ -67,15 +69,19 @@ export function ProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle className="font-display text-2xl">{student?.fullName}</CardTitle>
-          <p className="text-sm text-muted-foreground">{student?.specialization?.name ?? 'Specialization pending'}</p>
-          <p className="text-sm text-muted-foreground">{student?.college?.name ?? 'College pending'}</p>
+          <p className="text-sm text-muted-foreground">
+            {student?.specialization?.name ?? 'Specialization pending'}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {student?.college?.name ?? 'College pending'}
+          </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-4 text-sm">
             <span className="flex items-center gap-1.5">
               <Users /> {student?.group?.name ?? 'No group'}
             </span>
-            {features.leaderboardEnabled ? (
+            {features.leaderboardEnabled && features.individualLeaderboardEnabled ? (
               <span className="flex items-center gap-1.5">
                 <Trophy /> Individual {ranks?.individualRank ? `#${ranks.individualRank}` : '—'}
               </span>
@@ -105,7 +111,9 @@ export function ProfilePage() {
               {attendanceRows.slice(0, 5).map((row) => (
                 <div key={row.id} className="flex items-center justify-between gap-3 text-sm">
                   <span className="min-w-0 truncate">{row.name}</span>
-                  <Badge variant={row.present ? 'success' : 'outline'}>{row.present ? 'Present' : 'Absent'}</Badge>
+                  <Badge variant={row.present ? 'success' : 'outline'}>
+                    {row.present ? 'Present' : 'Absent'}
+                  </Badge>
                 </div>
               ))}
               <Button variant="outline" asChild>
@@ -124,14 +132,21 @@ export function ProfilePage() {
           {hist.isPending ? (
             <Skeleton className="h-16" />
           ) : attempts.length === 0 && activities.length === 0 ? (
-            <PageEmpty title="No scores yet" description="Quiz and activity marks will appear here." />
+            <PageEmpty
+              title="No scores yet"
+              description="Quiz and activity marks will appear here."
+            />
           ) : (
             <>
               {attempts.slice(0, 3).map((a) => (
                 <div key={a.id} className="flex justify-between gap-3 text-sm">
                   <span className="min-w-0 truncate">{a.quizName}</span>
                   <span className="shrink-0 font-semibold">
-                    {a.score != null ? `${a.score}/${a.maxScore}` : a.scoreHidden ? 'Hidden' : a.status}
+                    {a.score != null
+                      ? `${a.score}/${a.maxScore}`
+                      : a.scoreHidden
+                        ? 'Hidden'
+                        : a.status}
                   </span>
                 </div>
               ))}

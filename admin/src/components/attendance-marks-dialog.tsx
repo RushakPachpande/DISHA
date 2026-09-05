@@ -77,7 +77,9 @@ function compareGroupThenName(
   a: { groupName?: string | null; studentName: string },
   b: { groupName?: string | null; studentName: string },
 ) {
-  const byGroup = groupLabel(a.groupName).localeCompare(groupLabel(b.groupName), undefined, { sensitivity: 'base' });
+  const byGroup = groupLabel(a.groupName).localeCompare(groupLabel(b.groupName), undefined, {
+    sensitivity: 'base',
+  });
   if (byGroup !== 0) return byGroup;
   return compareName(a.studentName, b.studentName);
 }
@@ -98,7 +100,11 @@ function SourceTrail({
   return null;
 }
 
-export function attendanceOverrideCopy(next: 'present' | 'absent', name: string, sessionName: string) {
+export function attendanceOverrideCopy(
+  next: 'present' | 'absent',
+  name: string,
+  sessionName: string,
+) {
   if (next === 'present') {
     return `${name} will be marked present for ${sessionName}. They can start today's quiz if attendance is required. They cannot scan this QR again — only an administrator can change this mark.`;
   }
@@ -195,7 +201,10 @@ function StudentRow({
       <span className="min-w-0 truncate text-muted-foreground" title={group}>
         {group}
       </span>
-      <span className="col-span-2 min-w-0 truncate text-muted-foreground sm:col-span-1" title={college}>
+      <span
+        className="col-span-2 min-w-0 truncate text-muted-foreground sm:col-span-1"
+        title={college}
+      >
         {college}
       </span>
       <span className="col-span-2 flex min-w-0 flex-wrap items-center justify-end gap-2 sm:col-span-1">
@@ -215,7 +224,12 @@ function PresentMarksList({
   onDeleteMark?: (mark: AttendanceMark) => void;
 }) {
   if (marks.length === 0) {
-    return <RosterEmpty title="No one present yet" description="Students who scan the QR will appear here." />;
+    return (
+      <RosterEmpty
+        title="No one present yet"
+        description="Students who scan the QR will appear here."
+      />
+    );
   }
   return (
     <ul className="flex flex-col">
@@ -260,7 +274,12 @@ function AbsentList({
   onMarkPresent: (student: AbsentStudent) => void;
 }) {
   if (students.length === 0) {
-    return <RosterEmpty title="Everyone is present" description="No remaining absences for this session." />;
+    return (
+      <RosterEmpty
+        title="Everyone is present"
+        description="No remaining absences for this session."
+      />
+    );
   }
   return (
     <ul className="flex flex-col">
@@ -274,7 +293,12 @@ function AbsentList({
             <>
               <SourceTrail source={student.source} scannedAt={student.scannedAt} />
               <Badge variant="warning">Absent</Badge>
-              <Button type="button" size="sm" variant="outline" onClick={() => onMarkPresent(student)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onMarkPresent(student)}
+              >
                 Mark present
               </Button>
             </>
@@ -295,7 +319,12 @@ function TotalList({
   onDeleteMark?: (mark: AttendanceMark) => void;
 }) {
   if (rows.length === 0) {
-    return <RosterEmpty title="No students registered yet" description="Registered students will appear here." />;
+    return (
+      <RosterEmpty
+        title="No students registered yet"
+        description="Registered students will appear here."
+      />
+    );
   }
   return (
     <ul className="flex flex-col">
@@ -318,7 +347,11 @@ function TotalList({
                     variant="outline"
                     disabled={!row.studentId}
                     onClick={() =>
-                      onMark({ studentId: row.studentId, studentName: row.studentName, nextStatus: 'absent' })
+                      onMark({
+                        studentId: row.studentId,
+                        studentName: row.studentName,
+                        nextStatus: 'absent',
+                      })
                     }
                   >
                     Mark absent
@@ -345,7 +378,11 @@ function TotalList({
                     size="sm"
                     variant="outline"
                     onClick={() =>
-                      onMark({ studentId: row.studentId, studentName: row.studentName, nextStatus: 'present' })
+                      onMark({
+                        studentId: row.studentId,
+                        studentName: row.studentName,
+                        nextStatus: 'present',
+                      })
                     }
                   >
                     Mark present
@@ -392,11 +429,15 @@ export function AttendanceMarksDialog({
   const roster = useMemo(() => buildRoster(marks, absentStudents), [marks, absentStudents]);
   const searching = query.trim().length > 0;
   const filteredRoster = useMemo(
-    () => roster.filter((row) => matchesQuery(row.studentName, row.groupName, row.collegeName, query)),
+    () =>
+      roster.filter((row) => matchesQuery(row.studentName, row.groupName, row.collegeName, query)),
     [roster, query],
   );
   const filteredMarks = useMemo(
-    () => marks.filter((mark) => matchesQuery(mark.studentName, mark.groupName, mark.collegeName, query)),
+    () =>
+      marks.filter((mark) =>
+        matchesQuery(mark.studentName, mark.groupName, mark.collegeName, query),
+      ),
     [marks, query],
   );
   const filteredAbsent = useMemo(
@@ -422,7 +463,9 @@ export function AttendanceMarksDialog({
     if (!deleteTarget || !sessionId) return;
     setClearing(true);
     try {
-      await api(`/api/attendance/admin/${sessionId}/records/${deleteTarget.id}`, { method: 'DELETE' });
+      await api(`/api/attendance/admin/${sessionId}/records/${deleteTarget.id}`, {
+        method: 'DELETE',
+      });
       toast.success(`${deleteTarget.studentName}'s attendance was cleared`);
       setDeleteTarget(null);
       await invalidateAttendance();
@@ -549,14 +592,24 @@ export function AttendanceMarksDialog({
             <div className="mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-xl border bg-muted/20">
               <TabsContent value="total" className="mt-0 p-1">
                 {searching && filteredRoster.length === 0 ? (
-                  <RosterEmpty title="No matching students" description="Try a different name or group." />
+                  <RosterEmpty
+                    title="No matching students"
+                    description="Try a different name or group."
+                  />
                 ) : (
-                  <TotalList rows={filteredRoster} onMark={setMarkTarget} onDeleteMark={clearHandler} />
+                  <TotalList
+                    rows={filteredRoster}
+                    onMark={setMarkTarget}
+                    onDeleteMark={clearHandler}
+                  />
                 )}
               </TabsContent>
               <TabsContent value="present" className="mt-0 p-1">
                 {searching && filteredMarks.length === 0 ? (
-                  <RosterEmpty title="No matching students" description="Try a different name or group." />
+                  <RosterEmpty
+                    title="No matching students"
+                    description="Try a different name or group."
+                  />
                 ) : (
                   <PresentMarksList
                     marks={filteredMarks}
@@ -573,7 +626,10 @@ export function AttendanceMarksDialog({
               </TabsContent>
               <TabsContent value="absent" className="mt-0 p-1">
                 {searching && filteredAbsent.length === 0 ? (
-                  <RosterEmpty title="No matching students" description="Try a different name or group." />
+                  <RosterEmpty
+                    title="No matching students"
+                    description="Try a different name or group."
+                  />
                 ) : (
                   <AbsentList
                     students={filteredAbsent}
@@ -600,8 +656,9 @@ export function AttendanceMarksDialog({
         description={
           deleteTarget ? (
             <>
-              Remove <span className="font-medium">{deleteTarget.studentName}</span> from this session? They can scan
-              again as if they never marked. Reports will no longer include this record. Dev only.
+              Remove <span className="font-medium">{deleteTarget.studentName}</span> from this
+              session? They can scan again as if they never marked. Reports will no longer include
+              this record. Dev only.
             </>
           ) : null
         }
@@ -617,7 +674,9 @@ export function AttendanceMarksDialog({
         }}
         title={markTarget?.nextStatus === 'present' ? 'Mark present?' : 'Mark absent?'}
         description={
-          markTarget ? attendanceOverrideCopy(markTarget.nextStatus, markTarget.studentName, sessionName) : null
+          markTarget
+            ? attendanceOverrideCopy(markTarget.nextStatus, markTarget.studentName, sessionName)
+            : null
         }
         confirmLabel={markTarget?.nextStatus === 'present' ? 'Mark present' : 'Mark absent'}
         variant="warning"

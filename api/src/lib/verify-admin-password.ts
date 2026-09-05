@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
+import { isMutatingAdminRole } from './jwt.js';
 
 export const confirmAdminPasswordSchema = z.object({
   password: z.string().min(1),
@@ -9,7 +10,7 @@ export const confirmAdminPasswordSchema = z.object({
 
 export async function verifyActingAdminPassword(adminId: string, password: string) {
   const actor = await prisma.adminUser.findUnique({ where: { id: adminId } });
-  if (!actor || !actor.isActive || actor.role !== 'admin') {
+  if (!actor || !actor.isActive || !isMutatingAdminRole(actor.role)) {
     throw new AppError(401, 'Unauthorized');
   }
   const ok = await bcrypt.compare(password, actor.passwordHash);

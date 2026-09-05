@@ -1,6 +1,13 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { TableHead } from '@/components/ui/table';
+import { TableHead, type TableAlign } from '@/components/ui/table';
 import type { SortDir } from '@/lib/sort-records';
+import { cn } from '@/lib/utils';
+
+const justifyClass: Record<TableAlign, string> = {
+  start: 'justify-start',
+  center: 'justify-center',
+  end: 'justify-end',
+};
 
 export function SortableHead<K extends string>({
   label,
@@ -9,6 +16,7 @@ export function SortableHead<K extends string>({
   sortDir,
   onSort,
   className,
+  align = 'center',
 }: {
   label: string;
   column: K;
@@ -16,13 +24,24 @@ export function SortableHead<K extends string>({
   sortDir: SortDir;
   onSort: (column: K) => void;
   className?: string;
+  align?: TableAlign;
 }) {
   const active = sortBy === column;
+  const ariaLabel = !active
+    ? `Sort ${label} ascending`
+    : sortDir === 'asc'
+      ? `Sort ${label} descending`
+      : `Clear ${label} sort`;
+
   return (
-    <TableHead className={className}>
+    <TableHead align={align} className={className}>
       <button
         type="button"
-        className="inline-flex w-full items-center justify-center gap-1 font-medium hover:text-foreground"
+        aria-label={ariaLabel}
+        className={cn(
+          'inline-flex w-full items-center gap-1 font-medium hover:text-foreground',
+          justifyClass[align],
+        )}
         onClick={() => onSort(column)}
       >
         {label}

@@ -1,7 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Columns3, Download, Eye, FilterX, KeyRound, Loader2, Pencil, Search, Upload, UserCog, UserX } from 'lucide-react';
+import {
+  Columns3,
+  Download,
+  Eye,
+  FilterX,
+  KeyRound,
+  Loader2,
+  Pencil,
+  Search,
+  Upload,
+  UserCog,
+  UserX,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -9,10 +21,9 @@ import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { ConfigureColumnsDialog } from '@/components/configure-columns-dialog';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import {
   AlertDialog,
@@ -27,7 +38,14 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   FILE_PREFIX,
   LINK_PREFIX,
@@ -37,9 +55,23 @@ import {
 } from '@/components/student-edit-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useColumnConfig, type ColumnOption } from '@/hooks/use-column-config';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
@@ -102,7 +134,16 @@ function hasDeclaredMedicalCondition(condition: string | null | undefined) {
   return Boolean(condition?.trim());
 }
 
-type SortKey = 'name' | 'email' | 'phone' | 'specialization' | 'college' | 'group' | 'video' | 'status' | 'registered';
+type SortKey =
+  | 'name'
+  | 'email'
+  | 'phone'
+  | 'specialization'
+  | 'college'
+  | 'group'
+  | 'video'
+  | 'status'
+  | 'registered';
 
 const STUDENT_COLUMNS: ColumnOption[] = [
   { id: 'name', label: 'Name', locked: true },
@@ -166,7 +207,11 @@ export function StudentsPage() {
     errors: string[];
   } | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const columnConfig = useColumnConfig('disha.admin.columns.students', STUDENT_COLUMNS, STUDENT_COLUMN_DEFAULTS);
+  const columnConfig = useColumnConfig(
+    'disha.admin.columns.students',
+    STUDENT_COLUMNS,
+    STUDENT_COLUMN_DEFAULTS,
+  );
   const col = columnConfig.isVisible;
 
   useEffect(() => {
@@ -377,7 +422,9 @@ export function StudentsPage() {
                     a.click();
                     URL.revokeObjectURL(url);
                   } catch (err) {
-                    toast.error(err instanceof ApiError ? err.message : 'Could not download sample');
+                    toast.error(
+                      err instanceof ApiError ? err.message : 'Could not download sample',
+                    );
                   }
                 })()
               }
@@ -390,7 +437,8 @@ export function StudentsPage() {
               onClick={() => {
                 const input = document.createElement('input');
                 input.type = 'file';
-                input.accept = '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+                input.accept =
+                  '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
                 input.onchange = () => {
                   const file = input.files?.[0];
                   if (file) setPendingImportFile(file);
@@ -475,131 +523,213 @@ export function StudentsPage() {
       </div>
 
       <TableSelectBar selection={selection}>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setBulkGroupId(NO_CHANGE);
-                setBulkSpecId(NO_CHANGE);
-                setBulkCollegeId(NO_CHANGE);
-                setBulkStatus(NO_CHANGE);
-                setBulkVideo(NO_CHANGE);
-                setBulkViewed(NO_CHANGE);
-                setBulkEditOpen(true);
-              }}
-            >
-              <Pencil className="size-4" />
-              Edit selected
-            </Button>
-            <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
-              <UserX className="size-4" />
-              Deactivate
-            </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            setBulkGroupId(NO_CHANGE);
+            setBulkSpecId(NO_CHANGE);
+            setBulkCollegeId(NO_CHANGE);
+            setBulkStatus(NO_CHANGE);
+            setBulkVideo(NO_CHANGE);
+            setBulkViewed(NO_CHANGE);
+            setBulkEditOpen(true);
+          }}
+        >
+          <Pencil className="size-4" />
+          Edit selected
+        </Button>
+        <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
+          <UserX className="size-4" />
+          Deactivate
+        </Button>
       </TableSelectBar>
 
       <div className="min-w-0 w-full">
-      <ResponsiveRecordList
-        table={
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="students" />
-                  </TableHead>
-                  {col('name') ? (
-                    <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('email') ? (
-                    <SortableHead label="Email" column="email" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('collegeEmail') ? <TableHead>College email</TableHead> : null}
-                  {col('phone') ? (
-                    <SortableHead label="Phone" column="phone" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('specialization') ? (
-                    <SortableHead
-                      label="Specialization"
-                      column="specialization"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                    />
-                  ) : null}
-                  {col('college') ? (
-                    <SortableHead label="College" column="college" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('group') ? (
-                    <SortableHead label="Group" column="group" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('video') ? (
-                    <SortableHead label="Video" column="video" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('medical') ? <TableHead>Medical</TableHead> : null}
-                  {col('status') ? (
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  ) : null}
-                  {col('registered') ? (
-                    <SortableHead
-                      label="Registered"
-                      column="registered"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                    />
-                  ) : null}
-                  {col('actions') ? <TableHead className="w-28">Actions</TableHead> : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.isPending
-                  ? Array.from({ length: 6 }).map((_, i) => (
-                      <TableRow key={i}>
-                        <TableCell colSpan={1 + columnConfig.visible.size}>
-                          <Skeleton className="h-8 w-full" />
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst={2} minWidth="min-w-[56rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <TableSelectCheckbox selection={selection} entityLabel="students" />
+                </TableHead>
+                {col('name') ? (
+                  <SortableHead
+                    label="Name"
+                    column="name"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('email') ? (
+                  <SortableHead
+                    label="Email"
+                    column="email"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('collegeEmail') ? <TableHead align="start">College email</TableHead> : null}
+                {col('phone') ? (
+                  <SortableHead
+                    label="Phone"
+                    column="phone"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('specialization') ? (
+                  <SortableHead
+                    label="Specialization"
+                    column="specialization"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('college') ? (
+                  <SortableHead
+                    label="College"
+                    column="college"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('group') ? (
+                  <SortableHead
+                    label="Group"
+                    column="group"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('video') ? (
+                  <SortableHead
+                    label="Video"
+                    column="video"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('medical') ? <TableHead>Medical</TableHead> : null}
+                {col('status') ? (
+                  <SortableHead
+                    label="Status"
+                    column="status"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                  />
+                ) : null}
+                {col('registered') ? (
+                  <SortableHead
+                    label="Registered"
+                    column="registered"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                ) : null}
+                {col('actions') ? <TableHead className="w-28">Actions</TableHead> : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.isPending
+                ? Array.from({ length: 6 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={1 + columnConfig.visible.size}>
+                        <Skeleton className="h-8 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                : students.map((s) => (
+                    <TableRow
+                      key={s.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/admin/students/${s.id}`)}
+                    >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(s.id)}
+                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                          aria-label={`Select ${s.fullName ?? s.email}`}
+                        />
+                      </TableCell>
+                      {col('name') ? (
+                        <TableCell align="start" wrap className="font-medium">
+                          {s.fullName ?? '—'}
                         </TableCell>
-                      </TableRow>
-                    ))
-                  : students.map((s) => (
-                      <TableRow
-                        key={s.id}
-                        className="cursor-pointer"
-                        onClick={() => navigate(`/admin/students/${s.id}`)}
-                      >
-                          <TableCell onClick={(e) => e.stopPropagation()}>
-                            <Checkbox
-                              checked={selectedIds.has(s.id)}
-                              onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                              aria-label={`Select ${s.fullName ?? s.email}`}
-                            />
-                          </TableCell>
-                        {col('name') ? <TableCell className="font-medium">{s.fullName ?? '—'}</TableCell> : null}
-                        {col('email') ? <TableCell>{s.email}</TableCell> : null}
-                        {col('collegeEmail') ? <TableCell>{s.collegeEmail ?? '—'}</TableCell> : null}
-                        {col('phone') ? <TableCell>{s.phone}</TableCell> : null}
-                        {col('specialization') ? (
-                          <TableCell>{s.specialization?.name ?? '—'}</TableCell>
-                        ) : null}
-                        {col('college') ? <TableCell>{s.college?.name ?? '—'}</TableCell> : null}
-                        {col('group') ? <TableCell>{s.group?.name ?? '—'}</TableCell> : null}
-                        {col('video') ? <TableCell>{videoLabel(s)}</TableCell> : null}
-                        {col('medical') ? (
-                          <TableCell>{hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}</TableCell>
-                        ) : null}
-                        {col('status') ? (
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-1">
-                              {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                              <Badge variant={s.isActive ? 'success' : 'outline'}>
-                                {s.isActive ? 'Active' : 'Inactive'}
-                              </Badge>
-                            </div>
-                          </TableCell>
-                        ) : null}
-                        {col('registered') ? (
-                          <TableCell>{s.createdAt ? formatDisplayDate(s.createdAt) : '—'}</TableCell>
-                        ) : null}
-                        {col('actions') ? (
+                      ) : null}
+                      {col('email') ? (
+                        <TableCell align="start" wrap>
+                          {s.email}
+                        </TableCell>
+                      ) : null}
+                      {col('collegeEmail') ? (
+                        <TableCell align="start" wrap>
+                          {s.collegeEmail ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('phone') ? (
+                        <TableCell align="start" wrap>
+                          {s.phone}
+                        </TableCell>
+                      ) : null}
+                      {col('specialization') ? (
+                        <TableCell align="start" wrap>
+                          {s.specialization?.name ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('college') ? (
+                        <TableCell align="start" wrap>
+                          {s.college?.name ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('group') ? (
+                        <TableCell align="start" wrap>
+                          {s.group?.name ?? '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('video') ? (
+                        <TableCell align="start" wrap>
+                          {videoLabel(s)}
+                        </TableCell>
+                      ) : null}
+                      {col('medical') ? (
+                        <TableCell>
+                          {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
+                        </TableCell>
+                      ) : null}
+                      {col('status') ? (
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
+                            <Badge variant={s.isActive ? 'success' : 'outline'}>
+                              {s.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                      ) : null}
+                      {col('registered') ? (
+                        <TableCell align="start">
+                          {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
+                        </TableCell>
+                      ) : null}
+                      {col('actions') ? (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-end gap-1">
                             <Button size="icon" variant="outline" aria-label="View student" asChild>
@@ -641,7 +771,9 @@ export function StudentsPage() {
                                   void patchStudent(s.id, { isActive: true })
                                     .then(() => toast.success('Student activated'))
                                     .catch((err) =>
-                                      toast.error(err instanceof ApiError ? err.message : 'Update failed'),
+                                      toast.error(
+                                        err instanceof ApiError ? err.message : 'Update failed',
+                                      ),
                                     )
                                 }
                               >
@@ -650,82 +782,12 @@ export function StudentsPage() {
                             )}
                           </div>
                         </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <>
-            {pageIds.length > 0 ? (
-              <TableSelectPageLabel selection={selection} entityLabel="students" />
-            ) : null}
-            {list.isPending
-            ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
-            : students.map((s) => (
-                <RecordCard key={s.id} onClick={() => navigate(`/admin/students/${s.id}`)}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <span onClick={(e) => e.stopPropagation()}>
-                          <Checkbox
-                            checked={selectedIds.has(s.id)}
-                            onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                            aria-label={`Select ${s.fullName ?? s.email}`}
-                          />
-                        </span>
-                      <div>
-                        <p className="font-medium">{s.fullName ?? '—'}</p>
-                        <p className="text-xs text-muted-foreground">{s.email}</p>
-                        {s.collegeEmail ? (
-                          <p className="text-xs text-muted-foreground">College: {s.collegeEmail}</p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                      <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{s.group?.name ?? 'No group'}</p>
-                  <p className="text-sm text-muted-foreground">{s.college?.name ?? 'No college'}</p>
-                  <p className="text-sm text-muted-foreground">
-                    Medical: {hasDeclaredMedicalCondition(s.medicalCondition) ? 'Yes' : 'No'}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Registered: {s.createdAt ? formatDisplayDate(s.createdAt) : '—'}
-                  </p>
-                  <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                    <Button size="icon" variant="outline" aria-label="View student" asChild>
-                      <Link to={`/admin/students/${s.id}`}>
-                        <Eye />
-                      </Link>
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Reset password"
-                      onClick={() => setResetTarget(s)}
-                    >
-                      <KeyRound />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Edit student"
-                      onClick={() => setEditTarget(s)}
-                    >
-                      <Pencil />
-                    </Button>
-                  </div>
-                </RecordCard>
-              ))
-            }
-          </>
-        }
-      />
-
+                      ) : null}
+                    </TableRow>
+                  ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       {!list.isPending && students.length === 0 ? (
@@ -765,165 +827,183 @@ export function StudentsPage() {
         onApply={columnConfig.setVisible}
       />
 
-      <Dialog open={bulkEditOpen} onOpenChange={(next) => { if (!bulkSaving) setBulkEditOpen(next); }}>
+      <Dialog
+        open={bulkEditOpen}
+        onOpenChange={(next) => {
+          if (!bulkSaving) setBulkEditOpen(next);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit {selectedCount} selected</DialogTitle>
           </DialogHeader>
           <fieldset disabled={bulkSaving} className="contents">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label>Group</Label>
-              <Select disabled={bulkSaving} value={bulkGroupId} onValueChange={setBulkGroupId}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value={CLEAR}>Unassigned</SelectItem>
-                    {activeGroups.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
-                        {g.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label>Group</Label>
+                <Select disabled={bulkSaving} value={bulkGroupId} onValueChange={setBulkGroupId}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value={CLEAR}>Unassigned</SelectItem>
+                      {activeGroups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {g.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Specialization</Label>
+                <Select disabled={bulkSaving} value={bulkSpecId} onValueChange={setBulkSpecId}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value={CLEAR}>Unassigned</SelectItem>
+                      {activeSpecs.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>College</Label>
+                <Select
+                  disabled={bulkSaving}
+                  value={bulkCollegeId}
+                  onValueChange={(value) => {
+                    setBulkCollegeId(value);
+                    setBulkCourseId(NO_CHANGE);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value={CLEAR}>Unassigned</SelectItem>
+                      {activeColleges.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Course</Label>
+                <Select
+                  disabled={
+                    bulkSaving ||
+                    bulkCollegeId === NO_CHANGE ||
+                    bulkCollegeId === CLEAR ||
+                    bulkCourses.length === 0
+                  }
+                  value={bulkCourseId}
+                  onValueChange={setBulkCourseId}
+                >
+                  <SelectTrigger>
+                    <SelectValue
+                      placeholder={
+                        bulkCollegeId === NO_CHANGE ? 'Set college first' : 'Select course'
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value={CLEAR}>Unassigned</SelectItem>
+                      {bulkCourses.map((course) => (
+                        <SelectItem key={course.id} value={course.id}>
+                          {course.name} ({course.code})
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Changing college or course clears group and specialization for selected students.
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Status</Label>
+                <Select disabled={bulkSaving} value={bulkStatus} onValueChange={setBulkStatus}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="inactive">Inactive</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Chairman video</Label>
+                <Select disabled={bulkSaving} value={bulkVideo} onValueChange={setBulkVideo}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value={CLEAR}>Clear video</SelectItem>
+                      {videoFiles.map((file) => (
+                        <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
+                          {file}
+                        </SelectItem>
+                      ))}
+                      {urlMappings.map((v) => (
+                        <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                          {v.firstNameKey} (link)
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Video viewed</Label>
+                <Select disabled={bulkSaving} value={bulkViewed} onValueChange={setBulkViewed}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_CHANGE}>No change</SelectItem>
+                      <SelectItem value="viewed">Mark viewed</SelectItem>
+                      <SelectItem value="unviewed">Require re-watch</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Specialization</Label>
-              <Select disabled={bulkSaving} value={bulkSpecId} onValueChange={setBulkSpecId}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value={CLEAR}>Unassigned</SelectItem>
-                    {activeSpecs.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>College</Label>
-              <Select
-                disabled={bulkSaving}
-                value={bulkCollegeId}
-                onValueChange={(value) => {
-                  setBulkCollegeId(value);
-                  setBulkCourseId(NO_CHANGE);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value={CLEAR}>Unassigned</SelectItem>
-                    {activeColleges.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Course</Label>
-              <Select
-                disabled={bulkSaving || bulkCollegeId === NO_CHANGE || bulkCollegeId === CLEAR || bulkCourses.length === 0}
-                value={bulkCourseId}
-                onValueChange={setBulkCourseId}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={bulkCollegeId === NO_CHANGE ? 'Set college first' : 'Select course'} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value={CLEAR}>Unassigned</SelectItem>
-                    {bulkCourses.map((course) => (
-                      <SelectItem key={course.id} value={course.id}>
-                        {course.name} ({course.code})
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Changing college or course clears group and specialization for selected students.
-              </p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Status</Label>
-              <Select disabled={bulkSaving} value={bulkStatus} onValueChange={setBulkStatus}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Chairman video</Label>
-              <Select disabled={bulkSaving} value={bulkVideo} onValueChange={setBulkVideo}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value={CLEAR}>Clear video</SelectItem>
-                    {videoFiles.map((file) => (
-                      <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
-                        {file}
-                      </SelectItem>
-                    ))}
-                    {urlMappings.map((v) => (
-                      <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
-                        {v.firstNameKey} (link)
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Video viewed</Label>
-              <Select disabled={bulkSaving} value={bulkViewed} onValueChange={setBulkViewed}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_CHANGE}>No change</SelectItem>
-                    <SelectItem value="viewed">Mark viewed</SelectItem>
-                    <SelectItem value="unviewed">Require re-watch</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
           </fieldset>
           <DialogFooter>
             <Button variant="outline" onClick={() => setBulkEditOpen(false)} disabled={bulkSaving}>
               Cancel
             </Button>
             <Button disabled={!bulkHasChange || bulkSaving} onClick={() => void onBulkEdit()}>
-              {bulkSaving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+              {bulkSaving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Pencil className="size-4" />
+              )}
               {bulkSaving ? 'Applying changes…' : 'Apply'}
             </Button>
           </DialogFooter>
@@ -969,7 +1049,11 @@ export function StudentsPage() {
         onOpenChange={(open) => {
           if (!open) setResetTarget(null);
         }}
-        title={resetTarget ? `Reset password for ${resetTarget.fullName ?? resetTarget.email}` : 'Reset password'}
+        title={
+          resetTarget
+            ? `Reset password for ${resetTarget.fullName ?? resetTarget.email}`
+            : 'Reset password'
+        }
         description="They will be signed out of existing sessions."
         saving={resetting}
         onSubmit={async (payload) => {
@@ -1001,8 +1085,9 @@ export function StudentsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Import college emails</AlertDialogTitle>
             <AlertDialogDescription>
-              Match rows on login email from {pendingImportFile?.name ?? 'the spreadsheet'}. Overwrite
-              updates college email even when it is already filled. Pass only fills empty college emails.
+              Match rows on login email from {pendingImportFile?.name ?? 'the spreadsheet'}.
+              Overwrite updates college email even when it is already filled. Pass only fills empty
+              college emails.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-wrap">
@@ -1040,7 +1125,10 @@ export function StudentsPage() {
                 <DialogTitle>College email import</DialogTitle>
                 <DialogDescription>
                   Updated {importResult.updated}, skipped {importResult.skipped}
-                  {importResult.errors.length ? `, ${importResult.errors.length} issue${importResult.errors.length === 1 ? '' : 's'}` : ''}.
+                  {importResult.errors.length
+                    ? `, ${importResult.errors.length} issue${importResult.errors.length === 1 ? '' : 's'}`
+                    : ''}
+                  .
                 </DialogDescription>
               </DialogHeader>
               {importResult.errors.length > 0 ? (

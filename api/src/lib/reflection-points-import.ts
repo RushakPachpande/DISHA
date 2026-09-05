@@ -26,7 +26,10 @@ export type PointsImportErrorRow = {
 };
 
 function headerKey(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 function cellText(value: ExcelJS.CellValue): string {
@@ -66,7 +69,9 @@ function detectDuplicateEmails(rows: { row: number; email: string }[]): PointsIm
   return errors;
 }
 
-export async function parseReflectionPointsFile(file: Express.Multer.File): Promise<ParsedPointsRow[]> {
+export async function parseReflectionPointsFile(
+  file: Express.Multer.File,
+): Promise<ParsedPointsRow[]> {
   const workbook = new ExcelJS.Workbook();
   const name = file.originalname.toLowerCase();
   const buffer = Buffer.from(file.buffer);
@@ -117,7 +122,11 @@ export async function parseReflectionPointsFile(file: Express.Multer.File): Prom
 export async function validateReflectionPointsRows(
   reflectionId: string,
   parsed: ParsedPointsRow[],
-): Promise<{ valid: PointsImportValidRow[]; errors: PointsImportErrorRow[]; reflection: { id: string; title: string; maxPoints: number } }> {
+): Promise<{
+  valid: PointsImportValidRow[];
+  errors: PointsImportErrorRow[];
+  reflection: { id: string; title: string; maxPoints: number };
+}> {
   const reflection = await prisma.reflection.findUnique({
     where: { id: reflectionId },
     select: { id: true, title: true, maxPoints: true },
@@ -219,7 +228,10 @@ export async function commitReflectionPointsRows(
   return updated;
 }
 
-export async function writeReflectionPointsSample(reflection: { title: string; maxPoints: number }) {
+export async function writeReflectionPointsSample(reflection: {
+  title: string;
+  maxPoints: number;
+}) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Points');
   sheet.columns = [

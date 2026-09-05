@@ -31,7 +31,7 @@ export async function resolveStudentProgramAssignment(
 ): Promise<StudentProgramAssignmentPatch> {
   const patch: StudentProgramAssignmentPatch = {};
 
-  let nextCollegeId = body.collegeId !== undefined ? body.collegeId : student.collegeId;
+  const nextCollegeId = body.collegeId !== undefined ? body.collegeId : student.collegeId;
   let nextCourseId = body.courseId !== undefined ? body.courseId : student.courseId;
 
   if (body.courseId !== undefined) {
@@ -45,7 +45,6 @@ export async function resolveStudentProgramAssignment(
       }
       patch.courseId = course.id;
       patch.collegeId = course.collegeId;
-      nextCollegeId = course.collegeId;
       nextCourseId = course.id;
     } else {
       patch.courseId = null;
@@ -60,7 +59,6 @@ export async function resolveStudentProgramAssignment(
       });
       if (!college) throw new AppError(400, 'Select a valid college');
       patch.collegeId = body.collegeId;
-      nextCollegeId = body.collegeId;
       if (nextCourseId) {
         const course = await prisma.course.findUnique({ where: { id: nextCourseId } });
         if (!course || course.collegeId !== body.collegeId) {
@@ -71,7 +69,6 @@ export async function resolveStudentProgramAssignment(
     } else {
       patch.collegeId = null;
       patch.courseId = null;
-      nextCollegeId = null;
       nextCourseId = null;
     }
   }
@@ -82,7 +79,9 @@ export async function resolveStudentProgramAssignment(
 
   if (programChanged) {
     if (body.specializationId === undefined && student.specializationId) {
-      const spec = await prisma.specialization.findUnique({ where: { id: student.specializationId } });
+      const spec = await prisma.specialization.findUnique({
+        where: { id: student.specializationId },
+      });
       if (!spec || spec.courseId !== nextCourseId) patch.specializationId = null;
     }
     if (body.groupId === undefined && student.groupId) {

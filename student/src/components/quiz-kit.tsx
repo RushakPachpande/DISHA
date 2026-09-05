@@ -3,15 +3,10 @@ import { Check, Timer, X } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 
-export type QuizReviewState = 'default' | 'correct-selected' | 'incorrect-selected' | 'correct-missed';
+export type QuizReviewState =
+  'default' | 'correct-selected' | 'incorrect-selected' | 'correct-missed';
 
-export function QuizTimer({
-  label,
-  remainingMs,
-}: {
-  label: string;
-  remainingMs: number | null;
-}) {
+export function QuizTimer({ label, remainingMs }: { label: string; remainingMs: number | null }) {
   const urgent = remainingMs != null && remainingMs <= 2 * 60_000;
   const warning = remainingMs != null && remainingMs <= 5 * 60_000 && !urgent;
   return (
@@ -30,7 +25,15 @@ export function QuizTimer({
   );
 }
 
-export function QuizProgress({ current, total, answered }: { current: number; total: number; answered: number }) {
+export function QuizProgress({
+  current,
+  total,
+  answered,
+}: {
+  current: number;
+  total: number;
+  answered: number;
+}) {
   const pct = total > 0 ? Math.round((current / total) * 100) : 0;
   return (
     <div className="flex flex-col gap-2">
@@ -92,12 +95,18 @@ export function QuizOption({
       <span
         className={cn(
           'flex size-6 shrink-0 items-center justify-center rounded-full border-2',
-          isReview ? iconClasses : selected ? 'border-brand-green bg-brand-green text-brand-green-foreground' : 'border-input',
+          isReview
+            ? iconClasses
+            : selected
+              ? 'border-brand-green bg-brand-green text-brand-green-foreground'
+              : 'border-input',
         )}
       >
         {isReview && reviewState === 'incorrect-selected' ? (
           <X className="size-3.5 stroke-[2.5]" />
-        ) : (isReview && reviewState === 'correct-selected') || (isReview && reviewState === 'correct-missed') || (!isReview && selected) ? (
+        ) : (isReview && reviewState === 'correct-selected') ||
+          (isReview && reviewState === 'correct-missed') ||
+          (!isReview && selected) ? (
           <Check className="size-3.5 stroke-[2.5]" />
         ) : null}
       </span>

@@ -1,8 +1,10 @@
 # Clone production Postgres into local Docker
 
+> **Manual operator procedure only.** Not wired to any npm script (`db:import-prod` never DROPs or restores legacy). Do **not** run the DROP/CREATE steps below against **VPS live legacy**. Use only on a disposable local `induction-postgres` clone if you personally choose to reload it from a dump file.
+
 Copy the live Induction database onto this machine so local/dev testing uses real production rows (students, quizzes, attendance, reflections). The dump stays **outside git**. Production is not modified except for a read-only `pg_dump`.
 
-This is **not** `npm run prisma:wipe:seed`. That wipe script deletes the clone. Do not run it after these steps.
+This is **not** the archived wipe seed (`api/prisma/archive/wipe-seed.ts`). That script deletes the clone. Do not run it after these steps.
 
 Uploaded files under `api/media/` are not in the SQL dump. Copy those separately if a feature needs the actual files.
 
@@ -155,7 +157,7 @@ Restart the local API if it is already running (`npm run dev` in `api/`). Log in
 ## Do not
 
 - Commit the `.sql` file, put it under the repo, or convert it to a TypeScript seed
-- Run `npm run prisma:wipe:seed` or `npm run db:reset` after the restore (they wipe the clone)
+- Run the archived wipe seed or `npx prisma migrate reset --force` after the restore (they wipe the clone)
 - Run `restore_pg.sh` / `DROP DATABASE` on the **VPS**
 - Choose “backup all databases” if another Postgres container might be in scope
 - Use `docker exec -t` when dumping (TTY adds `\r` and breaks restore)

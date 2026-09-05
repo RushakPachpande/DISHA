@@ -9,7 +9,13 @@ import {
   type ReactNode,
 } from 'react';
 import { toast } from 'sonner';
-import { api, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import {
+  api,
+  accessTokenIsFresh,
+  bindAccessToken,
+  setAuthFailureHandler,
+  tryBootstrapSession,
+} from './api';
 import { clearQueryCache } from './query-client';
 import {
   DEFAULT_STUDENT_FEATURES,
@@ -25,7 +31,10 @@ type AuthState = {
   onboarding: Onboarding | null;
   features: StudentFeatures;
   ready: boolean;
-  login: (email: string, password: string) => Promise<{ user: PortalUser; onboarding: Onboarding | null }>;
+  login: (
+    email: string,
+    password: string,
+  ) => Promise<{ user: PortalUser; onboarding: Onboarding | null }>;
   register: (payload: {
     firstName: string;
     lastName: string;
@@ -48,7 +57,11 @@ type AuthState = {
   }) => Promise<PortalUser>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
-  applyMe: (payload: { user: PortalUser; onboarding?: Onboarding | null; features?: StudentFeatures }) => void;
+  applyMe: (payload: {
+    user: PortalUser;
+    onboarding?: Onboarding | null;
+    features?: StudentFeatures;
+  }) => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -140,9 +153,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (tokenRef.current && !cancelled) {
         try {
-          const me = await api<{ user: PortalUser; onboarding?: Onboarding; features?: StudentFeatures }>(
-            '/api/auth/me',
-          );
+          const me = await api<{
+            user: PortalUser;
+            onboarding?: Onboarding;
+            features?: StudentFeatures;
+          }>('/api/auth/me');
           if (!cancelled && tokenRef.current) {
             persist(tokenRef.current, me.user);
             setOnboarding(me.onboarding ?? null);
@@ -272,8 +287,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshMe]);
 
   const value = useMemo(
-    () => ({ token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe, applyMe }),
-    [token, user, onboarding, features, ready, login, register, changePassword, logout, refreshMe, applyMe],
+    () => ({
+      token,
+      user,
+      onboarding,
+      features,
+      ready,
+      login,
+      register,
+      changePassword,
+      logout,
+      refreshMe,
+      applyMe,
+    }),
+    [
+      token,
+      user,
+      onboarding,
+      features,
+      ready,
+      login,
+      register,
+      changePassword,
+      logout,
+      refreshMe,
+      applyMe,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -5,7 +5,10 @@ import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
-import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  confirmAdminPasswordSchema,
+  verifyActingAdminPassword,
+} from '../../lib/verify-admin-password.js';
 import {
   assertCourseResource,
   contentWhere,
@@ -86,7 +89,10 @@ specializationsRouter.patch(
         where: { id: req.params.id, ...contentWhere(scope) },
       });
       await assertCourseResource(scope, existing);
-      const updated = await prisma.specialization.update({ where: { id: existing!.id }, data: req.body });
+      const updated = await prisma.specialization.update({
+        where: { id: existing!.id },
+        data: req.body,
+      });
       res.json({ specialization: updated });
     } catch (err) {
       next(err);

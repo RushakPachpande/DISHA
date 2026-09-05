@@ -70,7 +70,7 @@ function consequences(kind: DeleteUserKind) {
     return 'This removes all statements, student attempts, answers, and personality reports.';
   }
   if (kind === 'assessmentAttempt') {
-    return 'This removes the student\'s answers and personality report for this assessment. They can start again if the assessment window is still open.';
+    return "This removes the student's answers and personality report for this assessment. They can start again if the assessment window is still open.";
   }
   if (kind === 'attendance') {
     return 'This removes the session and all of its attendance records. Reports and Excel/CSV exports will no longer include them.';
@@ -136,9 +136,15 @@ export function DeleteUserDialog({
                 <span className="mt-3 block rounded-md border border-current/20 bg-card/60 p-3 text-xs leading-relaxed">
                   <span className="font-medium">Records that will be removed:</span>
                   <span className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-                    <span>{collegeImpact.courses} course{collegeImpact.courses === 1 ? '' : 's'}</span>
-                    <span>{collegeImpact.students} student{collegeImpact.students === 1 ? '' : 's'}</span>
-                    <span>{collegeImpact.groups} group{collegeImpact.groups === 1 ? '' : 's'}</span>
+                    <span>
+                      {collegeImpact.courses} course{collegeImpact.courses === 1 ? '' : 's'}
+                    </span>
+                    <span>
+                      {collegeImpact.students} student{collegeImpact.students === 1 ? '' : 's'}
+                    </span>
+                    <span>
+                      {collegeImpact.groups} group{collegeImpact.groups === 1 ? '' : 's'}
+                    </span>
                     <span>
                       {collegeImpact.specializations} specialization
                       {collegeImpact.specializations === 1 ? '' : 's'}
@@ -146,7 +152,10 @@ export function DeleteUserDialog({
                     <span>
                       {collegeImpact.quizzes} {collegeImpact.quizzes === 1 ? 'quiz' : 'quizzes'}
                     </span>
-                    <span>{collegeImpact.activities} activit{collegeImpact.activities === 1 ? 'y' : 'ies'}</span>
+                    <span>
+                      {collegeImpact.activities} activit
+                      {collegeImpact.activities === 1 ? 'y' : 'ies'}
+                    </span>
                     <span>
                       {collegeImpact.reflections} reflection
                       {collegeImpact.reflections === 1 ? '' : 's'}

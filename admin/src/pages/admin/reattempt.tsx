@@ -6,10 +6,16 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import {
   Empty,
   EmptyDescription,
@@ -19,9 +25,23 @@ import {
 } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
 import { downloadReportExport } from '@/lib/reports-export';
@@ -69,7 +89,10 @@ export function ReattemptPage() {
   const qc = useQueryClient();
   const students = useQuery({
     queryKey: ['students', ''],
-    queryFn: () => api<{ students: { id: string; fullName: string | null; email: string }[] }>('/api/students?pageSize=100'),
+    queryFn: () =>
+      api<{ students: { id: string; fullName: string | null; email: string }[] }>(
+        '/api/students?pageSize=100',
+      ),
   });
   const quizzes = useQuery({
     queryKey: ['quizzes'],
@@ -90,7 +113,9 @@ export function ReattemptPage() {
         method: 'POST',
         body: JSON.stringify({ studentId, quizId, note }),
       });
-      toast.success('Re-attempt granted. Previous attempt removed; score and leaderboards updated.');
+      toast.success(
+        'Re-attempt granted. Previous attempt removed; score and leaderboards updated.',
+      );
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['quizzes'] }),
         qc.invalidateQueries({ queryKey: ['reattempt-grants'] }),
@@ -119,7 +144,8 @@ export function ReattemptPage() {
         <CardHeader>
           <CardTitle>Student and quiz</CardTitle>
           <CardDescription>
-            Choose who can re-attempt which quiz. Their old attempt is deleted immediately; rankings update when they submit again.
+            Choose who can re-attempt which quiz. Their old attempt is deleted immediately; rankings
+            update when they submit again.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -161,13 +187,21 @@ export function ReattemptPage() {
               </Field>
               <Field className="md:col-span-2">
                 <FieldLabel>Note (optional)</FieldLabel>
-                <Input placeholder="Reason for granting a re-attempt" value={note} onChange={(e) => setNote(e.target.value)} />
+                <Input
+                  placeholder="Reason for granting a re-attempt"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
               </Field>
             </div>
           </FieldGroup>
         </CardContent>
         <CardFooter>
-          <Button className="w-full sm:w-auto" disabled={!studentId || !quizId} onClick={() => setConfirmOpen(true)}>
+          <Button
+            className="w-full sm:w-auto"
+            disabled={!studentId || !quizId}
+            onClick={() => setConfirmOpen(true)}
+          >
             Grant re-attempt
           </Button>
         </CardFooter>
@@ -189,92 +223,68 @@ export function ReattemptPage() {
                 <Inbox />
               </EmptyMedia>
               <EmptyTitle>No re-attempts granted</EmptyTitle>
-              <EmptyDescription>Grants will appear here after you grant a re-attempt above.</EmptyDescription>
+              <EmptyDescription>
+                Grants will appear here after you grant a re-attempt above.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Student</TableHead>
-                      <TableHead className="hidden lg:table-cell">Group</TableHead>
-                      <TableHead>Quiz</TableHead>
-                      <TableHead>Granted</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Utilized at</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {grants.map((grant) => (
-                      <TableRow key={grant.id}>
-                        <TableCell>
-                          <div className="flex flex-col gap-0.5">
-                            <span className="flex flex-wrap items-center gap-2 font-medium">
-                              {studentLabel(grant)}
-                              {grant.student.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                            </span>
-                            <span className="text-xs text-muted-foreground">{grant.student.email}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell text-muted-foreground">
-                          {grant.student.groupName ?? 'No group'}
-                        </TableCell>
-                        <TableCell>{grant.quiz.name}</TableCell>
-                        <TableCell>
-                          <GrantDateTime value={grant.grantedAt} />
-                        </TableCell>
-                        <TableCell className="max-w-56 truncate" title={reasonText(grant.note)}>
-                          {reasonText(grant.note)}
-                        </TableCell>
-                        <TableCell>
-                          <GrantStatusBadge consumedAt={grant.consumedAt} />
-                        </TableCell>
-                        <TableCell>
-                          <GrantDateTime value={grant.consumedAt} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={
-              <>
+          <div className="overflow-hidden rounded-lg border">
+            <Table stickyFirst minWidth="min-w-[40rem]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead align="start">Student</TableHead>
+                  <TableHead align="start" className="hidden lg:table-cell">
+                    Group
+                  </TableHead>
+                  <TableHead align="start">Quiz</TableHead>
+                  <TableHead align="start">Granted</TableHead>
+                  <TableHead align="start">Reason</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead align="start">Utilized at</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {grants.map((grant) => (
-                  <RecordCard key={grant.id}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-2 font-medium">
+                  <TableRow key={grant.id}>
+                    <TableCell align="start" wrap>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-2 font-medium">
                           {studentLabel(grant)}
                           {grant.student.isGhost ? <Badge variant="warning">Test</Badge> : null}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{grant.student.email}</p>
+                        </span>
+                        <span className="text-xs text-muted-foreground break-all">
+                          {grant.student.email}
+                        </span>
                       </div>
-                      <GrantStatusBadge consumedAt={grant.consumedAt} />
-                    </div>
-                    <p className="text-sm">{grant.quiz.name}</p>
-                    <p className="text-sm text-muted-foreground">{grant.student.groupName ?? 'No group'}</p>
-                    <p className="text-sm text-muted-foreground">
-                      Granted {formatDisplayDate(grant.grantedAt)} · {formatDisplayTime(grant.grantedAt)}
-                    </p>
-                    <p className="text-sm">
-                      <span className="text-muted-foreground">Reason · </span>
+                    </TableCell>
+                    <TableCell
+                      align="start"
+                      wrap
+                      className="hidden lg:table-cell text-muted-foreground"
+                    >
+                      {grant.student.groupName ?? 'No group'}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {grant.quiz.name}
+                    </TableCell>
+                    <TableCell align="start">
+                      <GrantDateTime value={grant.grantedAt} />
+                    </TableCell>
+                    <TableCell align="start" wrap title={reasonText(grant.note)}>
                       {reasonText(grant.note)}
-                    </p>
-                    {grant.consumedAt ? (
-                      <p className="text-sm text-muted-foreground">
-                        Utilized {formatDisplayDate(grant.consumedAt)} · {formatDisplayTime(grant.consumedAt)}
-                      </p>
-                    ) : null}
-                  </RecordCard>
+                    </TableCell>
+                    <TableCell>
+                      <GrantStatusBadge consumedAt={grant.consumedAt} />
+                    </TableCell>
+                    <TableCell align="start">
+                      <GrantDateTime value={grant.consumedAt} />
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </>
-            }
-          />
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
 

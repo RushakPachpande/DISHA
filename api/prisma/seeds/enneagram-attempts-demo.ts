@@ -44,8 +44,7 @@ function resolveAttemptTimes(assessment: {
 
   const now = Date.now();
   const daysAgo = randomInt(1, 7);
-  const startedAtMs =
-    now - daysAgo * 24 * 60 * 60 * 1000 - randomBetween(0, 4 * 60 * 60 * 1000);
+  const startedAtMs = now - daysAgo * 24 * 60 * 60 * 1000 - randomBetween(0, 4 * 60 * 60 * 1000);
   const submitOffsetMs = randomBetween(MIN_SUBMIT_MS, durationMs);
   return {
     startedAt: new Date(startedAtMs),
@@ -140,7 +139,9 @@ export async function seedEnneagramDemoAttempts() {
   }
 
   console.log('');
-  console.log(`Enneagram demo attempts: ${created} created, ${skipped} skipped (existing), ${students.length} total students`);
+  console.log(
+    `Enneagram demo attempts: ${created} created, ${skipped} skipped (existing), ${students.length} total students`,
+  );
 }
 
 if (isDirectRun(import.meta.url)) {

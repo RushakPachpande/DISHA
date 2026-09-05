@@ -1,6 +1,7 @@
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import {
+  courseIdsFrom,
   inclusiveDbBounds,
   inclusiveInstantBounds,
   previousWindow,
@@ -17,10 +18,23 @@ import {
   type DayMark,
   type HistoryMark,
 } from './attendance-report-math.js';
-import { loadProgramWindow } from './settings.js';
-import { type ProgramScope, groupWhere } from './program-scope.js';
+import { loadProgramWindow, loadUnionProgramWindow } from './settings.js';
+import {
+  type ProgramFilter,
+  type ProgramScope,
+  groupWhere,
+  groupWhereFilter,
+} from './program-scope.js';
 import { realStudentWhere } from './real-student.js';
 import { type AttendanceFilter } from './student-report.js';
+
+function isProgramFilter(scope: ProgramScope | ProgramFilter): scope is ProgramFilter {
+  return Array.isArray((scope as ProgramFilter).courseIds);
+}
+
+function groupsScope(scope: ProgramScope | ProgramFilter) {
+  return isProgramFilter(scope) ? groupWhereFilter(scope) : groupWhere(scope);
+}
 
 export type { DayMark };
 
@@ -107,7 +121,7 @@ function last4Ymds() {
   return [today, shiftYmd(today, -1), shiftYmd(today, -2), shiftYmd(today, -3)];
 }
 
-async function loadSessionsByDay(ymds: string[], courseId?: string) {
+async function loadSessionsByDay(ymds: string[], courseId?: string | { in: string[] }) {
   const unique = [...new Set(ymds)].sort();
   const map = new Map<string, string[]>();
   for (const ymd of unique) map.set(ymd, []);
@@ -125,7 +139,12 @@ async function loadSessionsByDay(ymds: string[], courseId?: string) {
   return map;
 }
 
-async function loadOverallDayMarks(from: string, to: string, studentIds: string[], courseId?: string) {
+async function loadOverallDayMarks(
+  from: string,
+  to: string,
+  studentIds: string[],
+  courseId?: string | { in: string[] },
+) {
   const { start, end } = inclusiveDbBounds(from, to);
   const sessions = await prisma.attendanceSession.findMany({
     where: { date: { gte: start, lt: end }, ...(courseId ? { courseId } : {}) },
@@ -200,7 +219,8 @@ function dayMark(
 
 function rankGroups(rows: Omit<AttendanceReportGroup, 'rank'>[]): AttendanceReportGroup[] {
   const sorted = [...rows].sort((a, b) => {
-    if (a.attendancePct == null && b.attendancePct == null) return a.groupName.localeCompare(b.groupName);
+    if (a.attendancePct == null && b.attendancePct == null)
+      return a.groupName.localeCompare(b.groupName);
     if (a.attendancePct == null) return 1;
     if (b.attendancePct == null) return -1;
     if (b.attendancePct !== a.attendancePct) return b.attendancePct - a.attendancePct;
@@ -223,11 +243,14 @@ export function filterAttendanceReportRows(
   });
 }
 
-function studentExportRow(row: AttendanceReportStudent, last4Days: { ymd: string; label: string }[]) {
+function studentExportRow(
+  row: AttendanceReportStudent,
+  last4Days: { ymd: string; label: string }[],
+) {
   const last4: Record<string, string> = {};
   last4Days.forEach((day, index) => {
     const mark = row.last4[index];
-    last4[`last4 ${day.label}`] = mark === 'NR' ? 'Not registered' : mark ?? '';
+    last4[`last4 ${day.label}`] = mark === 'NR' ? 'Not registered' : (mark ?? '');
   });
   return {
     name: row.name,
@@ -247,7 +270,9 @@ export function attendanceReportExportSheets(
   filtered: AttendanceReportStudent[],
 ): { name: string; rows: Record<string, unknown>[] }[] {
   const rangeLabel =
-    payload.from === payload.to ? payload.displayFrom : `${payload.displayFrom} – ${payload.displayTo}`;
+    payload.from === payload.to
+      ? payload.displayFrom
+      : `${payload.displayFrom} – ${payload.displayTo}`;
   const { kpis } = payload;
   return [
     {
@@ -255,8 +280,16 @@ export function attendanceReportExportSheets(
       rows: [
         { metric: 'Range', value: rangeLabel, extra: '' },
         { metric: 'Group', value: payload.groupId ?? 'All groups', extra: '' },
-        { metric: 'As of', value: payload.displayTo, extra: payload.dayNumber ? `Day ${payload.dayNumber}` : '' },
-        { metric: 'Total students', value: kpis.totalStudents, extra: `Registered as of ${payload.displayTo}` },
+        {
+          metric: 'As of',
+          value: payload.displayTo,
+          extra: payload.dayNumber ? `Day ${payload.dayNumber}` : '',
+        },
+        {
+          metric: 'Total students',
+          value: kpis.totalStudents,
+          extra: `Registered as of ${payload.displayTo}`,
+        },
         { metric: 'New registrations', value: kpis.newRegistrations, extra: payload.displayTo },
         { metric: 'Present today', value: kpis.present.value ?? '', extra: '' },
         { metric: 'Absent today', value: kpis.absent.value ?? '', extra: '' },
@@ -300,7 +333,7 @@ export function attendanceReportTableRows(
 
 export async function loadAttendanceReport(
   query: AttendanceReportQuery,
-  scope: ProgramScope,
+  scope: ProgramScope | ProgramFilter,
 ): Promise<AttendanceReportPayload> {
   const { from, to, groupId } = query;
   const registered = registeredScope(scope, groupId);
@@ -309,6 +342,8 @@ export async function loadAttendanceReport(
   const prev = previousWindow(from, to);
   const last4 = last4Ymds();
   const today = istYmd();
+  const ids = courseIdsFrom(scope);
+  const courseFilter = ids.length === 1 ? ids[0]! : { in: ids };
 
   const [students, groups, firstSession, newRegistrations, programWindow] = await Promise.all([
     prisma.student.findMany({
@@ -317,30 +352,30 @@ export async function loadAttendanceReport(
       orderBy: { fullName: 'asc' },
     }),
     prisma.group.findMany({
-      where: { ...groupWhere(scope), active: true, ...(groupId ? { id: groupId } : {}) },
+      where: { ...groupsScope(scope), active: true, ...(groupId ? { id: groupId } : {}) },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
     prisma.attendanceSession.findFirst({
-      where: { courseId: scope.courseId },
+      where: { courseId: courseFilter },
       orderBy: { date: 'asc' },
       select: { date: true },
     }),
     prisma.student.count({
       where: { ...registered, createdAt: { gte: toDay.start, lt: toDay.end } },
     }),
-    loadProgramWindow(scope.courseId),
+    loadUnionProgramWindow(ids),
   ]);
 
   const studentIds = students.map((s) => s.id);
   const firstSessionYmd = firstSession ? istYmd(firstSession.date) : null;
   const dayNumber = firstSessionYmd ? daysInclusive(firstSessionYmd, to) : null;
   const overallRange = overallAttendanceRange(programWindow, firstSessionYmd, today);
-  const sessionsByDay = await loadSessionsByDay([to, prev.to, ...last4], scope.courseId);
+  const sessionsByDay = await loadSessionsByDay([to, prev.to, ...last4], courseFilter);
   const sessionIds = [...sessionsByDay.values()].flat();
   const [records, overallDays] = await Promise.all([
     recordsForSessions(sessionIds, studentIds),
-    loadOverallDayMarks(overallRange.from, overallRange.to, studentIds, scope.courseId),
+    loadOverallDayMarks(overallRange.from, overallRange.to, studentIds, courseFilter),
   ]);
 
   const toDaySets = daySets(sessionsByDay.get(to) ?? [], records);
@@ -352,13 +387,19 @@ export async function loadAttendanceReport(
 
   const totalStudents = students.length;
   const presentCount = toDaySets.hasSessions ? toDaySets.presentIds.size : null;
-  const absentCount = toDaySets.hasSessions ? Math.max(0, totalStudents - toDaySets.presentIds.size) : null;
+  const absentCount = toDaySets.hasSessions
+    ? Math.max(0, totalStudents - toDaySets.presentIds.size)
+    : null;
   const yetToMark = toDaySets.hasSessions
     ? students.filter((s) => !toDaySets.markedIds.has(s.id)).length
     : null;
   const prevPresent = prevDaySets.hasSessions ? prevDaySets.presentIds.size : null;
-  const prevRoster = students.filter((s) => s.createdAt < inclusiveInstantBounds(prev.from, prev.to).end).length;
-  const prevAbsent = prevDaySets.hasSessions ? Math.max(0, prevRoster - prevDaySets.presentIds.size) : null;
+  const prevRoster = students.filter(
+    (s) => s.createdAt < inclusiveInstantBounds(prev.from, prev.to).end,
+  ).length;
+  const prevAbsent = prevDaySets.hasSessions
+    ? Math.max(0, prevRoster - prevDaySets.presentIds.size)
+    : null;
   const nowPct = presentCount == null ? null : dayPct(presentCount, totalStudents);
   const prevPct = prevDaySets.hasSessions ? dayPct(prevPresent ?? 0, prevRoster) : null;
 
@@ -381,14 +422,18 @@ export async function loadAttendanceReport(
       daysPresent: overall.daysPresent,
       daysAbsent: overall.daysAbsent,
       attendancePct: overall.attendancePct,
-      last4: last4.map((ymd) => dayMark(ymd, s.id, sessionsByDay, presentByDay, istYmd(s.createdAt))),
+      last4: last4.map((ymd) =>
+        dayMark(ymd, s.id, sessionsByDay, presentByDay, istYmd(s.createdAt)),
+      ),
     };
   });
 
   const groupRows = rankGroups(
     groups.map((group) => {
       const members = rows.filter((row) => row.groupId === group.id);
-      const present = toDaySets.hasSessions ? members.filter((row) => row.statusToday === 'present').length : null;
+      const present = toDaySets.hasSessions
+        ? members.filter((row) => row.statusToday === 'present').length
+        : null;
       const roster = members.length;
       return {
         groupId: group.id,
@@ -457,7 +502,9 @@ export interface AttendanceStudentHistory {
   days: AttendanceStudentHistoryDay[];
 }
 
-export async function loadAttendanceStudentHistory(studentId: string): Promise<AttendanceStudentHistory> {
+export async function loadAttendanceStudentHistory(
+  studentId: string,
+): Promise<AttendanceStudentHistory> {
   const student = await prisma.student.findFirst({
     where: { id: studentId, ...realStudentWhere },
     include: { group: { select: { name: true } } },

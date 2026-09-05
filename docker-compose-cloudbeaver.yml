@@ -1,3 +1,7 @@
+# LEGACY CloudBeaver for induction-postgres (hosting branch).
+# Not used by npm scripts on this multi-college branch — use docker-compose-disha-cloudbeaver.yml
+# via `npm run db:stack:up` / `npm run db:cloudbeaver:up` (port 8979).
+#
 # CloudBeaver UI for induction-postgres (multi-file Compose).
 #
 # Apply (Postgres + CloudBeaver):

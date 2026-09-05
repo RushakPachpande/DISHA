@@ -12,20 +12,31 @@ import {
   readRefreshCookie,
   revokeAdminSessions,
   revokeFamily,
+  revokePriorSessionsForLogin,
   revokeSessionById,
   revokeStudentSessions,
   rotateRefreshToken,
   setRefreshCookie,
+  shouldKickPriorSessionsOnLogin,
   type RefreshAudience,
 } from '../../lib/auth-sessions.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
-import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
-import { getSettings, studentLeaderboardFeatures, assertNonAdminLoginsAllowed } from '../../lib/settings.js';
-import { resolveProgramScopePair, resolveStudentProgramScope } from '../../lib/program-scope.js';
+import {
+  chairmanAssignment,
+  ensureStudentChairmanAssignment,
+  resolveChairmanVideo,
+} from '../../lib/chairman.js';
+import {
+  getSettings,
+  studentLeaderboardFeatures,
+  assertNonAdminLoginsAllowed,
+} from '../../lib/settings.js';
+import { resolveProgramScopePair } from '../../lib/program-scope.js';
 import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
+import { emitSessionKick } from '../../socket/emitter.js';
 
 const registerSchema = z
   .object({
@@ -75,10 +86,7 @@ const refreshSchema = z.object({
 
 export const authRouter = Router();
 
-function issueStudentToken(
-  student: { id: string; sessionVersion: number },
-  sessionId: string,
-) {
+function issueStudentToken(student: { id: string; sessionVersion: number }, sessionId: string) {
   return signToken({
     sub: student.id,
     role: 'student',
@@ -88,10 +96,7 @@ function issueStudentToken(
   });
 }
 
-function issueMentorToken(
-  mentor: { id: string; sessionVersion: number },
-  sessionId: string,
-) {
+function issueMentorToken(mentor: { id: string; sessionVersion: number }, sessionId: string) {
   return signToken({
     sub: mentor.id,
     role: 'mentor',
@@ -120,9 +125,11 @@ function portalUserFromAdmin(admin: {
   name: string;
   role: AdminRole;
   groupId: string | null;
+  courseId?: string | null;
   isActive: boolean;
   mustChangePassword: boolean;
   group?: { name: string; code?: string } | null;
+  course?: { name: string; collegeId: string; college?: { name: string } | null } | null;
 }) {
   return publicPortalUser({
     id: admin.id,
@@ -132,6 +139,10 @@ function portalUserFromAdmin(admin: {
     groupId: admin.groupId,
     groupName: admin.group?.name ?? null,
     groupCode: admin.group?.code ?? null,
+    courseId: admin.courseId ?? null,
+    collegeId: admin.course?.collegeId ?? null,
+    courseName: admin.course?.name ?? null,
+    collegeName: admin.course?.college?.name ?? null,
     isActive: admin.isActive,
     mustChangePassword: admin.mustChangePassword,
   });
@@ -171,10 +182,15 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     if (!college) throw new AppError(400, 'Select a valid college');
 
     const existingEmail = await prisma.student.findUnique({ where: { email } });
-    if (existingEmail) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    if (existingEmail)
+      throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
     const existingPhone = await prisma.student.findUnique({ where: { phone } });
     if (existingPhone) {
-      throw new AppError(409, 'An account with this phone number already exists', 'DUPLICATE_PHONE');
+      throw new AppError(
+        409,
+        'An account with this phone number already exists',
+        'DUPLICATE_PHONE',
+      );
     }
 
     const firstName = body.firstName.trim();
@@ -206,7 +222,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
 
     const updated = await prisma.student.update({
       where: { id: student.id },
-      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      data: { lastLoginAt: new Date() },
       include: studentPublicInclude,
     });
     const { session, rawRefresh } = await createAuthSession({
@@ -244,9 +260,14 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       if (!student.courseId) throw new AppError(400, 'Student program is not configured');
       await assertNonAdminLoginsAllowed(student.courseId);
 
+      const kick = await shouldKickPriorSessionsOnLogin('student', student.courseId);
+      if (kick) await revokePriorSessionsForLogin({ studentId: student.id });
       const updated = await prisma.student.update({
         where: { id: student.id },
-        data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+        data: {
+          lastLoginAt: new Date(),
+          ...(kick ? { sessionVersion: { increment: 1 } } : {}),
+        },
         include: studentPublicInclude,
       });
       const { session, rawRefresh } = await createAuthSession({
@@ -278,9 +299,14 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
     if (!mentor.group?.courseId) throw new AppError(400, 'Mentor group program is not configured');
     await assertNonAdminLoginsAllowed(mentor.group.courseId);
 
+    const kick = await shouldKickPriorSessionsOnLogin('mentor', mentor.group.courseId);
+    if (kick) await revokePriorSessionsForLogin({ adminUserId: mentor.id });
     const updatedMentor = await prisma.adminUser.update({
       where: { id: mentor.id },
-      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      data: {
+        lastLoginAt: new Date(),
+        ...(kick ? { sessionVersion: { increment: 1 } } : {}),
+      },
       include: { group: { select: { name: true, code: true, courseId: true } } },
     });
     const mentorSession = await createAuthSession({
@@ -319,10 +345,22 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     const ok = await bcrypt.compare(password, admin.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
 
+    // Course admins follow program multi-device policy; global roles (super_admin/chairman) stay multi-device.
+    const kick =
+      admin.role === 'admin'
+        ? await shouldKickPriorSessionsOnLogin('admin', admin.courseId)
+        : false;
+    if (kick) await revokePriorSessionsForLogin({ adminUserId: admin.id });
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
-      data: { lastLoginAt: new Date() },
-      include: { group: { select: { name: true, code: true } } },
+      data: {
+        lastLoginAt: new Date(),
+        ...(kick ? { sessionVersion: { increment: 1 } } : {}),
+      },
+      include: {
+        group: { select: { name: true, code: true } },
+        course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
+      },
     });
     const { session, rawRefresh } = await createAuthSession({
       adminUserId: updated.id,
@@ -430,7 +468,10 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
     if (audience === 'admin' && rotated.session.adminUserId) {
       const admin = await prisma.adminUser.findUnique({
         where: { id: rotated.session.adminUserId },
-        include: { group: { select: { name: true, code: true } } },
+        include: {
+          group: { select: { name: true, code: true } },
+          course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
+        },
       });
       if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
         clearRefreshCookie(res, audience);
@@ -467,6 +508,7 @@ authRouter.post('/logout', requireAuth, async (req: AuthedRequest, res, next) =>
         where: { id: req.auth.sid, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      emitSessionKick(req.auth.sub, { reason: 'logout', sessionId: req.auth.sid });
     }
     clearRefreshCookie(res, audience);
     res.json({ ok: true });
@@ -507,6 +549,7 @@ authRouter.post(
           include: studentPublicInclude,
         });
         await revokeStudentSessions(student.id);
+        emitSessionKick(student.id, { reason: 'password_changed' });
         const { session, rawRefresh } = await createAuthSession({
           studentId: updated.id,
           ipAddress: req.ip,
@@ -542,9 +585,13 @@ authRouter.post(
           mustChangePassword: false,
           sessionVersion: { increment: 1 },
         },
-        include: { group: { select: { name: true, code: true } } },
+        include: {
+          group: { select: { name: true, code: true } },
+          course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
+        },
       });
       await revokeAdminSessions(admin.id);
+      emitSessionKick(admin.id, { reason: 'password_changed' });
       const audience: RefreshAudience = role === 'mentor' ? 'student' : 'admin';
       const created = await createAuthSession({
         adminUserId: updated.id,
@@ -569,7 +616,10 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
       const actor = await loadPortalActor(req);
       if (req.auth?.role === 'mentor') {
         const group = actor.groupId
-          ? await prisma.group.findUnique({ where: { id: actor.groupId }, select: { courseId: true } })
+          ? await prisma.group.findUnique({
+              where: { id: actor.groupId },
+              select: { courseId: true },
+            })
           : null;
         const courseId = group?.courseId;
         return res.json({

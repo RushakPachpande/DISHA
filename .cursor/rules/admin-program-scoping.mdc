@@ -1,0 +1,43 @@
+---
+description: Super Admin uses selected program filter; Admin is locked to assigned course/program scope
+alwaysApply: true
+---
+
+# Admin Program Scoping (Super Admin vs Admin)
+
+Whenever adding or changing admin features (API routes, queries, UI lists, creates, reports, exports), apply program scoping correctly by role.
+
+## Roles
+
+| Role | Scope source | Behavior |
+|------|----------------|----------|
+| **Super Admin** (`super_admin`) | Selected **program filter** (UI) / explicit `collegeId`+`courseId` or `collegeIds`+`courseIds` | All reads and writes are limited to the current selection. Never assume “all colleges/courses”. |
+| **Admin** (`admin`) | **Assigned** college + course on the account (`AdminUser.courseId`) | Locked to that program. Ignore or reject client attempts to widen scope. |
+
+Chairman and other portal roles follow their existing helpers; do not weaken Admin/Super Admin rules above.
+
+## Server (required)
+
+- Enforce scope in `api/` — never trust the admin UI alone.
+- Prefer existing helpers in `api/src/lib/program-scope.ts` and related middleware (`requireProgramScope`, `requireProgramFilter`, `resolveAdminProgramScope`, `resolveAdminProgramFilter`).
+- Course-scoped Admin: use the locked assignment; reject mismatched `collegeId` / `courseId` query or body values.
+- Super Admin mutations: require an explicit program target; list/stats routes use the selected filter.
+- Filter every list, aggregate, export, and mutation by the resolved scope.
+
+## Admin UI
+
+- Super Admin: drive data from the program filter (`ProgramFilterProvider` / `useProgramFilter`) and pass it on API calls.
+- Admin: treat assigned program as fixed (no cross-program picker); omit or disable target fields that Super Admin uses to choose college/course.
+- Shared write forms: use patterns like `ProgramTargetFields` for Super Admin; imply scope for locked Admin.
+
+```text
+❌ BAD — new report lists all students for Super Admin; Admin can pass another courseId
+✅ GOOD — Super Admin: filter from selection; Admin: only assigned college+course, server-enforced
+```
+
+## Checklist for new/changed features
+
+1. Which actor roles can access this?
+2. Is every query/mutation scoped (filter vs locked assignment)?
+3. Does the API reject out-of-scope ids?
+4. Does the UI match (filter bar vs locked assignment)?

@@ -75,7 +75,7 @@ export function BrandMark({
 
 export function BrandLoading() {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-3 p-4">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background p-4">
       <BrandMark />
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Spinner /> Loading…

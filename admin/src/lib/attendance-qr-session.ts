@@ -9,6 +9,9 @@ export interface StoredAttendanceQr {
   qrDataUrl: string;
   deepLink: string | null;
   qrGeneration: number;
+  /** Program scope frozen when the QR was issued — projector popups need these for status polls. */
+  collegeId?: string;
+  courseId?: string;
 }
 
 export interface AttendanceSessionInfo {
@@ -16,6 +19,7 @@ export interface AttendanceSessionInfo {
   name: string;
   date: string;
   active: boolean;
+  markMode?: 'qr' | 'check_in';
   presentCount: number;
   registeredCount: number;
   absentCount: number;
@@ -77,15 +81,33 @@ function parseStored(raw: string | null): StoredAttendanceQr | null {
       qrDataUrl: parsed.qrDataUrl,
       deepLink: parsed.deepLink ?? null,
       qrGeneration: typeof parsed.qrGeneration === 'number' ? parsed.qrGeneration : 0,
+      collegeId: typeof parsed.collegeId === 'string' ? parsed.collegeId : undefined,
+      courseId: typeof parsed.courseId === 'string' ? parsed.courseId : undefined,
     };
   } catch {
     return null;
   }
 }
 
+/** localStorage is shared across projector popups and tabs; prefer it over per-tab sessionStorage. */
 function readFromStorage(): StoredAttendanceQr | null {
   if (typeof window === 'undefined') return null;
-  return parseStored(sessionStorage.getItem(STORAGE_KEY)) ?? parseStored(localStorage.getItem(STORAGE_KEY));
+  return (
+    parseStored(localStorage.getItem(STORAGE_KEY)) ??
+    parseStored(sessionStorage.getItem(STORAGE_KEY))
+  );
+}
+
+function writeThrough(next: StoredAttendanceQr | null) {
+  if (typeof window === 'undefined') return;
+  if (!next) {
+    sessionStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    return;
+  }
+  const raw = JSON.stringify(next);
+  sessionStorage.setItem(STORAGE_KEY, raw);
+  localStorage.setItem(STORAGE_KEY, raw);
 }
 
 function bindStorageListener() {
@@ -93,7 +115,11 @@ function bindStorageListener() {
   storageBound = true;
   window.addEventListener('storage', (event) => {
     if (event.key !== STORAGE_KEY && event.key !== null) return;
-    cached = event.key === null ? readFromStorage() : parseStored(event.newValue);
+    const next = event.key === null ? readFromStorage() : parseStored(event.newValue);
+    cached = next;
+    // Keep this tab's sessionStorage aligned with shared localStorage.
+    if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(STORAGE_KEY);
     emit();
   });
 }
@@ -104,19 +130,32 @@ export function getStoredAttendanceQr(): StoredAttendanceQr | null {
   return cached ?? null;
 }
 
+/** Status URL with college/course from the stored QR when the live scope snapshot is missing. */
+export function attendanceStatusPath(sessionId: string, roster = false) {
+  const params = new URLSearchParams();
+  if (roster) params.set('roster', '1');
+  const stored = getStoredAttendanceQr();
+  if (stored?.sessionId === sessionId && stored.collegeId && stored.courseId) {
+    params.set('collegeId', stored.collegeId);
+    params.set('courseId', stored.courseId);
+  }
+  const qs = params.toString();
+  return qs
+    ? `/api/attendance/admin/${sessionId}/status?${qs}`
+    : `/api/attendance/admin/${sessionId}/status`;
+}
+
 export function setStoredAttendanceQr(next: StoredAttendanceQr) {
   bindStorageListener();
   cached = next;
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  writeThrough(next);
   emit();
 }
 
 export function clearStoredAttendanceQr() {
   bindStorageListener();
   cached = null;
-  sessionStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem(STORAGE_KEY);
+  writeThrough(null);
   emit();
 }
 

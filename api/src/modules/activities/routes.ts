@@ -23,7 +23,10 @@ import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { normalizeEmail } from '../../lib/normalize.js';
 import { istDisplayDate, calendarYmd, istDateOnly } from '../../lib/ist-date.js';
 import { writeAudit } from '../../lib/audit.js';
-import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  confirmAdminPasswordSchema,
+  verifyActingAdminPassword,
+} from '../../lib/verify-admin-password.js';
 import { realActiveStudentWhere } from '../../lib/real-student.js';
 import {
   activityHasGroup,
@@ -34,10 +37,8 @@ import {
 } from '../../lib/activity-caps.js';
 import {
   contentWhere,
-  groupWhere,
   requireProgramScope,
   scopeQuery,
-  studentWhere,
   type ProgramScope,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
@@ -209,184 +210,232 @@ function serializeActivity(activity: {
   };
 }
 
-activitiesRouter.get('/', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const q = String(req.query.q ?? '').trim();
-    const type = String(req.query.type ?? '').trim();
-    const status = String(req.query.status ?? '').trim();
-    const where: Prisma.ActivityWhereInput = { ...contentWhere(scope) };
-    if (q) {
-      where.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-      ];
-    }
-    if (type === 'individual' || type === 'group' || type === 'both') where.type = type;
-    if (status === 'draft' || status === 'active' || status === 'completed') where.status = status;
-
-    const activities = await prisma.activity.findMany({
-      where,
-      include: { _count: { select: { individualScores: true, groupScores: true } }, applicableGroups: true },
-      orderBy: [{ activityDate: 'desc' }, { createdAt: 'desc' }],
-    });
-    res.json({ activities: activities.map(serializeActivity) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-activitiesRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(createSchema), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const body = req.body as z.infer<typeof createSchema>;
-    let caps;
+activitiesRouter.get(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
     try {
-      caps = resolveActivityCaps({
-        type: body.type,
-        maxMarks: body.maxMarks,
-        maxIndividualMarks: body.maxIndividualMarks,
-        maxGroupMarks: body.maxGroupMarks,
+      const scope = scopeQuery(req);
+      const q = String(req.query.q ?? '').trim();
+      const type = String(req.query.type ?? '').trim();
+      const status = String(req.query.status ?? '').trim();
+      const where: Prisma.ActivityWhereInput = { ...contentWhere(scope) };
+      if (q) {
+        where.OR = [
+          { name: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+        ];
+      }
+      if (type === 'individual' || type === 'group' || type === 'both') where.type = type;
+      if (status === 'draft' || status === 'active' || status === 'completed')
+        where.status = status;
+
+      const activities = await prisma.activity.findMany({
+        where,
+        include: {
+          _count: { select: { individualScores: true, groupScores: true } },
+          applicableGroups: true,
+        },
+        orderBy: [{ activityDate: 'desc' }, { createdAt: 'desc' }],
       });
+      res.json({ activities: activities.map(serializeActivity) });
     } catch (err) {
-      throw new AppError(400, err instanceof Error ? err.message : 'Invalid marks');
+      next(err);
     }
-    const created = await prisma.activity.create({
-      data: {
-        courseId: scope.courseId,
-        name: body.name,
-        description: body.description || null,
-        type: body.type,
-        maxMarks: caps.maxMarks,
-        maxIndividualMarks: caps.maxIndividualMarks,
-        maxGroupMarks: caps.maxGroupMarks,
-        activityDate: istDateOnly(calendarYmd(body.activityDate)),
-        status: body.status ?? 'draft',
-        countsForLeaderboard: body.countsForLeaderboard ?? true,
-        visibleToStudents: body.visibleToStudents ?? true,
-        ...(body.groupIds?.length
-          ? { applicableGroups: { create: body.groupIds.map((groupId) => ({ groupId })) } }
-          : {}),
-      },
-      include: { _count: { select: { individualScores: true, groupScores: true } }, applicableGroups: true },
-    });
-    res.status(201).json({ activity: serializeActivity(created) });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
-activitiesRouter.get('/:id', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const activity = await loadActivity(req.params.id, scopeQuery(req));
-    let eligibleCount = 0;
-    if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
-      const [students, groups] = await Promise.all([
-        prisma.student.count({ where: realActiveStudentWhere }),
-        prisma.group.count({ where: { active: true } }),
-      ]);
-      eligibleCount = students + groups;
-    } else if (activityHasIndividual(activity.type)) {
-      eligibleCount = await prisma.student.count({ where: realActiveStudentWhere });
-    } else {
-      eligibleCount = await prisma.group.count({ where: { active: true } });
-    }
-    res.json({
-      activity: serializeActivity(activity),
-      eligibleCount,
-      scoredCount: scoreCount(activity),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-activitiesRouter.put('/:id', requireAuth, requireAdmin, requireProgramScope(), validateBody(updateSchema), async (req: ScopedRequest, res, next) => {
-  try {
-    const existing = await loadActivity(req.params.id, scopeQuery(req));
-    const body = req.body as z.infer<typeof updateSchema>;
-    const hasScores = scoreCount(existing) > 0;
-
-    if (body.type != null && body.type !== existing.type) {
-      if (hasScores) {
-        throw new AppError(400, 'Cannot change activity type while scores exist. Clear scores first.');
-      }
-    }
-
-    if (body.maxMarks != null && body.maxMarks < existing.maxMarks) {
-      if (existing.type === 'individual') {
-        const over = await prisma.individualActivityScore.findFirst({
-          where: { activityId: existing.id, marks: { gt: body.maxMarks } },
-        });
-        if (over) {
-          throw new AppError(
-            400,
-            `Cannot lower maximum marks: at least one score (${over.marks}) exceeds ${body.maxMarks}`,
-          );
-        }
-      } else {
-        const over = await prisma.groupActivityScore.findFirst({
-          where: { activityId: existing.id, marks: { gt: body.maxMarks } },
-        });
-        if (over) {
-          throw new AppError(
-            400,
-            `Cannot lower maximum marks: at least one score (${over.marks}) exceeds ${body.maxMarks}`,
-          );
-        }
-      }
-    }
-
-    const nextType = body.type ?? existing.type;
-    let capsPatch: { maxMarks?: number; maxIndividualMarks?: number | null; maxGroupMarks?: number | null } = {};
-    if (
-      body.type != null ||
-      body.maxMarks != null ||
-      body.maxIndividualMarks !== undefined ||
-      body.maxGroupMarks !== undefined
-    ) {
+activitiesRouter.post(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(createSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const body = req.body as z.infer<typeof createSchema>;
+      let caps;
       try {
-        capsPatch = resolveActivityCaps({
-          type: nextType,
-          maxMarks: body.maxMarks ?? existing.maxMarks,
-          maxIndividualMarks:
-            body.maxIndividualMarks !== undefined ? body.maxIndividualMarks : existing.maxIndividualMarks,
-          maxGroupMarks: body.maxGroupMarks !== undefined ? body.maxGroupMarks : existing.maxGroupMarks,
+        caps = resolveActivityCaps({
+          type: body.type,
+          maxMarks: body.maxMarks,
+          maxIndividualMarks: body.maxIndividualMarks,
+          maxGroupMarks: body.maxGroupMarks,
         });
       } catch (err) {
         throw new AppError(400, err instanceof Error ? err.message : 'Invalid marks');
       }
+      const created = await prisma.activity.create({
+        data: {
+          courseId: scope.courseId,
+          name: body.name,
+          description: body.description || null,
+          type: body.type,
+          maxMarks: caps.maxMarks,
+          maxIndividualMarks: caps.maxIndividualMarks,
+          maxGroupMarks: caps.maxGroupMarks,
+          activityDate: istDateOnly(calendarYmd(body.activityDate)),
+          status: body.status ?? 'draft',
+          countsForLeaderboard: body.countsForLeaderboard ?? true,
+          visibleToStudents: body.visibleToStudents ?? true,
+          ...(body.groupIds?.length
+            ? { applicableGroups: { create: body.groupIds.map((groupId) => ({ groupId })) } }
+            : {}),
+        },
+        include: {
+          _count: { select: { individualScores: true, groupScores: true } },
+          applicableGroups: true,
+        },
+      });
+      res.status(201).json({ activity: serializeActivity(created) });
+    } catch (err) {
+      next(err);
     }
+  },
+);
 
-    const updated = await prisma.activity.update({
-      where: { id: existing.id },
-      data: {
-        ...(body.name != null ? { name: body.name } : {}),
-        ...(body.description !== undefined ? { description: body.description || null } : {}),
-        ...(body.type != null ? { type: body.type } : {}),
-        ...capsPatch,
-        ...(body.activityDate != null ? { activityDate: istDateOnly(calendarYmd(body.activityDate)) } : {}),
-        ...(body.status != null ? { status: body.status } : {}),
-        ...(body.countsForLeaderboard != null
-          ? { countsForLeaderboard: body.countsForLeaderboard }
-          : {}),
-        ...(body.visibleToStudents != null ? { visibleToStudents: body.visibleToStudents } : {}),
-        ...(body.groupIds
-          ? {
-              applicableGroups: {
-                deleteMany: {},
-                create: body.groupIds.map((groupId: string) => ({ groupId })),
-              },
-            }
-          : {}),
-      },
-      include: { _count: { select: { individualScores: true, groupScores: true } }, applicableGroups: true },
-    });
-    res.json({ activity: serializeActivity(updated) });
-  } catch (err) {
-    next(err);
-  }
-});
+activitiesRouter.get(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      let eligibleCount = 0;
+      if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
+        const [students, groups] = await Promise.all([
+          prisma.student.count({ where: realActiveStudentWhere }),
+          prisma.group.count({ where: { active: true } }),
+        ]);
+        eligibleCount = students + groups;
+      } else if (activityHasIndividual(activity.type)) {
+        eligibleCount = await prisma.student.count({ where: realActiveStudentWhere });
+      } else {
+        eligibleCount = await prisma.group.count({ where: { active: true } });
+      }
+      res.json({
+        activity: serializeActivity(activity),
+        eligibleCount,
+        scoredCount: scoreCount(activity),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+activitiesRouter.put(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(updateSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const existing = await loadActivity(req.params.id, scopeQuery(req));
+      const body = req.body as z.infer<typeof updateSchema>;
+      const hasScores = scoreCount(existing) > 0;
+
+      if (body.type != null && body.type !== existing.type) {
+        if (hasScores) {
+          throw new AppError(
+            400,
+            'Cannot change activity type while scores exist. Clear scores first.',
+          );
+        }
+      }
+
+      if (body.maxMarks != null && body.maxMarks < existing.maxMarks) {
+        if (existing.type === 'individual') {
+          const over = await prisma.individualActivityScore.findFirst({
+            where: { activityId: existing.id, marks: { gt: body.maxMarks } },
+          });
+          if (over) {
+            throw new AppError(
+              400,
+              `Cannot lower maximum marks: at least one score (${over.marks}) exceeds ${body.maxMarks}`,
+            );
+          }
+        } else {
+          const over = await prisma.groupActivityScore.findFirst({
+            where: { activityId: existing.id, marks: { gt: body.maxMarks } },
+          });
+          if (over) {
+            throw new AppError(
+              400,
+              `Cannot lower maximum marks: at least one score (${over.marks}) exceeds ${body.maxMarks}`,
+            );
+          }
+        }
+      }
+
+      const nextType = body.type ?? existing.type;
+      let capsPatch: {
+        maxMarks?: number;
+        maxIndividualMarks?: number | null;
+        maxGroupMarks?: number | null;
+      } = {};
+      if (
+        body.type != null ||
+        body.maxMarks != null ||
+        body.maxIndividualMarks !== undefined ||
+        body.maxGroupMarks !== undefined
+      ) {
+        try {
+          capsPatch = resolveActivityCaps({
+            type: nextType,
+            maxMarks: body.maxMarks ?? existing.maxMarks,
+            maxIndividualMarks:
+              body.maxIndividualMarks !== undefined
+                ? body.maxIndividualMarks
+                : existing.maxIndividualMarks,
+            maxGroupMarks:
+              body.maxGroupMarks !== undefined ? body.maxGroupMarks : existing.maxGroupMarks,
+          });
+        } catch (err) {
+          throw new AppError(400, err instanceof Error ? err.message : 'Invalid marks');
+        }
+      }
+
+      const updated = await prisma.activity.update({
+        where: { id: existing.id },
+        data: {
+          ...(body.name != null ? { name: body.name } : {}),
+          ...(body.description !== undefined ? { description: body.description || null } : {}),
+          ...(body.type != null ? { type: body.type } : {}),
+          ...capsPatch,
+          ...(body.activityDate != null
+            ? { activityDate: istDateOnly(calendarYmd(body.activityDate)) }
+            : {}),
+          ...(body.status != null ? { status: body.status } : {}),
+          ...(body.countsForLeaderboard != null
+            ? { countsForLeaderboard: body.countsForLeaderboard }
+            : {}),
+          ...(body.visibleToStudents != null ? { visibleToStudents: body.visibleToStudents } : {}),
+          ...(body.groupIds
+            ? {
+                applicableGroups: {
+                  deleteMany: {},
+                  create: body.groupIds.map((groupId: string) => ({ groupId })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          _count: { select: { individualScores: true, groupScores: true } },
+          applicableGroups: true,
+        },
+      });
+      res.json({ activity: serializeActivity(updated) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 activitiesRouter.delete(
   '/:id',
@@ -422,32 +471,80 @@ activitiesRouter.delete(
   },
 );
 
-activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const activity = await loadActivity(req.params.id, scopeQuery(req));
-    const q = String(req.query.q ?? '').trim().toLowerCase();
-    const scoredFilter = String(req.query.scored ?? 'all');
+activitiesRouter.get(
+  '/:id/scores',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const q = String(req.query.q ?? '')
+        .trim()
+        .toLowerCase();
+      const scoredFilter = String(req.query.scored ?? 'all');
 
-    if (activityHasIndividual(activity.type) && !activityHasGroup(activity.type)) {
-      const students = await prisma.student.findMany({
-        where: realActiveStudentWhere,
-        include: {
-          group: { select: { id: true, code: true, name: true } },
-          individualActivityScores: {
-            where: { activityId: activity.id },
-            take: 1,
+      if (activityHasIndividual(activity.type) && !activityHasGroup(activity.type)) {
+        const students = await prisma.student.findMany({
+          where: realActiveStudentWhere,
+          include: {
+            group: { select: { id: true, code: true, name: true } },
+            individualActivityScores: {
+              where: { activityId: activity.id },
+              take: 1,
+            },
           },
+          orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
+        });
+        let rows = students.map((s) => {
+          const score = s.individualActivityScores[0] ?? null;
+          return {
+            entityId: s.id,
+            identifier: s.email,
+            displayName: s.fullName?.trim() || s.email,
+            groupCode: s.group?.code ?? null,
+            groupName: s.group?.name ?? null,
+            marks: score?.marks ?? null,
+            remarks: score?.remarks ?? null,
+            scored: Boolean(score),
+            scoreId: score?.id ?? null,
+          };
+        });
+        if (q) {
+          rows = rows.filter(
+            (r) =>
+              r.displayName.toLowerCase().includes(q) ||
+              r.identifier.toLowerCase().includes(q) ||
+              (r.groupCode?.toLowerCase().includes(q) ?? false) ||
+              (r.groupName?.toLowerCase().includes(q) ?? false),
+          );
+        }
+        if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
+        if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
+        res.json({
+          type: activity.type,
+          maxMarks: individualMax(activity),
+          maxIndividualMarks: individualMax(activity),
+          rows,
+        });
+        return;
+      }
+
+      const groups = await prisma.group.findMany({
+        where: { active: true },
+        include: {
+          _count: { select: { students: { where: realActiveStudentWhere } } },
+          groupActivityScores: { where: { activityId: activity.id }, take: 1 },
         },
-        orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
+        orderBy: { code: 'asc' },
       });
-      let rows = students.map((s) => {
-        const score = s.individualActivityScores[0] ?? null;
+      let rows = groups.map((g) => {
+        const score = g.groupActivityScores[0] ?? null;
         return {
-          entityId: s.id,
-          identifier: s.email,
-          displayName: s.fullName?.trim() || s.email,
-          groupCode: s.group?.code ?? null,
-          groupName: s.group?.name ?? null,
+          entityId: g.id,
+          identifier: g.code,
+          displayName: g.name,
+          memberCount: g._count.students,
           marks: score?.marks ?? null,
           remarks: score?.remarks ?? null,
           scored: Boolean(score),
@@ -456,107 +553,66 @@ activitiesRouter.get('/:id/scores', requireAuth, requireAdmin, requireProgramSco
       });
       if (q) {
         rows = rows.filter(
-          (r) =>
-            r.displayName.toLowerCase().includes(q) ||
-            r.identifier.toLowerCase().includes(q) ||
-            (r.groupCode?.toLowerCase().includes(q) ?? false) ||
-            (r.groupName?.toLowerCase().includes(q) ?? false),
+          (r) => r.displayName.toLowerCase().includes(q) || r.identifier.toLowerCase().includes(q),
         );
       }
       if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
       if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
+
+      if (activity.type === 'both') {
+        const students = await prisma.student.findMany({
+          where: realActiveStudentWhere,
+          include: {
+            group: { select: { id: true, code: true, name: true } },
+            individualActivityScores: { where: { activityId: activity.id }, take: 1 },
+          },
+          orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
+        });
+        let individualRows = students.map((s) => {
+          const score = s.individualActivityScores[0] ?? null;
+          return {
+            entityId: s.id,
+            identifier: s.email,
+            displayName: s.fullName?.trim() || s.email,
+            groupCode: s.group?.code ?? null,
+            groupName: s.group?.name ?? null,
+            marks: score?.marks ?? null,
+            remarks: score?.remarks ?? null,
+            scored: Boolean(score),
+            scoreId: score?.id ?? null,
+          };
+        });
+        if (q) {
+          individualRows = individualRows.filter(
+            (r) =>
+              r.displayName.toLowerCase().includes(q) ||
+              r.identifier.toLowerCase().includes(q) ||
+              (r.groupCode?.toLowerCase().includes(q) ?? false) ||
+              (r.groupName?.toLowerCase().includes(q) ?? false),
+          );
+        }
+        res.json({
+          type: 'both',
+          maxMarks: individualMax(activity),
+          maxIndividualMarks: individualMax(activity),
+          maxGroupMarks: groupMax(activity),
+          rows: individualRows,
+          groupRows: rows,
+        });
+        return;
+      }
+
       res.json({
-        type: activity.type,
-        maxMarks: individualMax(activity),
-        maxIndividualMarks: individualMax(activity),
+        type: 'group',
+        maxMarks: groupMax(activity),
+        maxGroupMarks: groupMax(activity),
         rows,
       });
-      return;
+    } catch (err) {
+      next(err);
     }
-
-    const groups = await prisma.group.findMany({
-      where: { active: true },
-      include: {
-        _count: { select: { students: { where: realActiveStudentWhere } } },
-        groupActivityScores: { where: { activityId: activity.id }, take: 1 },
-      },
-      orderBy: { code: 'asc' },
-    });
-    let rows = groups.map((g) => {
-      const score = g.groupActivityScores[0] ?? null;
-      return {
-        entityId: g.id,
-        identifier: g.code,
-        displayName: g.name,
-        memberCount: g._count.students,
-        marks: score?.marks ?? null,
-        remarks: score?.remarks ?? null,
-        scored: Boolean(score),
-        scoreId: score?.id ?? null,
-      };
-    });
-    if (q) {
-      rows = rows.filter(
-        (r) =>
-          r.displayName.toLowerCase().includes(q) || r.identifier.toLowerCase().includes(q),
-      );
-    }
-    if (scoredFilter === 'scored') rows = rows.filter((r) => r.scored);
-    if (scoredFilter === 'unscored') rows = rows.filter((r) => !r.scored);
-
-    if (activity.type === 'both') {
-      const students = await prisma.student.findMany({
-        where: realActiveStudentWhere,
-        include: {
-          group: { select: { id: true, code: true, name: true } },
-          individualActivityScores: { where: { activityId: activity.id }, take: 1 },
-        },
-        orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
-      });
-      let individualRows = students.map((s) => {
-        const score = s.individualActivityScores[0] ?? null;
-        return {
-          entityId: s.id,
-          identifier: s.email,
-          displayName: s.fullName?.trim() || s.email,
-          groupCode: s.group?.code ?? null,
-          groupName: s.group?.name ?? null,
-          marks: score?.marks ?? null,
-          remarks: score?.remarks ?? null,
-          scored: Boolean(score),
-          scoreId: score?.id ?? null,
-        };
-      });
-      if (q) {
-        individualRows = individualRows.filter(
-          (r) =>
-            r.displayName.toLowerCase().includes(q) ||
-            r.identifier.toLowerCase().includes(q) ||
-            (r.groupCode?.toLowerCase().includes(q) ?? false) ||
-            (r.groupName?.toLowerCase().includes(q) ?? false),
-        );
-      }
-      res.json({
-        type: 'both',
-        maxMarks: individualMax(activity),
-        maxIndividualMarks: individualMax(activity),
-        maxGroupMarks: groupMax(activity),
-        rows: individualRows,
-        groupRows: rows,
-      });
-      return;
-    }
-
-    res.json({
-      type: 'group',
-      maxMarks: groupMax(activity),
-      maxGroupMarks: groupMax(activity),
-      rows,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 activitiesRouter.put(
   '/:id/scores/:entityId',
@@ -574,7 +630,9 @@ activitiesRouter.put(
 
       const student =
         activityHasIndividual(activity.type) && target !== 'group'
-          ? await prisma.student.findFirst({ where: { id: req.params.entityId, ...realActiveStudentWhere } })
+          ? await prisma.student.findFirst({
+              where: { id: req.params.entityId, ...realActiveStudentWhere },
+            })
           : null;
       if (student) {
         assertScoreTypeMatch(activity.type, 'individual');
@@ -640,25 +698,31 @@ activitiesRouter.put(
   },
 );
 
-activitiesRouter.delete('/:id/scores/:entityId', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const activity = await loadActivity(req.params.id, scopeQuery(req));
-    if (activityHasIndividual(activity.type)) {
-      await prisma.individualActivityScore.deleteMany({
-        where: { activityId: activity.id, studentId: req.params.entityId },
-      });
+activitiesRouter.delete(
+  '/:id/scores/:entityId',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      if (activityHasIndividual(activity.type)) {
+        await prisma.individualActivityScore.deleteMany({
+          where: { activityId: activity.id, studentId: req.params.entityId },
+        });
+      }
+      if (activityHasGroup(activity.type)) {
+        await prisma.groupActivityScore.deleteMany({
+          where: { activityId: activity.id, groupId: req.params.entityId },
+        });
+      }
+      invalidateOverallIndividualCache(scopeQuery(req).courseId);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
     }
-    if (activityHasGroup(activity.type)) {
-      await prisma.groupActivityScore.deleteMany({
-        where: { activityId: activity.id, groupId: req.params.entityId },
-      });
-    }
-    invalidateOverallIndividualCache(scopeQuery(req).courseId);
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 type ParsedImportRaw = {
   row: number;
@@ -688,9 +752,7 @@ async function parseScoreImportFile(
   });
 
   const idKeys =
-    type === 'individual'
-      ? new Set(['studentemail', 'email'])
-      : new Set(['groupcode', 'code']);
+    type === 'individual' ? new Set(['studentemail', 'email']) : new Set(['groupcode', 'code']);
   const marksKeys = new Set(['marks', 'mark', 'score']);
   const remarksKeys = new Set(['remarks', 'remark', 'notes', 'note']);
 
@@ -845,7 +907,10 @@ async function validateImportRows(
   return { valid, errors };
 }
 
-async function writeTemplate(activity: Awaited<ReturnType<typeof loadActivity>>, format: 'xlsx' | 'csv') {
+async function writeTemplate(
+  activity: Awaited<ReturnType<typeof loadActivity>>,
+  _format: 'xlsx' | 'csv',
+) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Scores');
 
@@ -890,39 +955,48 @@ async function writeTemplate(activity: Awaited<ReturnType<typeof loadActivity>>,
   return workbook;
 }
 
-activitiesRouter.get('/:id/template.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const activity = await loadActivity(req.params.id, scopeQuery(req));
-    const workbook = await writeTemplate(activity, 'xlsx');
-    const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${safe}-scores-template.xlsx"`,
-    );
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    next(err);
-  }
-});
+activitiesRouter.get(
+  '/:id/template.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const workbook = await writeTemplate(activity, 'xlsx');
+      const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${safe}-scores-template.xlsx"`);
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-activitiesRouter.get('/:id/template.csv', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const activity = await loadActivity(req.params.id, scopeQuery(req));
-    const workbook = await writeTemplate(activity, 'csv');
-    const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${safe}-scores-template.csv"`);
-    await workbook.csv.write(res);
-    res.end();
-  } catch (err) {
-    next(err);
-  }
-});
+activitiesRouter.get(
+  '/:id/template.csv',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const workbook = await writeTemplate(activity, 'csv');
+      const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safe}-scores-template.csv"`);
+      await workbook.csv.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 activitiesRouter.post(
   '/:id/import/validate',
@@ -1050,61 +1124,63 @@ activitiesRouter.post(
   },
 );
 
-activitiesRouter.get('/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const activity = await loadActivity(req.params.id, scopeQuery(req));
-    const format = String(req.query.format ?? 'xlsx');
-    if (format !== 'xlsx' && format !== 'csv') {
-      throw new AppError(400, 'Format must be xlsx or csv');
-    }
+activitiesRouter.get(
+  '/:id/export',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const format = String(req.query.format ?? 'xlsx');
+      if (format !== 'xlsx' && format !== 'csv') {
+        throw new AppError(400, 'Format must be xlsx or csv');
+      }
 
-    let rows: Record<string, unknown>[] = [];
-    if (activity.type === 'individual') {
-      const scores = await prisma.individualActivityScore.findMany({
-        where: { activityId: activity.id },
-        include: {
-          student: { include: { group: { select: { code: true, name: true } } } },
-        },
-        orderBy: { marks: 'desc' },
-      });
-      rows = scores.map((s) => ({
-        Activity: activity.name,
-        Type: 'individual',
-        Date: istDisplayDate(activity.activityDate),
-        'Maximum Marks': activity.maxMarks,
-        Student: s.student.fullName?.trim() || s.student.email,
-        Email: s.student.email,
-        'Group Code': s.student.group?.code ?? '',
-        Marks: s.marks,
-        Percentage: activity.maxMarks
-          ? Math.round((s.marks / activity.maxMarks) * 1000) / 10
-          : 0,
-        Remarks: s.remarks ?? '',
-      }));
-    } else {
-      const scores = await prisma.groupActivityScore.findMany({
-        where: { activityId: activity.id },
-        include: { group: true },
-        orderBy: { marks: 'desc' },
-      });
-      rows = scores.map((s) => ({
-        Activity: activity.name,
-        Type: 'group',
-        Date: istDisplayDate(activity.activityDate),
-        'Maximum Marks': activity.maxMarks,
-        Group: s.group.name,
-        'Group Code': s.group.code,
-        Marks: s.marks,
-        Percentage: activity.maxMarks
-          ? Math.round((s.marks / activity.maxMarks) * 1000) / 10
-          : 0,
-        Remarks: s.remarks ?? '',
-      }));
-    }
+      let rows: Record<string, unknown>[] = [];
+      if (activity.type === 'individual') {
+        const scores = await prisma.individualActivityScore.findMany({
+          where: { activityId: activity.id },
+          include: {
+            student: { include: { group: { select: { code: true, name: true } } } },
+          },
+          orderBy: { marks: 'desc' },
+        });
+        rows = scores.map((s) => ({
+          Activity: activity.name,
+          Type: 'individual',
+          Date: istDisplayDate(activity.activityDate),
+          'Maximum Marks': activity.maxMarks,
+          Student: s.student.fullName?.trim() || s.student.email,
+          Email: s.student.email,
+          'Group Code': s.student.group?.code ?? '',
+          Marks: s.marks,
+          Percentage: activity.maxMarks ? Math.round((s.marks / activity.maxMarks) * 1000) / 10 : 0,
+          Remarks: s.remarks ?? '',
+        }));
+      } else {
+        const scores = await prisma.groupActivityScore.findMany({
+          where: { activityId: activity.id },
+          include: { group: true },
+          orderBy: { marks: 'desc' },
+        });
+        rows = scores.map((s) => ({
+          Activity: activity.name,
+          Type: 'group',
+          Date: istDisplayDate(activity.activityDate),
+          'Maximum Marks': activity.maxMarks,
+          Group: s.group.name,
+          'Group Code': s.group.code,
+          Marks: s.marks,
+          Percentage: activity.maxMarks ? Math.round((s.marks / activity.maxMarks) * 1000) / 10 : 0,
+          Remarks: s.remarks ?? '',
+        }));
+      }
 
-    const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
-    await sendTabularExport(res, rows, `${safe}-scores`, format);
-  } catch (err) {
-    next(err);
-  }
-});
+      const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
+      await sendTabularExport(res, rows, `${safe}-scores`, format);
+    } catch (err) {
+      next(err);
+    }
+  },
+);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, Trash2 } from 'lucide-react';
@@ -8,6 +8,7 @@ import { AttendanceQrPresentView, QrZoomControls } from '@/components/attendance
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
+import { useSocket } from '@/components/socket-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -16,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { api, ApiError } from '@/lib/api';
 import { useAttendanceMarkToasts } from '@/lib/attendance-mark-toasts';
 import {
+  attendanceStatusPath,
   clearAttendanceQrSession,
   getStoredAttendanceQr,
   openAttendanceDisplayWindow,
@@ -24,6 +26,7 @@ import {
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
+import { getProgramScopeSnapshot } from '@/lib/program-scope';
 import {
   canExportSession,
   downloadSessionExport,
@@ -31,8 +34,11 @@ import {
   sessionExportFilename,
 } from '@/lib/session-export';
 import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
+import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
-function statusVariant(status: AttendanceStatusResponse['session']['status']): 'success' | 'warning' | 'outline' {
+function statusVariant(
+  status: AttendanceStatusResponse['session']['status'],
+): 'success' | 'warning' | 'outline' {
   if (status === 'active') return 'success';
   if (status === 'inactive') return 'warning';
   return 'outline';
@@ -54,6 +60,7 @@ export function AttendanceQrPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { subscribeSession, unsubscribeSession } = useSocket();
   const stored = useStoredAttendanceQr();
   const initial = storedQrForSession(id);
   const [qr, setQr] = useState<string | null>(initial?.qrDataUrl ?? null);
@@ -70,22 +77,67 @@ export function AttendanceQrPage() {
   const [marksOpen, setMarksOpen] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
 
+  const livePollMs = () => (isSocketConnected() ? 15_000 : 2_000);
+
   const q = useQuery({
     queryKey: ['att-status', id],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status`),
-    refetchInterval: (query) => (query.state.data?.session.active ? 2000 : false),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(attendanceStatusPath(String(id)), {
+        skipGlobalLoading: true,
+      }),
+    enabled: Boolean(id),
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.session.active ? livePollMs() : false),
+    refetchIntervalInBackground: true,
   });
 
   const session = q.data?.session;
+  const isCheckIn = session?.markMode === 'check_in';
   const announcement = useAttendanceMarkToasts(id, session?.name, q.data?.recentMarks);
-  useAttendanceQrLiveSync(id, session);
+  useAttendanceQrLiveSync(id, isCheckIn ? undefined : session);
+
+  useEffect(() => {
+    if (!id) return;
+    subscribeSession(id);
+    return () => unsubscribeSession(id);
+  }, [id, subscribeSession, unsubscribeSession]);
+
+  useSocketEvent(
+    'attendance:marked',
+    useCallback(
+      (payload) => {
+        if (payload.sessionId === id) {
+          void qc.invalidateQueries({ queryKey: ['att-status', id] });
+        }
+      },
+      [id, qc],
+    ),
+    Boolean(id),
+  );
+
+  useSocketEvent(
+    'attendance:qr:rotated',
+    useCallback(
+      (payload) => {
+        if (payload.sessionId === id) {
+          void qc.invalidateQueries({ queryKey: ['att-status', id] });
+        }
+      },
+      [id, qc],
+    ),
+    Boolean(id),
+  );
 
   const rosterQ = useQuery({
     queryKey: ['att-status-roster', id],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${id}/status?roster=1`),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(attendanceStatusPath(String(id), true), {
+        skipGlobalLoading: true,
+      }),
     enabled: marksOpen && Boolean(id),
     refetchInterval: (query) =>
-      marksOpen && query.state.data?.session.active ? 2000 : false,
+      marksOpen && query.state.data?.session.active ? livePollMs() : false,
+    refetchIntervalInBackground: true,
   });
 
   useEffect(() => {
@@ -101,12 +153,15 @@ export function AttendanceQrPage() {
 
   async function storeIssuedQr(qrDataUrl: string, deepLink: string | null, qrGeneration: number) {
     if (!id) return;
+    const scope = getProgramScopeSnapshot();
     setStoredAttendanceQr({
       sessionId: id,
       sessionName: session?.name ?? 'Attendance',
       qrDataUrl,
       deepLink,
       qrGeneration,
+      collegeId: scope?.collegeId,
+      courseId: scope?.courseId,
     });
     setQr(qrDataUrl);
     setDeepLink(deepLink);
@@ -114,13 +169,14 @@ export function AttendanceQrPage() {
 
   async function issueQr(rotate: boolean) {
     if (!id) return;
-    const res = await api<{ qrDataUrl: string; deepLink?: string; session?: { qrGeneration?: number } }>(
-      `/api/attendance/admin/${id}/activate`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ rotate }),
-      },
-    );
+    const res = await api<{
+      qrDataUrl: string;
+      deepLink?: string;
+      session?: { qrGeneration?: number };
+    }>(`/api/attendance/admin/${id}/activate`, {
+      method: 'POST',
+      body: JSON.stringify({ rotate }),
+    });
     await qc.invalidateQueries({ queryKey: ['att-status', id] });
     await qc.invalidateQueries({ queryKey: ['att-status-roster', id] });
     await qc.invalidateQueries({ queryKey: ['att-admin'] });
@@ -131,6 +187,20 @@ export function AttendanceQrPage() {
     if (!id) return;
     setActivating(true);
     try {
+      if (session?.markMode === 'check_in') {
+        await api(`/api/attendance/admin/${id}/activate`, {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        await qc.invalidateQueries({ queryKey: ['att-status', id] });
+        await qc.invalidateQueries({ queryKey: ['att-admin'] });
+        toast.success(
+          session.active
+            ? 'Check-in session is live'
+            : 'Location check-in activated — students can check in now',
+        );
+        return;
+      }
       const alreadyLive = Boolean(session?.active);
       await issueQr(false);
       toast.success(
@@ -151,7 +221,9 @@ export function AttendanceQrPage() {
     try {
       await issueQr(true);
       setRotateOpen(false);
-      toast.success('All QRs rotated — other devices need to Show QR again');
+      toast.success(
+        'All QRs rotated — other admin screens and the projector refresh automatically',
+      );
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Rotate failed');
     } finally {
@@ -171,7 +243,7 @@ export function AttendanceQrPage() {
       setDeactivateOpen(false);
       await qc.invalidateQueries({ queryKey: ['att-status', id] });
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
-      toast.success('Session deactivated');
+      toast.success('Session deactivated on every admin device');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Deactivate failed');
     } finally {
@@ -247,7 +319,11 @@ export function AttendanceQrPage() {
         disabled={!exportEnabled || exporting !== null}
         onClick={() => void exportSession('xlsx')}
       >
-        {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+        {exporting === 'xlsx' ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <Download data-icon="inline-start" />
+        )}
         Excel
       </Button>
       <Button
@@ -255,7 +331,11 @@ export function AttendanceQrPage() {
         disabled={!exportEnabled || exporting !== null}
         onClick={() => void exportSession('csv')}
       >
-        {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+        {exporting === 'csv' ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <Download data-icon="inline-start" />
+        )}
         CSV
       </Button>
     </>
@@ -278,7 +358,12 @@ export function AttendanceQrPage() {
             : undefined
         }
         titleAddon={
-          session ? <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge> : null
+          session ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={statusVariant(session.status)}>{statusLabel(session.status)}</Badge>
+              <Badge variant="outline">{session.markMode === 'check_in' ? 'Check-in' : 'QR'}</Badge>
+            </div>
+          ) : null
         }
         actions={
           exportEnabled ? (
@@ -315,7 +400,13 @@ export function AttendanceQrPage() {
             </span>
           </button>
 
-          {qr ? (
+          {isCheckIn ? (
+            <div className="flex h-48 w-full max-w-xs items-center justify-center rounded-xl border border-dashed bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+              {session?.active
+                ? 'Location check-in is live. Students mark attendance from the app using campus geofence — no QR.'
+                : 'Activate to open location check-in for students at the venue.'}
+            </div>
+          ) : qr ? (
             <div className="flex w-full flex-col items-center gap-3">
               <div className="flex max-h-[min(60vh,28rem)] w-full items-center justify-center overflow-auto rounded-xl border bg-muted/20 p-3">
                 <img
@@ -336,12 +427,13 @@ export function AttendanceQrPage() {
           )}
 
           <p className="text-center text-sm text-muted-foreground">
-            Students scan this code in the student app. Volunteers can open the same live session on another
-            device and tap Show QR without replacing the hall code. Present mode opens a window for a second
-            screen.
+            {isCheckIn
+              ? 'Students use Check in in the student app within the campus geofence during the session window. Admin present/absent override still works anytime.'
+              : 'Students scan this code in the student app. Volunteers can open the same live session on another device and tap Show QR without replacing the hall code. Rotate all QRs or deactivate updates the projector and other same-course admin screens automatically.'}
           </p>
 
           {import.meta.env.DEV &&
+          !isCheckIn &&
           deepLink &&
           !deepLink.includes('localhost') &&
           !deepLink.includes('127.0.0.1') ? (
@@ -354,18 +446,34 @@ export function AttendanceQrPage() {
           <div className="flex w-full flex-wrap justify-center gap-2">
             <Button onClick={() => void activate()} disabled={activating}>
               {activating ? <Spinner data-icon="inline-start" /> : null}
-              {activating ? (session?.active ? 'Showing…' : 'Activating…') : session?.active ? 'Show QR' : 'Activate QR'}
+              {activating
+                ? session?.active
+                  ? isCheckIn
+                    ? 'Refreshing…'
+                    : 'Showing…'
+                  : 'Activating…'
+                : session?.active
+                  ? isCheckIn
+                    ? 'Keep live'
+                    : 'Show QR'
+                  : isCheckIn
+                    ? 'Activate check-in'
+                    : 'Activate QR'}
             </Button>
-            <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
-              Present mode
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!session?.active || rotating}
-              onClick={() => setRotateOpen(true)}
-            >
-              Rotate all QRs
-            </Button>
+            {!isCheckIn ? (
+              <>
+                <Button variant="outline" disabled={!qr} onClick={onPresentMode}>
+                  Present mode
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!session?.active || rotating}
+                  onClick={() => setRotateOpen(true)}
+                >
+                  Rotate all QRs
+                </Button>
+              </>
+            ) : null}
           </div>
 
           <Button
@@ -410,7 +518,7 @@ export function AttendanceQrPage() {
           if (!deactivating) setDeactivateOpen(open);
         }}
         title="Deactivate this session?"
-        description="This closes attendance for every QR — the projector and any volunteer phones. Students cannot mark until an admin activates the session again. Existing marks are kept."
+        description="This closes attendance for every QR — the projector and any volunteer phones refresh automatically and students cannot mark until an admin activates again. Existing marks are kept."
         confirmLabel="Deactivate session"
         variant="warning"
         loading={deactivating}
@@ -422,7 +530,7 @@ export function AttendanceQrPage() {
           if (!rotating) setRotateOpen(open);
         }}
         title="Rotate every attendance QR?"
-        description="This invalidates every QR currently shown, including the projector. Other devices must tap Show QR again."
+        description="This invalidates every QR currently shown, including the projector. Other admin devices and projector screens refresh to the new code automatically within a couple of seconds."
         confirmLabel="Rotate all QRs"
         variant="destructive"
         loading={rotating}

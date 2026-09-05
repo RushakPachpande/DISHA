@@ -1,8 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 
 type AttendanceDayMark = 'present' | 'absent' | 'na';
@@ -115,7 +128,12 @@ export function StudentPerformanceHistoryDialog({
   const title = data?.name ?? fallbackName ?? 'Student';
 
   return (
-    <Dialog open={Boolean(studentId)} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open={Boolean(studentId)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="flex max-h-[min(36rem,calc(100vh-4rem))] max-w-2xl flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle>{title}</DialogTitle>
@@ -130,16 +148,18 @@ export function StudentPerformanceHistoryDialog({
             <Skeleton className="h-48 w-full" />
           ) : q.isError ? (
             <p className="text-sm text-destructive">
-              {q.error instanceof ApiError ? q.error.message : 'Could not load performance history.'}
+              {q.error instanceof ApiError
+                ? q.error.message
+                : 'Could not load performance history.'}
             </p>
           ) : (data?.days.length ?? 0) === 0 ? (
             <p className="text-sm text-muted-foreground">No days in the induction window yet.</p>
           ) : (
-            <div className="rounded-lg border">
+            <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
+                    <TableHead align="start">Date</TableHead>
                     <TableHead>Attendance</TableHead>
                     <TableHead>Reflection</TableHead>
                     <TableHead>Quiz</TableHead>
@@ -149,7 +169,7 @@ export function StudentPerformanceHistoryDialog({
                 <TableBody>
                   {(data?.days ?? []).map((day) => (
                     <TableRow key={day.ymd}>
-                      <TableCell>
+                      <TableCell align="start">
                         <div className="flex flex-col">
                           <span>{day.displayDate}</span>
                           <span className="text-xs text-muted-foreground">{day.weekday}</span>

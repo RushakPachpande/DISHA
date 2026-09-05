@@ -1,7 +1,11 @@
-# DISHA multi-college local Postgres — separate from induction DB (docker-compose.yml on 5433).
-# Host port 5435 (5434 = screenshots DB; induction keeps 5433; LevelUP keeps 5432).
+# DISHA Induction — Postgres + Redis for this multi-college branch.
+# Legacy induction stack (docker-compose.yml / 5433 / 6379) is for the hosting branch only —
+# do not start or tear it down from here.
 #
-# Isolated compose project name so `docker compose up` here never touches induction-postgres.
+# Host ports: Postgres 5435, Redis 6380 (LevelUP keeps 5432).
+# Start: npm run db:up   |   Full stack + CloudBeaver: npm run db:stack:up
+#
+# Credentials default below; override via repo-root .env (see .env.dev.example).
 
 name: disha-induction
 
@@ -15,10 +19,9 @@ services:
     stop_grace_period: 60s
 
     environment:
-      # Fixed credentials — do not use ${POSTGRES_*} here; root .env would override defaults.
-      POSTGRES_USER: disha
-      POSTGRES_PASSWORD: disha
-      POSTGRES_DB: disha_induction
+      POSTGRES_USER: ${POSTGRES_USER:-disha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-disha}
+      POSTGRES_DB: ${POSTGRES_DB:-disha_induction}
       TZ: Asia/Kolkata
       PGDATA: /var/lib/postgresql/data/pgdata
 
@@ -34,7 +37,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"
+          "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}",
         ]
       interval: 10s
       timeout: 5s
@@ -47,6 +50,36 @@ services:
         max-size: "50m"
         max-file: "5"
 
+  redis:
+    image: redis:7.4-alpine
+    container_name: disha-induction-redis
+
+    restart: unless-stopped
+
+    # Host 6380 — legacy induction-redis stays on 6379 when both stacks run.
+    ports:
+      - "127.0.0.1:6380:6379"
+
+    volumes:
+      - disha_induction_redis_data:/data
+
+    command: ["redis-server", "--appendonly", "yes"]
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
 volumes:
   disha_induction_postgres_data:
     name: disha-induction-postgres-data
+  disha_induction_redis_data:
+    name: disha-induction-redis-data

@@ -75,3 +75,36 @@ export function rankGroupsByPercentage<
 >(rows: T[]) {
   return assignRanks([...rows].sort(compareGroupsByPercentage));
 }
+
+export function compareIndividualsByPercentage<
+  T extends {
+    attempted: boolean;
+    percentage: number | null;
+    tieBreakAt: number | null;
+    fullName: string;
+    studentId: string;
+  },
+>(a: T, b: T) {
+  if (a.attempted !== b.attempted) return a.attempted ? -1 : 1;
+  const aPct = a.percentage ?? -1;
+  const bPct = b.percentage ?? -1;
+  if (bPct !== aPct) return bPct - aPct;
+  const bySubmissionTime = compareTieBreakAt(a.tieBreakAt, b.tieBreakAt);
+  if (bySubmissionTime !== 0) return bySubmissionTime;
+  const byName = a.fullName.localeCompare(b.fullName);
+  if (byName !== 0) return byName;
+  return a.studentId.localeCompare(b.studentId);
+}
+
+export function rankIndividualsByPercentage<
+  T extends {
+    attempted: boolean;
+    percentage: number | null;
+    tieBreakAt: number | null;
+    fullName: string;
+    studentId: string;
+    score: number;
+  },
+>(rows: T[]) {
+  return assignRanks([...rows].sort(compareIndividualsByPercentage));
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -69,6 +69,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -81,7 +82,13 @@ import {
   EXPORT_DISABLED_HINT,
   quizExportFilename,
 } from '@/lib/quiz-export';
-import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm } from '@/lib/format-datetime';
+import {
+  calendarYmd,
+  combineIstIso,
+  formatDisplayDateTime,
+  formatDisplayDateTimeRange,
+  formatTimeHm,
+} from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 import { randomId } from '@/lib/utils';
 
@@ -141,6 +148,28 @@ type Quiz = {
   _count: { attempts: number };
 };
 
+type QuizAttemptRow = {
+  id: string;
+  status: string;
+  score: number;
+  maxScore: number;
+  startedAt: string;
+  submittedAt: string | null;
+  disqualified: boolean;
+  disqualifiedAt: string | null;
+  student: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    groupName: string | null;
+  };
+};
+
+type QuizResponsesPayload = {
+  quiz: { id: string; name: string; status: string; scheduledDate: string };
+  attempts: QuizAttemptRow[];
+};
+
 type OptionRow = { id: string; text: string; correct: boolean };
 
 type QuestionForm = {
@@ -196,6 +225,19 @@ function parseTime(value: string): Date | null {
 function statusVariant(status: string): 'success' | 'warning' | 'outline' {
   if (status === 'published') return 'success';
   if (status === 'draft') return 'warning';
+  return 'outline';
+}
+
+function attemptStatusLabel(status: string) {
+  if (status === 'in_progress') return 'In progress';
+  if (status === 'auto_submitted') return 'Auto-submitted';
+  if (status === 'submitted') return 'Submitted';
+  return status.replaceAll('_', ' ');
+}
+
+function attemptStatusVariant(status: string): 'success' | 'warning' | 'outline' {
+  if (status === 'in_progress') return 'warning';
+  if (status === 'submitted' || status === 'auto_submitted') return 'success';
   return 'outline';
 }
 
@@ -303,9 +345,13 @@ function pickFile(accept: string): Promise<File | null> {
 export function QuizDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
+  const activeTab = searchParams.get('tab') === 'responses' ? 'responses' : 'questions';
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
+  const [responseQ, setResponseQ] = useState('');
+  const responseSearch = useDebounce(responseQ, 300).trim().toLowerCase();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const { sortBy, sortDir, onSort, setSort } = useTableSort<QuestionSortKey>();
@@ -327,6 +373,8 @@ export function QuizDetailPage() {
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
+  const [disqualifyTarget, setDisqualifyTarget] = useState<QuizAttemptRow | null>(null);
+  const [disqualifySaving, setDisqualifySaving] = useState(false);
   const [deleteQuizOpen, setDeleteQuizOpen] = useState(false);
   const [deletingQuiz, setDeletingQuiz] = useState(false);
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
@@ -342,6 +390,62 @@ export function QuizDetailPage() {
     enabled: !!id,
   });
   const quiz = quizQuery.data?.quiz;
+
+  const responsesQuery = useQuery({
+    queryKey: ['quiz-responses', id],
+    queryFn: () => api<QuizResponsesPayload>(`/api/quizzes/admin/${id}/responses`),
+    enabled: !!id && activeTab === 'responses',
+  });
+
+  const filteredAttempts = useMemo(() => {
+    const rows = responsesQuery.data?.attempts ?? [];
+    if (!responseSearch) return rows;
+    return rows.filter((attempt) => {
+      const name = (attempt.student.fullName ?? '').toLowerCase();
+      const email = attempt.student.email.toLowerCase();
+      const group = (attempt.student.groupName ?? '').toLowerCase();
+      return (
+        name.includes(responseSearch) ||
+        email.includes(responseSearch) ||
+        group.includes(responseSearch)
+      );
+    });
+  }, [responsesQuery.data?.attempts, responseSearch]);
+
+  function setActiveTab(value: string) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === 'responses') next.set('tab', 'responses');
+        else next.delete('tab');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  async function onToggleDisqualify() {
+    if (!id || !disqualifyTarget) return;
+    const nextDisqualified = !disqualifyTarget.disqualified;
+    setDisqualifySaving(true);
+    try {
+      await api(`/api/quizzes/admin/${id}/attempts/${disqualifyTarget.id}/disqualify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ disqualified: nextDisqualified }),
+      });
+      toast.success(nextDisqualified ? 'Attempt disqualified' : 'Attempt re-qualified');
+      setDisqualifyTarget(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['quiz-responses', id] }),
+        qc.invalidateQueries({ queryKey: ['quiz', id] }),
+        qc.invalidateQueries({ queryKey: ['student'] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not update disqualification');
+    } finally {
+      setDisqualifySaving(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const rows = (quiz?.questions ?? []).filter(
@@ -452,7 +556,8 @@ export function QuizDetailPage() {
     const nextErrors: Record<string, string> = {};
     if (!questionForm.text.trim()) nextErrors.text = 'Question text is required.';
     if (filled.length < 2) nextErrors.options = 'Add at least two answer options.';
-    else if (!filled.some((o) => o.correct)) nextErrors.options = 'Select at least one correct answer.';
+    else if (!filled.some((o) => o.correct))
+      nextErrors.options = 'Select at least one correct answer.';
     setQuestionErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setQuestionSaving(true);
@@ -612,12 +717,20 @@ export function QuizDetailPage() {
     e.preventDefault();
     if (!id || !quizForm) return;
     const nextErrors: Record<string, string> = {};
-    if (quizForm.name.trim().length < 2) nextErrors.name = 'Enter a quiz name with at least 2 characters.';
-    if (!parseLocalDate(quizForm.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (quizForm.name.trim().length < 2)
+      nextErrors.name = 'Enter a quiz name with at least 2 characters.';
+    if (!parseLocalDate(quizForm.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid scheduled date.';
     if (!parseTime(quizForm.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(quizForm.endTime)) nextErrors.endTime = 'Select a valid end time.';
-    if (parseTime(quizForm.startTime) && parseTime(quizForm.endTime) && quizForm.endTime <= quizForm.startTime) nextErrors.endTime = 'End time must be after start time.';
-    if (!Number.isFinite(quizForm.durationMinutes) || quizForm.durationMinutes < 1) nextErrors.durationMinutes = 'Duration must be a positive number.';
+    if (
+      parseTime(quizForm.startTime) &&
+      parseTime(quizForm.endTime) &&
+      quizForm.endTime <= quizForm.startTime
+    )
+      nextErrors.endTime = 'End time must be after start time.';
+    if (!Number.isFinite(quizForm.durationMinutes) || quizForm.durationMinutes < 1)
+      nextErrors.durationMinutes = 'Duration must be a positive number.';
     setQuizErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setQuizSaving(true);
@@ -782,390 +895,574 @@ export function QuizDetailPage() {
         }
       />
 
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-2">
-          <CardTitle>Overview</CardTitle>
-          <Button size="sm" variant="outline" onClick={openQuizEdit}>
-            <Pencil className="size-4" />
-            Edit
-          </Button>
-        </CardHeader>
-        <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
-          <p>
-            <span className="text-muted-foreground">Window · </span>
-            {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
-          </p>
-          <p>
-            <span className="text-muted-foreground">Duration · </span>
-            {Math.round(quiz.durationSeconds / 60)} min
-          </p>
-          <p>
-            <span className="text-muted-foreground">Shuffle · </span>
-            {[quiz.questionShuffle ? 'questions' : null, quiz.optionShuffle ? 'options' : null]
-              .filter(Boolean)
-              .join(', ') || 'off'}
-          </p>
-          <p>
-            <span className="text-muted-foreground">Visibility · </span>
-            {[
-              quiz.scoreVisible ? 'scores' : null,
-              quiz.answersVisible ? 'answers' : null,
-              quiz.dailyLeaderboardVisible ? 'daily LB' : null,
-            ]
-              .filter(Boolean)
-              .join(', ') || 'hidden'}
-          </p>
-        </CardContent>
-      </Card>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="questions">Questions</TabsTrigger>
+          <TabsTrigger value="responses">Responses</TabsTrigger>
+        </TabsList>
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Questions</h2>
-          <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            className="border-dashed"
-            disabled={importing}
-            title="Import or drop .xlsx / .csv here"
-            onClick={() => void onImport()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const file = e.dataTransfer.files[0];
-              if (file) void importQuestions(file);
-            }}
-          >
-            {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-            Import
-          </Button>
-          <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
-            Sample Excel
-          </Button>
-          <Button onClick={openCreateQuestion}>
-            <Plus className="size-4" />
-            Add question
-          </Button>
-        </div>
-      </div>
+        <TabsContent value="questions" className="flex flex-col gap-4">
+          <Card>
+            <CardHeader className="flex flex-row items-start justify-between gap-2">
+              <CardTitle>Overview</CardTitle>
+              <Button size="sm" variant="outline" onClick={openQuizEdit}>
+                <Pencil className="size-4" />
+                Edit
+              </Button>
+            </CardHeader>
+            <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
+              <p>
+                <span className="text-muted-foreground">Window · </span>
+                {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
+              </p>
+              <p>
+                <span className="text-muted-foreground">Duration · </span>
+                {Math.round(quiz.durationSeconds / 60)} min
+              </p>
+              <p>
+                <span className="text-muted-foreground">Shuffle · </span>
+                {[quiz.questionShuffle ? 'questions' : null, quiz.optionShuffle ? 'options' : null]
+                  .filter(Boolean)
+                  .join(', ') || 'off'}
+              </p>
+              <p>
+                <span className="text-muted-foreground">Visibility · </span>
+                {[
+                  quiz.scoreVisible ? 'scores' : null,
+                  quiz.answersVisible ? 'answers' : null,
+                  quiz.dailyLeaderboardVisible ? 'daily LB' : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'hidden'}
+              </p>
+            </CardContent>
+          </Card>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="w-full pl-9"
-            placeholder="Search questions"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0"
-          disabled={!q}
-          aria-label="Clear filters"
-          title="Clear filters"
-          onClick={() => setQ('')}
-        >
-          <FilterX className="size-4" />
-        </Button>
-        <TableSortSelect
-          sortBy={sortBy}
-          sortDir={sortDir}
-          onSort={onSort}
-          onSetSort={setSort}
-          onClear={() => setSort('')}
-          options={QUESTION_SORT_OPTIONS}
-        />
-      </div>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Questions</h2>
+              <p className="text-sm text-muted-foreground">{quiz.questions.length} in this quiz</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                className="border-dashed"
+                disabled={importing}
+                title="Import or drop .xlsx / .csv here"
+                onClick={() => void onImport()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files[0];
+                  if (file) void importQuestions(file);
+                }}
+              >
+                {importing ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4" />
+                )}
+                Import
+              </Button>
+              <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
+                Sample Excel
+              </Button>
+              <Button onClick={openCreateQuestion}>
+                <Plus className="size-4" />
+                Add question
+              </Button>
+            </div>
+          </div>
 
-      <TableSelectBar selection={selection}>
-        <Button size="sm" variant="secondary" onClick={() => setBulkActiveOpen(true)}>
-          <Power className="size-4" />
-          Activate
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setBulkInactiveOpen(true)}>
-          <PowerOff className="size-4" />
-          Deactivate
-        </Button>
-      </TableSelectBar>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="w-full pl-9"
+                placeholder="Search questions"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="shrink-0"
+              disabled={!q}
+              aria-label="Clear filters"
+              title="Clear filters"
+              onClick={() => setQ('')}
+            >
+              <FilterX className="size-4" />
+            </Button>
+            <TableSortSelect
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+              onSetSort={setSort}
+              onClear={() => setSort('')}
+              options={QUESTION_SORT_OPTIONS}
+            />
+          </div>
 
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">
-                <TableSelectCheckbox selection={selection} entityLabel="questions" />
-              </TableHead>
-              <SortableHead label="Question" column="text" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-              <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pageRows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                  {quiz.questions.length === 0
-                    ? 'No questions yet.'
-                    : 'No questions match this search.'}
-                </TableCell>
-              </TableRow>
-            ) : null}
-            {pageRows.map((question) => (
-              <TableRow key={question.id}>
-                <TableCell>
-                  <Checkbox
-                    checked={selection.selectedIds.has(question.id)}
-                    onCheckedChange={(checked) => selection.toggleOne(question.id, checked === true)}
-                    aria-label={`Select ${question.text}`}
+          <TableSelectBar selection={selection}>
+            <Button size="sm" variant="secondary" onClick={() => setBulkActiveOpen(true)}>
+              <Power className="size-4" />
+              Activate
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setBulkInactiveOpen(true)}>
+              <PowerOff className="size-4" />
+              Deactivate
+            </Button>
+          </TableSelectBar>
+
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={selection} entityLabel="questions" />
+                  </TableHead>
+                  <SortableHead
+                    label="Question"
+                    column="text"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
                   />
-                </TableCell>
-                <TableCell className="max-w-xl">
-                  <p className="line-clamp-2 font-medium">{question.text}</p>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{questionTypeLabel(question.type)}</Badge>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={question.active ? 'success' : 'outline'}>
-                    {question.active ? 'active' : 'inactive'}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label="Edit question"
-                      onClick={() => openEditQuestion(question)}
+                  <SortableHead
+                    label="Type"
+                    column="type"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                  />
+                  <SortableHead
+                    label="Status"
+                    column="status"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                  />
+                  <TableHead>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pageRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={5}
+                      className="py-8 text-center text-sm text-muted-foreground"
                     >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label="Delete question"
-                      onClick={() => setDeleteTarget(question)}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                      {quiz.questions.length === 0
+                        ? 'No questions yet.'
+                        : 'No questions match this search.'}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {pageRows.map((question) => (
+                  <TableRow key={question.id}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selection.selectedIds.has(question.id)}
+                        onCheckedChange={(checked) =>
+                          selection.toggleOne(question.id, checked === true)
+                        }
+                        aria-label={`Select ${question.text}`}
+                      />
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      <p className="line-clamp-2 font-medium">{question.text}</p>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{questionTypeLabel(question.type)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={question.active ? 'success' : 'outline'}>
+                        {question.active ? 'active' : 'inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-center gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Edit question"
+                          onClick={() => openEditQuestion(question)}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Delete question"
+                          onClick={() => setDeleteTarget(question)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
 
-      <AdminPagination
-        page={page}
-        pageSize={pageSize}
-        total={total}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
+          <AdminPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="responses" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="w-full pl-9"
+                placeholder="Search students"
+                value={responseQ}
+                onChange={(e) => setResponseQ(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="shrink-0"
+              disabled={!responseQ}
+              aria-label="Clear filters"
+              title="Clear filters"
+              onClick={() => setResponseQ('')}
+            >
+              <FilterX className="size-4" />
+            </Button>
+          </div>
+
+          {responsesQuery.isLoading ? (
+            <Skeleton className="h-40 w-full" />
+          ) : responsesQuery.isError ? (
+            <p className="text-sm text-destructive">Could not load responses.</p>
+          ) : (
+            <div className="overflow-hidden rounded-lg border">
+              <Table stickyFirst minWidth="min-w-[40rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead align="start">Student</TableHead>
+                    <TableHead align="start">Group</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="end">Score</TableHead>
+                    <TableHead align="start">Submitted</TableHead>
+                    <TableHead>Flag</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAttempts.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={7}
+                        className="py-8 text-center text-sm text-muted-foreground"
+                      >
+                        {(responsesQuery.data?.attempts.length ?? 0) === 0
+                          ? 'No responses yet.'
+                          : 'No responses match this search.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                  {filteredAttempts.map((attempt) => (
+                    <TableRow key={attempt.id}>
+                      <TableCell align="start" wrap>
+                        <div className="font-medium">
+                          {attempt.student.fullName || attempt.student.email}
+                        </div>
+                        {attempt.student.fullName ? (
+                          <div className="text-xs text-muted-foreground break-all">
+                            {attempt.student.email}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell align="start" wrap>
+                        {attempt.student.groupName ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={attemptStatusVariant(attempt.status)}>
+                          {attemptStatusLabel(attempt.status)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {attempt.status === 'in_progress'
+                          ? '—'
+                          : `${attempt.score}/${attempt.maxScore}`}
+                      </TableCell>
+                      <TableCell align="start">
+                        {attempt.status !== 'in_progress' && attempt.submittedAt
+                          ? formatDisplayDateTime(attempt.submittedAt)
+                          : '—'}
+                      </TableCell>
+                      <TableCell>
+                        {attempt.disqualified ? (
+                          <Badge variant="warning">Disqualified</Badge>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className={
+                            attempt.disqualified
+                              ? undefined
+                              : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
+                          }
+                          onClick={() => setDisqualifyTarget(attempt)}
+                        >
+                          {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Sheet
+        open={questionOpen}
+        onOpenChange={(next) => {
+          if (!questionSaving) setQuestionOpen(next);
         }}
-      />
-
-      <Sheet open={questionOpen} onOpenChange={(next) => { if (!questionSaving) setQuestionOpen(next); }}>
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <SheetHeader>
             <SheetTitle>{editingQuestionId ? 'Edit question' : 'Add question'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuestion(e)}>
             <fieldset disabled={questionSaving} className="contents">
-            <SheetBody className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label>Question text</Label>
-                <Textarea
-                  required
-                  value={questionForm.text}
-                  onChange={(e) => setQuestionForm({ ...questionForm, text: e.target.value })}
-                  disabled={questionSaving}
-                  aria-invalid={!!questionErrors.text}
-                />
-                {questionErrors.text ? <p className="text-sm text-destructive">{questionErrors.text}</p> : null}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Type</Label>
-                <Select
-                  disabled={questionSaving}
-                  value={questionForm.type}
-                  onValueChange={(v) =>
-                    setQuestionForm((f) => mapOptionsOnTypeChange(f, v as QuestionType))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {QUESTION_TYPES.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Question image (optional)</Label>
-                <Input
-                  placeholder="https://… or filename.png (media/questions) or /media/questions/…"
-                  value={questionForm.imagePath}
-                  onChange={(e) => setQuestionForm({ ...questionForm, imagePath: e.target.value })}
-                  disabled={questionSaving}
-                />
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={uploading}
-                    onClick={() => {
-                      void uploadImage().then((path) => {
-                        if (path) setQuestionForm((f) => ({ ...f, imagePath: path }));
-                      });
-                    }}
+              <SheetBody className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <Label>Question text</Label>
+                  <Textarea
+                    required
+                    value={questionForm.text}
+                    onChange={(e) => setQuestionForm({ ...questionForm, text: e.target.value })}
+                    disabled={questionSaving}
+                    aria-invalid={!!questionErrors.text}
+                  />
+                  {questionErrors.text ? (
+                    <p className="text-sm text-destructive">{questionErrors.text}</p>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label>Type</Label>
+                  <Select
+                    disabled={questionSaving}
+                    value={questionForm.type}
+                    onValueChange={(v) =>
+                      setQuestionForm((f) => mapOptionsOnTypeChange(f, v as QuestionType))
+                    }
                   >
-                    {uploading ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <ImagePlus className="size-4" />
-                    )}
-                    Upload
-                  </Button>
-                  {questionForm.imagePath ? (
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {QUESTION_TYPES.map((t) => (
+                          <SelectItem key={t.value} value={t.value}>
+                            {t.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label>Question image (optional)</Label>
+                  <Input
+                    placeholder="https://… or filename.png (media/questions) or /media/questions/…"
+                    value={questionForm.imagePath}
+                    onChange={(e) =>
+                      setQuestionForm({ ...questionForm, imagePath: e.target.value })
+                    }
+                    disabled={questionSaving}
+                  />
+                  <div className="flex gap-2">
                     <Button
                       type="button"
                       size="sm"
-                      variant="destructive"
-                      onClick={() => setQuestionForm({ ...questionForm, imagePath: '' })}
+                      variant="outline"
+                      disabled={uploading}
+                      onClick={() => {
+                        void uploadImage().then((path) => {
+                          if (path) setQuestionForm((f) => ({ ...f, imagePath: path }));
+                        });
+                      }}
                     >
-                      <Trash2 className="size-4" />
-                      Clear
+                      {uploading ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <ImagePlus className="size-4" />
+                      )}
+                      Upload
                     </Button>
+                    {questionForm.imagePath ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => setQuestionForm({ ...questionForm, imagePath: '' })}
+                      >
+                        <Trash2 className="size-4" />
+                        Clear
+                      </Button>
+                    ) : null}
+                  </div>
+                  {previewUrl ? (
+                    <img
+                      src={previewUrl}
+                      alt="Preview"
+                      className="max-h-36 rounded-lg border object-contain"
+                    />
                   ) : null}
                 </div>
-                {previewUrl ? (
-                  <img
-                    src={previewUrl}
-                    alt="Preview"
-                    className="max-h-36 rounded-lg border object-contain"
-                  />
-                ) : null}
-              </div>
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <Label>Answer options</Label>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={questionSaving}
-                    onClick={() =>
-                      setQuestionForm((f) => ({ ...f, options: [...f.options, newOption()] }))
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Answer options</Label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={questionSaving}
+                      onClick={() =>
+                        setQuestionForm((f) => ({ ...f, options: [...f.options, newOption()] }))
+                      }
+                    >
+                      <Plus className="size-4" />
+                      Add option
+                    </Button>
+                  </div>
+                  <RadioGroup
+                    className="flex flex-col gap-2"
+                    value={
+                      multiCorrect
+                        ? undefined
+                        : String(
+                            Math.max(
+                              0,
+                              questionForm.options.findIndex((o) => o.correct),
+                            ),
+                          )
                     }
+                    onValueChange={(v) => {
+                      if (!multiCorrect) setSingleCorrect(Number(v));
+                    }}
                   >
-                    <Plus className="size-4" />
-                    Add option
-                  </Button>
-                </div>
-                <RadioGroup
-                  className="flex flex-col gap-2"
-                  value={
-                    multiCorrect
-                      ? undefined
-                      : String(Math.max(0, questionForm.options.findIndex((o) => o.correct)))
-                  }
-                  onValueChange={(v) => {
-                    if (!multiCorrect) setSingleCorrect(Number(v));
-                  }}
-                >
-                  {questionForm.options.map((opt, index) => (
-                    <div key={opt.id} className="flex flex-col gap-2 rounded-lg border p-3">
-                      <div className="flex items-center gap-2">
-                        {multiCorrect ? (
-                          <Checkbox
-                            disabled={questionSaving}
-                            checked={opt.correct}
-                            onCheckedChange={() => toggleMultiCorrect(index)}
-                            aria-label="Mark as correct"
-                          />
-                        ) : (
-                          <RadioGroupItem value={String(index)} aria-label="Mark as correct" />
-                        )}
-                        <Input
-                          value={opt.text}
-                          placeholder={`Option ${index + 1}`}
-                          onChange={(e) =>
-                            setQuestionForm((f) => ({
-                              ...f,
-                              options: f.options.map((o, i) =>
-                                i === index ? { ...o, text: e.target.value } : o,
-                              ),
-                            }))
-                          }
-                          disabled={questionSaving}
-                          aria-invalid={!!questionErrors.options}
-                        />
-                        {questionForm.options.length > 2 ? (
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="destructive"
-                            onClick={() =>
+                    {questionForm.options.map((opt, index) => (
+                      <div key={opt.id} className="flex flex-col gap-2 rounded-lg border p-3">
+                        <div className="flex items-center gap-2">
+                          {multiCorrect ? (
+                            <Checkbox
+                              disabled={questionSaving}
+                              checked={opt.correct}
+                              onCheckedChange={() => toggleMultiCorrect(index)}
+                              aria-label="Mark as correct"
+                            />
+                          ) : (
+                            <RadioGroupItem value={String(index)} aria-label="Mark as correct" />
+                          )}
+                          <Input
+                            value={opt.text}
+                            placeholder={`Option ${index + 1}`}
+                            onChange={(e) =>
                               setQuestionForm((f) => ({
                                 ...f,
-                                options: f.options.filter((_, i) => i !== index),
+                                options: f.options.map((o, i) =>
+                                  i === index ? { ...o, text: e.target.value } : o,
+                                ),
                               }))
                             }
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        ) : null}
+                            disabled={questionSaving}
+                            aria-invalid={!!questionErrors.options}
+                          />
+                          {questionForm.options.length > 2 ? (
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="destructive"
+                              onClick={() =>
+                                setQuestionForm((f) => ({
+                                  ...f,
+                                  options: f.options.filter((_, i) => i !== index),
+                                }))
+                              }
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </RadioGroup>
-                <p className="text-xs text-muted-foreground">
-                  {multiCorrect
-                    ? 'Check all correct answers.'
-                    : 'Select the radio next to the correct answer.'}
-                </p>
-                {questionErrors.options ? <p className="text-sm text-destructive">{questionErrors.options}</p> : null}
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={questionForm.active}
-                  onCheckedChange={(v) => setQuestionForm({ ...questionForm, active: v === true })}
-                  disabled={questionSaving}
-                />
-                Active (included in new attempts)
-              </label>
-            </SheetBody>
+                    ))}
+                  </RadioGroup>
+                  <p className="text-xs text-muted-foreground">
+                    {multiCorrect
+                      ? 'Check all correct answers.'
+                      : 'Select the radio next to the correct answer.'}
+                  </p>
+                  {questionErrors.options ? (
+                    <p className="text-sm text-destructive">{questionErrors.options}</p>
+                  ) : null}
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={questionForm.active}
+                    onCheckedChange={(v) =>
+                      setQuestionForm({ ...questionForm, active: v === true })
+                    }
+                    disabled={questionSaving}
+                  />
+                  Active (included in new attempts)
+                </label>
+              </SheetBody>
             </fieldset>
             <SheetFooter>
-              <Button type="button" variant="outline" onClick={() => setQuestionOpen(false)} disabled={questionSaving}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setQuestionOpen(false)}
+                disabled={questionSaving}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={questionSaving}>
                 {questionSaving ? <Loader2 className="size-4 animate-spin" /> : null}
-                {questionSaving ? (editingQuestionId ? 'Saving…' : 'Creating…') : editingQuestionId ? 'Save' : 'Create'}
+                {questionSaving
+                  ? editingQuestionId
+                    ? 'Saving…'
+                    : 'Creating…'
+                  : editingQuestionId
+                    ? 'Save'
+                    : 'Create'}
               </Button>
             </SheetFooter>
           </form>
         </SheetContent>
       </Sheet>
 
-      <Sheet open={quizOpen} onOpenChange={(next) => { if (!quizSaving) setQuizOpen(next); }}>
+      <Sheet
+        open={quizOpen}
+        onOpenChange={(next) => {
+          if (!quizSaving) setQuizOpen(next);
+        }}
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <SheetHeader>
             <SheetTitle>Edit quiz</SheetTitle>
@@ -1173,185 +1470,208 @@ export function QuizDetailPage() {
           {quizForm ? (
             <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSaveQuiz(e)}>
               <fieldset disabled={quizSaving} className="contents">
-              <SheetBody className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <Label>Name</Label>
-                  <Input
-                    required
-                    minLength={2}
-                    value={quizForm.name}
-                    onChange={(e) => setQuizForm({ ...quizForm, name: e.target.value })}
-                    disabled={quizSaving}
-                    aria-invalid={!!quizErrors.name}
-                  />
-                  {quizErrors.name ? <p className="text-sm text-destructive">{quizErrors.name}</p> : null}
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label>Scheduled date</Label>
-                  <DatePicker
-                    value={parseLocalDate(quizForm.scheduledDate)}
-                    onChange={(d) =>
-                      setQuizForm({ ...quizForm, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
-                    }
-                    placeholder="Pick scheduled date"
-                    disabled={quizSaving}
-                    aria-invalid={!!quizErrors.scheduledDate}
-                  />
-                  {quizErrors.scheduledDate ? <p className="text-sm text-destructive">{quizErrors.scheduledDate}</p> : null}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <SheetBody className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
-                    <Label>Starts At</Label>
-                    <TimePicker
-                      value={parseTime(quizForm.startTime)}
-                      onChange={(d) =>
-                        setQuizForm({ ...quizForm, startTime: d ? format(d, 'HH:mm') : '' })
-                      }
-                      placeholder="Pick start time"
+                    <Label>Name</Label>
+                    <Input
+                      required
+                      minLength={2}
+                      value={quizForm.name}
+                      onChange={(e) => setQuizForm({ ...quizForm, name: e.target.value })}
                       disabled={quizSaving}
-                      aria-invalid={!!quizErrors.startTime}
+                      aria-invalid={!!quizErrors.name}
                     />
-                    {quizErrors.startTime ? <p className="text-sm text-destructive">{quizErrors.startTime}</p> : null}
+                    {quizErrors.name ? (
+                      <p className="text-sm text-destructive">{quizErrors.name}</p>
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-2">
-                    <Label>Ends At</Label>
-                    <TimePicker
-                      value={parseTime(quizForm.endTime)}
+                    <Label>Scheduled date</Label>
+                    <DatePicker
+                      value={parseLocalDate(quizForm.scheduledDate)}
                       onChange={(d) =>
-                        setQuizForm({ ...quizForm, endTime: d ? format(d, 'HH:mm') : '' })
+                        setQuizForm({
+                          ...quizForm,
+                          scheduledDate: d ? format(d, 'yyyy-MM-dd') : '',
+                        })
                       }
-                      placeholder="Pick end time"
+                      placeholder="Pick scheduled date"
                       disabled={quizSaving}
-                      aria-invalid={!!quizErrors.endTime}
+                      aria-invalid={!!quizErrors.scheduledDate}
                     />
-                    {quizErrors.endTime ? <p className="text-sm text-destructive">{quizErrors.endTime}</p> : null}
+                    {quizErrors.scheduledDate ? (
+                      <p className="text-sm text-destructive">{quizErrors.scheduledDate}</p>
+                    ) : null}
                   </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label>Duration (minutes)</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={240}
-                    required
-                    value={quizForm.durationMinutes}
-                    onChange={(e) =>
-                      setQuizForm({ ...quizForm, durationMinutes: Number(e.target.value) })
-                    }
-                    disabled={quizSaving}
-                    aria-invalid={!!quizErrors.durationMinutes}
-                  />
-                  {quizErrors.durationMinutes ? <p className="text-sm text-destructive">{quizErrors.durationMinutes}</p> : null}
-                </div>
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.requireAttendance}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, requireAttendance: v === true })
-                    }
-                    disabled={quizSaving}
-                  />
-                  <span className="flex flex-col gap-0.5">
-                    <span>Require attendance marking?</span>
-                    <span className="text-xs text-muted-foreground">
-                      Students must mark today's attendance before starting this quiz.
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label>Starts At</Label>
+                      <TimePicker
+                        value={parseTime(quizForm.startTime)}
+                        onChange={(d) =>
+                          setQuizForm({ ...quizForm, startTime: d ? format(d, 'HH:mm') : '' })
+                        }
+                        placeholder="Pick start time"
+                        disabled={quizSaving}
+                        aria-invalid={!!quizErrors.startTime}
+                      />
+                      {quizErrors.startTime ? (
+                        <p className="text-sm text-destructive">{quizErrors.startTime}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Ends At</Label>
+                      <TimePicker
+                        value={parseTime(quizForm.endTime)}
+                        onChange={(d) =>
+                          setQuizForm({ ...quizForm, endTime: d ? format(d, 'HH:mm') : '' })
+                        }
+                        placeholder="Pick end time"
+                        disabled={quizSaving}
+                        aria-invalid={!!quizErrors.endTime}
+                      />
+                      {quizErrors.endTime ? (
+                        <p className="text-sm text-destructive">{quizErrors.endTime}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label>Duration (minutes)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={240}
+                      required
+                      value={quizForm.durationMinutes}
+                      onChange={(e) =>
+                        setQuizForm({ ...quizForm, durationMinutes: Number(e.target.value) })
+                      }
+                      disabled={quizSaving}
+                      aria-invalid={!!quizErrors.durationMinutes}
+                    />
+                    {quizErrors.durationMinutes ? (
+                      <p className="text-sm text-destructive">{quizErrors.durationMinutes}</p>
+                    ) : null}
+                  </div>
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.requireAttendance}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, requireAttendance: v === true })
+                      }
+                      disabled={quizSaving}
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span>Require attendance marking?</span>
+                      <span className="text-xs text-muted-foreground">
+                        Students must mark today's attendance before starting this quiz.
+                      </span>
                     </span>
-                  </span>
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.questionShuffle}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, questionShuffle: v === true })
-                    }
-                    disabled={quizSaving}
-                  />
-                  Shuffle questions
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.optionShuffle}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, optionShuffle: v === true })}
-                    disabled={quizSaving}
-                  />
-                  Shuffle options
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.scoreVisible}
-                    onCheckedChange={(v) => setQuizForm({ ...quizForm, scoreVisible: v === true })}
-                  />
-                  Show scores to students
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.answersVisible}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, answersVisible: v === true })
-                    }
-                  />
-                  Show answers after submit
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  When enabled, students can review submitted vs correct answers after completing the quiz.
-                </p>
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    className="mt-0.5"
-                    checked={quizForm.countsForGroupLeaderboard}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, countsForGroupLeaderboard: v === true })
-                    }
-                  />
-                  <span className="flex flex-col gap-0.5">
-                    <span>Count toward group scores</span>
-                    <span className="text-xs text-muted-foreground">
-                      When off, this quiz still ranks students individually. Marks are not added to
-                      daily or overall group totals. You can change this later; group boards update
-                      on the next refresh.
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.questionShuffle}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, questionShuffle: v === true })
+                      }
+                      disabled={quizSaving}
+                    />
+                    Shuffle questions
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.optionShuffle}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, optionShuffle: v === true })
+                      }
+                      disabled={quizSaving}
+                    />
+                    Shuffle options
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.scoreVisible}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, scoreVisible: v === true })
+                      }
+                    />
+                    Show scores to students
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.answersVisible}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, answersVisible: v === true })
+                      }
+                    />
+                    Show answers after submit
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    When enabled, students can review submitted vs correct answers after completing
+                    the quiz.
+                  </p>
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={quizForm.countsForGroupLeaderboard}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, countsForGroupLeaderboard: v === true })
+                      }
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span>Count toward group scores</span>
+                      <span className="text-xs text-muted-foreground">
+                        When off, this quiz still ranks students individually. Marks are not added
+                        to daily or overall group totals. You can change this later; group boards
+                        update on the next refresh.
+                      </span>
                     </span>
-                  </span>
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.dailyLeaderboardVisible}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, dailyLeaderboardVisible: v === true })
-                    }
-                  />
-                  Daily leaderboard
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.overallLeaderboardVisible}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, overallLeaderboardVisible: v === true })
-                    }
-                  />
-                  Overall leaderboard
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.dailyGroupLeaderboardVisible}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, dailyGroupLeaderboardVisible: v === true })
-                    }
-                  />
-                  Daily group leaderboard
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={quizForm.overallGroupLeaderboardVisible}
-                    onCheckedChange={(v) =>
-                      setQuizForm({ ...quizForm, overallGroupLeaderboardVisible: v === true })
-                    }
-                  />
-                  Overall group leaderboard
-                </label>
-              </SheetBody>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.dailyLeaderboardVisible}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, dailyLeaderboardVisible: v === true })
+                      }
+                    />
+                    Daily leaderboard
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.overallLeaderboardVisible}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, overallLeaderboardVisible: v === true })
+                      }
+                    />
+                    Overall leaderboard
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.dailyGroupLeaderboardVisible}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, dailyGroupLeaderboardVisible: v === true })
+                      }
+                    />
+                    Daily group leaderboard
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.overallGroupLeaderboardVisible}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, overallGroupLeaderboardVisible: v === true })
+                      }
+                    />
+                    Overall group leaderboard
+                  </label>
+                </SheetBody>
               </fieldset>
               <SheetFooter>
-                <Button type="button" variant="outline" onClick={() => setQuizOpen(false)} disabled={quizSaving}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setQuizOpen(false)}
+                  disabled={quizSaving}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" disabled={quizSaving}>
@@ -1388,9 +1708,7 @@ export function QuizDetailPage() {
                       {importResult.created} created
                     </Badge>
                     {(importResult.skippedWrongQuiz ?? 0) > 0 ? (
-                      <Badge variant="outline">
-                        {importResult.skippedWrongQuiz} wrong quiz
-                      </Badge>
+                      <Badge variant="outline">{importResult.skippedWrongQuiz} wrong quiz</Badge>
                     ) : null}
                     {importResult.issues.length > 0 ? (
                       <Badge variant="warning">
@@ -1488,6 +1806,25 @@ export function QuizDetailPage() {
         confirmLabel="Deactivate"
         variant="warning"
         onConfirm={() => void bulkSetQuestionActive(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(disqualifyTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDisqualifyTarget(null);
+        }}
+        title={
+          disqualifyTarget?.disqualified ? 'Re-qualify this attempt?' : 'Disqualify this attempt?'
+        }
+        description={
+          disqualifyTarget?.disqualified
+            ? `${disqualifyTarget.student.fullName || disqualifyTarget.student.email}'s score will count again in leaderboards and daily scores.`
+            : `${disqualifyTarget?.student.fullName || disqualifyTarget?.student.email}'s score will be excluded from leaderboards and daily scores. The attempt is kept for audit.`
+        }
+        confirmLabel={disqualifyTarget?.disqualified ? 'Re-qualify' : 'Disqualify'}
+        variant={disqualifyTarget?.disqualified ? 'default' : 'warning'}
+        loading={disqualifySaving}
+        onConfirm={() => void onToggleDisqualify()}
       />
     </div>
   );

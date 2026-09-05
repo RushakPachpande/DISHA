@@ -13,6 +13,8 @@ const apiProxy = {
   changeOrigin: true,
   // Avoid sticky keep-alive sockets hanging Vite's proxy on Windows.
   agent: new http.Agent({ keepAlive: false }),
+  timeout: 20_000,
+  proxyTimeout: 20_000,
 };
 
 export default defineConfig(({ command }) => ({
@@ -31,6 +33,7 @@ export default defineConfig(({ command }) => ({
     proxy: {
       '/api': apiProxy,
       '/media': apiProxy,
+      '/socket.io': { ...apiProxy, ws: true },
     },
   },
 }));

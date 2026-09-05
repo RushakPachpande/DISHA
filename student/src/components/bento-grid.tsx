@@ -52,7 +52,12 @@ export function BentoGrid({ className, ...props }: ComponentProps<'div'>) {
 export function BentoCell({ className, colSpan, rowSpan, children, ...props }: BentoCellProps) {
   return (
     <div
-      className={cn('min-w-0', spanClasses(colSpan, colClass), spanClasses(rowSpan, rowClass), className)}
+      className={cn(
+        'min-w-0',
+        spanClasses(colSpan, colClass),
+        spanClasses(rowSpan, rowClass),
+        className,
+      )}
       {...props}
     >
       {children}
@@ -60,7 +65,15 @@ export function BentoCell({ className, colSpan, rowSpan, children, ...props }: B
   );
 }
 
-export function BentoSection({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+export function BentoSection({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">

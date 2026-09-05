@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { PageShell } from '@/components/page-shell';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ClipboardList, Target, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ClipboardList, PenLine, Target, Trophy, Users } from 'lucide-react';
 import { PageEmpty, PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { formatDisplayDate, formatDisplayDateTime } from '@/lib/format-datetime'
 
 type HistoryEntry = {
   id: string;
-  kind: 'quiz' | 'individual_activity' | 'group_activity';
+  kind: 'quiz' | 'individual_activity' | 'group_activity' | 'reflection';
   title: string;
   marks: number | null;
   maxMarks: number | null;
@@ -28,7 +28,12 @@ type HistoryEntry = {
 };
 
 type HistoryResponse = {
-  summary: { quizPoints: number; activityPoints: number; total: number };
+  summary: {
+    quizPoints: number;
+    activityPoints: number;
+    reflectionPoints?: number;
+    total: number;
+  };
   entries: HistoryEntry[];
 };
 
@@ -38,6 +43,9 @@ function kindMeta(kind: HistoryEntry['kind']) {
   }
   if (kind === 'group_activity') {
     return { label: 'Group activity', icon: Users, tone: 'secondary' as const };
+  }
+  if (kind === 'reflection') {
+    return { label: 'Reflection', icon: PenLine, tone: 'secondary' as const };
   }
   return { label: 'Activity', icon: Target, tone: 'outline' as const };
 }
@@ -81,7 +89,9 @@ export function ScoreHistoryPage() {
 
   if (q.isError) {
     return (
-      <PageError message={q.error instanceof Error ? q.error.message : 'Could not load score history.'} />
+      <PageError
+        message={q.error instanceof Error ? q.error.message : 'Could not load score history.'}
+      />
     );
   }
 
@@ -99,7 +109,8 @@ export function ScoreHistoryPage() {
       <div>
         <h1 className="font-display text-2xl font-bold">Score history</h1>
         <p className="text-sm text-muted-foreground">
-          Transparent record of quiz and activity marks. Hidden scores stay off until admins turn visibility on.
+          Transparent record of quiz, activity, and reflection marks. Hidden scores stay off until
+          admins turn visibility on.
         </p>
       </div>
 
@@ -111,18 +122,28 @@ export function ScoreHistoryPage() {
               Visible totals
             </CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-3 gap-3">
+          <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <p className="text-xs text-muted-foreground">Quiz</p>
               <p className="font-display text-xl font-bold tabular-nums">{summary.quizPoints}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Activities</p>
-              <p className="font-display text-xl font-bold tabular-nums">{summary.activityPoints}</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {summary.activityPoints}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Reflections</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {summary.reflectionPoints ?? 0}
+              </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Total</p>
-              <p className="font-display text-xl font-bold tabular-nums text-brand-green">{summary.total}</p>
+              <p className="font-display text-xl font-bold tabular-nums text-brand-green">
+                {summary.total}
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -132,7 +153,7 @@ export function ScoreHistoryPage() {
         <PageEmpty
           icon={Trophy}
           title="No score history yet"
-          description="Quiz attempts and visible activity marks will appear here."
+          description="Quiz attempts, activity marks, and reflection points will appear here."
         />
       ) : (
         grouped.map(([day, dayEntries]) => (
@@ -145,7 +166,10 @@ export function ScoreHistoryPage() {
                 const meta = kindMeta(entry.kind);
                 const Icon = meta.icon;
                 return (
-                  <div key={entry.id} className="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
+                  <div
+                    key={entry.id}
+                    className="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"
+                  >
                     <div className="min-w-0 flex-1">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
                         <Badge variant={meta.tone} className="gap-1">
@@ -166,18 +190,23 @@ export function ScoreHistoryPage() {
                           ? entry.recordedAt
                             ? `Submitted ${formatDisplayDateTime(entry.recordedAt)}`
                             : `Started ${formatDisplayDateTime(entry.occurredAt)}`
-                          : `Recorded ${formatDisplayDateTime(entry.recordedAt)}`}
+                          : entry.kind === 'reflection'
+                            ? `Completed ${formatDisplayDateTime(entry.recordedAt)}`
+                            : `Recorded ${formatDisplayDateTime(entry.recordedAt)}`}
                       </p>
                       {entry.remarks ? (
                         <p className="mt-1 text-xs text-muted-foreground">Note: {entry.remarks}</p>
                       ) : null}
                       {entry.kind === 'group_activity' ? (
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Group activity marks count for your group total only — not your individual score.
+                          Group activity marks count for your group total only — not your individual
+                          score.
                         </p>
                       ) : null}
                     </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums">{scoreLabel(entry)}</p>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums">
+                      {scoreLabel(entry)}
+                    </p>
                   </div>
                 );
               })}

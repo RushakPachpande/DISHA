@@ -8,16 +8,34 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
 
@@ -102,7 +120,8 @@ export function MentorsPage() {
     const nextErrors: Record<string, string> = {};
     if (!name.trim()) nextErrors.name = 'Name is required.';
     if (!email.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (!groupId) nextErrors.groupId = 'Assign a group.';
@@ -139,7 +158,8 @@ export function MentorsPage() {
     const nextErrors: Record<string, string> = {};
     if (!editName.trim()) nextErrors.name = 'Name is required.';
     if (!editEmail.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     if (!editGroupId) nextErrors.groupId = 'Assign a group.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -223,126 +243,89 @@ export function MentorsPage() {
         }
       />
 
-      <ResponsiveRecordList
-        table={
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Last login</TableHead>
-                  <TableHead className="w-48">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((a) => (
-                  <TableRow
-                    key={a.id}
-                    className="cursor-pointer"
-                    onClick={() => openEdit(a)}
-                  >
-                    <TableCell className="font-medium">{a.name}</TableCell>
-                    <TableCell>{a.email}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Select value={a.groupId ?? ''} onValueChange={(value) => void assignGroup(a, value)}>
-                        <SelectTrigger className="h-8 w-44">
-                          <SelectValue placeholder="Assign group" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {a.groupId ? <SelectItem value={a.groupId}>{a.groupName}</SelectItem> : null}
-                          {freeGroups.map((g) => (
-                            <SelectItem key={g.id} value={g.id}>
-                              {g.code} · {g.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={a.isActive ? 'success' : 'outline'}>
-                        {a.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{formatWhen(a.lastLoginAt)}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
-                          <Pencil />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label="Reset password"
-                          onClick={() => setResetTarget(a)}
-                        >
-                          <KeyRound />
-                        </Button>
-                        {a.isActive ? (
-                          <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
-                            <UserX className="size-4" />
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
-                            <UserCog className="size-4" />
-                            Activate
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <div className="flex flex-col gap-3">
+      <div className="overflow-hidden rounded-lg border">
+        <Table stickyFirst minWidth="min-w-[36rem]">
+          <TableHeader>
+            <TableRow>
+              <TableHead align="start">Name</TableHead>
+              <TableHead align="start">Email</TableHead>
+              <TableHead align="start">Group</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead align="start">Last login</TableHead>
+              <TableHead className="w-48">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((a) => (
-              <RecordCard key={a.id} onClick={() => openEdit(a)}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{a.name}</p>
-                    <p className="text-sm text-muted-foreground">{a.email}</p>
-                    <p className="text-xs text-muted-foreground">{a.groupName ?? 'No group'}</p>
-                  </div>
+              <TableRow key={a.id} className="cursor-pointer" onClick={() => openEdit(a)}>
+                <TableCell align="start" wrap className="font-medium">
+                  {a.name}
+                </TableCell>
+                <TableCell align="start" wrap>
+                  {a.email}
+                </TableCell>
+                <TableCell align="start" wrap onClick={(e) => e.stopPropagation()}>
+                  <Select
+                    value={a.groupId ?? ''}
+                    onValueChange={(value) => void assignGroup(a, value)}
+                  >
+                    <SelectTrigger className="h-8 w-44">
+                      <SelectValue placeholder="Assign group" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {a.groupId ? <SelectItem value={a.groupId}>{a.groupName}</SelectItem> : null}
+                      {freeGroups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {g.code} · {g.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell>
                   <Badge variant={a.isActive ? 'success' : 'outline'}>
                     {a.isActive ? 'Active' : 'Inactive'}
                   </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">Last login: {formatWhen(a.lastLoginAt)}</p>
-                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Button size="icon" variant="outline" aria-label="Edit mentor" onClick={() => openEdit(a)}>
-                    <Pencil />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Reset password"
-                    onClick={() => setResetTarget(a)}
-                  >
-                    <KeyRound />
-                  </Button>
-                  {a.isActive ? (
-                    <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
-                      <UserX className="size-4" />
-                      Deactivate
+                </TableCell>
+                <TableCell align="start" className="text-muted-foreground">
+                  {formatWhen(a.lastLoginAt)}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Edit mentor"
+                      onClick={() => openEdit(a)}
+                    >
+                      <Pencil />
                     </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
-                      <UserCog className="size-4" />
-                      Activate
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Reset password"
+                      onClick={() => setResetTarget(a)}
+                    >
+                      <KeyRound />
                     </Button>
-                  )}
-                </div>
-              </RecordCard>
+                    {a.isActive ? (
+                      <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
+                        <UserX className="size-4" />
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
+                        <UserCog className="size-4" />
+                        Activate
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </div>
-        }
-      />
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog
         open={createOpen}
@@ -357,80 +340,86 @@ export function MentorsPage() {
             <DialogTitle>Create mentor</DialogTitle>
           </DialogHeader>
           <fieldset disabled={creating} className="contents">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="mentor-name">Name</Label>
-              <Input
-                id="mentor-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.name}
-              />
-              {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mentor-name">Name</Label>
+                <Input
+                  id="mentor-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.name}
+                />
+                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Group</Label>
+                <Select value={groupId} onValueChange={setGroupId}>
+                  <SelectTrigger aria-invalid={!!errors.groupId}>
+                    <SelectValue placeholder="Select group" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {freeGroups.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.code} · {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.groupId ? (
+                  <p className="text-sm text-destructive">{errors.groupId}</p>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mentor-email">Email</Label>
+                <Input
+                  id="mentor-email"
+                  type="email"
+                  autoComplete="off"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.email}
+                />
+                {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mentor-password">Password</Label>
+                <PasswordInput
+                  id="mentor-password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.password}
+                />
+                {errors.password ? (
+                  <p className="text-sm text-destructive">{errors.password}</p>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mentor-confirm">Confirm password</Label>
+                <PasswordInput
+                  id="mentor-confirm"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.confirmPassword}
+                />
+                {errors.confirmPassword ? (
+                  <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+                ) : null}
+              </div>
+              <PasswordRequirements password={password} confirmPassword={confirmPassword} />
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={mustChangePassword}
+                  onCheckedChange={(checked) => setMustChangePassword(checked === true)}
+                />
+                Require password change at next login
+              </label>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Group</Label>
-              <Select value={groupId} onValueChange={setGroupId}>
-                <SelectTrigger aria-invalid={!!errors.groupId}>
-                  <SelectValue placeholder="Select group" />
-                </SelectTrigger>
-                <SelectContent>
-                  {freeGroups.map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.code} · {g.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.groupId ? <p className="text-sm text-destructive">{errors.groupId}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="mentor-email">Email</Label>
-              <Input
-                id="mentor-email"
-                type="email"
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.email}
-              />
-              {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="mentor-password">Password</Label>
-              <PasswordInput
-                id="mentor-password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.password}
-              />
-              {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="mentor-confirm">Confirm password</Label>
-              <PasswordInput
-                id="mentor-confirm"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.confirmPassword}
-              />
-              {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
-            </div>
-            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={mustChangePassword}
-                onCheckedChange={(checked) => setMustChangePassword(checked === true)}
-              />
-              Require password change at next login
-            </label>
-          </div>
           </fieldset>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
@@ -465,7 +454,9 @@ export function MentorsPage() {
                   onChange={(e) => setEditName(e.target.value)}
                   aria-invalid={!!editErrors.name}
                 />
-                {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
+                {editErrors.name ? (
+                  <p className="text-sm text-destructive">{editErrors.name}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-mentor-email">Email</Label>
@@ -477,7 +468,9 @@ export function MentorsPage() {
                   onChange={(e) => setEditEmail(e.target.value)}
                   aria-invalid={!!editErrors.email}
                 />
-                {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
+                {editErrors.email ? (
+                  <p className="text-sm text-destructive">{editErrors.email}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Group</Label>
@@ -493,11 +486,16 @@ export function MentorsPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {editErrors.groupId ? <p className="text-sm text-destructive">{editErrors.groupId}</p> : null}
+                {editErrors.groupId ? (
+                  <p className="text-sm text-destructive">{editErrors.groupId}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Status</Label>
-                <Select value={editActive ? 'active' : 'inactive'} onValueChange={(value) => setEditActive(value === 'active')}>
+                <Select
+                  value={editActive ? 'active' : 'inactive'}
+                  onValueChange={(value) => setEditActive(value === 'active')}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -526,7 +524,11 @@ export function MentorsPage() {
                 Cancel
               </Button>
               <Button disabled={saving} onClick={() => void saveEdit()}>
-                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                {saving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Pencil className="size-4" />
+                )}
                 Save
               </Button>
             </div>

@@ -8,26 +8,44 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { EnneagramReport, type EnneagramResult } from '@/components/enneagram-report';
 import { PageHeader } from '@/components/page-header';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useAuth } from '@/lib/auth';
 import { api, ApiError } from '@/lib/api';
-import { calendarYmd, combineIstIso, formatDisplayDate, formatDisplayDateTimeRange, formatTimeHm } from '@/lib/format-datetime';
+import {
+  calendarYmd,
+  combineIstIso,
+  formatDisplayDate,
+  formatDisplayDateTimeRange,
+  formatTimeHm,
+} from '@/lib/format-datetime';
 import { downloadApiBlob } from '@/lib/reports-export';
 
 type Question = {
@@ -104,7 +122,7 @@ export function AssessmentDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const qc = useQueryClient();
   const detail = useQuery({
     queryKey: ['assessment', id],
@@ -181,7 +199,9 @@ export function AssessmentDetailPage() {
       const name = (row.student.fullName ?? '').toLowerCase();
       const email = row.student.email.toLowerCase();
       const group = (row.student.groupName ?? '').toLowerCase();
-      return name.includes(resultSearch) || email.includes(resultSearch) || group.includes(resultSearch);
+      return (
+        name.includes(resultSearch) || email.includes(resultSearch) || group.includes(resultSearch)
+      );
     });
   }, [results.data?.attempts, resultSearch]);
 
@@ -243,7 +263,10 @@ export function AssessmentDetailPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await api<{ imported: number }>(`/api/assessments/${id}/import`, { method: 'POST', body: fd });
+      const res = await api<{ imported: number }>(`/api/assessments/${id}/import`, {
+        method: 'POST',
+        body: fd,
+      });
       toast.success(`Imported ${res.imported} statements`);
       await qc.invalidateQueries({ queryKey: ['assessment', id] });
     } catch (err) {
@@ -400,7 +423,10 @@ export function AssessmentDetailPage() {
             <Button
               variant="outline"
               onClick={() =>
-                void downloadApiBlob(`/api/assessments/${id}/questions/sample.xlsx`, 'assessment-questions-sample.xlsx')
+                void downloadApiBlob(
+                  `/api/assessments/${id}/questions/sample.xlsx`,
+                  'assessment-questions-sample.xlsx',
+                )
               }
             >
               Sample template
@@ -421,7 +447,11 @@ export function AssessmentDetailPage() {
         title={a.name}
         description={`${a.type} · ${formatDisplayDateTimeRange(a.startsAt, a.endsAt)} · ${Math.round(a.durationSeconds / 60)} min`}
         titleAddon={
-          <Badge variant={a.status === 'published' ? 'success' : a.status === 'closed' ? 'secondary' : 'outline'}>
+          <Badge
+            variant={
+              a.status === 'published' ? 'success' : a.status === 'closed' ? 'secondary' : 'outline'
+            }
+          >
             {a.status}
           </Badge>
         }
@@ -436,14 +466,24 @@ export function AssessmentDetailPage() {
 
         <TabsContent value="questions" className="flex flex-col gap-4">
           {isAdmin ? (
-            <form className="grid gap-3 rounded-lg border p-4 md:grid-cols-2" onSubmit={addQuestion}>
+            <form
+              className="grid gap-3 rounded-lg border p-4 md:grid-cols-2"
+              onSubmit={addQuestion}
+            >
               <div className="flex flex-col gap-2 md:col-span-2">
                 <Label>Statement</Label>
-                <Textarea value={qForm.text} onChange={(e) => setQForm((p) => ({ ...p, text: e.target.value }))} required />
+                <Textarea
+                  value={qForm.text}
+                  onChange={(e) => setQForm((p) => ({ ...p, text: e.target.value }))}
+                  required
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Set</Label>
-                <Input value={qForm.setKey} onChange={(e) => setQForm((p) => ({ ...p, setKey: e.target.value }))} />
+                <Input
+                  value={qForm.setKey}
+                  onChange={(e) => setQForm((p) => ({ ...p, setKey: e.target.value }))}
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label>No.</Label>
@@ -488,69 +528,58 @@ export function AssessmentDetailPage() {
           </div>
           {isAdmin ? (
             <TableSelectBar selection={questionSelection}>
-              <Button size="sm" variant="destructive" onClick={() => setDeleteStatements('selected')}>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setDeleteStatements('selected')}
+              >
                 <Trash2 className="size-4" />
                 Delete selected
               </Button>
             </TableSelectBar>
           ) : null}
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {isAdmin ? (
-                        <TableHead className="w-10">
-                          <TableSelectCheckbox selection={questionSelection} entityLabel="statements" />
-                        </TableHead>
-                      ) : null}
-                      <TableHead>Set</TableHead>
-                      <TableHead>No.</TableHead>
-                      <TableHead>Statement</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredQuestions.map((row) => (
-                      <TableRow key={row.id}>
-                        {isAdmin ? (
-                          <TableCell>
-                            <Checkbox
-                              checked={questionSelection.selectedIds.has(row.id)}
-                              onCheckedChange={(checked) => questionSelection.toggleOne(row.id, checked === true)}
-                              aria-label={`Select ${row.setKey} ${row.questionNo}`}
-                            />
-                          </TableCell>
-                        ) : null}
-                        <TableCell className="font-medium">{row.setKey}</TableCell>
-                        <TableCell className="tabular-nums">{row.questionNo}</TableCell>
-                        <TableCell>{row.text}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={filteredQuestions.map((row) => (
-              <RecordCard key={row.id}>
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-medium">
-                    {row.setKey} · No. {row.questionNo}
-                  </p>
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
                   {isAdmin ? (
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={questionSelection.selectedIds.has(row.id)}
-                        onCheckedChange={(checked) => questionSelection.toggleOne(row.id, checked === true)}
-                        aria-label={`Select ${row.setKey} ${row.questionNo}`}
-                      />
-                    </div>
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={questionSelection} entityLabel="statements" />
+                    </TableHead>
                   ) : null}
-                </div>
-                <p className="text-sm text-muted-foreground">{row.text}</p>
-              </RecordCard>
-            ))}
-          />
+                  <TableHead align="start">Set</TableHead>
+                  <TableHead align="end">No.</TableHead>
+                  <TableHead align="start">Statement</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredQuestions.map((row) => (
+                  <TableRow key={row.id}>
+                    {isAdmin ? (
+                      <TableCell>
+                        <Checkbox
+                          checked={questionSelection.selectedIds.has(row.id)}
+                          onCheckedChange={(checked) =>
+                            questionSelection.toggleOne(row.id, checked === true)
+                          }
+                          aria-label={`Select ${row.setKey} ${row.questionNo}`}
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell align="start" className="font-medium">
+                      {row.setKey}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.questionNo}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {row.text}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </TabsContent>
 
         <TabsContent value="results" className="flex flex-col gap-4">
@@ -589,126 +618,97 @@ export function AssessmentDetailPage() {
           </div>
           {isAdmin ? (
             <TableSelectBar selection={attemptSelection}>
-              <Button size="sm" variant="outline" onClick={() => setReattempt({ mode: selectedHasIncomplete ? 'continue' : 'restart', scope: 'selected' })}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setReattempt({
+                    mode: selectedHasIncomplete ? 'continue' : 'restart',
+                    scope: 'selected',
+                  })
+                }
+              >
                 Re-attempt selected
               </Button>
             </TableSelectBar>
           ) : null}
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {isAdmin ? (
-                        <TableHead className="w-10">
-                          <TableSelectCheckbox selection={attemptSelection} entityLabel="attempts" />
-                        </TableHead>
-                      ) : null}
-                      <TableHead>Student</TableHead>
-                      <TableHead>Group</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Answered</TableHead>
-                      {isAdmin ? <TableHead /> : null}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredAttempts.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        className={row.result ? 'cursor-pointer' : undefined}
-                        onClick={row.result ? () => openReport(row) : undefined}
-                      >
-                        {isAdmin ? (
-                          <TableCell onClick={(e) => e.stopPropagation()}>
-                            <Checkbox
-                              checked={attemptSelection.selectedIds.has(row.id)}
-                              onCheckedChange={(checked) => attemptSelection.toggleOne(row.id, checked === true)}
-                              aria-label={`Select ${row.student.fullName ?? row.student.email}`}
-                            />
-                          </TableCell>
-                        ) : null}
-                        <TableCell className="font-medium">{row.student.fullName ?? row.student.email}</TableCell>
-                        <TableCell className="text-primary">{row.student.groupName ?? '—'}</TableCell>
-                        <TableCell>{attemptStatusBadge(row)}</TableCell>
-                        <TableCell className="tabular-nums">
-                          {row.answeredCount}/{questionCount}
-                        </TableCell>
-                        {isAdmin ? (
-                          <TableCell onClick={(e) => e.stopPropagation()}>
-                            <div className="flex flex-wrap justify-end gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  setReattempt({
-                                    mode: row.complete ? 'restart' : 'continue',
-                                    scope: 'one',
-                                    studentId: row.student.id,
-                                  })
-                                }
-                              >
-                                Re-attempt
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-destructive"
-                                onClick={() => setDeleteAttemptRow(row)}
-                                aria-label={`Delete attempt for ${row.student.fullName ?? row.student.email}`}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={filteredAttempts.map((row) => (
-              <RecordCard key={row.id} onClick={row.result ? () => openReport(row) : undefined}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{row.student.fullName ?? row.student.email}</p>
-                    <p className="text-xs text-primary">{row.student.groupName ?? 'Unassigned'}</p>
-                  </div>
-                  {attemptStatusBadge(row)}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Answered {row.answeredCount}/{questionCount}
-                </p>
-                {isAdmin ? (
-                  <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setReattempt({
-                          mode: row.complete ? 'restart' : 'continue',
-                          scope: 'one',
-                          studentId: row.student.id,
-                        })
-                      }
-                    >
-                      Re-attempt
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive"
-                      onClick={() => setDeleteAttemptRow(row)}
-                    >
-                      <Trash2 className="size-4" />
-                      Delete
-                    </Button>
-                  </div>
-                ) : null}
-              </RecordCard>
-            ))}
-          />
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {isAdmin ? (
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={attemptSelection} entityLabel="attempts" />
+                    </TableHead>
+                  ) : null}
+                  <TableHead align="start">Student</TableHead>
+                  <TableHead align="start">Group</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead align="end">Answered</TableHead>
+                  {isAdmin ? <TableHead /> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredAttempts.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className={row.result ? 'cursor-pointer' : undefined}
+                    onClick={row.result ? () => openReport(row) : undefined}
+                  >
+                    {isAdmin ? (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={attemptSelection.selectedIds.has(row.id)}
+                          onCheckedChange={(checked) =>
+                            attemptSelection.toggleOne(row.id, checked === true)
+                          }
+                          aria-label={`Select ${row.student.fullName ?? row.student.email}`}
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.student.fullName ?? row.student.email}
+                    </TableCell>
+                    <TableCell align="start" wrap className="text-primary">
+                      {row.student.groupName ?? '—'}
+                    </TableCell>
+                    <TableCell>{attemptStatusBadge(row)}</TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row.answeredCount}/{questionCount}
+                    </TableCell>
+                    {isAdmin ? (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setReattempt({
+                                mode: row.complete ? 'restart' : 'continue',
+                                scope: 'one',
+                                studentId: row.student.id,
+                              })
+                            }
+                          >
+                            Re-attempt
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-destructive"
+                            onClick={() => setDeleteAttemptRow(row)}
+                            aria-label={`Delete attempt for ${row.student.fullName ?? row.student.email}`}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </TabsContent>
 
         {isAdmin ? (
@@ -728,16 +728,27 @@ export function AssessmentDetailPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   <Label>Starts at</Label>
-                  <TimePicker value={parseTime(startTime)} onChange={(d) => setStartTime(d ? format(d, 'HH:mm') : '')} />
+                  <TimePicker
+                    value={parseTime(startTime)}
+                    onChange={(d) => setStartTime(d ? format(d, 'HH:mm') : '')}
+                  />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Ends at</Label>
-                  <TimePicker value={parseTime(endTime)} onChange={(d) => setEndTime(d ? format(d, 'HH:mm') : '')} />
+                  <TimePicker
+                    value={parseTime(endTime)}
+                    onChange={(d) => setEndTime(d ? format(d, 'HH:mm') : '')}
+                  />
                 </div>
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Overall timer (minutes)</Label>
-                <Input type="number" min={1} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} />
+                <Input
+                  type="number"
+                  min={1}
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                />
               </div>
               <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span>Require attendance</span>
@@ -750,7 +761,9 @@ export function AssessmentDetailPage() {
               <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span>
                   <span className="block">Allow previous</span>
-                  <span className="text-muted-foreground">Students can go back to earlier statements.</span>
+                  <span className="text-muted-foreground">
+                    Students can go back to earlier statements.
+                  </span>
                 </span>
                 <Switch checked={allowPrevious} onCheckedChange={setAllowPrevious} />
               </label>
@@ -758,7 +771,12 @@ export function AssessmentDetailPage() {
                 <Button type="submit" disabled={savingSettings}>
                   {savingSettings ? 'Saving…' : 'Save settings'}
                 </Button>
-                <Button type="button" variant="outline" className="text-destructive" onClick={() => setDeleteOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="text-destructive"
+                  onClick={() => setDeleteOpen(true)}
+                >
                   Delete
                 </Button>
               </div>
@@ -767,26 +785,45 @@ export function AssessmentDetailPage() {
         ) : null}
       </Tabs>
 
-      <Dialog open={Boolean(report)} onOpenChange={(open) => { if (!open) setReport(null); }}>
+      <Dialog
+        open={Boolean(report)}
+        onOpenChange={(open) => {
+          if (!open) setReport(null);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Personality report</DialogTitle>
           </DialogHeader>
-          {report ? <EnneagramReport name={report.name} analyzedAt={report.analyzedAt} result={report.result} /> : null}
+          {report ? (
+            <EnneagramReport
+              name={report.name}
+              analyzedAt={report.analyzedAt}
+              result={report.result}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(reattempt)} onOpenChange={(open) => { if (!open && !reattempting) setReattempt(null); }}>
+      <Dialog
+        open={Boolean(reattempt)}
+        onOpenChange={(open) => {
+          if (!open && !reattempting) setReattempt(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Grant a re-attempt?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Continue keeps saved answers and gives a new timer. Start over wipes answers. Complete attempts can only start over.
+            Continue keeps saved answers and gives a new timer. Start over wipes answers. Complete
+            attempts can only start over.
           </p>
           <RadioGroup
             value={reattempt?.mode}
-            onValueChange={(value) => setReattempt((prev) => (prev ? { ...prev, mode: value as ReattemptMode } : prev))}
+            onValueChange={(value) =>
+              setReattempt((prev) => (prev ? { ...prev, mode: value as ReattemptMode } : prev))
+            }
             className="gap-3"
           >
             <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
@@ -794,7 +831,9 @@ export function AssessmentDetailPage() {
                 value="continue"
                 disabled={
                   reattempt?.scope === 'one'
-                    ? !filteredAttempts.find((row) => row.student.id === reattempt.studentId && !row.complete)
+                    ? !filteredAttempts.find(
+                        (row) => row.student.id === reattempt.studentId && !row.complete,
+                      )
                     : reattempt?.scope === 'selected'
                       ? !selectedHasIncomplete
                       : !(results.data?.attempts ?? []).some((row) => !row.complete)
@@ -802,14 +841,18 @@ export function AssessmentDetailPage() {
               />
               <span>
                 <span className="font-medium">Continue from where they left</span>
-                <span className="mt-0.5 block text-muted-foreground">Incomplete attempts only. Saved Yes/No answers stay.</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  Incomplete attempts only. Saved Yes/No answers stay.
+                </span>
               </span>
             </label>
             <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
               <RadioGroupItem value="restart" />
               <span>
                 <span className="font-medium">Start over</span>
-                <span className="mt-0.5 block text-muted-foreground">Clears answers and the report, then a fresh timer.</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  Clears answers and the report, then a fresh timer.
+                </span>
               </span>
             </label>
           </RadioGroup>
@@ -826,8 +869,12 @@ export function AssessmentDetailPage() {
 
       <ConfirmDialog
         open={Boolean(deleteStatements)}
-        onOpenChange={(open) => { if (!open) setDeleteStatements(null); }}
-        title={deleteStatements === 'all' ? 'Delete all statements?' : 'Delete selected statements?'}
+        onOpenChange={(open) => {
+          if (!open) setDeleteStatements(null);
+        }}
+        title={
+          deleteStatements === 'all' ? 'Delete all statements?' : 'Delete selected statements?'
+        }
         description="Saved answers for these statements will also be removed."
         confirmLabel="Delete"
         variant="destructive"
@@ -837,7 +884,9 @@ export function AssessmentDetailPage() {
 
       <DeleteUserDialog
         open={Boolean(deleteAttemptRow)}
-        onOpenChange={(open) => { if (!open && !deletingAttempt) setDeleteAttemptRow(null); }}
+        onOpenChange={(open) => {
+          if (!open && !deletingAttempt) setDeleteAttemptRow(null);
+        }}
         kind="assessmentAttempt"
         name={deleteAttemptRow?.student.fullName ?? deleteAttemptRow?.student.email ?? 'Student'}
         email={deleteAttemptRow?.student.email}
@@ -851,7 +900,10 @@ export function AssessmentDetailPage() {
         kind="assessment"
         name={a.name}
         onConfirm={async (password) => {
-          await api(`/api/assessments/${id}`, { method: 'DELETE', body: JSON.stringify({ password }) });
+          await api(`/api/assessments/${id}`, {
+            method: 'DELETE',
+            body: JSON.stringify({ password }),
+          });
           toast.success('Assessment deleted');
           navigate('/admin/assessments');
         }}

@@ -1,0 +1,32 @@
+---
+description: Repository-wide CLI validation after Agent edits — check vs verify; do not trust Problems panel
+alwaysApply: true
+---
+
+# Code Quality Validation
+
+Independent apps: `api/`, `admin/`, `student/` (no npm workspaces). The Problems panel is **not** authoritative.
+
+## Commands (repo root)
+
+- `npm run check` — all apps typecheck + lint + format:check (fast default)
+- `npm run verify` — `check`, then api/admin/student `build`, then api `test`
+
+## After a logical series of edits (not every keystroke)
+
+1. Normal edit batch → `npm run check`.
+2. Substantial, cross-app, dependency, Vite/build/config, or high-risk changes → `npm run verify`.
+3. Prefer `npm run verify` before declaring a substantial task complete.
+
+## Failures
+
+Fix the root cause and re-run until the required command passes. Do **not** suppress with `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or equivalent merely to pass. Do **not** mass-edit unrelated files merely to clear the Problems panel.
+
+## Final reply
+
+Report typecheck / lint / format / build / tests results (or why skipped). Do not claim “clean” from an empty Problems panel alone.
+
+```text
+❌ BAD — trust Problems panel; skip CLI; suppress diagnostics to “pass”
+✅ GOOD — edit batch → npm run check (or verify) → fix root cause → re-run → report
+```

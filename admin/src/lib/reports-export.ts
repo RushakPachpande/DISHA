@@ -26,5 +26,10 @@ export async function downloadReportExport(
 }
 
 export function exportFilenameSlug(name: string, fallback: string) {
-  return name.trim().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
+  return (
+    name
+      .trim()
+      .replace(/[^\w]+/g, '-')
+      .replace(/^-+|-+$/g, '') || fallback
+  );
 }

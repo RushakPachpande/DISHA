@@ -27,9 +27,11 @@ export function ChangePasswordPage() {
     const nextErrors: Record<string, string> = {};
     if (!forced && !currentPassword) nextErrors.currentPassword = 'Current password is required.';
     if (!newPassword) nextErrors.newPassword = 'New password is required.';
-    else if (newPassword.length < 8) nextErrors.newPassword = 'New password must be at least 8 characters.';
+    else if (newPassword.length < 8)
+      nextErrors.newPassword = 'New password must be at least 8 characters.';
     if (!confirmPassword) nextErrors.confirmPassword = 'Confirm your new password.';
-    else if (newPassword !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    else if (newPassword !== confirmPassword)
+      nextErrors.confirmPassword = 'Passwords do not match.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setBusy(true);
@@ -87,7 +89,9 @@ export function ChangePasswordPage() {
                   disabled={busy}
                   aria-invalid={Boolean(errors.newPassword)}
                 />
-                {errors.newPassword ? <p className="text-sm text-destructive">{errors.newPassword}</p> : null}
+                {errors.newPassword ? (
+                  <p className="text-sm text-destructive">{errors.newPassword}</p>
+                ) : null}
               </Field>
               <Field>
                 <FieldLabel>Confirm new password</FieldLabel>
@@ -100,9 +104,9 @@ export function ChangePasswordPage() {
                 {errors.confirmPassword ? (
                   <p className="text-sm text-destructive">{errors.confirmPassword}</p>
                 ) : null}
+                <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
               </Field>
             </FieldGroup>
-            <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
             <Button type="submit" size="lg" disabled={busy}>
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Saving…' : 'Save password'}

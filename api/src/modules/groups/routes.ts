@@ -3,23 +3,32 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStaffOrChairman } from '../../middleware/auth.js';
+import {
+  AuthedRequest,
+  requireAdmin,
+  requireAuth,
+  requireStaffOrChairman,
+} from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { getSettings } from '../../lib/settings.js';
 import { buildGroupScoreHistory } from '../../lib/score-history.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
-import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  confirmAdminPasswordSchema,
+  verifyActingAdminPassword,
+} from '../../lib/verify-admin-password.js';
 import {
   assertCourseResource,
-  assertGroupInScope,
   groupWhere,
   requireProgramScope,
+  resolveAdminProgramFilter,
   resolveStudentProgramScope,
   scopeQuery,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
+import { isAdminPortalRole } from '../../lib/jwt.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -32,10 +41,21 @@ export const groupsRouter = Router();
 
 groupsRouter.get('/', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const where: { active: boolean; courseId?: string } = { active: true };
+    const where: { active: boolean; courseId?: string | { in: string[] } } = { active: true };
     if (req.auth?.role === 'student') {
       const scope = await resolveStudentProgramScope(req.auth.sub);
       where.courseId = scope.courseId;
+    } else if (isAdminPortalRole(req.auth?.role)) {
+      try {
+        const filter = await resolveAdminProgramFilter(req);
+        if (filter.courseIds.length === 1) {
+          where.courseId = filter.courseIds[0]!;
+        } else if (filter.courseIds.length > 1) {
+          where.courseId = { in: filter.courseIds };
+        }
+      } catch {
+        // No filter/scope on request — list all active groups (legacy callers)
+      }
     }
     const groups = await prisma.group.findMany({
       where,
@@ -106,7 +126,8 @@ groupsRouter.post(
       const scope = scopeQuery(req);
       const settings = await getSettings(scope.courseId);
       const count = await prisma.group.count({ where: groupWhere(scope) });
-      const code = (req.body as z.infer<typeof schema>).code ?? `G${String(count + 1).padStart(2, '0')}`;
+      const code =
+        (req.body as z.infer<typeof schema>).code ?? `G${String(count + 1).padStart(2, '0')}`;
       const created = await prisma.group.create({
         data: {
           courseId: scope.courseId,
@@ -123,18 +144,23 @@ groupsRouter.post(
   },
 );
 
-groupsRouter.get('/:id/history', requireAuth, requireStaffOrChairman, async (req: AuthedRequest, res, next) => {
-  try {
-    const actor = await loadPortalActor(req);
-    if (actor.role === 'mentor' && actor.groupId !== req.params.id) {
-      throw new AppError(403, 'You can only view detailed scores for your assigned group');
+groupsRouter.get(
+  '/:id/history',
+  requireAuth,
+  requireStaffOrChairman,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const actor = await loadPortalActor(req);
+      if (actor.role === 'mentor' && actor.groupId !== req.params.id) {
+        throw new AppError(403, 'You can only view detailed scores for your assigned group');
+      }
+      const history = await buildGroupScoreHistory(req.params.id);
+      res.json(history);
+    } catch (err) {
+      next(err);
     }
-    const history = await buildGroupScoreHistory(req.params.id);
-    res.json(history);
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 groupsRouter.patch(
   '/:id',

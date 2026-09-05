@@ -54,7 +54,11 @@ export function getLanIPv4(): string | null {
   return getLanIPv4s()[0] ?? null;
 }
 
-function resolveAppUrl(baseUrl: string, fallbackPort: number, lanProtocol?: 'http:' | 'https:'): string {
+function resolveAppUrl(
+  baseUrl: string,
+  fallbackPort: number,
+  lanProtocol?: 'http:' | 'https:',
+): string {
   const trimmed = baseUrl.replace(/\/$/, '');
   if (!isLocalhostUrl(trimmed)) return trimmed;
   const lanIp = getLanIPv4();

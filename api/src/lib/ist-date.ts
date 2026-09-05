@@ -91,7 +91,9 @@ export function serializeIstWindow(row: { scheduledDate: Date; startsAt: Date; e
   };
 }
 
-export function withIstWindow<T extends { scheduledDate: Date; startsAt: Date; endsAt: Date }>(row: T) {
+export function withIstWindow<T extends { scheduledDate: Date; startsAt: Date; endsAt: Date }>(
+  row: T,
+) {
   return { ...row, ...serializeIstWindow(row) };
 }
 

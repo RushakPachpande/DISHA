@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import type { HighlightRow } from '@/lib/leaderboard-highlights';
 import { cn } from '@/lib/utils';
 
@@ -68,28 +75,40 @@ function HighlightTable({
   return (
     <Card className={cn('min-w-0', colors.card)}>
       <CardHeader className={hall ? 'p-5 pb-2' : undefined}>
-        <CardTitle className={cn(colors.title, hall ? 'font-display text-2xl md:text-3xl' : undefined)}>
+        <CardTitle
+          className={cn(colors.title, hall ? 'font-display text-2xl md:text-3xl' : undefined)}
+        >
           {title}
         </CardTitle>
       </CardHeader>
       <CardContent className={hall ? 'p-5 pt-2' : undefined}>
         {rows.length === 0 ? (
-          <p className={cn('text-sm', colors.empty, hall && 'text-base md:text-lg')}>{emptyLabel}</p>
+          <p className={cn('text-sm', colors.empty, hall && 'text-base md:text-lg')}>
+            {emptyLabel}
+          </p>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-black/10 bg-white/70 p-3 dark:border-white/10 dark:bg-black/20">
             <Table className={hall ? 'text-lg md:text-xl' : undefined}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={hall ? 'h-12 px-4' : undefined}>Rank</TableHead>
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>
+                  <TableHead align="start" wrap className={hall ? 'h-12 px-4' : undefined}>
                     {kind === 'individual' ? 'Student' : 'Group'}
                   </TableHead>
                   {showGroup ? (
-                    <TableHead className={hall ? 'h-12 px-4' : undefined}>Group</TableHead>
+                    <TableHead align="start" wrap className={hall ? 'h-12 px-4' : undefined}>
+                      Group
+                    </TableHead>
                   ) : null}
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Total</TableHead>
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Score</TableHead>
-                  <TableHead className={hall ? 'h-12 px-4' : undefined}>Percentage</TableHead>
+                  <TableHead align="end" className={hall ? 'h-12 px-4' : undefined}>
+                    Total
+                  </TableHead>
+                  <TableHead align="end" className={hall ? 'h-12 px-4' : undefined}>
+                    Score
+                  </TableHead>
+                  <TableHead align="end" className={hall ? 'h-12 px-4' : undefined}>
+                    Percentage
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -98,23 +117,30 @@ function HighlightTable({
                     <TableCell className={hall ? 'p-4' : undefined}>
                       <RankBadge rank={row.rank} size={size} />
                     </TableCell>
-                    <TableCell className={cn('font-medium', hall && 'p-4 text-xl md:text-2xl')}>
+                    <TableCell
+                      align="start"
+                      wrap
+                      className={cn('font-medium', hall && 'p-4 text-xl md:text-2xl')}
+                    >
                       {row.name}
                     </TableCell>
                     {showGroup ? (
-                      <TableCell className={cn('text-muted-foreground', hall && 'p-4 text-lg md:text-xl')}>
+                      <TableCell
+                        align="start"
+                        wrap
+                        className={cn('text-muted-foreground', hall && 'p-4 text-lg md:text-xl')}
+                      >
                         {row.groupName ?? '—'}
                       </TableCell>
                     ) : null}
                     <TableCell
-                      className={cn(
-                        'tabular-nums',
-                        hall && 'p-4 text-xl md:text-2xl',
-                      )}
+                      align="end"
+                      className={cn('tabular-nums', hall && 'p-4 text-xl md:text-2xl')}
                     >
                       {row.total ?? '—'}
                     </TableCell>
                     <TableCell
+                      align="end"
                       className={cn(
                         'font-semibold tabular-nums',
                         hall && 'p-4 text-xl md:text-2xl',
@@ -123,10 +149,8 @@ function HighlightTable({
                       {row.score}
                     </TableCell>
                     <TableCell
-                      className={cn(
-                        'font-medium tabular-nums',
-                        hall && 'p-4 text-xl md:text-2xl',
-                      )}
+                      align="end"
+                      className={cn('font-medium tabular-nums', hall && 'p-4 text-xl md:text-2xl')}
                     >
                       {row.percentage == null ? '—' : `${row.percentage}%`}
                     </TableCell>
@@ -182,8 +206,7 @@ export function RankHighlights({
 }) {
   const hall = size === 'hall';
   const [slide, setSlide] = useState<'top' | 'bottom'>('top');
-  const bottomEmpty =
-    top.length === 0 ? emptyLabel : 'Not enough attempts to fill Bottom 5.';
+  const bottomEmpty = top.length === 0 ? emptyLabel : 'Not enough attempts to fill Bottom 5.';
 
   useEffect(() => {
     if (!hall) return;

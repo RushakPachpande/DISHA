@@ -21,7 +21,10 @@ export function pickHighlights<T extends HighlightableRow>(
   toRow: (row: T) => HighlightRow,
   limit = HIGHLIGHT_LIMIT,
 ): { top: HighlightRow[]; bottom: HighlightRow[] } {
-  const attempters = rows.filter((row) => row.attempted).slice().sort((a, b) => a.rank - b.rank);
+  const attempters = rows
+    .filter((row) => row.attempted)
+    .slice()
+    .sort((a, b) => a.rank - b.rank);
   const topSource = attempters.slice(0, limit);
   const remaining = attempters.slice(topSource.length);
   return {

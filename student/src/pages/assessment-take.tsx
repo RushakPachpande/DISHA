@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -11,6 +11,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
+import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
 type Question = {
   id: string;
@@ -50,11 +51,28 @@ export function AssessmentTakePage() {
 
   const q = useQuery({
     queryKey: ['assessment-attempt', attemptId],
-    queryFn: () => api<{ attempt: Attempt }>(`/api/assessments/attempts/${attemptId}`),
-    refetchInterval: 30_000,
+    queryFn: () =>
+      api<{ attempt: Attempt }>(`/api/assessments/attempts/${attemptId}`, {
+        skipGlobalLoading: true,
+      }),
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 30_000),
   });
   const attempt = q.data?.attempt;
   const refetch = q.refetch;
+
+  useSocketEvent(
+    'attempt:finalized',
+    useCallback(
+      (payload) => {
+        if (payload.attemptId === attemptId) {
+          toast.message('Assessment finalized');
+          void refetch();
+        }
+      },
+      [attemptId, refetch],
+    ),
+    Boolean(attemptId),
+  );
 
   useEffect(() => {
     if (!attempt?.serverNow) return;
@@ -193,10 +211,16 @@ export function AssessmentTakePage() {
           </div>
           <p className="text-lg font-medium">{question?.text}</p>
           <div className="flex flex-col gap-2">
-            <QuizOption selected={question?.answeredYes === true} onSelect={() => void answer(true)}>
+            <QuizOption
+              selected={question?.answeredYes === true}
+              onSelect={() => void answer(true)}
+            >
               Yes
             </QuizOption>
-            <QuizOption selected={question?.answeredYes === false} onSelect={() => void answer(false)}>
+            <QuizOption
+              selected={question?.answeredYes === false}
+              onSelect={() => void answer(false)}
+            >
               No
             </QuizOption>
           </div>
@@ -204,7 +228,11 @@ export function AssessmentTakePage() {
       </Card>
       <div className="flex flex-wrap gap-2">
         {allowPrevious ? (
-          <Button variant="outline" disabled={index === 0} onClick={() => setIndex((n) => Math.max(0, n - 1))}>
+          <Button
+            variant="outline"
+            disabled={index === 0}
+            onClick={() => setIndex((n) => Math.max(0, n - 1))}
+          >
             Previous
           </Button>
         ) : null}

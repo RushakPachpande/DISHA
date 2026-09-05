@@ -9,7 +9,14 @@ import {
   type ReactNode,
 } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import {
+  api,
+  ApiError,
+  accessTokenIsFresh,
+  bindAccessToken,
+  setAuthFailureHandler,
+  tryBootstrapSession,
+} from './api';
 import { clearQueryCache } from './query-client';
 import { clearAttendanceQrSession } from './attendance-qr-session';
 
@@ -17,14 +24,30 @@ export type AdminUser = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'chairman';
+  role: 'admin' | 'chairman' | 'super_admin';
   groupId?: string | null;
   groupName?: string | null;
+  courseId?: string | null;
+  collegeId?: string | null;
+  courseName?: string | null;
+  collegeName?: string | null;
   mustChangePassword?: boolean;
 };
 
 export function isAdminPortalRole(role: string | undefined) {
-  return role === 'admin' || role === 'chairman';
+  return role === 'admin' || role === 'chairman' || role === 'super_admin';
+}
+
+export function isMutatingAdminRole(role: string | undefined) {
+  return role === 'admin' || role === 'super_admin';
+}
+
+export function isSuperAdmin(role: string | undefined) {
+  return role === 'super_admin';
+}
+
+export function isCourseScopedAdmin(user: AdminUser | null | undefined) {
+  return user?.role === 'admin' && Boolean(user.courseId);
 }
 
 type AuthState = {
@@ -38,6 +61,8 @@ type AuthState = {
     newPassword: string;
     confirmPassword: string;
   }) => Promise<AdminUser>;
+  /** Replace access JWT after server-side sessionVersion bump (e.g. sign-out-all). */
+  replaceAccessToken: (nextToken: string) => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -162,6 +187,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  const replaceAccessToken = useCallback((nextToken: string) => {
+    setToken(nextToken);
+    tokenRef.current = nextToken;
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as { user: AdminUser };
+        sessionStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ token: nextToken, user: parsed.user }),
+        );
+        return;
+      } catch {
+        /* fall through */
+      }
+    }
+    setUser((prev) => {
+      if (prev) {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: nextToken, user: prev }));
+      }
+      return prev;
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api('/api/auth/logout', { method: 'POST' });
@@ -172,8 +221,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const value = useMemo(
-    () => ({ token, user, ready, login, logout, changePassword }),
-    [token, user, ready, login, logout, changePassword],
+    () => ({ token, user, ready, login, logout, changePassword, replaceAccessToken }),
+    [token, user, ready, login, logout, changePassword, replaceAccessToken],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

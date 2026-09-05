@@ -1,3 +1,716 @@
+## 2026-09-06 — Add ESLint + root check/verify validation scripts
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. In `admin/`: `npm ci`
+4. In `student/`: `npm ci`
+5. Rebuild frontends when deploying UI: `npm run build` in `admin/` and `student/`
+6. Restart API only if also deploying API code changes: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- DevDependencies only (ESLint toolchain). No new runtime env vars.
+- Local/CI validation: from repo root `npm run check` (typecheck + lint + format) or `npm run verify` (+ builds + api tests).
+
+---
+
+## 2026-09-06 — Add Socket.IO real-time updates
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. In `student/`: `npm ci && npm run build`
+4. In `admin/`: `npm ci && npm run build`
+5. Confirm `REDIS_URL` is set in the API env (used for the Socket.IO Redis adapter; without it the server falls back to in-memory / single-instance only).
+6. Update nginx for Socket.IO (see `deploy/nginx/api.pgdm.http2.conf.example` — new `location /socket.io/` block with WebSocket upgrade headers):
+   ```bash
+   # Preferred: copy the full example over the live site config (review first if you have local edits)
+   sudo cp /var/www/html/PGDM/deploy/nginx/api.pgdm.http2.conf.example /etc/nginx/conf.d/api.pgdm.http2.conf
+
+   # Or: manually insert the /socket.io/ location block from the example into
+   # /etc/nginx/conf.d/api.pgdm.http2.conf (place it before the catch-all location /)
+   ```
+7. Test and reload nginx:
+   ```bash
+   sudo nginx -t
+   sudo systemctl reload nginx
+   ```
+8. Restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+9. Re-serve student and admin static builds (Azure SWA or nginx root)
+10. Smoke-check: open browser DevTools → Network → filter `socket.io` on student or admin; confirm a WebSocket (or polling) connection to `https://api.pgdminduction.nextgeninnov8.com/socket.io/`
+
+### Notes
+- Student/admin production builds set `VITE_API_URL` to the API origin, so Socket.IO connects directly to the API (not via SWA). Ensure CORS allows the SWA origins and nginx exposes `/socket.io/`.
+- If WebSocket is blocked, Socket.IO falls back to long-polling automatically.
+- CloudBeaver’s existing `/cloudbeaver` upgrade handler does not conflict with Socket.IO’s `/socket.io` path.
+- The catch-all `location /` does **not** set `Upgrade` / `Connection` headers; the dedicated `/socket.io/` block is required for reliable WebSockets.
+
+---
+
+## 2026-09-06 — Fix present-mode realtime updates (program scope on display window)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Root cause: `/admin/attendance/:id/display` sat outside `ProgramScopeProvider`, so status polls omitted `collegeId`/`courseId` and failed for super admins after multi-college scoping (QR still showed from localStorage).
+- Display and leaderboard projector routes now wrap `ProgramScopeProvider`.
+- Stored QR also freezes college/course ids used by status polls.
+- Restored React Query `refetchInterval` (2s) with `refetchIntervalInBackground` like the working commit.
+- Name flash is fixed to the bottom-right of the viewport so the QR stays clear.
+
+---
+
+## 2026-09-06 — Present mode background polling for live attendance popups
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Restore the Sonner toast that fires when a new record appears in `recentMarks` (`{studentName} just marked attendance in {sessionName}`).
+- Name flash sits bottom-right of the present-mode viewport so the QR stays fully visible.
+- Keep polling so the projector window keeps fetching session status.
+
+---
+
+## 2026-09-06 — Mobile attendance WebView guard and permission recovery
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Global WebView roadblock on app load detects WhatsApp, Instagram, Discord, Telegram, and generic in-app browsers
+- Android: intent button opens the current page in Chrome / default browser
+- iOS: Safari share-sheet instructions plus Copy Link button
+- Attendance permission probe is now triggered by the primary **Check in** / **Scan QR code** button
+- Permission recovery UI restyled as a native utility card with status badges and numbered OS-specific steps
+
+---
+
+## 2026-09-06 — Program filter expand/collapse all courses
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+
+### Notes
+- Expand all / Collapse all toggles every course’s college list in the sidebar Program panel
+
+---
+
+## 2026-09-06 — Collapsible program filter panel (manual college select)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sidebar Program block collapses via header; active summary stays visible when collapsed
+- Course row expands colleges only — no select-all; colleges stay checkbox-manual
+
+---
+
+## 2026-09-05 — Program-scoped multi-device toggles and per-role sign-out
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API (`pm2 restart api` or equivalent)
+3. In `admin/`: `npm ci && npm run build` then re-serve the admin static build
+
+### Notes
+- New course settings: `multiDeviceMaster`, `multiDeviceStudent`, `multiDeviceMentor`, `multiDeviceAdmin` (default OFF)
+- Multi-device for a role requires master AND that role’s toggle both ON; otherwise new login kicks prior sessions
+- Settings → Sessions: per-role Sign out buttons + `POST /api/admin/emergency/sign-out-role`
+- Saving Sessions-card toggles (including freeze) signs out affected roles for that course
+- Super admin / chairman are not included in program-scoped sign-out
+
+---
+
+## 2026-09-05 — Sign out all is program-scoped
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API (`pm2 restart api` or equivalent)
+3. In `admin/`: `npm ci && npm run build` then re-serve the admin static build
+
+### Notes
+- Emergency sign-out only affects students, course admins, and mentors for the selected college/course
+- Program admins are limited to their assigned course; super admins follow the active program scope filter
+- Only the device that runs Sign out all stays signed in; the actor’s other devices are revoked too (API returns a fresh access token)
+- Freeze logins remains per-course settings (unchanged)
+
+---
+
+## 2026-09-05 — Allow multi-device login (no kick on new sign-in)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Login no longer increments `session_version` — same user can stay signed in on projector + phone
+- Existing sessions still end on password change, account deactivation, or Settings → emergency Sign out all (program-scoped)
+
+---
+
+## 2026-09-05 — Import never drops legacy (read-only)
+
+**Apps affected:** api (scripts / docs)
+
+### Steps
+1. Pull latest code: `git pull`
+2. Use `npm run db:import-prod` (no `--sql` / `--skip-restore` — those flags were removed)
+3. Follow [`deploy/DISHA_FRESH_VPS_SETUP.md`](./DISHA_FRESH_VPS_SETUP.md) for VPS cutover
+
+### Notes
+- `scripts/import-prod-to-disha.mjs` no longer contains DROP/CREATE on `induction-postgres`
+- Legacy is read-only; only DISHA tables are truncated/reloaded
+- Do not run `prisma:seed:dummy` on production
+
+---
+
+## 2026-09-05 — Fresh DISHA VPS setup runbook
+
+**Apps affected:** api (docs / ops)
+
+### Steps
+1. Follow [`deploy/DISHA_FRESH_VPS_SETUP.md`](./DISHA_FRESH_VPS_SETUP.md) on the VPS
+2. Run `npm run db:import-prod` (legacy read-only)
+3. Do not run `prisma:seed:dummy` on production
+
+### Notes
+- Brings up DISHA on 5435 / 6380 / 8979 beside running legacy
+- Dual-college PGDM clone + catalog seed + `superadmin@disha.internal`
+
+---
+
+## 2026-09-05 — Dual-college PGDM legacy → DISHA import
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Ensure DISHA stack is on ports **5435** (Postgres), **6380** (Redis), **8979** (CloudBeaver); leave legacy containers/ports unchanged
+3. Take a read-only dump from legacy (do not write to legacy)
+4. In `api/`: `npm ci`
+5. Point `DATABASE_URL` at DISHA; set `DISHA_IMPORT_OK=1` for cutover scripts under production NODE_ENV
+6. Migrate: `npx prisma migrate deploy`
+7. Load dump into DISHA (data-only copy), then:
+   - `BACKFILL_CLONE_PER_COLLEGE=1 npx tsx prisma/backfill-multi-course.ts`
+   - `npm run prisma:post-import-prod`
+   - `npm run prisma:seed:catalog`
+8. Restart API service: `pm2 restart api` (or equivalent)
+9. Rebuild/re-serve admin + student if needed
+10. Smoke-test admin filter **PGDM → IBMR** and **PGDM → IIBR**
+
+### Notes
+- Do **not** run `prisma:seed:dummy` on production
+- Do **not** use `BACKFILL_FORCE_ASM_PGDM` for this cutover
+- Students → `Test@1234`; legacy admin passwords unchanged; `superadmin@disha.internal` / `SuperAdmin@123`
+- Local rehearsal: `npm run db:import-prod`
+
+---
+
+## 2026-09-05 — Guard dashboard dates before induction start
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Stops 400 spam when “today” is before the selected program’s start date
+- Dashboard / heatmap / trend show a “starts on …” message instead of polling invalid ranges
+
+---
+
+## 2026-09-05 — Course-first program filter (Course → Colleges)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sidebar Program picker is Course → Colleges; multi-select colleges under one course name
+- Dashboard / reports / leaderboards receive all selected college course UUIDs
+
+---
+
+## 2026-09-05 — Viewport-centered loading spinners
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Program switch and brand loading overlays use `fixed inset-0` so the spinner stays in the visible viewport
+
+---
+
+## 2026-09-05 — Unified single-course nested program picker
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sidebar uses one nested Program picker (single course) on all pages
+- College/course dropdown “Program scope” control removed
+
+---
+
+## 2026-09-05 — Fix multi-program filter calculations
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` (if lockfile changed) then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build`
+4. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Multi-course leaderboards stamp per-row `quizCount` (no summed 11/66 denominators)
+- Heatmap, daywise trend, group matrix, and program window use all selected courses
+- Export and groups list respect multi `collegeIds`/`courseIds` filter
+
+---
+
+## 2026-09-05 — Opaque sticky table columns
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sticky columns use solid `var(--card)` (opaque hover mix) so scrolled cells no longer show through
+
+---
+
+## 2026-09-05 — Table corner clip + sticky/hover surface fix
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Table wrappers use `overflow-hidden` so rounded borders clip again
+- Table surface `bg-card`; sticky columns match hover (`bg-muted/50`)
+
+---
+
+## 2026-09-05 — Responsive table-only mobile (no RecordCard swap)
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Admin lists no longer swap to RecordCard on mobile; same Table at all breakpoints
+- Table primitive: contained horizontal scroll, mobile cell dividers, denser padding, optional stickyFirst/minWidth
+- Student Table gains the same scroll wrapper and mobile polish
+
+---
+
+## 2026-09-05 — Table cell content-type alignment
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `TableHead` / `TableCell` support `align` + `wrap`; text left+wrap, numbers right, badges/actions stay centered
+
+---
+
+## 2026-09-05 — Remove student initials avatars from tables
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Leaderboard / dashboard tables show student name only (no initials chip)
+
+---
+
+## 2026-09-05 — Dark theme active page/tab contrast
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Dark `--muted` and `--sidebar-accent` raised for visible active tab/nav vs track
+- Active `TabsTrigger` uses a stronger dark surface + ring
+
+---
+
+## 2026-09-05 — TabsList / TabsTrigger cylindrical radius
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `TabsList` and `TabsTrigger` use `rounded-full` so outer track and inner pills stay parallel
+
+---
+
+## 2026-09-05 — Three-state table header sort (asc → desc → default)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Sortable column headers cycle ascending → descending → reset to the page default sort
+
+---
+
+## 2026-09-05 — Ghost button variant outline border
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- `variant="ghost"` buttons now include a `border-input` outline in both apps
+
+---
+
+## 2026-09-05 — Archive destructive wipe seed (no npm entry)
+
+**Apps affected:** api (tooling only)
+
+### Steps
+1. Pull latest code
+2. No runtime deploy steps — local/tooling change only
+3. Do **not** run archived wipe against production or DISHA data with real students
+
+### Notes
+- Removed `npm run prisma:wipe:seed` and `npm run db:reset`
+- Removed Prisma config `migrations.seed` auto-hook
+- Wipe script moved to `api/prisma/archive/wipe-seed.ts` — manual only: `npx tsx prisma/archive/wipe-seed.ts`
+- Additive seeds unchanged (`prisma:seed:catalog`, `prisma:seed:production`, etc.)
+
+---
+
+## 2026-09-05 — Normalize DISHA branch: single-project local stack
+
+**Apps affected:** api (local tooling / env examples)
+
+### Steps
+1. Pull latest code on VPS only when cutting over this branch — local-only until then
+2. Local: copy `api/.env.dev.example` → `api/.env.dev` (and root `.env.dev.example` → `.env` if needed)
+3. Remove obsolete `api/.env.disha` if present (no longer loaded)
+4. Start stack: `npm run db:stack:up` (Postgres **5435**, Redis **6380**, CloudBeaver **8979**)
+5. `npm run db:migrate` then `cd api && npm run dev`
+
+### Notes
+- Dual-profile `.env.disha` / `APP_PROFILE` / `*:disha` npm scripts removed
+- Default local/prod example DB identity is `disha_induction` on host port **5435**; CloudBeaver upstream **8979**
+- Legacy induction compose (`docker-compose.yml` / 5433) is unused by npm scripts on this branch — leave legacy containers alone for hosting-branch rollback
+- See `deploy/LOCAL_DEV.md`
+
+---
+
+## 2026-09-05 — Scrollbar corner fix for rounded overflow containers
+
+**Apps affected:** student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build
+
+### Notes
+- CSS-only: transparent scrollbar track, Chromium track end-insets, and hidden classic scrollbar buttons; no API/env/migration
+
+---
+
+## 2026-09-04 — Redis rate limiting + global loading spinner
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Start Redis (localhost only): `docker compose up -d redis`
+3. Add to API env (`api/.env.prod` or equivalent):
+   - `REDIS_URL=redis://127.0.0.1:6379`
+   - Optional: `API_MAX_CONCURRENT=100` (in-flight `/api` cap before 503)
+   - Optional: `PG_POOL_MAX=30` (unchanged default)
+4. In `api/`: `npm ci`
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+6. In `student/`: `npm ci && npm run build`
+7. Re-serve student build
+8. In `admin/`: `npm ci && npm run build`
+9. Re-serve admin build
+
+### Notes
+- Redis is required for shared rate-limit counters; without `REDIS_URL` the API falls back to in-memory limits and logs a warning
+- Clients auto-retry 429/503 for up to 30s with a blocking “Please wait while we process your request...” overlay; users never see “rate limit exceeded”
+- Local DISHA stack: Redis on host `6380` — ensure `REDIS_URL=redis://127.0.0.1:6380` in `api/.env.disha`; `npm run db:disha:up` / `db:disha:stack:up` now starts Redis with Postgres
+- Production/legacy compose still uses Redis on `6379` (`REDIS_URL=redis://127.0.0.1:6379`)
+- No Prisma migration
+
+---
+
+## 2026-09-04 — Attendance check-in mode + campus location presets
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build
+7. In `student/`: `npm ci && npm run build`
+8. Re-serve student build
+
+### Notes
+- New `AttendanceSession.markMode` (`qr` | `check_in`) and mark source `check_in`
+- Location check-in requires course geofence enabled; activate check-in does not issue QR tokens
+- Switching check_in → QR clears tokens and deactivates until Activate QR again
+- Global `CampusLocationPreset` catalog: super_admin CRUD; all admins can pick presets on Settings Campus card
+- Admin projector “Just marked” announcements moved to footer (no Sonner toast over QR)
+
+---
+
+## 2026-09-04 — Attendance QR rotate/deactivate auto-sync
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+
+### Notes
+- Rotate all QRs bumps `qrGeneration`; other same-course admin screens and projector windows poll status and refresh the displayed QR automatically
+- Deactivate clears stored QRs and closes projector displays on other admin devices within ~2s
+- Fixed projector sync preferring shared `localStorage` over per-tab `sessionStorage`
+
+---
+
+## 2026-09-04 — Settings Save bar floats on viewport
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build
+
+### Notes
+- Unsaved-changes Save bar is portaled to `document.body` so it stays fixed at the bottom of the screen while scrolling Settings
+- Settings (including campus geofence) are already per-course; Settings page now refetches by selected course so coordinates switch with program scope
+- Attendance is course-scoped (QR mark rejects cross-course sessions); student app now shows a clear “Wrong course QR” message before calling the API
+
+---
+
+## 2026-09-04 — Student leaderboard marks note
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+
+### Notes
+- Leaderboard page shows a short note that marks come from quiz, reflection, and activity attempts/submissions
+- Student and mentor score-breakdown dialogs include a Reflection scores section (sorted by date), matching admin
+
+---
+
+## 2026-09-04 — Leaderboard score breakdown: reflections + date sort
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build
+6. In `student/`: `npm ci && npm run build`
+7. Re-serve student build
+
+### Notes
+- Student/group score history APIs now include reflection points and sort quiz/activity/reflection rows by date
+- Admin leaderboard breakdown dialog shows a Reflection scores section
+- Student score history page shows reflection entries in totals and timeline
+
+---
+
+## 2026-09-04 — Program filter, chairman colleges, settings sticky save
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build
+6. In `student/`: `npm ci && npm run build`
+7. Re-serve student build
+
+### Notes
+- `GET /api/colleges/all` allows chairman (read-only) so program filter options load
+- Program filter Reset no longer flashes Apply; summary badge sits above college/course selects
+- Settings shows a sticky Save bar only while the form is dirty
+- Student leaderboard hides lone Today/Overall labels when only one period is enabled
+
+---
+
+## 2026-09-04 — Super Admin password confirm + role checks
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Destructive actions (college purge, etc.) confirm password for `super_admin` as well as `admin`
+- Auth middleware uses live DB role so promotions apply without re-login
+- Super Admin included in reflection/assessment/student list admin branches
+
+---
+
+## 2026-09-04 — Attendance course boundary hardening
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Student QR mark already rejected cross-course sessions; admin mark and roster/status now enforce the same `courseId` boundary
+- Quiz/assessment “attendance marked today” checks only sessions for the student’s course
+- Local multi-college work uses DISHA DB (5435) only; legacy induction (5433) is unchanged
+
+---
+
+## 2026-09-04 — Super Admin, course-scoped admins, leaderboard toggles, quiz disqualify
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+7. In `student/`: `npm ci && npm run build`
+8. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Migrations: `QuizAttempt.disqualified` (+ audit fields) and `AdminRole.super_admin` + `AdminUser.course_id`
+- Seed creates IBMR / IIBR / IPS college–course catalog; first seeded portal user is `super_admin`
+- College-scoped `admin` users are locked to one course; Super Admin must pick college+course for writes
+- Student portal leaderboard settings now include Individual/Group × Today/Overall (per course)
+- Disqualified quiz attempts stay visible for audit but are excluded from boards and daily scores
+
+---
+
 ## 2026-09-02 — Fix daily score transaction timeout on reports
 
 **Apps affected:** api
@@ -1915,5 +2628,3 @@ Superseded by **Unified daily performance scoring** entry above.
 - Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
 - Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
 - Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
-
----

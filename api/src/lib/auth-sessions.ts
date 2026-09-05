@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { Response } from 'express';
 import { prisma } from './prisma.js';
+import { getSettings } from './settings.js';
 
 export const REFRESH_COOKIE_ADMIN = 'induction_rt_admin';
 export const REFRESH_COOKIE_STUDENT = 'induction_rt_student';
@@ -163,19 +164,238 @@ export async function revokeSessionById(id: string) {
   });
 }
 
-export async function revokeAllSessionsExcept(sessionId: string) {
+/** Users belonging to a course for emergency sign-out (students + course admins + mentors). */
+async function programActorIds(courseId: string) {
+  const [students, admins] = await Promise.all([
+    prisma.student.findMany({
+      where: { courseId },
+      select: { id: true },
+    }),
+    prisma.adminUser.findMany({
+      where: {
+        OR: [
+          { role: 'admin', courseId },
+          { role: 'mentor', group: { courseId } },
+        ],
+      },
+      select: { id: true },
+    }),
+  ]);
+  return {
+    studentIds: students.map((s) => s.id),
+    adminUserIds: admins.map((a) => a.id),
+  };
+}
+
+/** Revoke active sessions for one course; also kick the acting admin's other devices. Keep only `sessionId`. */
+export async function revokeProgramSessionsExcept(
+  courseId: string,
+  sessionId: string,
+  actingAdminUserId: string,
+) {
+  const { studentIds, adminUserIds } = await programActorIds(courseId);
+  const adminIds = [...new Set([...adminUserIds, actingAdminUserId])];
+
+  if (studentIds.length === 0 && adminIds.length === 0) return;
+
   await prisma.authSession.updateMany({
-    where: { revokedAt: null, id: { not: sessionId } },
+    where: {
+      revokedAt: null,
+      id: { not: sessionId },
+      OR: [
+        ...(studentIds.length > 0 ? [{ studentId: { in: studentIds } }] : []),
+        ...(adminIds.length > 0 ? [{ adminUserId: { in: adminIds } }] : []),
+      ],
+    },
     data: { revokedAt: new Date() },
   });
 }
 
-export async function bumpSessionVersionsExcept(adminUserId: string) {
-  await prisma.student.updateMany({ data: { sessionVersion: { increment: 1 } } });
-  await prisma.adminUser.updateMany({
-    where: { id: { not: adminUserId } },
+/**
+ * Bump JWT session versions for one course (students + course admins + mentors).
+ * Does not bump `exceptAdminUserId` — caller should bump that admin separately and re-issue their token.
+ */
+export async function bumpProgramSessionVersionsExcept(
+  courseId: string,
+  exceptAdminUserId: string,
+) {
+  await prisma.student.updateMany({
+    where: { courseId },
     data: { sessionVersion: { increment: 1 } },
   });
+  await prisma.adminUser.updateMany({
+    where: {
+      id: { not: exceptAdminUserId },
+      OR: [
+        { role: 'admin', courseId },
+        { role: 'mentor', group: { courseId } },
+      ],
+    },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}
+
+export type SessionPolicyRole = 'student' | 'mentor' | 'admin';
+export type SignOutRole = SessionPolicyRole | 'all';
+
+/** Multi-device is allowed only when master AND the role toggle are both ON. */
+export async function multiDeviceEnabledFor(
+  role: SessionPolicyRole,
+  courseId: string,
+): Promise<boolean> {
+  const settings = await getSettings(courseId);
+  if (!settings.multiDeviceMaster) return false;
+  if (role === 'student') return settings.multiDeviceStudent;
+  if (role === 'mentor') return settings.multiDeviceMentor;
+  return settings.multiDeviceAdmin;
+}
+
+/** When multi-device is off, a new login must revoke prior sessions for that user. */
+export async function shouldKickPriorSessionsOnLogin(
+  role: SessionPolicyRole,
+  courseId: string | null | undefined,
+): Promise<boolean> {
+  if (!courseId) {
+    // Global portal roles (super_admin / chairman) have no course policy — allow multi-device.
+    return false;
+  }
+  return !(await multiDeviceEnabledFor(role, courseId));
+}
+
+/** Revoke prior sessions for single-device login. Caller must bump sessionVersion on the same user update. */
+export async function revokePriorSessionsForLogin(opts: {
+  studentId?: string;
+  adminUserId?: string;
+}) {
+  if (opts.studentId) await revokeStudentSessions(opts.studentId);
+  if (opts.adminUserId) await revokeAdminSessions(opts.adminUserId);
+}
+
+async function studentIdsForCourse(courseId: string) {
+  const rows = await prisma.student.findMany({ where: { courseId }, select: { id: true } });
+  return rows.map((r) => r.id);
+}
+
+async function mentorIdsForCourse(courseId: string) {
+  const rows = await prisma.adminUser.findMany({
+    where: { role: 'mentor', group: { courseId } },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+async function courseAdminIdsForCourse(courseId: string, exceptAdminUserId?: string) {
+  const rows = await prisma.adminUser.findMany({
+    where: {
+      role: 'admin',
+      courseId,
+      ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+export async function signOutStudentsForCourse(courseId: string) {
+  const studentIds = await studentIdsForCourse(courseId);
+  if (studentIds.length === 0) {
+    await prisma.student.updateMany({
+      where: { courseId },
+      data: { sessionVersion: { increment: 1 } },
+    });
+    return;
+  }
+  await prisma.authSession.updateMany({
+    where: { revokedAt: null, studentId: { in: studentIds } },
+    data: { revokedAt: new Date() },
+  });
+  await prisma.student.updateMany({
+    where: { courseId },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}
+
+export async function signOutMentorsForCourse(courseId: string) {
+  const mentorIds = await mentorIdsForCourse(courseId);
+  if (mentorIds.length > 0) {
+    await prisma.authSession.updateMany({
+      where: { revokedAt: null, adminUserId: { in: mentorIds } },
+      data: { revokedAt: new Date() },
+    });
+  }
+  await prisma.adminUser.updateMany({
+    where: { role: 'mentor', group: { courseId } },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}
+
+/** Sign out course admins for a program. Optionally keep one admin fully signed in. */
+export async function signOutCourseAdminsForCourse(courseId: string, exceptAdminUserId?: string) {
+  const adminIds = await courseAdminIdsForCourse(courseId, exceptAdminUserId);
+  if (adminIds.length > 0) {
+    await prisma.authSession.updateMany({
+      where: { revokedAt: null, adminUserId: { in: adminIds } },
+      data: { revokedAt: new Date() },
+    });
+  }
+  await prisma.adminUser.updateMany({
+    where: {
+      role: 'admin',
+      courseId,
+      ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
+    },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}
+
+export async function signOutRolesForCourse(
+  courseId: string,
+  roles: SessionPolicyRole[],
+  exceptAdminUserId?: string,
+) {
+  const unique = [...new Set(roles)];
+  for (const role of unique) {
+    if (role === 'student') await signOutStudentsForCourse(courseId);
+    else if (role === 'mentor') await signOutMentorsForCourse(courseId);
+    else await signOutCourseAdminsForCourse(courseId, exceptAdminUserId);
+  }
+}
+
+export function sessionRolesAffectedBySettingsChange(
+  previous: {
+    nonAdminLoginsFrozen: boolean;
+    multiDeviceMaster: boolean;
+    multiDeviceStudent: boolean;
+    multiDeviceMentor: boolean;
+    multiDeviceAdmin: boolean;
+  },
+  next: {
+    nonAdminLoginsFrozen: boolean;
+    multiDeviceMaster: boolean;
+    multiDeviceStudent: boolean;
+    multiDeviceMentor: boolean;
+    multiDeviceAdmin: boolean;
+  },
+): SessionPolicyRole[] {
+  const roles = new Set<SessionPolicyRole>();
+  if (previous.multiDeviceMaster !== next.multiDeviceMaster) {
+    roles.add('student');
+    roles.add('mentor');
+    roles.add('admin');
+  }
+  if (
+    previous.nonAdminLoginsFrozen !== next.nonAdminLoginsFrozen ||
+    previous.multiDeviceStudent !== next.multiDeviceStudent
+  ) {
+    roles.add('student');
+  }
+  if (previous.multiDeviceMentor !== next.multiDeviceMentor) {
+    roles.add('mentor');
+  }
+  if (previous.multiDeviceAdmin !== next.multiDeviceAdmin) {
+    roles.add('admin');
+  }
+  return [...roles];
 }
 
 export async function revokeFamily(familyId: string) {

@@ -4,17 +4,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Pencil, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
-import {
-  TableSelectBar,
-  TableSelectCheckbox,
-  TableSelectPageLabel,
-} from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -38,12 +38,21 @@ import {
 } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useProgramScope } from '@/lib/program-scope';
 import { calendarYmd, formatDisplayDate, todayYmd } from '@/lib/format-datetime';
 import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
@@ -130,6 +139,8 @@ function statusBadge(status: Activity['status']) {
 export function ActivitiesPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const debouncedQ = useDebounce(q, 250);
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -142,7 +153,14 @@ export function ActivitiesPage() {
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('date');
 
   const list = useQuery({
-    queryKey: ['activities', debouncedQ, typeFilter, statusFilter],
+    queryKey: [
+      'activities',
+      scope?.collegeId,
+      scope?.courseId,
+      debouncedQ,
+      typeFilter,
+      statusFilter,
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (debouncedQ) params.set('q', debouncedQ);
@@ -187,6 +205,10 @@ export function ActivitiesPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!editing && needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating an activity.');
+      return;
+    }
     const nextErrors: FormErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Activity name is required.';
     if (!form.activityDate) nextErrors.activityDate = 'Activity date is required.';
@@ -206,7 +228,12 @@ export function ActivitiesPage() {
         type: form.type,
         maxMarks: form.maxMarks,
         maxIndividualMarks: form.type === 'group' ? null : form.maxMarks,
-        maxGroupMarks: form.type === 'individual' ? null : form.type === 'both' ? form.maxGroupMarks : form.maxMarks,
+        maxGroupMarks:
+          form.type === 'individual'
+            ? null
+            : form.type === 'both'
+              ? form.maxGroupMarks
+              : form.maxMarks,
         activityDate: form.activityDate,
         status: form.status,
         countsForLeaderboard: form.countsForLeaderboard,
@@ -317,113 +344,112 @@ export function ActivitiesPage() {
           No activities yet. Create an activity to start recording marks.
         </p>
       ) : (
-        <ResponsiveRecordList
-          table={
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10">
-                      <TableSelectCheckbox selection={selection} entityLabel="activities" />
-                    </TableHead>
-                    <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Scores" column="scores" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <TableHead className="w-25">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((a) => (
-                    <TableRow
-                      key={a.id}
-                      className="cursor-pointer"
-                      onClick={() => navigate(`/admin/activities/${a.id}`)}
-                    >
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={selection.selectedIds.has(a.id)}
-                          onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
-                          aria-label={`Select ${a.name}`}
-                        />
-                      </TableCell>
-                      <TableCell className="font-medium">{a.name}</TableCell>
-                      <TableCell className="capitalize">{a.type}</TableCell>
-                      <TableCell>{a.maxMarks}</TableCell>
-                      <TableCell>{formatDisplayDate(a.activityDate)}</TableCell>
-                      <TableCell>{a.scoreCount ?? 0}</TableCell>
-                      <TableCell>{statusBadge(a.status)}</TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center">
-                          <FormatExportMenu
-                            ariaLabel={`Export ${a.name}`}
-                            onExport={(format) =>
-                              downloadApiBlob(
-                                `/api/activities/${a.id}/export?format=${format}`,
-                                `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
-                              )
-                            }
-                          />
-                          <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
-                            <Pencil className="size-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          }
-          cards={[
-            <TableSelectPageLabel key="select-page" selection={selection} entityLabel="activities" />,
-            ...rows.map((a) => (
-            <RecordCard key={a.id}>
-              <label className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox
-                  checked={selection.selectedIds.has(a.id)}
-                  onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
-                  aria-label={`Select ${a.name}`}
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst={2} minWidth="min-w-[40rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <TableSelectCheckbox selection={selection} entityLabel="activities" />
+                </TableHead>
+                <SortableHead
+                  label="Activity"
+                  column="name"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
                 />
-                Select
-              </label>
-              <button
-                type="button"
-                className="w-full text-left"
-                onClick={() => navigate(`/admin/activities/${a.id}`)}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{a.name}</p>
-                    <p className="text-sm text-muted-foreground capitalize">
-                      {a.type} · {a.maxMarks} marks · {formatDisplayDate(a.activityDate)}
-                    </p>
-                  </div>
-                  {statusBadge(a.status)}
-                </div>
-              </button>
-              <div className="mt-2 flex items-center justify-between text-sm">
-                <span>{a.scoreCount ?? 0} scored</span>
-                <div className="flex items-center gap-1">
-                  <FormatExportMenu
-                    ariaLabel={`Export ${a.name}`}
-                    onExport={(format) =>
-                      downloadApiBlob(
-                        `/api/activities/${a.id}/export?format=${format}`,
-                        `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
-                      )
-                    }
-                  />
-                  <Button size="sm" variant="outline" onClick={() => openEdit(a)}>
-                    Edit
-                  </Button>
-                </div>
-              </div>
-            </RecordCard>
-          ))]}
-        />
+                <SortableHead
+                  label="Type"
+                  column="type"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Max"
+                  column="maxMarks"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <SortableHead
+                  label="Date"
+                  column="date"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Scores"
+                  column="scores"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <SortableHead
+                  label="Status"
+                  column="status"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                />
+                <TableHead className="w-25">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((a) => (
+                <TableRow
+                  key={a.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/admin/activities/${a.id}`)}
+                >
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selection.selectedIds.has(a.id)}
+                      onCheckedChange={(checked) => selection.toggleOne(a.id, checked === true)}
+                      aria-label={`Select ${a.name}`}
+                    />
+                  </TableCell>
+                  <TableCell align="start" wrap className="font-medium">
+                    {a.name}
+                  </TableCell>
+                  <TableCell align="start" wrap className="capitalize">
+                    {a.type}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {a.maxMarks}
+                  </TableCell>
+                  <TableCell align="start">{formatDisplayDate(a.activityDate)}</TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {a.scoreCount ?? 0}
+                  </TableCell>
+                  <TableCell>{statusBadge(a.status)}</TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-center gap-1.5">
+                      <FormatExportMenu
+                        ariaLabel={`Export ${a.name}`}
+                        onExport={(format) =>
+                          downloadApiBlob(
+                            `/api/activities/${a.id}/export?format=${format}`,
+                            `${exportFilenameSlug(a.name, 'activity')}-scores.${format}`,
+                          )
+                        }
+                      />
+                      <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
+                        <Pencil className="size-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
@@ -433,6 +459,7 @@ export function ActivitiesPage() {
               <SheetTitle>{editing ? 'Edit activity' : 'Create activity'}</SheetTitle>
             </SheetHeader>
             <SheetBody className="flex flex-col gap-4">
+              {!editing ? <ProgramTargetFields /> : null}
               <div className="flex flex-col gap-2">
                 <Label>Activity name</Label>
                 <Input
@@ -473,12 +500,16 @@ export function ActivitiesPage() {
                   </SelectContent>
                 </Select>
                 {editing && (editing.scoreCount ?? 0) > 0 ? (
-                  <p className="text-xs text-muted-foreground">Type is locked while scores exist.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Type is locked while scores exist.
+                  </p>
                 ) : null}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
-                  <Label>{form.type === 'both' ? 'Maximum individual marks' : 'Maximum marks'}</Label>
+                  <Label>
+                    {form.type === 'both' ? 'Maximum individual marks' : 'Maximum marks'}
+                  </Label>
                   <Input
                     type="number"
                     min={1}
@@ -487,7 +518,9 @@ export function ActivitiesPage() {
                     aria-invalid={Boolean(errors.maxMarks)}
                     disabled={saving}
                   />
-                  {errors.maxMarks ? <p className="text-sm text-destructive">{errors.maxMarks}</p> : null}
+                  {errors.maxMarks ? (
+                    <p className="text-sm text-destructive">{errors.maxMarks}</p>
+                  ) : null}
                 </div>
                 {form.type === 'both' ? (
                   <div className="flex flex-col gap-2">
@@ -496,11 +529,15 @@ export function ActivitiesPage() {
                       type="number"
                       min={1}
                       value={form.maxGroupMarks}
-                      onChange={(e) => setForm({ ...form, maxGroupMarks: Number(e.target.value) || 0 })}
+                      onChange={(e) =>
+                        setForm({ ...form, maxGroupMarks: Number(e.target.value) || 0 })
+                      }
                       aria-invalid={Boolean(errors.maxGroupMarks)}
                       disabled={saving}
                     />
-                    {errors.maxGroupMarks ? <p className="text-sm text-destructive">{errors.maxGroupMarks}</p> : null}
+                    {errors.maxGroupMarks ? (
+                      <p className="text-sm text-destructive">{errors.maxGroupMarks}</p>
+                    ) : null}
                   </div>
                 ) : null}
                 <div className="flex flex-col gap-2">
@@ -512,7 +549,9 @@ export function ActivitiesPage() {
                     }
                     disabled={saving}
                   />
-                  {errors.activityDate ? <p className="text-sm text-destructive">{errors.activityDate}</p> : null}
+                  {errors.activityDate ? (
+                    <p className="text-sm text-destructive">{errors.activityDate}</p>
+                  ) : null}
                 </div>
               </div>
               <div className="flex flex-col gap-2">
@@ -556,7 +595,12 @@ export function ActivitiesPage() {
               </div>
             </SheetBody>
             <SheetFooter>
-              <Button type="button" variant="outline" disabled={saving} onClick={() => setSheetOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setSheetOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>

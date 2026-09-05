@@ -7,10 +7,12 @@ import {
 } from './activity-caps.js';
 import { computeLiveScore } from './attempt-lifecycle.js';
 import { istYmd, ymdDayBounds } from './ist-date.js';
+import { emitLeaderboardUpdated } from '../socket/emitter.js';
 import {
   assignRanks,
   overallAsOfEndOfDay,
   rankGroupsByPercentage,
+  rankIndividualsByPercentage,
   scorePercentage,
   type OverallAsOf,
 } from './leaderboard-math.js';
@@ -24,10 +26,12 @@ export {
   ALL_QUIZZES_ID,
   assignRanks,
   compareGroupsByPercentage,
+  compareIndividualsByPercentage,
   groupMemberBoardPoints,
   isAllQuizzesQuery,
   overallAsOfEndOfDay,
   rankGroupsByPercentage,
+  rankIndividualsByPercentage,
   scorePercentage,
 } from './leaderboard-math.js';
 export type { OverallAsOf } from './leaderboard-math.js';
@@ -122,6 +126,7 @@ export async function latestDailyUpdateForQuizzes(quizIds: string[]) {
     where: {
       quizId: { in: quizIds },
       isAuthoritative: true,
+      disqualified: false,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
     },
     orderBy: { updatedAt: 'desc' },
@@ -190,7 +195,10 @@ function dailyIndividualFromAttempts(
       student: s,
       score: nextScore,
       status: nextStatus,
-      tieBreakAt: latestTieBreakAt([existing?.tieBreakAt ?? null, a.submittedAt?.getTime() ?? null]),
+      tieBreakAt: latestTieBreakAt([
+        existing?.tieBreakAt ?? null,
+        a.submittedAt?.getTime() ?? null,
+      ]),
     });
   }
   const rows = [...byStudent.values()].map(({ student: s, score, status, tieBreakAt }) => ({
@@ -219,6 +227,7 @@ async function dailyAttemptsForQuizIds(quizIds: string[], courseId?: string) {
     where: {
       quizId: { in: quizIds },
       isAuthoritative: true,
+      disqualified: false,
       status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] },
       student: { isActive: true, isGhost: false, ...courseFilter(courseId) },
     },
@@ -259,7 +268,9 @@ async function dailyGroupFromIndividuals(
 ) {
   const groups = await prisma.group.findMany({
     where: { active: true, courseId },
-    include: { _count: { select: { students: { where: { isActive: true, isGhost: false, courseId } } } } },
+    include: {
+      _count: { select: { students: { where: { isActive: true, isGhost: false, courseId } } } },
+    },
   });
   const totals = groups
     .map((g) => {
@@ -302,7 +313,8 @@ export async function dailyGroup(quizId: string) {
 export async function dailyGroupAll(courseId: string, ymd = istYmd()) {
   const quizzes = await publishedQuizzesOnDay(ymd, courseId);
   const groupQuizzes = quizzes.filter((q) => q.countsForGroupLeaderboard);
-  if (groupQuizzes.length === 0) return { quizzes, rows: [] as Awaited<ReturnType<typeof dailyGroup>> };
+  if (groupQuizzes.length === 0)
+    return { quizzes, rows: [] as Awaited<ReturnType<typeof dailyGroup>> };
   const perMemberQuizMax = groupQuizzes.reduce((sum, q) => sum + quizQuestionMax(q.questions), 0);
   const attempts = await dailyAttemptsForQuizIds(
     groupQuizzes.map((q) => q.id),
@@ -320,12 +332,60 @@ const overallIndividualCaches = new Map<
 >();
 
 export function invalidateOverallIndividualCache(courseId?: string) {
-  if (courseId) overallIndividualCaches.delete(courseId);
-  else overallIndividualCaches.clear();
+  if (courseId) {
+    overallIndividualCaches.delete(courseId);
+    emitLeaderboardUpdated({ courseId, period: 'overall', kind: 'individual' });
+  } else {
+    overallIndividualCaches.clear();
+  }
 }
 
 export async function overallBoardsToday(courseId: string, groupId?: string) {
   return overallBoardsAsOf(overallAsOfEndOfDay(istYmd(), courseId, groupId));
+}
+
+/** Merge per-course overall boards; each row keeps its own course quizCount. */
+export async function overallAcrossCourses(courseIds: string[]) {
+  const parts = await Promise.all(
+    courseIds.map(async (courseId) => {
+      const [boards, quizCount] = await Promise.all([
+        overallBoardsToday(courseId),
+        publishedQuizCount(courseId),
+      ]);
+      return {
+        individuals: boards.individuals.map((row) => ({ ...row, courseId, quizCount })),
+        groups: boards.groups.map((row) => ({ ...row, courseId, quizCount })),
+        quizCount,
+      };
+    }),
+  );
+  return {
+    individuals: rankIndividualsByPercentage(parts.flatMap((part) => part.individuals)),
+    groups: rankGroupsByPercentage(parts.flatMap((part) => part.groups)),
+    quizCount: courseIds.length === 1 ? (parts[0]?.quizCount ?? 0) : null,
+  };
+}
+
+export async function dailyIndividualAcrossCourses(courseIds: string[], ymd = istYmd()) {
+  const parts = await Promise.all(courseIds.map((courseId) => dailyIndividualAll(courseId, ymd)));
+  const quizzes = parts.flatMap((part) => part.quizzes);
+  const rows = rankIndividualsByPercentage(
+    parts.flatMap((part, index) =>
+      part.rows.map((row) => ({ ...row, courseId: courseIds[index]! })),
+    ),
+  );
+  return { quizzes, rows };
+}
+
+export async function dailyGroupAcrossCourses(courseIds: string[], ymd = istYmd()) {
+  const parts = await Promise.all(courseIds.map((courseId) => dailyGroupAll(courseId, ymd)));
+  const quizzes = parts.flatMap((part) => part.quizzes);
+  const rows = rankGroupsByPercentage(
+    parts.flatMap((part, index) =>
+      part.rows.map((row) => ({ ...row, courseId: courseIds[index]! })),
+    ),
+  );
+  return { quizzes, rows };
 }
 
 function eventDateFilter(asOf?: OverallAsOf) {
@@ -353,6 +413,7 @@ async function computeOverallIndividual(asOf: OverallAsOf) {
     prisma.quizAttempt.findMany({
       where: {
         isAuthoritative: true,
+        disqualified: false,
         status: { in: [...submittedStatuses] },
         quiz: {
           ...courseFilter,
@@ -439,7 +500,8 @@ async function computeOverallIndividual(asOf: OverallAsOf) {
     const activityPoints = activityAgg?.score ?? 0;
     const reflectionPoints = reflectionAgg?.score ?? 0;
     const score = quizPoints + activityPoints + reflectionPoints;
-    const attempted = Boolean(quizAgg) || activityByStudent.has(s.id) || reflectionByStudent.has(s.id);
+    const attempted =
+      Boolean(quizAgg) || activityByStudent.has(s.id) || reflectionByStudent.has(s.id);
     return {
       studentId: s.id,
       fullName: displayName(s.fullName, s.email),
@@ -615,7 +677,8 @@ async function loadAsOfMaxima(asOf: OverallAsOf): Promise<AsOfMaxima> {
     }),
   ]);
 
-  const quizMarks = (questions: { marks: number }[]) => questions.reduce((sum, q) => sum + q.marks, 0);
+  const quizMarks = (questions: { marks: number }[]) =>
+    questions.reduce((sum, q) => sum + q.marks, 0);
   return {
     quizMaxAll: quizzes.reduce((sum, q) => sum + quizMarks(q.questions), 0),
     quizMaxGroup: quizzes
@@ -634,7 +697,11 @@ async function loadAsOfMaxima(asOf: OverallAsOf): Promise<AsOfMaxima> {
 function individualMaxTotal(groupId: string | null, maxima: AsOfMaxima) {
   let activityTotal = 0;
   for (const activity of maxima.activities) {
-    if (!activityHasIndividual(activity.type) || !activityAppliesToGroup(activity.groupIds, groupId)) continue;
+    if (
+      !activityHasIndividual(activity.type) ||
+      !activityAppliesToGroup(activity.groupIds, groupId)
+    )
+      continue;
     activityTotal += individualMax(activity);
   }
   return maxima.quizMaxAll + activityTotal;

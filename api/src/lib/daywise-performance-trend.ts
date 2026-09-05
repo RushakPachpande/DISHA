@@ -1,6 +1,7 @@
 import type { DailyScoreStatus } from '../generated/prisma/client.js';
-import { ensureDailyScoresForDates, listReportableYmds } from './daily-score-engine.js';
+import { ensureDailyScoresForDates, listReportableYmdsForCourses } from './daily-score-engine.js';
 import { round1 } from './daily-group-score.js';
+import { normalizeCourseIds } from './dashboard-reports.js';
 import { AppError } from './errors.js';
 import { parseHeatmapRange } from './group-daily-performance.js';
 import { istDateOnly, istDisplayDate, istYmd, shiftYmd } from './ist-date.js';
@@ -65,7 +66,9 @@ function isSundayYmd(ymd: string) {
 }
 
 function weekdayLong(ymd: string) {
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(istDateOnly(ymd));
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(
+    istDateOnly(ymd),
+  );
 }
 
 function displayDay(ymd: string) {
@@ -85,7 +88,10 @@ function rowWeights(row: GroupRow): TrendWeights {
   };
 }
 
-function componentScore(row: GroupRow, kind: 'attendance' | 'reflection' | 'quiz' | 'activity'): number {
+function componentScore(
+  row: GroupRow,
+  kind: 'attendance' | 'reflection' | 'quiz' | 'activity',
+): number {
   if (kind === 'attendance') {
     if (!row.attendanceApplicable) return 0;
     return round1(row.attendanceScore ?? 0);
@@ -162,7 +168,8 @@ function mapSingleGroupDay(ymd: string, row: GroupRow | undefined): DaywiseTrend
 function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
   const representative = rows.find((row) => row.attendanceApplicable) ?? rows[0];
   const anyPending = rows.some((row) => row.activityApplicable && row.activityPending);
-  const allPending = rows.length > 0 && rows.every((row) => row.activityApplicable && row.activityPending);
+  const allPending =
+    rows.length > 0 && rows.every((row) => row.activityApplicable && row.activityPending);
   const activityPending = rows.some((row) => row.activityApplicable && row.activityPending);
   const reflectionPending = rows.some((row) => row.reflectionApplicable && row.reflectionPending);
 
@@ -170,9 +177,21 @@ function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
     ymd,
     displayDate: displayDay(ymd),
     weekday: weekdayLong(ymd),
-    attendanceScore: weightedMean(rows, (row) => row.attendanceScore, (row) => row.attendanceApplicable),
-    reflectionScore: weightedMean(rows, (row) => row.reflectionScore, (row) => row.reflectionApplicable),
-    quizScore: weightedMean(rows, (row) => row.quizScore, (row) => row.quizApplicable),
+    attendanceScore: weightedMean(
+      rows,
+      (row) => row.attendanceScore,
+      (row) => row.attendanceApplicable,
+    ),
+    reflectionScore: weightedMean(
+      rows,
+      (row) => row.reflectionScore,
+      (row) => row.reflectionApplicable,
+    ),
+    quizScore: weightedMean(
+      rows,
+      (row) => row.quizScore,
+      (row) => row.quizApplicable,
+    ),
     activityScore: weightedMean(
       rows,
       (row) => row.activityScore,
@@ -190,13 +209,15 @@ function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
   };
 }
 
-async function resolveTrendRange(query: Record<string, unknown>, courseId: string) {
+async function resolveTrendRange(query: Record<string, unknown>, courseIds: string[]) {
   const from = typeof query.from === 'string' ? query.from : '';
   const to = typeof query.to === 'string' ? query.to : '';
-  if (from && to) return parseHeatmapRange(query, courseId);
+  if (from && to) return parseHeatmapRange(query, courseIds);
 
   const yesterday = shiftYmd(istYmd(), -1);
-  const reportable = (await listReportableYmds(yesterday, courseId)).filter((ymd) => !isSundayYmd(ymd));
+  const reportable = (await listReportableYmdsForCourses(yesterday, courseIds)).filter(
+    (ymd) => !isSundayYmd(ymd),
+  );
   const selected = reportable.slice(0, 7);
   if (selected.length === 0) return { from: yesterday, to: yesterday };
   return { from: selected[selected.length - 1]!, to: selected[0]! };
@@ -208,32 +229,41 @@ function reportableDaysInRange(from: string, to: string, reportable: string[]) {
 
 export async function loadDaywisePerformanceTrend(
   query: Record<string, unknown>,
-  courseId: string,
+  courseIdOrIds: string | string[],
 ): Promise<DaywiseTrendPayload> {
-  const range = await resolveTrendRange(query, courseId);
+  const courseIds = normalizeCourseIds(courseIdOrIds);
+  const range = await resolveTrendRange(query, courseIds);
   const groupId = typeof query.groupId === 'string' && query.groupId ? query.groupId : null;
 
   let groupName: string | null = null;
+  let scopedCourseIds = courseIds;
   if (groupId) {
     const group = await prisma.group.findFirst({
-      where: { id: groupId, courseId },
-      select: { name: true },
+      where: { id: groupId, courseId: { in: courseIds } },
+      select: { name: true, courseId: true },
     });
     if (!group) throw new AppError(404, 'Group not found');
+    if (!group.courseId) throw new AppError(400, 'Group program is not configured');
     groupName = group.name;
+    scopedCourseIds = [group.courseId];
   }
 
+  const courseFilter = scopedCourseIds.length === 1 ? scopedCourseIds[0]! : { in: scopedCourseIds };
   const yesterday = shiftYmd(istYmd(), -1);
-  const allReportable = (await listReportableYmds(yesterday, courseId)).filter((ymd) => !isSundayYmd(ymd));
+  const allReportable = (await listReportableYmdsForCourses(yesterday, scopedCourseIds)).filter(
+    (ymd) => !isSundayYmd(ymd),
+  );
   const ymds = reportableDaysInRange(range.from, range.to, allReportable);
-  if (ymds.length > 0) await ensureDailyScoresForDates(ymds, courseId);
+  if (ymds.length > 0) {
+    await Promise.all(scopedCourseIds.map((courseId) => ensureDailyScoresForDates(ymds, courseId)));
+  }
 
   const days: DaywiseTrendDay[] = [];
   for (const ymd of ymds) {
     const rows = await prisma.groupDailyPerformance.findMany({
       where: {
         date: istDateOnly(ymd),
-        group: { courseId },
+        group: { courseId: courseFilter },
         ...(groupId ? { groupId } : {}),
       },
     });

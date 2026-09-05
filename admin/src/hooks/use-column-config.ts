@@ -31,9 +31,17 @@ export function resolveColumnIds(
   return next;
 }
 
-export function useColumnConfig(storageKey: string, columns: ColumnOption[], defaultVisible: string[]) {
+export function useColumnConfig(
+  storageKey: string,
+  columns: ColumnOption[],
+  defaultVisible: string[],
+) {
   const [visible, setVisibleState] = useState(() =>
-    resolveColumnIds(columns, defaultVisible, typeof window === 'undefined' ? null : readStoredIds(storageKey)),
+    resolveColumnIds(
+      columns,
+      defaultVisible,
+      typeof window === 'undefined' ? null : readStoredIds(storageKey),
+    ),
   );
 
   const setVisible = useCallback(

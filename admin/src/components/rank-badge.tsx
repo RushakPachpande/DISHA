@@ -9,15 +9,13 @@ function rankChipClass(rank: number) {
 
 export function RankBadge({ rank }: { rank: number }) {
   return (
-    <span className={cn('inline-flex size-7 items-center justify-center rounded-full text-xs font-bold', rankChipClass(rank))}>
+    <span
+      className={cn(
+        'inline-flex size-7 items-center justify-center rounded-full text-xs font-bold',
+        rankChipClass(rank),
+      )}
+    >
       {rank}
     </span>
   );
-}
-
-export function nameInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }

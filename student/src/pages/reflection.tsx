@@ -45,7 +45,11 @@ export function ReflectionListPage() {
     );
   }
   if (q.isError) {
-    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load reflections.'} />;
+    return (
+      <PageError
+        message={q.error instanceof Error ? q.error.message : 'Could not load reflections.'}
+      />
+    );
   }
 
   const rows = q.data?.reflections ?? [];
@@ -64,7 +68,9 @@ export function ReflectionListPage() {
     <PageShell>
       <div>
         <h1 className="font-display text-2xl font-bold">Reflection</h1>
-        <p className="text-sm text-muted-foreground">Share what you learned, one question at a time.</p>
+        <p className="text-sm text-muted-foreground">
+          Share what you learned, one question at a time.
+        </p>
       </div>
       <BrandBanner kicker="Reflect" title="Pause. Write. Grow." icons={REFLECTION_ICONS} />
       <div className="grid gap-4 md:grid-cols-2">
@@ -78,10 +84,24 @@ export function ReflectionListPage() {
               description={`${row.questionCount} questions`}
               badge={
                 <Badge
-                  variant={row.completed ? 'success' : live ? 'success' : row.window === 'upcoming' ? 'default' : 'secondary'}
+                  variant={
+                    row.completed
+                      ? 'success'
+                      : live
+                        ? 'success'
+                        : row.window === 'upcoming'
+                          ? 'default'
+                          : 'secondary'
+                  }
                   className={cn('shrink-0', live && !row.completed && 'live-pulse')}
                 >
-                  {row.completed ? 'Submitted' : live ? 'Open now' : row.window === 'upcoming' ? 'Upcoming' : 'Ended'}
+                  {row.completed
+                    ? 'Submitted'
+                    : live
+                      ? 'Open now'
+                      : row.window === 'upcoming'
+                        ? 'Upcoming'
+                        : 'Ended'}
                 </Badge>
               }
               footer={
@@ -106,7 +126,9 @@ export function ReflectionListPage() {
                 )
               }
             >
-              <p className="text-sm text-muted-foreground">{formatDisplayQuizWindow(row.startsAt, row.endsAt)}</p>
+              <p className="text-sm text-muted-foreground">
+                {formatDisplayQuizWindow(row.startsAt, row.endsAt)}
+              </p>
             </ActionCard>
           );
         })}

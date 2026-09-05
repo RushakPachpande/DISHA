@@ -94,7 +94,9 @@ async function findGhostRecord(email: string) {
     throw new Error(`GHOST_STUDENT_EMAIL is already used by a real student (${email})`);
   }
   if (byFlag && byEmail && byFlag.id !== byEmail.id) {
-    throw new Error('GHOST_STUDENT_EMAIL belongs to a different ghost account; keep one ghost student');
+    throw new Error(
+      'GHOST_STUDENT_EMAIL belongs to a different ghost account; keep one ghost student',
+    );
   }
   return byFlag ?? byEmail;
 }
@@ -126,7 +128,11 @@ export async function seedGhostStudent() {
     emergencyContactPhone: '9888888888',
     emergencyContactRelationship: 'Team',
     ...(groupId
-      ? { groupId, groupSelectionLocked: true, groupSelectedAt: existing?.groupSelectedAt ?? new Date() }
+      ? {
+          groupId,
+          groupSelectionLocked: true,
+          groupSelectedAt: existing?.groupSelectedAt ?? new Date(),
+        }
       : {}),
   };
 

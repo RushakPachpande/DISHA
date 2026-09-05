@@ -3,19 +3,20 @@
   "private": true,
   "description": "Root helpers only. Install and run api/, student/ and admin/ separately — no npm workspaces.",
   "scripts": {
-    "db:up": "docker compose up -d db",
-    "db:down": "docker compose down",
-    "db:disha:up": "docker compose -f docker-compose-disha.yml up -d db",
-    "db:disha:down": "docker compose -f docker-compose-disha.yml down",
-    "db:disha:cloudbeaver:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d cloudbeaver",
-    "db:disha:stack:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d",
-    "db:disha:stack:down": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml down",
-    "db:disha:setup": "npm run db:disha:up && npm run db:disha:wait && npm run db:disha:migrate && npm run db:disha:seed",
-    "db:disha:wait": "node scripts/wait-for-disha-db.mjs",
-    "db:disha:migrate": "npm run prisma:deploy:disha --prefix api",
-    "db:disha:seed": "npm run prisma:seed:disha --prefix api",
-    "db:disha:reset": "docker compose -f docker-compose-disha.yml down -v && npm run db:disha:setup",
-    "db:disha:import-legacy": "node scripts/clone-legacy-to-disha.mjs"
+    "typecheck": "npm run typecheck --prefix api && npm run typecheck --prefix admin && npm run typecheck --prefix student",
+    "lint": "npm run lint --prefix api && npm run lint --prefix admin && npm run lint --prefix student",
+    "format:check": "npm run format:check --prefix api && npm run format:check --prefix admin && npm run format:check --prefix student",
+    "check": "npm run typecheck && npm run lint && npm run format:check",
+    "verify": "npm run check && npm run build --prefix api && npm run build --prefix admin && npm run build --prefix student && npm run test --prefix api",
+    "db:up": "docker compose -f docker-compose-disha.yml up -d db redis",
+    "db:down": "docker compose -f docker-compose-disha.yml down",
+    "db:cloudbeaver:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d cloudbeaver",
+    "db:stack:up": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d",
+    "db:stack:down": "docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml down",
+    "db:wait": "node scripts/wait-for-db.mjs",
+    "db:migrate": "npm run prisma:deploy --prefix api",
+    "db:setup": "npm run db:up && npm run db:wait && npm run db:migrate",
+    "db:import-prod": "node scripts/import-prod-to-disha.mjs"
   },
   "engines": {
     "node": ">=24"

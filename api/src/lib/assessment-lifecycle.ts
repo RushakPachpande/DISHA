@@ -4,6 +4,7 @@ import { AppError } from './errors.js';
 import { computeAssessmentResult, type AssessmentResult } from './assessment-engines/index.js';
 import { isTimeExpired } from './attempt-lifecycle.js';
 import { istDayBounds } from './ist-date.js';
+import { emitAttemptFinalized } from '../socket/emitter.js';
 
 type AttemptWithRelations = Prisma.AssessmentAttemptGetPayload<{
   include: {
@@ -62,7 +63,7 @@ export async function finalizeAssessmentAttempt(attemptId: string, autoSubmitted
   const result = complete
     ? resultFromAttempt(attempt.assessment.type, attempt.assessment.questions, attempt.responses)
     : null;
-  return prisma.assessmentAttempt.update({
+  const updated = await prisma.assessmentAttempt.update({
     where: { id: attemptId },
     data: {
       status: autoSubmitted ? 'auto_submitted' : 'submitted',
@@ -70,6 +71,13 @@ export async function finalizeAssessmentAttempt(attemptId: string, autoSubmitted
       resultJson: result === null ? Prisma.DbNull : (result as unknown as Prisma.InputJsonValue),
     },
   });
+  emitAttemptFinalized({
+    attemptId: updated.id,
+    assessmentId: attempt.assessmentId,
+    studentId: attempt.studentId,
+    courseId: attempt.assessment.courseId,
+  });
+  return updated;
 }
 
 export function resultFromAttempt(
@@ -97,7 +105,11 @@ export function parseStoredResult(value: Prisma.JsonValue | null): AssessmentRes
   return value as unknown as AssessmentResult;
 }
 
-export async function saveAssessmentResponse(attemptId: string, questionId: string, answeredYes: boolean) {
+export async function saveAssessmentResponse(
+  attemptId: string,
+  questionId: string,
+  answeredYes: boolean,
+) {
   const attempt = await expireAssessmentIfNeeded(attemptId);
   if (!attempt) throw new AppError(404, 'Attempt not found');
   if (attempt.status !== 'in_progress') {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
 type Question = {
   id: string;
@@ -36,7 +37,8 @@ type Attempt = {
 };
 
 function questionStatusLabel(question: Question) {
-  if (question.selectedOptionIds.length === 0) return { label: 'Unanswered', variant: 'secondary' as const };
+  if (question.selectedOptionIds.length === 0)
+    return { label: 'Unanswered', variant: 'secondary' as const };
   if (question.isCorrect === true) return { label: 'Correct', variant: 'success' as const };
   if (question.isCorrect === false) return { label: 'Incorrect', variant: 'warning' as const };
   return { label: 'Answered', variant: 'default' as const };
@@ -58,11 +60,26 @@ export function QuizTakePage() {
 
   const q = useQuery({
     queryKey: ['attempt', attemptId],
-    queryFn: () => api<{ attempt: Attempt }>(`/api/attempts/${attemptId}`),
-    refetchInterval: 30_000,
+    queryFn: () =>
+      api<{ attempt: Attempt }>(`/api/attempts/${attemptId}`, { skipGlobalLoading: true }),
+    refetchInterval: () => (isSocketConnected() ? 60_000 : 30_000),
   });
   const attempt = q.data?.attempt;
   const refetch = q.refetch;
+
+  useSocketEvent(
+    'attempt:finalized',
+    useCallback(
+      (payload) => {
+        if (payload.attemptId === attemptId) {
+          toast.message('Attempt finalized');
+          void refetch();
+        }
+      },
+      [attemptId, refetch],
+    ),
+    Boolean(attemptId),
+  );
 
   useEffect(() => {
     if (!attempt?.serverNow) return;
@@ -287,7 +304,14 @@ export function QuizTakePage() {
             <>
               <div className="relative size-28">
                 <svg viewBox="0 0 88 88" className="size-28 -rotate-90">
-                  <circle cx="44" cy="44" r={radius} fill="none" className="stroke-muted" strokeWidth="8" />
+                  <circle
+                    cx="44"
+                    cy="44"
+                    r={radius}
+                    fill="none"
+                    className="stroke-muted"
+                    strokeWidth="8"
+                  />
                   <circle
                     cx="44"
                     cy="44"
@@ -310,8 +334,8 @@ export function QuizTakePage() {
             </>
           ) : (
             <p className="text-sm">
-              Your attempt has been recorded. Rankings update as soon as you submit — refresh the leaderboard to see
-              your place.
+              Your attempt has been recorded. Rankings update as soon as you submit — refresh the
+              leaderboard to see your place.
             </p>
           )}
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
@@ -324,7 +348,11 @@ export function QuizTakePage() {
               Back to Home
             </Button>
             {features.leaderboardEnabled ? (
-              <Button size="lg" variant={attempt.answersVisible ? 'outline' : 'default'} onClick={() => navigate('/leaderboard')}>
+              <Button
+                size="lg"
+                variant={attempt.answersVisible ? 'outline' : 'default'}
+                onClick={() => navigate('/leaderboard')}
+              >
                 View leaderboard
               </Button>
             ) : null}
@@ -361,7 +389,11 @@ export function QuizTakePage() {
               })}
             </div>
             <div className="flex justify-between gap-2">
-              <Button variant="outline" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+              <Button
+                variant="outline"
+                disabled={index === 0}
+                onClick={() => setIndex((i) => i - 1)}
+              >
                 Previous
               </Button>
               {index < attempt.questions.length - 1 ? (

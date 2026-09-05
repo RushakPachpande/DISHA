@@ -11,12 +11,16 @@ type ImportRow = { email: string; collegeEmail: string; rowNumber: number };
 function cellText(value: ExcelJS.CellValue): string {
   if (value == null) return '';
   if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
-  if (typeof value === 'object' && 'text' in value && typeof value.text === 'string') return value.text.trim();
+  if (typeof value === 'object' && 'text' in value && typeof value.text === 'string')
+    return value.text.trim();
   return String(value).trim();
 }
 
 function headerKey(raw: string) {
-  return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '');
 }
 
 export async function parseCollegeEmailImportFile(file: Express.Multer.File): Promise<ImportRow[]> {
@@ -60,7 +64,10 @@ export async function parseCollegeEmailImportFile(file: Express.Multer.File): Pr
   return rows;
 }
 
-export async function importCollegeEmails(input: { mode: CollegeEmailImportMode; rows: ImportRow[] }) {
+export async function importCollegeEmails(input: {
+  mode: CollegeEmailImportMode;
+  rows: ImportRow[];
+}) {
   const errors: string[] = [];
   let updated = 0;
   let skipped = 0;

@@ -1,5 +1,12 @@
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 type Props = {
   page: number;
@@ -10,7 +17,14 @@ type Props = {
   hidePageSize?: boolean;
 };
 
-export function AdminPagination({ page, pageSize, total, onPageChange, onPageSizeChange, hidePageSize }: Props) {
+export function AdminPagination({
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  onPageSizeChange,
+  hidePageSize,
+}: Props) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
@@ -40,13 +54,23 @@ export function AdminPagination({ page, pageSize, total, onPageChange, onPageSiz
             </SelectContent>
           </Select>
         )}
-        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+        >
           Previous
         </Button>
         <span className="text-sm text-muted-foreground">
           {page} / {pages}
         </span>
-        <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={page >= pages}
+          onClick={() => onPageChange(page + 1)}
+        >
           Next
         </Button>
       </div>

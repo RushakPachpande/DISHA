@@ -4,7 +4,10 @@ export function reflectionDraftKey(studentId: string, reflectionId: string) {
   return `${PREFIX}.${studentId}.${reflectionId}`;
 }
 
-export function loadReflectionDrafts(studentId: string, reflectionId: string): Record<string, string> {
+export function loadReflectionDrafts(
+  studentId: string,
+  reflectionId: string,
+): Record<string, string> {
   try {
     const raw = localStorage.getItem(reflectionDraftKey(studentId, reflectionId));
     if (!raw) return {};
@@ -33,5 +36,7 @@ export function clearReflectionDrafts(studentId: string, reflectionId: string) {
 }
 
 export function hasReflectionDraft(studentId: string, reflectionId: string) {
-  return Object.values(loadReflectionDrafts(studentId, reflectionId)).some((value) => value.trim().length > 0);
+  return Object.values(loadReflectionDrafts(studentId, reflectionId)).some(
+    (value) => value.trim().length > 0,
+  );
 }

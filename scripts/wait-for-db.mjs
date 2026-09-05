@@ -1,5 +1,5 @@
 /**
- * Wait until DISHA Postgres (localhost:5434) accepts connections.
+ * Wait until DISHA Postgres (localhost:5435) accepts connections.
  */
 import net from 'node:net';
 
@@ -40,7 +40,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, intervalMs));
   }
 
-  console.error('\nTimed out waiting for DISHA Postgres. Run: npm run db:disha:up');
+  console.error('\nTimed out waiting for DISHA Postgres. Run: npm run db:up');
   process.exit(1);
 }
 

@@ -16,7 +16,6 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-time-picker';
@@ -37,7 +36,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, ApiError } from '@/lib/api';
@@ -172,9 +178,7 @@ export function ActivityDetailPage() {
         maxGroupMarks?: number;
         rows: ScoreRow[];
         groupRows?: ScoreRow[];
-      }>(
-        `/api/activities/${id}/scores${qs ? `?${qs}` : ''}`,
-      );
+      }>(`/api/activities/${id}/scores${qs ? `?${qs}` : ''}`);
     },
   });
 
@@ -409,12 +413,12 @@ export function ActivityDetailPage() {
               <Pencil className="size-4" />
               Edit
             </Button>
-            <Button
-              variant="outline"
-              disabled={importing}
-              onClick={() => void onImportFile()}
-            >
-              {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            <Button variant="outline" disabled={importing} onClick={() => void onImportFile()}>
+              {importing ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Upload className="size-4" />
+              )}
               Import Marks
             </Button>
             <Button
@@ -461,7 +465,10 @@ export function ActivityDetailPage() {
         <Badge variant="outline" className="capitalize">
           {activity.type}
         </Badge>
-        <Badge variant={activity.status === 'active' ? 'default' : 'secondary'} className="capitalize">
+        <Badge
+          variant={activity.status === 'active' ? 'default' : 'secondary'}
+          className="capitalize"
+        >
           {activity.status}
         </Badge>
         {activity.countsForLeaderboard ? <Badge variant="outline">Leaderboard</Badge> : null}
@@ -550,18 +557,20 @@ export function ActivityDetailPage() {
         </p>
       ) : (
         <>
-        {activity.type === 'both' ? <p className="text-sm font-medium">Individual marks</p> : null}
-        {rows.length ? (
-        <ResponsiveRecordList
-          table={
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
+          {activity.type === 'both' ? (
+            <p className="text-sm font-medium">Individual marks</p>
+          ) : null}
+          {rows.length ? (
+            <div className="overflow-hidden rounded-lg border">
+              <Table stickyFirst minWidth="min-w-[36rem]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{activity.type === 'group' ? 'Group' : 'Student'}</TableHead>
-                    <TableHead>Identifier</TableHead>
-                    {activity.type !== 'group' ? <TableHead>Group</TableHead> : null}
-                    <TableHead>Marks</TableHead>
+                    <TableHead align="start">
+                      {activity.type === 'group' ? 'Group' : 'Student'}
+                    </TableHead>
+                    <TableHead align="start">Identifier</TableHead>
+                    {activity.type !== 'group' ? <TableHead align="start">Group</TableHead> : null}
+                    <TableHead align="end">Marks</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-35">Actions</TableHead>
                   </TableRow>
@@ -569,12 +578,18 @@ export function ActivityDetailPage() {
                 <TableBody>
                   {rows.map((r) => (
                     <TableRow key={r.entityId}>
-                      <TableCell className="font-medium">{r.displayName}</TableCell>
-                      <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {r.displayName}
+                      </TableCell>
+                      <TableCell align="start" wrap className="text-muted-foreground">
+                        {r.identifier}
+                      </TableCell>
                       {activity.type !== 'group' ? (
-                        <TableCell>{r.groupName ?? '—'}</TableCell>
+                        <TableCell align="start" wrap>
+                          {r.groupName ?? '—'}
+                        </TableCell>
                       ) : null}
-                      <TableCell>
+                      <TableCell align="end" className="tabular-nums">
                         {r.scored ? `${r.marks} / ${individualMax}` : '—'}
                       </TableCell>
                       <TableCell>
@@ -585,7 +600,7 @@ export function ActivityDetailPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex gap-1">
+                        <div className="flex justify-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openScore(r)}>
                             {r.scored ? 'Edit' : 'Enter'}
                           </Button>
@@ -601,106 +616,59 @@ export function ActivityDetailPage() {
                 </TableBody>
               </Table>
             </div>
-          }
-          cards={rows.map((r) => (
-            <RecordCard key={r.entityId}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium">{r.displayName}</p>
-                  <p className="text-sm text-muted-foreground">{r.identifier}</p>
-                  {activity.type !== 'group' ? (
-                    <p className="text-xs text-muted-foreground">Group: {r.groupName ?? 'Not assigned'}</p>
-                  ) : null}
-                </div>
-                {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
-              </div>
-              <p className="mt-2 text-sm">
-                {r.scored ? `${r.marks} / ${individualMax}` : '—'}
-              </p>
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => openScore(r)}>
-                  {r.scored ? 'Edit marks' : 'Enter marks'}
-                </Button>
-                {r.scored ? (
-                  <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
-                    Remove
-                  </Button>
-                ) : null}
-              </div>
-            </RecordCard>
-          ))}
-        />
-        ) : null}
-        {activity.type === 'both' && groupRows.length ? (
-          <>
-            <p className="text-sm font-medium">Group marks</p>
-            <ResponsiveRecordList
-              table={
-                <div className="overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Group</TableHead>
-                        <TableHead>Identifier</TableHead>
-                        <TableHead>Marks</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="w-35">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {groupRows.map((r) => (
-                        <TableRow key={r.entityId}>
-                          <TableCell className="font-medium">{r.displayName}</TableCell>
-                          <TableCell className="text-muted-foreground">{r.identifier}</TableCell>
-                          <TableCell>
-                            {r.scored ? `${r.marks} / ${groupMax}` : '—'}
-                          </TableCell>
-                          <TableCell>
-                            {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex gap-1">
-                              <Button size="sm" variant="ghost" onClick={() => openScore(r, 'group')}>
-                                {r.scored ? 'Edit' : 'Enter'}
+          ) : null}
+          {activity.type === 'both' && groupRows.length ? (
+            <>
+              <p className="text-sm font-medium">Group marks</p>
+              <div className="overflow-hidden rounded-lg border">
+                <Table stickyFirst minWidth="min-w-[32rem]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead align="start">Group</TableHead>
+                      <TableHead align="start">Identifier</TableHead>
+                      <TableHead align="end">Marks</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="w-35">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {groupRows.map((r) => (
+                      <TableRow key={r.entityId}>
+                        <TableCell align="start" wrap className="font-medium">
+                          {r.displayName}
+                        </TableCell>
+                        <TableCell align="start" wrap className="text-muted-foreground">
+                          {r.identifier}
+                        </TableCell>
+                        <TableCell align="end" className="tabular-nums">
+                          {r.scored ? `${r.marks} / ${groupMax}` : '—'}
+                        </TableCell>
+                        <TableCell>
+                          {r.scored ? (
+                            <Badge>Scored</Badge>
+                          ) : (
+                            <Badge variant="outline">Not scored</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex justify-center gap-1">
+                            <Button size="sm" variant="ghost" onClick={() => openScore(r, 'group')}>
+                              {r.scored ? 'Edit' : 'Enter'}
+                            </Button>
+                            {r.scored ? (
+                              <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                                <Trash2 className="size-4" />
                               </Button>
-                              {r.scored ? (
-                                <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
-                                  <Trash2 className="size-4" />
-                                </Button>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              }
-              cards={groupRows.map((r) => (
-                <RecordCard key={r.entityId}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{r.displayName}</p>
-                      <p className="text-sm text-muted-foreground">{r.identifier}</p>
-                    </div>
-                    {r.scored ? <Badge>Scored</Badge> : <Badge variant="outline">Not scored</Badge>}
-                  </div>
-                  <p className="mt-2 text-sm">{r.scored ? `${r.marks} / ${groupMax}` : '—'}</p>
-                  <div className="mt-2 flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => openScore(r, 'group')}>
-                      {r.scored ? 'Edit marks' : 'Enter marks'}
-                    </Button>
-                    {r.scored ? (
-                      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
-                        Remove
-                      </Button>
-                    ) : null}
-                  </div>
-                </RecordCard>
-              ))}
-            />
-          </>
-        ) : null}
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          ) : null}
         </>
       )}
 
@@ -718,7 +686,9 @@ export function ActivityDetailPage() {
                 aria-invalid={Boolean(editErrors.name)}
                 disabled={savingEdit}
               />
-              {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
+              {editErrors.name ? (
+                <p className="text-sm text-destructive">{editErrors.name}</p>
+              ) : null}
             </div>
             <div className="flex flex-col gap-2">
               <Label>Description</Label>
@@ -766,9 +736,7 @@ export function ActivityDetailPage() {
               <Label>Status</Label>
               <Select
                 value={editForm.status}
-                onValueChange={(v) =>
-                  setEditForm({ ...editForm, status: v as Activity['status'] })
-                }
+                onValueChange={(v) => setEditForm({ ...editForm, status: v as Activity['status'] })}
                 disabled={savingEdit}
               >
                 <SelectTrigger>
@@ -859,10 +827,7 @@ export function ActivityDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={Boolean(importPreview)}
-        onOpenChange={(o) => !o && setImportPreview(null)}
-      >
+      <Dialog open={Boolean(importPreview)} onOpenChange={(o) => !o && setImportPreview(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Import preview</DialogTitle>
@@ -874,9 +839,13 @@ export function ActivityDetailPage() {
                 {importPreview.activity.maxMarks} marks
               </p>
               <p>
-                <span className="font-medium text-brand-green">{importPreview.validCount} valid</span>
+                <span className="font-medium text-brand-green">
+                  {importPreview.validCount} valid
+                </span>
                 {' · '}
-                <span className="font-medium text-destructive">{importPreview.errorCount} errors</span>
+                <span className="font-medium text-destructive">
+                  {importPreview.errorCount} errors
+                </span>
               </p>
               {importPreview.errors.length > 0 ? (
                 <div className="max-h-40 overflow-auto rounded-md border p-2">
@@ -893,15 +862,19 @@ export function ActivityDetailPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Marks</TableHead>
+                        <TableHead align="start">Name</TableHead>
+                        <TableHead align="end">Marks</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {importPreview.valid.slice(0, 50).map((r) => (
                         <TableRow key={r.entityId}>
-                          <TableCell>{r.displayName}</TableCell>
-                          <TableCell>{r.marks}</TableCell>
+                          <TableCell align="start" wrap>
+                            {r.displayName}
+                          </TableCell>
+                          <TableCell align="end" className="tabular-nums">
+                            {r.marks}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

@@ -1,3 +1,7 @@
+# LEGACY induction stack (hosting branch).
+# Not used by npm scripts on this multi-college branch — do not `docker compose up` these
+# here (would start induction-postgres on 5433). Use docker-compose-disha.yml via `npm run db:up`.
+
 services:
   db:
     image: postgres:16.4-alpine
@@ -40,6 +44,36 @@ services:
         max-size: "50m"
         max-file: "5"
 
+  redis:
+    image: redis:7.4-alpine
+    container_name: induction-redis
+
+    restart: unless-stopped
+
+    # Host 6379 — rate-limit / backpressure store for the API (REDIS_URL).
+    ports:
+      - "127.0.0.1:6379:6379"
+
+    volumes:
+      - induction_redis_data:/data
+
+    command: ["redis-server", "--appendonly", "yes"]
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
 volumes:
   induction_postgres_data:
     name: induction-postgres-data
+  induction_redis_data:
+    name: induction-redis-data

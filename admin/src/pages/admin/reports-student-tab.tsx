@@ -4,14 +4,26 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, FilterX, Search } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { type TimelineValue } from '@/components/filter-timeline';
-import { GroupMatrixCalcInfo, StatusBadge, formatMetric, type MetricCell, type ScoreStatus } from '@/components/group-matrix-calc-info';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
+import {
+  GroupMatrixCalcInfo,
+  StatusBadge,
+  formatMetric,
+  type MetricCell,
+  type ScoreStatus,
+} from '@/components/group-matrix-calc-info';
 import { SortableHead } from '@/components/sortable-head';
 import { StudentPerformanceHistoryDialog } from '@/components/student-performance-history-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { useTableSort } from '@/hooks/use-table-sort';
@@ -91,7 +103,9 @@ function filterRows(rows: StudentReportRow[], search: string) {
   const term = search.trim().toLowerCase();
   if (!term) return rows;
   return rows.filter((row) =>
-    `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`.toLowerCase().includes(term),
+    `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`
+      .toLowerCase()
+      .includes(term),
   );
 }
 
@@ -122,7 +136,8 @@ export function ReportsStudentTab({
 
   const q = useQuery({
     queryKey: ['reports-student', timeline.from, timeline.to, groupId, mentorId],
-    queryFn: () => api<StudentReportPayload>(studentPath(timeline.from, timeline.to, groupId, mentorId)),
+    queryFn: () =>
+      api<StudentReportPayload>(studentPath(timeline.from, timeline.to, groupId, mentorId)),
   });
   const d = q.data;
   const filtered = useMemo(() => filterRows(d?.students ?? [], search), [d?.students, search]);
@@ -195,7 +210,10 @@ export function ReportsStudentTab({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Select value={groupId || 'all'} onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}>
+        <Select
+          value={groupId || 'all'}
+          onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}
+        >
           <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Groups" />
           </SelectTrigger>
@@ -210,7 +228,10 @@ export function ReportsStudentTab({
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Select value={mentorId || 'all'} onValueChange={(value) => setMentorId(value === 'all' ? '' : value)}>
+        <Select
+          value={mentorId || 'all'}
+          onValueChange={(value) => setMentorId(value === 'all' ? '' : value)}
+        >
           <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Mentors" />
           </SelectTrigger>
@@ -254,67 +275,131 @@ export function ReportsStudentTab({
           </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <SortableHead label="Student" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Mentor" column="mentor" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Attendance %" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Reflection %" column="reflection" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Quiz" column="quiz" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Activity" column="activity" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Total %" column="total" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Status" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {pageRows.map((row) => (
-                      <TableRow
-                        key={row.studentId}
-                        className="cursor-pointer"
-                        onClick={() => setHistoryStudent({ id: row.studentId, name: row.studentName })}
-                      >
-                        <TableCell className="font-medium">{row.studentName}</TableCell>
-                        <TableCell className="text-primary">{row.groupName ?? '—'}</TableCell>
-                        <TableCell>{row.mentorName ?? '—'}</TableCell>
-                        <TableCell>{row.registeredAt}</TableCell>
-                        <TableCell>{formatMetric(row.attendance)}</TableCell>
-                        <TableCell>{formatMetric(row.reflection)}</TableCell>
-                        <TableCell>{marksLabel(row.quizMarks, row.quizMax, row.quiz)}</TableCell>
-                        <TableCell>{marksLabel(row.activityMarks, row.activityMax, row.activity)}</TableCell>
-                        <TableCell className="font-medium">{formatMetric(row.total)}</TableCell>
-                        <TableCell>
-                          <StatusBadge status={row.status} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={pageRows.map((row) => (
-              <RecordCard
-                key={row.studentId}
-                onClick={() => setHistoryStudent({ id: row.studentId, name: row.studentName })}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{row.studentName}</p>
-                    <p className="text-xs text-primary">{row.groupName ?? 'Unassigned'}</p>
-                  </div>
-                  <StatusBadge status={row.status} />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {row.mentorName ?? 'No mentor'} · {row.registeredAt} · Total {formatMetric(row.total)}
-                </p>
-              </RecordCard>
-            ))}
-          />
+          <div className="overflow-hidden rounded-lg border">
+            <Table stickyFirst minWidth="min-w-[52rem]">
+              <TableHeader>
+                <TableRow>
+                  <SortableHead
+                    label="Student"
+                    column="name"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Group"
+                    column="group"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Mentor"
+                    column="mentor"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Registration Date"
+                    column="registered"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Attendance %"
+                    column="attendance"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Reflection %"
+                    column="reflection"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Quiz"
+                    column="quiz"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Activity"
+                    column="activity"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Total %"
+                    column="total"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Status"
+                    column="status"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                  />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pageRows.map((row) => (
+                  <TableRow
+                    key={row.studentId}
+                    className="cursor-pointer"
+                    onClick={() => setHistoryStudent({ id: row.studentId, name: row.studentName })}
+                  >
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.studentName}
+                    </TableCell>
+                    <TableCell align="start" wrap className="text-primary">
+                      {row.groupName ?? '—'}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      {row.mentorName ?? '—'}
+                    </TableCell>
+                    <TableCell align="start">{row.registeredAt}</TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.attendance)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {formatMetric(row.reflection)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {marksLabel(row.quizMarks, row.quizMax, row.quiz)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {marksLabel(row.activityMarks, row.activityMax, row.activity)}
+                    </TableCell>
+                    <TableCell align="end" className="font-medium tabular-nums">
+                      {formatMetric(row.total)}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={row.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <AdminPagination
             page={safePage}
             pageSize={pageSize}

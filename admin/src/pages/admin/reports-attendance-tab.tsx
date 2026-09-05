@@ -1,19 +1,42 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Clock, Download, FilterX, Search, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
+import {
+  BarChart3,
+  Clock,
+  Download,
+  FilterX,
+  Search,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { AttendanceDayHistoryDialog } from '@/components/attendance-day-history-dialog';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api } from '@/lib/api';
 import { shiftYmd, todayYmd } from '@/lib/format-datetime';
@@ -69,12 +92,18 @@ type AttendanceReportPayload = {
     attendancePct: number | null;
   }[];
   absentToday: { studentId: string; name: string; groupName: string | null }[];
-  below75: { studentId: string; name: string; groupName: string | null; attendancePct?: number | null }[];
+  below75: {
+    studentId: string;
+    name: string;
+    groupName: string | null;
+    attendancePct?: number | null;
+  }[];
   students: AttendanceReportStudent[];
   last4Days: { ymd: string; label: string }[];
 };
 
-type AttendanceSort = 'name' | 'group' | 'registered' | 'status' | 'attendance' | 'present' | 'absent';
+type AttendanceSort =
+  'name' | 'group' | 'registered' | 'status' | 'attendance' | 'present' | 'absent';
 
 function attendancePath(from: string, to: string, groupId: string) {
   const params = new URLSearchParams({ from, to });
@@ -101,7 +130,8 @@ function attendanceTone(pct: number | null) {
 function markClass(mark: DayMark) {
   if (mark === 'P') return 'bg-brand-green text-brand-green-foreground';
   if (mark === 'A') return 'bg-destructive text-destructive-foreground';
-  if (mark === 'NR') return 'border border-dashed border-muted-foreground/50 bg-transparent text-muted-foreground';
+  if (mark === 'NR')
+    return 'border border-dashed border-muted-foreground/50 bg-transparent text-muted-foreground';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -167,7 +197,8 @@ export function ReportsAttendanceTab({
 
   const q = useQuery({
     queryKey: ['reports-attendance', timeline.from, timeline.to, groupId],
-    queryFn: () => api<AttendanceReportPayload>(attendancePath(timeline.from, timeline.to, groupId)),
+    queryFn: () =>
+      api<AttendanceReportPayload>(attendancePath(timeline.from, timeline.to, groupId)),
   });
   const d = q.data;
   const filtered = useMemo(
@@ -333,7 +364,10 @@ export function ReportsAttendanceTab({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Select value={groupId || 'all'} onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}>
+        <Select
+          value={groupId || 'all'}
+          onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}
+        >
           <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Groups" />
           </SelectTrigger>
@@ -388,95 +422,136 @@ export function ReportsAttendanceTab({
               induction session days through today.
             </p>
           </div>
-          <Button size="sm" variant="outline" disabled={exporting} onClick={() => onExportTable(extra)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={exporting}
+            onClick={() => onExportTable(extra)}
+          >
             <Download />
             Export Table
           </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <ResponsiveRecordList
-            table={
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Sr. No.</TableHead>
-                      <SortableHead label="Student Name" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Attendance Status (Today)" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Attendance % (Overall)" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Days Present" column="present" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <SortableHead label="Days Absent" column="absent" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
-                      <TableHead>
-                        Last 4 Days
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {pageRows.map((s, index) => (
-                      <TableRow
-                        key={s.studentId}
-                        className="cursor-pointer"
-                        onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
-                      >
-                        <TableCell>{(safePage - 1) * pageSize + index + 1}</TableCell>
-                        <TableCell>
-                          <div className="flex flex-col">
-                            <span className="font-medium">{s.name}</span>
-                            <span className="text-xs text-muted-foreground">{s.email}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-primary">{s.groupName ?? 'Unassigned'}</TableCell>
-                        <TableCell>{s.registeredAt}</TableCell>
-                        <TableCell>
-                          {s.statusToday == null ? (
-                            '—'
-                          ) : (
-                            <Badge
-                              variant={s.statusToday === 'present' ? 'success' : 'outline'}
-                              className={
-                                s.statusToday === 'absent'
-                                  ? 'border-destructive/40 bg-destructive text-destructive-foreground capitalize'
-                                  : undefined
-                              }
-                            >
-                              {s.statusToday === 'present' ? 'Present' : 'Absent'}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className={cn('font-medium', attendanceTone(s.attendancePct))}>
-                          {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
-                        </TableCell>
-                        <TableCell>{s.attendancePct == null ? '—' : s.daysPresent}</TableCell>
-                        <TableCell>{s.attendancePct == null ? '—' : s.daysAbsent}</TableCell>
-                        <TableCell>
-                          <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            }
-            cards={pageRows.map((s) => (
-              <RecordCard
-                key={s.studentId}
-                onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{s.name}</p>
-                    <p className="text-xs text-primary">{s.groupName ?? 'Unassigned'}</p>
-                  </div>
-                  <p className={cn('text-sm font-semibold', attendanceTone(s.attendancePct))}>
-                    {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
-                  </p>
-                </div>
-                <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
-              </RecordCard>
-            ))}
-          />
+          <div className="overflow-hidden rounded-lg border">
+            <Table stickyFirst minWidth="min-w-[48rem]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead align="end">Sr. No.</TableHead>
+                  <SortableHead
+                    label="Student Name"
+                    column="name"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Group"
+                    column="group"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Registration Date"
+                    column="registered"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Attendance Status (Today)"
+                    column="status"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                  />
+                  <SortableHead
+                    label="Attendance % (Overall)"
+                    column="attendance"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Days Present"
+                    column="present"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Days Absent"
+                    column="absent"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <TableHead>Last 4 Days</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pageRows.map((s, index) => (
+                  <TableRow
+                    key={s.studentId}
+                    className="cursor-pointer"
+                    onClick={() => setHistoryStudent({ id: s.studentId, name: s.name })}
+                  >
+                    <TableCell align="end" className="tabular-nums">
+                      {(safePage - 1) * pageSize + index + 1}
+                    </TableCell>
+                    <TableCell align="start" wrap>
+                      <div className="flex flex-col">
+                        <span className="font-medium">{s.name}</span>
+                        <span className="text-xs text-muted-foreground break-all">{s.email}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell align="start" wrap className="text-primary">
+                      {s.groupName ?? 'Unassigned'}
+                    </TableCell>
+                    <TableCell align="start">{s.registeredAt}</TableCell>
+                    <TableCell>
+                      {s.statusToday == null ? (
+                        '—'
+                      ) : (
+                        <Badge
+                          variant={s.statusToday === 'present' ? 'success' : 'outline'}
+                          className={
+                            s.statusToday === 'absent'
+                              ? 'border-destructive/40 bg-destructive text-destructive-foreground capitalize'
+                              : undefined
+                          }
+                        >
+                          {s.statusToday === 'present' ? 'Present' : 'Absent'}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      align="end"
+                      className={cn('font-medium tabular-nums', attendanceTone(s.attendancePct))}
+                    >
+                      {s.attendancePct == null ? '—' : `${s.attendancePct}%`}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {s.attendancePct == null ? '—' : s.daysPresent}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {s.attendancePct == null ? '—' : s.daysAbsent}
+                    </TableCell>
+                    <TableCell>
+                      <Last4Marks marks={s.last4} days={d?.last4Days ?? []} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <AdminPagination
             page={safePage}
             pageSize={pageSize}
@@ -495,31 +570,40 @@ export function ReportsAttendanceTab({
   );
 }
 
-function GroupAttendanceSummary({
-  groups,
-}: {
-  groups: AttendanceReportPayload['groups'];
-}) {
+function GroupAttendanceSummary({ groups }: { groups: AttendanceReportPayload['groups'] }) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-info/20 bg-info/5">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-inherit px-3 py-2">
         <p className="truncate text-sm font-medium">Groups</p>
-        <Badge variant="outline" className="shrink-0 border-info/30 bg-info/10 text-info tabular-nums normal-case">
+        <Badge
+          variant="outline"
+          className="shrink-0 border-info/30 bg-info/10 text-info tabular-nums normal-case"
+        >
           {groups.length}
         </Badge>
       </div>
       {groups.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center px-3 text-sm text-muted-foreground">None</p>
+        <p className="flex flex-1 items-center justify-center px-3 text-sm text-muted-foreground">
+          None
+        </p>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto scrollbar-none">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">#</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2 text-left">Group</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">Present</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2">Absent</TableHead>
-                <TableHead className="sticky top-0 z-10 h-9 bg-info/10 px-2 text-right">%</TableHead>
+                <TableHead align="start" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  Group
+                </TableHead>
+                <TableHead align="end" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  Present
+                </TableHead>
+                <TableHead align="end" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  Absent
+                </TableHead>
+                <TableHead align="end" className="sticky top-0 z-10 h-9 bg-info/10 px-2">
+                  %
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -530,21 +614,28 @@ function GroupAttendanceSummary({
                       {g.rank}
                     </span>
                   </TableCell>
-                  <TableCell className="px-2 py-2 text-left [&>div]:justify-start">
-                    <span className="block truncate text-sm font-medium leading-tight">{g.groupName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                  <TableCell align="start" wrap className="px-2 py-2">
+                    <span className="block text-sm font-medium leading-tight">{g.groupName}</span>
+                    <span className="block text-xs text-muted-foreground">
                       {g.totalStudents} {g.totalStudents === 1 ? 'student' : 'students'}
                     </span>
                   </TableCell>
-                  <TableCell className="px-2 py-2 text-sm font-medium tabular-nums text-brand-green">
+                  <TableCell
+                    align="end"
+                    className="px-2 py-2 text-sm font-medium tabular-nums text-brand-green"
+                  >
                     {g.present ?? '—'}
                   </TableCell>
-                  <TableCell className="px-2 py-2 text-sm font-medium tabular-nums text-destructive">
+                  <TableCell
+                    align="end"
+                    className="px-2 py-2 text-sm font-medium tabular-nums text-destructive"
+                  >
                     {g.absent ?? '—'}
                   </TableCell>
                   <TableCell
+                    align="end"
                     className={cn(
-                      'px-2 py-2 text-right text-xs font-semibold tabular-nums',
+                      'px-2 py-2 text-xs font-semibold tabular-nums',
                       attendanceTone(g.attendancePct),
                     )}
                   >
@@ -575,7 +666,9 @@ function ExceptionList({
     <div
       className={cn(
         'flex min-h-0 flex-col overflow-hidden rounded-lg border',
-        tone === 'absent' ? 'border-destructive/20 bg-destructive/5' : 'border-warning/25 bg-warning-muted/40',
+        tone === 'absent'
+          ? 'border-destructive/20 bg-destructive/5'
+          : 'border-warning/25 bg-warning-muted/40',
       )}
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-inherit px-3 py-2">
@@ -591,7 +684,9 @@ function ExceptionList({
         </Badge>
       </div>
       {rows.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center px-3 text-sm text-muted-foreground">None</p>
+        <p className="flex flex-1 items-center justify-center px-3 text-sm text-muted-foreground">
+          None
+        </p>
       ) : (
         <ol className="min-h-0 flex-1 overflow-y-auto scrollbar-none">
           {rows.map((row, index) => (
@@ -603,7 +698,9 @@ function ExceptionList({
                 {index + 1}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium leading-tight">{row.label}</span>
+                <span className="block truncate text-sm font-medium leading-tight">
+                  {row.label}
+                </span>
                 <span className="block truncate text-xs text-muted-foreground">{row.detail}</span>
               </span>
               {row.value ? (

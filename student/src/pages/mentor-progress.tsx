@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { EnneagramReport, type EnneagramResult } from '@/components/enneagram-report';
@@ -23,7 +22,13 @@ type Quizzes = {
     scheduledDate: string;
     startsAt: string;
     endsAt: string;
-    students: (Member & { attempted: boolean; status: string | null; score: number | null; maxScore: number | null })[];
+    students: (Member & {
+      attempted: boolean;
+      status: string | null;
+      score: number | null;
+      maxScore: number | null;
+      disqualified?: boolean;
+    })[];
   }[];
 };
 
@@ -74,8 +79,15 @@ function windowLabel(row: { scheduledDate: string; startsAt: string; endsAt: str
 }
 
 export function MentorProgressPage() {
-  const [report, setReport] = useState<{ name: string; analyzedAt?: string; result: EnneagramResult } | null>(null);
-  const quizzes = useQuery({ queryKey: ['mentor-quizzes'], queryFn: () => api<Quizzes>('/api/mentor/quizzes') });
+  const [report, setReport] = useState<{
+    name: string;
+    analyzedAt?: string;
+    result: EnneagramResult;
+  } | null>(null);
+  const quizzes = useQuery({
+    queryKey: ['mentor-quizzes'],
+    queryFn: () => api<Quizzes>('/api/mentor/quizzes'),
+  });
   const reflections = useQuery({
     queryKey: ['mentor-reflections'],
     queryFn: () => api<Reflections>('/api/mentor/reflections'),
@@ -91,13 +103,15 @@ export function MentorProgressPage() {
 
   async function openReport(assessmentId: string, student: Member) {
     try {
-      const res = await api<{ attempt: { submittedAt: string | null; result: EnneagramResult | null } }>(
-        `/api/mentor/assessments/${assessmentId}/students/${student.id}`,
-      );
+      const res = await api<{
+        attempt: { submittedAt: string | null; result: EnneagramResult | null };
+      }>(`/api/mentor/assessments/${assessmentId}/students/${student.id}`);
       if (!res.attempt.result) return;
       setReport({
         name: student.fullName || student.email,
-        analyzedAt: res.attempt.submittedAt ? formatDisplayDate(res.attempt.submittedAt) : undefined,
+        analyzedAt: res.attempt.submittedAt
+          ? formatDisplayDate(res.attempt.submittedAt)
+          : undefined,
         result: res.attempt.result,
       });
     } catch (err) {
@@ -106,10 +120,12 @@ export function MentorProgressPage() {
   }
 
   return (
-    <PageShell>
+    <div className="enter-up flex flex-col gap-4">
       <div>
         <h1 className="font-display text-3xl font-extrabold">Progress</h1>
-        <p className="text-sm text-muted-foreground">Quizzes, assessments, reflections, and activities for your group.</p>
+        <p className="text-sm text-muted-foreground">
+          Quizzes, assessments, reflections, and activities for your group.
+        </p>
       </div>
       <Tabs defaultValue="quizzes">
         <TabsList>
@@ -134,11 +150,21 @@ export function MentorProgressPage() {
                 </CardHeader>
                 <CardContent className="flex flex-col gap-2">
                   {quiz.students.map((student) => (
-                    <div key={student.id} className="flex items-center justify-between gap-3 text-sm">
+                    <div
+                      key={student.id}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
                       <span className="min-w-0 truncate">{student.fullName || student.email}</span>
                       {student.attempted ? (
-                        <span className="shrink-0 font-semibold">
-                          {student.score != null ? `${student.score}/${student.maxScore}` : student.status}
+                        <span className="flex shrink-0 items-center gap-2">
+                          {student.disqualified ? (
+                            <Badge variant="warning">Disqualified</Badge>
+                          ) : null}
+                          <span className="font-semibold">
+                            {student.score != null
+                              ? `${student.score}/${student.maxScore}`
+                              : student.status}
+                          </span>
                         </span>
                       ) : (
                         <Badge variant="outline">Not attempted</Badge>
@@ -156,7 +182,10 @@ export function MentorProgressPage() {
           ) : assessments.isError ? (
             <PageError message="Could not load assessments." />
           ) : (assessments.data?.assessments.length ?? 0) === 0 ? (
-            <PageEmpty title="No assessments" description="Published assessments will appear here." />
+            <PageEmpty
+              title="No assessments"
+              description="Published assessments will appear here."
+            />
           ) : (
             assessments.data?.assessments.map((row) => (
               <Card key={row.id}>
@@ -166,10 +195,17 @@ export function MentorProgressPage() {
                 </CardHeader>
                 <CardContent className="flex flex-col gap-2">
                   {row.students.map((student) => (
-                    <div key={student.id} className="flex items-center justify-between gap-3 text-sm">
+                    <div
+                      key={student.id}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
                       <span className="min-w-0 truncate">{student.fullName || student.email}</span>
                       {student.complete ? (
-                        <Button size="sm" variant="outline" onClick={() => void openReport(row.id, student)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void openReport(row.id, student)}
+                        >
                           View report
                         </Button>
                       ) : (
@@ -194,7 +230,10 @@ export function MentorProgressPage() {
           ) : reflections.isError ? (
             <PageError message="Could not load reflections." />
           ) : (reflections.data?.reflections.length ?? 0) === 0 ? (
-            <PageEmpty title="No reflections" description="Published reflections will appear here." />
+            <PageEmpty
+              title="No reflections"
+              description="Published reflections will appear here."
+            />
           ) : (
             reflections.data?.reflections.map((reflection) => (
               <Card key={reflection.id}>
@@ -204,10 +243,21 @@ export function MentorProgressPage() {
                 </CardHeader>
                 <CardContent className="flex flex-col gap-2">
                   {reflection.students.map((student) => (
-                    <div key={student.id} className="flex items-center justify-between gap-3 text-sm">
+                    <div
+                      key={student.id}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
                       <span className="min-w-0 truncate">{student.fullName || student.email}</span>
-                      <Badge variant={student.completed ? 'success' : student.started ? 'outline' : 'outline'}>
-                        {student.completed ? 'Submitted' : student.started ? 'In progress' : 'Not started'}
+                      <Badge
+                        variant={
+                          student.completed ? 'success' : student.started ? 'outline' : 'outline'
+                        }
+                      >
+                        {student.completed
+                          ? 'Submitted'
+                          : student.started
+                            ? 'In progress'
+                            : 'Not started'}
                       </Badge>
                     </div>
                   ))}
@@ -222,7 +272,10 @@ export function MentorProgressPage() {
           ) : activities.isError ? (
             <PageError message="Could not load activities." />
           ) : (activities.data?.activities.length ?? 0) === 0 ? (
-            <PageEmpty title="No activities" description="Activities for your group will appear here." />
+            <PageEmpty
+              title="No activities"
+              description="Activities for your group will appear here."
+            />
           ) : (
             activities.data?.activities.map((activity) => (
               <Card key={activity.id}>
@@ -238,8 +291,13 @@ export function MentorProgressPage() {
                 {activity.students.length > 0 ? (
                   <CardContent className="flex flex-col gap-2">
                     {activity.students.map((student) => (
-                      <div key={student.id} className="flex items-center justify-between gap-3 text-sm">
-                        <span className="min-w-0 truncate">{student.fullName || student.email}</span>
+                      <div
+                        key={student.id}
+                        className="flex items-center justify-between gap-3 text-sm"
+                      >
+                        <span className="min-w-0 truncate">
+                          {student.fullName || student.email}
+                        </span>
                         <span className="shrink-0 font-semibold">
                           {student.marks != null ? `${student.marks}/${student.maxMarks}` : '—'}
                         </span>
@@ -252,14 +310,25 @@ export function MentorProgressPage() {
           )}
         </TabsContent>
       </Tabs>
-      <Dialog open={Boolean(report)} onOpenChange={(open) => { if (!open) setReport(null); }}>
+      <Dialog
+        open={Boolean(report)}
+        onOpenChange={(open) => {
+          if (!open) setReport(null);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Personality report</DialogTitle>
           </DialogHeader>
-          {report ? <EnneagramReport name={report.name} analyzedAt={report.analyzedAt} result={report.result} /> : null}
+          {report ? (
+            <EnneagramReport
+              name={report.name}
+              analyzedAt={report.analyzedAt}
+              result={report.result}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
-    </PageShell>
+    </div>
   );
 }

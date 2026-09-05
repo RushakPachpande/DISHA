@@ -64,11 +64,7 @@ export function collectAllowedOrigins(input: {
   adminAppUrl: string;
   lanIps: string[];
 }): string[] {
-  const mentioned = [
-    ...parseOriginList(input.corsOrigin),
-    input.studentAppUrl,
-    input.adminAppUrl,
-  ];
+  const mentioned = [...parseOriginList(input.corsOrigin), input.studentAppUrl, input.adminAppUrl];
   const allowed = new Set<string>();
   for (const raw of mentioned) {
     for (const origin of expandOriginVariants(raw, input.lanIps)) allowed.add(origin);
@@ -101,7 +97,24 @@ export function isPrivateNetworkOrigin(origin: string): boolean {
   }
 }
 
-export function isAllowedOrigin(origin: string): boolean {
+export function isGlobalCorsEffective(
+  allowGlobalCors: boolean,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): boolean {
+  return allowGlobalCors && nodeEnv !== 'production';
+}
+
+export function isGlobalCorsEnabled(): boolean {
+  return isGlobalCorsEffective(env.ALLOW_GLOBAL_CORS);
+}
+
+export function isAllowedOrigin(
+  origin: string,
+  options?: { allowGlobalCors?: boolean; nodeEnv?: string },
+): boolean {
+  const allowGlobalCors = options?.allowGlobalCors ?? env.ALLOW_GLOBAL_CORS;
+  const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV;
+  if (isGlobalCorsEffective(allowGlobalCors, nodeEnv)) return true;
   const normalized = toOrigin(origin);
   if (normalized && staticCorsOrigins().includes(normalized)) return true;
   return isPrivateNetworkOrigin(origin);

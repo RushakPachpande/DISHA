@@ -37,7 +37,8 @@ function rangeForPreset(
   maxTo?: string,
 ): TimelineValue {
   let ymd = preset === 'yesterday' ? shiftYmd(today, -1) : today;
-  if (minFrom && maxTo) ymd = clampYmd(ymd, minFrom, maxTo);
+  // Only clamp when the program window already has reportable days (minFrom <= maxTo).
+  if (minFrom && maxTo && minFrom <= maxTo) ymd = clampYmd(ymd, minFrom, maxTo);
   return { preset, from: ymd, to: ymd };
 }
 
@@ -67,7 +68,13 @@ export function timelineLabel(value: TimelineValue, displayDates = false) {
   return `${formatDisplayDate(value.from)} – ${formatDisplayDate(value.to)}`;
 }
 
-function customValid(from: string, to: string, minFrom: string, maxTo: string, programLocked: boolean) {
+function customValid(
+  from: string,
+  to: string,
+  minFrom: string,
+  maxTo: string,
+  programLocked: boolean,
+) {
   if (!from || !to) return false;
   if (from > to) return false;
   if (to > maxTo) return false;
@@ -95,6 +102,8 @@ export function FilterTimeline({
   useEffect(() => {
     if (!windowQ.isSuccess) return;
     const next = clampRange(value.from, value.to, windowQ.data);
+    // Skip when induction has not started — clamping would push dates into the future.
+    if (!next.hasReportableDays) return;
     if (next.from !== value.from || next.to !== value.to) {
       onApply({ ...value, from: next.from, to: next.to });
     }
@@ -104,7 +113,9 @@ export function FilterTimeline({
     if (open) setDraft(value);
   }, [open, value]);
 
-  const applyEnabled = draft.preset !== 'custom' || customValid(draft.from, draft.to, bounds.minFrom, bounds.maxTo, bounds.programLocked);
+  const applyEnabled =
+    draft.preset !== 'custom' ||
+    customValid(draft.from, draft.to, bounds.minFrom, bounds.maxTo, bounds.programLocked);
 
   function customRange(current: TimelineValue): DateRange | undefined {
     if (!current.from) return undefined;
@@ -141,17 +152,28 @@ export function FilterTimeline({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" className={cn('w-full justify-start text-left font-normal sm:w-56', className)}>
+        <Button
+          type="button"
+          variant="outline"
+          className={cn('w-full justify-start text-left font-normal sm:w-56', className)}
+        >
           <CalendarIcon className="size-4" />
           <span className="truncate">{timelineLabel(value, displayDates)}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className={cn('p-0', draft.preset === 'custom' ? 'w-auto' : 'w-85')}>
+      <PopoverContent
+        align="end"
+        className={cn('p-0', draft.preset === 'custom' ? 'w-auto' : 'w-85')}
+      >
         <div className="border-b bg-muted/40 px-4 py-2.5">
           <p className="text-center text-sm font-medium">Filter Timeline</p>
         </div>
         <div className="flex flex-col gap-3 px-4 py-3">
-          <RadioGroup value={draft.preset} onValueChange={(next) => selectPreset(next as TimelinePreset)} className="gap-2.5">
+          <RadioGroup
+            value={draft.preset}
+            onValueChange={(next) => selectPreset(next as TimelinePreset)}
+            className="gap-2.5"
+          >
             {OPTIONS.map((option) => (
               <div key={option.value} className="flex items-center gap-2">
                 <RadioGroupItem value={option.value} id={`timeline-${option.value}`} />
@@ -187,7 +209,9 @@ export function FilterTimeline({
           <Button
             type="button"
             variant="secondary"
-            onClick={() => setDraft(rangeForPreset('today', todayYmd(), bounds.minFrom, bounds.maxTo))}
+            onClick={() =>
+              setDraft(rangeForPreset('today', todayYmd(), bounds.minFrom, bounds.maxTo))
+            }
           >
             Reset
           </Button>

@@ -4,11 +4,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
@@ -35,10 +39,19 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useProgramScope } from '@/lib/program-scope';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
 import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';
@@ -125,12 +138,14 @@ function statusBadge(status: Reflection['status']) {
 export function ReflectionsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 250).trim();
   const [statusFilter, setStatusFilter] = useState('all');
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('window');
   const list = useQuery({
-    queryKey: ['reflections'],
+    queryKey: ['reflections', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ reflections: Reflection[] }>('/api/reflections'),
   });
   const [open, setOpen] = useState(false);
@@ -212,9 +227,15 @@ export function ReflectionsPage() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    if (needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating a reflection.');
+      return;
+    }
     const nextErrors: Record<string, string> = {};
-    if (form.title.trim().length < 2) nextErrors.title = 'Enter a title with at least 2 characters.';
-    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (form.title.trim().length < 2)
+      nextErrors.title = 'Enter a title with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid scheduled date.';
     if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
     if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) {
@@ -233,7 +254,9 @@ export function ReflectionsPage() {
       setOpen(false);
       setForm(emptyForm());
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+      );
     } finally {
       setSaving(false);
     }
@@ -245,9 +268,13 @@ export function ReflectionsPage() {
     try {
       await api(`/api/reflections/${statusConfirm.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: statusConfirm.action === 'publish' ? 'published' : 'closed' }),
+        body: JSON.stringify({
+          status: statusConfirm.action === 'publish' ? 'published' : 'closed',
+        }),
       });
-      toast.success(statusConfirm.action === 'publish' ? 'Reflection published' : 'Reflection closed');
+      toast.success(
+        statusConfirm.action === 'publish' ? 'Reflection published' : 'Reflection closed',
+      );
       await qc.invalidateQueries({ queryKey: ['reflections'] });
       setStatusConfirm(null);
     } catch (err) {
@@ -328,172 +355,185 @@ export function ReflectionsPage() {
       </div>
 
       {list.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-28 md:h-64" />
-          <Skeleton className="h-28 md:hidden" />
-        </div>
+        <Skeleton className="h-64" />
       ) : (
-        <ResponsiveRecordList
-          table={
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                    <SortableHead
-                      label="Questions"
-                      column="questions"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                    />
-                    <SortableHead
-                      label="Responses"
-                      column="responses"
-                      sortBy={sortBy}
-                      sortDir={sortDir}
-                      onSort={onSort}
-                    />
-                    <TableHead>Actions</TableHead>
+        <div className="overflow-hidden rounded-lg border">
+          <Table stickyFirst minWidth="min-w-[36rem]">
+            <TableHeader>
+              <TableRow>
+                <SortableHead
+                  label="Title"
+                  column="title"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Status"
+                  column="status"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                />
+                <SortableHead
+                  label="Window"
+                  column="window"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Questions"
+                  column="questions"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <SortableHead
+                  label="Responses"
+                  column="responses"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-muted-foreground">
+                    {list.isError
+                      ? 'Could not load reflections.'
+                      : 'No reflections match these filters.'}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/admin/reflections/${row.id}`)}
+                  >
+                    <TableCell align="start" wrap className="font-medium">
+                      {row.title}
+                    </TableCell>
+                    <TableCell>{statusBadge(row.status)}</TableCell>
+                    <TableCell align="start" className="text-sm text-muted-foreground">
+                      {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row._count.questions}
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {row._count.submissions}
+                    </TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-muted-foreground">
-                        {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    rows.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        className="cursor-pointer"
-                        onClick={() => navigate(`/admin/reflections/${row.id}`)}
-                      >
-                        <TableCell className="font-medium">{row.title}</TableCell>
-                        <TableCell>{statusBadge(row.status)}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                        </TableCell>
-                        <TableCell>{row._count.questions}</TableCell>
-                        <TableCell>{row._count.submissions}</TableCell>
-                        <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          }
-          cards={
-            rows.length === 0 ? (
-              <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
-              </p>
-            ) : (
-              rows.map((row) => (
-                <RecordCard key={row.id} onClick={() => navigate(`/admin/reflections/${row.id}`)}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium leading-snug">{row.title}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                      </p>
-                    </div>
-                    {statusBadge(row.status)}
-                  </div>
-                  <div className="flex gap-4 text-sm">
-                    <span>
-                      <span className="text-muted-foreground">Questions</span>{' '}
-                      <span className="font-medium tabular-nums">{row._count.questions}</span>
-                    </span>
-                    <span>
-                      <span className="text-muted-foreground">Responses</span>{' '}
-                      <span className="font-medium tabular-nums">{row._count.submissions}</span>
-                    </span>
-                  </div>
-                  <div onClick={(e) => e.stopPropagation()}>{rowActions(row)}</div>
-                </RecordCard>
-              ))
-            )
-          }
-        />
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
-      <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!saving) setOpen(next);
+        }}
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <form className="flex h-full flex-col" onSubmit={onSave}>
             <SheetHeader>
               <SheetTitle>New reflection</SheetTitle>
             </SheetHeader>
             <fieldset disabled={saving} className="contents">
-            <SheetBody className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="title">Title</Label>
-                <Input
-                  id="title"
-                  value={form.title}
-                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  required
-                  disabled={saving}
-                  aria-invalid={!!errors.title}
-                />
-                {errors.title ? <p className="text-sm text-destructive">{errors.title}</p> : null}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Scheduled date</Label>
-                <DatePicker
-                  value={parseLocalDate(form.scheduledDate)}
-                  onChange={(d) => setForm((prev) => ({ ...prev, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' }))}
-                  placeholder="Pick scheduled date"
-                  disabled={saving}
-                  aria-invalid={!!errors.scheduledDate}
-                />
-                {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <SheetBody className="flex flex-col gap-4">
+                <ProgramTargetFields />
                 <div className="flex flex-col gap-2">
-                  <Label>Starts at</Label>
-                  <TimePicker
-                    value={parseTime(form.startTime)}
-                    onChange={(d) => setForm((prev) => ({ ...prev, startTime: d ? format(d, 'HH:mm') : '' }))}
-                    placeholder="Pick start time"
+                  <Label htmlFor="title">Title</Label>
+                  <Input
+                    id="title"
+                    value={form.title}
+                    onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                    required
                     disabled={saving}
-                    aria-invalid={!!errors.startTime}
+                    aria-invalid={!!errors.title}
                   />
-                  {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
+                  {errors.title ? <p className="text-sm text-destructive">{errors.title}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label>Ends at</Label>
-                  <TimePicker
-                    value={parseTime(form.endTime)}
-                    onChange={(d) => setForm((prev) => ({ ...prev, endTime: d ? format(d, 'HH:mm') : '' }))}
-                    placeholder="Pick end time"
+                  <Label>Scheduled date</Label>
+                  <DatePicker
+                    value={parseLocalDate(form.scheduledDate)}
+                    onChange={(d) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        scheduledDate: d ? format(d, 'yyyy-MM-dd') : '',
+                      }))
+                    }
+                    placeholder="Pick scheduled date"
                     disabled={saving}
-                    aria-invalid={!!errors.endTime}
+                    aria-invalid={!!errors.scheduledDate}
                   />
-                  {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
+                  {errors.scheduledDate ? (
+                    <p className="text-sm text-destructive">{errors.scheduledDate}</p>
+                  ) : null}
                 </div>
-              </div>
-              <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-                <span>
-                  <span className="font-medium">Evaluate answers</span>
-                  <span className="mt-0.5 block text-muted-foreground">
-                    When off, expected answers are optional and submissions are accepted without AI review.
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <Label>Starts at</Label>
+                    <TimePicker
+                      value={parseTime(form.startTime)}
+                      onChange={(d) =>
+                        setForm((prev) => ({ ...prev, startTime: d ? format(d, 'HH:mm') : '' }))
+                      }
+                      placeholder="Pick start time"
+                      disabled={saving}
+                      aria-invalid={!!errors.startTime}
+                    />
+                    {errors.startTime ? (
+                      <p className="text-sm text-destructive">{errors.startTime}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label>Ends at</Label>
+                    <TimePicker
+                      value={parseTime(form.endTime)}
+                      onChange={(d) =>
+                        setForm((prev) => ({ ...prev, endTime: d ? format(d, 'HH:mm') : '' }))
+                      }
+                      placeholder="Pick end time"
+                      disabled={saving}
+                      aria-invalid={!!errors.endTime}
+                    />
+                    {errors.endTime ? (
+                      <p className="text-sm text-destructive">{errors.endTime}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                  <span>
+                    <span className="font-medium">Evaluate answers</span>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      When off, expected answers are optional and submissions are accepted without
+                      AI review.
+                    </span>
                   </span>
-                </span>
-                <Switch
-                  checked={form.evaluationEnabled}
-                  onCheckedChange={(checked) =>
-                    setForm((prev) => ({ ...prev, evaluationEnabled: checked }))
-                  }
-                  disabled={saving}
-                />
-              </label>
-            </SheetBody>
+                  <Switch
+                    checked={form.evaluationEnabled}
+                    onCheckedChange={(checked) =>
+                      setForm((prev) => ({ ...prev, evaluationEnabled: checked }))
+                    }
+                    disabled={saving}
+                  />
+                </label>
+              </SheetBody>
             </fieldset>
             <SheetFooter>
               <Button type="submit" disabled={saving}>

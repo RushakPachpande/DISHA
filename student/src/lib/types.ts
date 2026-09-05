@@ -1,11 +1,21 @@
 export type StudentFeatures = {
   leaderboardEnabled: boolean;
+  individualLeaderboardEnabled: boolean;
+  individualTodayEnabled: boolean;
+  individualOverallEnabled: boolean;
   groupLeaderboardEnabled: boolean;
+  groupTodayEnabled: boolean;
+  groupOverallEnabled: boolean;
 };
 
 export const DEFAULT_STUDENT_FEATURES: StudentFeatures = {
   leaderboardEnabled: true,
+  individualLeaderboardEnabled: true,
+  individualTodayEnabled: true,
+  individualOverallEnabled: true,
   groupLeaderboardEnabled: true,
+  groupTodayEnabled: true,
+  groupOverallEnabled: true,
 };
 
 export type Onboarding = {
@@ -54,7 +64,7 @@ export type MentorUser = {
   role: 'mentor';
   groupId: string | null;
   groupName: string | null;
-  group?: { id: string; name: string; code: string } | null;
+  group: { id: string; name: string; code: string } | null;
   mustChangePassword: boolean;
 };
 

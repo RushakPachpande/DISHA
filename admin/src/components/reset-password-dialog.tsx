@@ -4,7 +4,13 @@ import { PasswordInput } from '@/components/password-input';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 
 export type ResetPasswordPayload = {
@@ -77,7 +83,9 @@ export function ResetPasswordDialog({
                 onChange={(e) => setPassword(e.target.value)}
                 aria-invalid={!!errors.password}
               />
-              {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
+              {errors.password ? (
+                <p className="text-sm text-destructive">{errors.password}</p>
+              ) : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="reset-confirm">Confirm password</Label>
@@ -91,8 +99,8 @@ export function ResetPasswordDialog({
               {errors.confirmPassword ? (
                 <p className="text-sm text-destructive">{errors.confirmPassword}</p>
               ) : null}
+              <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             </div>
-            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={mustChangePassword}

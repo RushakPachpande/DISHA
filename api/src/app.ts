@@ -2,12 +2,18 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { env } from './config/env.js';
 import { corsOriginCallback } from './lib/cors-origin.js';
 import { errorHandler } from './lib/errors.js';
+import {
+  createAuthLimiter,
+  createGlobalApiLimiter,
+  createHeavyMutationLimiter,
+} from './lib/rate-limit.js';
+import { initRedis } from './lib/redis.js';
 import { requireMediaAuth } from './middleware/auth.js';
+import { concurrencyLimit } from './middleware/concurrency-limit.js';
 import { authRouter } from './modules/auth/routes.js';
 import { studentsRouter } from './modules/students/routes.js';
 import { specializationsRouter } from './modules/specializations/routes.js';
@@ -28,8 +34,13 @@ import { mountCloudBeaverProxy } from './modules/cloudbeaver/proxy.js';
 import { publicRouter } from './modules/public/routes.js';
 import { devRouter } from './modules/dev/routes.js';
 
-export function createApp() {
+export async function createApp() {
+  await initRedis();
+
   const app = express();
+  const limiter = createGlobalApiLimiter();
+  const authLimiter = createAuthLimiter();
+  const heavyMutationLimiter = createHeavyMutationLimiter();
 
   app.set('trust proxy', 1);
 
@@ -47,40 +58,22 @@ export function createApp() {
   app.use(cookieParser());
   app.use(express.json({ limit: '4mb' }));
 
-  const limiter = rateLimit({
-    windowMs: 60_000,
-    max: 600,
-    standardHeaders: true,
-    legacyHeaders: false,
-    skip: (req) => {
-      const pathname = req.originalUrl.split('?')[0];
-      return (
-        req.method === 'GET' &&
-        (pathname.includes('/chairman/media/') || pathname.startsWith('/media/chairman/'))
-      );
-    },
-  });
-  const authLimiter = rateLimit({
-    windowMs: 60_000,
-    max: 120,
-    standardHeaders: true,
-    legacyHeaders: false,
-    skip: (req) => req.method === 'POST' && req.path === '/refresh',
-  });
-
-  app.use(
-    '/media/questions',
-    express.static(path.resolve(env.MEDIA_DIR, 'questions')),
-  );
+  app.use('/media/questions', express.static(path.resolve(env.MEDIA_DIR, 'questions')));
   app.get('/media/chairman/:filename', requireMediaAuth, streamChairmanMediaFile);
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'induction-api', time: new Date().toISOString() });
   });
 
+  app.use('/api', concurrencyLimit);
   app.use('/api', limiter);
   app.use('/api/public', publicRouter);
   app.use('/api/auth', authLimiter, authRouter);
+  app.use('/api/attendance/mark', heavyMutationLimiter);
+  app.use('/api/attendance/check-in', heavyMutationLimiter);
+  app.use('/api/attempts', heavyMutationLimiter);
+  app.use('/api/assessments', heavyMutationLimiter);
+  app.use('/api/reflections', heavyMutationLimiter);
   app.use('/api/students', studentsRouter);
   app.use('/api/specializations', specializationsRouter);
   app.use('/api/colleges', collegesRouter);

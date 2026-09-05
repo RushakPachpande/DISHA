@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
@@ -24,7 +23,14 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useAuth } from '@/lib/auth';
 import { api, ApiError } from '@/lib/api';
@@ -85,7 +91,8 @@ function emptyForm(): FormState {
 function formPayload(form: FormState) {
   const startsAt = combineIstIso(form.scheduledDate, form.startTime);
   const endsAt = combineIstIso(form.scheduledDate, form.endTime);
-  if (!startsAt || !endsAt) throw new Error('Enter a scheduled date plus starts at and ends at times');
+  if (!startsAt || !endsAt)
+    throw new Error('Enter a scheduled date plus starts at and ends at times');
   return {
     name: form.name.trim(),
     type: 'enneagram',
@@ -110,7 +117,7 @@ function statusBadge(status: Assessment['status']) {
 export function AssessmentsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -121,36 +128,47 @@ export function AssessmentsPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [statusConfirm, setStatusConfirm] = useState<{ id: string; action: 'publish' | 'close'; label: string } | null>(
-    null,
-  );
+  const [statusConfirm, setStatusConfirm] = useState<{
+    id: string;
+    action: 'publish' | 'close';
+    label: string;
+  } | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const filtered = useMemo(() => {
     const needle = searchQ.toLowerCase();
-    return (list.data?.assessments ?? []).filter((row) => !needle || row.name.toLowerCase().includes(needle));
+    return (list.data?.assessments ?? []).filter(
+      (row) => !needle || row.name.toLowerCase().includes(needle),
+    );
   }, [list.data?.assessments, searchQ]);
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
     if (form.name.trim().length < 2) nextErrors.name = 'Enter a name with at least 2 characters.';
-    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (!parseLocalDate(form.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid scheduled date.';
     if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
-    if (form.durationMinutes < 1) nextErrors.durationMinutes = 'Duration must be at least 1 minute.';
+    if (form.durationMinutes < 1)
+      nextErrors.durationMinutes = 'Duration must be at least 1 minute.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
-      await api('/api/assessments', { method: 'POST', body: JSON.stringify({ ...formPayload(form), status: 'draft' }) });
+      await api('/api/assessments', {
+        method: 'POST',
+        body: JSON.stringify({ ...formPayload(form), status: 'draft' }),
+      });
       toast.success('Assessment created');
       await qc.invalidateQueries({ queryKey: ['assessments'] });
       setOpen(false);
       setForm(emptyForm());
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+      );
     } finally {
       setSaving(false);
     }
@@ -162,9 +180,13 @@ export function AssessmentsPage() {
     try {
       await api(`/api/assessments/${statusConfirm.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: statusConfirm.action === 'publish' ? 'published' : 'closed' }),
+        body: JSON.stringify({
+          status: statusConfirm.action === 'publish' ? 'published' : 'closed',
+        }),
       });
-      toast.success(statusConfirm.action === 'publish' ? 'Assessment published' : 'Assessment closed');
+      toast.success(
+        statusConfirm.action === 'publish' ? 'Assessment published' : 'Assessment closed',
+      );
       await qc.invalidateQueries({ queryKey: ['assessments'] });
       setStatusConfirm(null);
     } catch (err) {
@@ -179,13 +201,21 @@ export function AssessmentsPage() {
     return (
       <div className="flex flex-wrap gap-2">
         {row.status === 'draft' ? (
-          <Button size="sm" variant="outline" onClick={() => setStatusConfirm({ id: row.id, action: 'publish', label: row.name })}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setStatusConfirm({ id: row.id, action: 'publish', label: row.name })}
+          >
             <Power />
             Publish
           </Button>
         ) : null}
         {row.status === 'published' ? (
-          <Button size="sm" variant="outline" onClick={() => setStatusConfirm({ id: row.id, action: 'close', label: row.name })}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setStatusConfirm({ id: row.id, action: 'close', label: row.name })}
+          >
             <PowerOff />
             Close
           </Button>
@@ -218,57 +248,55 @@ export function AssessmentsPage() {
 
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assessments" />
+        <Input
+          className="pl-9"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search assessments"
+        />
       </div>
 
       {list.isPending ? (
         <Skeleton className="h-48" />
       ) : (
-        <ResponsiveRecordList
-          table={
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Window</TableHead>
-                  <TableHead>Questions</TableHead>
-                  <TableHead>Attempts</TableHead>
-                  <TableHead />
+        <div className="overflow-hidden rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead align="start">Name</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead align="start">Window</TableHead>
+                <TableHead align="end">Questions</TableHead>
+                <TableHead align="end">Attempts</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((row) => (
+                <TableRow
+                  key={row.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/admin/assessments/${row.id}`)}
+                >
+                  <TableCell align="start" wrap className="font-medium">
+                    {row.name}
+                  </TableCell>
+                  <TableCell>{statusBadge(row.status)}</TableCell>
+                  <TableCell align="start" className="text-sm text-muted-foreground">
+                    {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {row._count.questions}
+                  </TableCell>
+                  <TableCell align="end" className="tabular-nums">
+                    {row._count.attempts}
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row) => (
-                  <TableRow key={row.id} className="cursor-pointer" onClick={() => navigate(`/admin/assessments/${row.id}`)}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
-                    <TableCell>{statusBadge(row.status)}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {formatDisplayDateTimeRange(row.startsAt, row.endsAt)}
-                    </TableCell>
-                    <TableCell className="tabular-nums">{row._count.questions}</TableCell>
-                    <TableCell className="tabular-nums">{row._count.attempts}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>{rowActions(row)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          }
-          cards={filtered.map((row) => (
-            <RecordCard key={row.id} onClick={() => navigate(`/admin/assessments/${row.id}`)}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-medium">{row.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatDisplayDateTimeRange(row.startsAt, row.endsAt)}</p>
-                </div>
-                {statusBadge(row.status)}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {row._count.questions} statements · {row._count.attempts} attempts · {Math.round(row.durationSeconds / 60)}m
-              </p>
-              <div onClick={(e) => e.stopPropagation()}>{rowActions(row)}</div>
-            </RecordCard>
-          ))}
-        />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       {filtered.length === 0 && !list.isPending ? (
@@ -277,7 +305,12 @@ export function AssessmentsPage() {
         </p>
       ) : null}
 
-      <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!saving) setOpen(next);
+        }}
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <form className="flex h-full flex-col" onSubmit={onSave}>
             <SheetHeader>
@@ -287,14 +320,21 @@ export function AssessmentsPage() {
               <SheetBody className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="name">Name</Label>
-                  <Input id="name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required />
+                  <Input
+                    id="name"
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
                   {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Scheduled date</Label>
                   <DatePicker
                     value={parseLocalDate(form.scheduledDate)}
-                    onChange={(d) => setForm((p) => ({ ...p, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' }))}
+                    onChange={(d) =>
+                      setForm((p) => ({ ...p, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' }))
+                    }
                     placeholder="Pick scheduled date"
                   />
                 </div>
@@ -303,7 +343,9 @@ export function AssessmentsPage() {
                     <Label>Starts at</Label>
                     <TimePicker
                       value={parseTime(form.startTime)}
-                      onChange={(d) => setForm((p) => ({ ...p, startTime: d ? format(d, 'HH:mm') : '' }))}
+                      onChange={(d) =>
+                        setForm((p) => ({ ...p, startTime: d ? format(d, 'HH:mm') : '' }))
+                      }
                       placeholder="Start"
                     />
                   </div>
@@ -311,7 +353,9 @@ export function AssessmentsPage() {
                     <Label>Ends at</Label>
                     <TimePicker
                       value={parseTime(form.endTime)}
-                      onChange={(d) => setForm((p) => ({ ...p, endTime: d ? format(d, 'HH:mm') : '' }))}
+                      onChange={(d) =>
+                        setForm((p) => ({ ...p, endTime: d ? format(d, 'HH:mm') : '' }))
+                      }
                       placeholder="End"
                     />
                   </div>
@@ -323,27 +367,37 @@ export function AssessmentsPage() {
                     type="number"
                     min={1}
                     value={form.durationMinutes}
-                    onChange={(e) => setForm((p) => ({ ...p, durationMinutes: Number(e.target.value) }))}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, durationMinutes: Number(e.target.value) }))
+                    }
                   />
                 </div>
                 <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                   <span>
                     <span className="font-medium">Require attendance</span>
-                    <span className="mt-0.5 block text-muted-foreground">Students must check in today before starting.</span>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      Students must check in today before starting.
+                    </span>
                   </span>
                   <Switch
                     checked={form.requireAttendance}
-                    onCheckedChange={(checked) => setForm((p) => ({ ...p, requireAttendance: checked }))}
+                    onCheckedChange={(checked) =>
+                      setForm((p) => ({ ...p, requireAttendance: checked }))
+                    }
                   />
                 </label>
                 <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                   <span>
                     <span className="font-medium">Show report to student</span>
-                    <span className="mt-0.5 block text-muted-foreground">After submit, the student can see their analysis.</span>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      After submit, the student can see their analysis.
+                    </span>
                   </span>
                   <Switch
                     checked={form.resultVisible}
-                    onCheckedChange={(checked) => setForm((p) => ({ ...p, resultVisible: checked }))}
+                    onCheckedChange={(checked) =>
+                      setForm((p) => ({ ...p, resultVisible: checked }))
+                    }
                   />
                 </label>
                 <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
@@ -355,7 +409,9 @@ export function AssessmentsPage() {
                   </span>
                   <Switch
                     checked={form.allowPrevious}
-                    onCheckedChange={(checked) => setForm((p) => ({ ...p, allowPrevious: checked }))}
+                    onCheckedChange={(checked) =>
+                      setForm((p) => ({ ...p, allowPrevious: checked }))
+                    }
                   />
                 </label>
               </SheetBody>

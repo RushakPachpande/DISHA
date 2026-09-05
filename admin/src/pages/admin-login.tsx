@@ -24,7 +24,8 @@ export function AdminLoginPage() {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
     if (!email.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Password is required.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -42,11 +43,7 @@ export function AdminLoginPage() {
   return (
     <div className="grid min-h-svh lg:grid-cols-2">
       <div className="relative hidden flex-col items-center justify-center gap-10 border-r bg-background p-10 lg:flex">
-        <BrandMark
-          variant="hero"
-          size="lg"
-          className="items-center text-center"
-        />
+        <BrandMark variant="hero" size="lg" className="items-center text-center" />
         <div className="max-w-md text-center">
           <p className="font-display text-4xl font-extrabold tracking-tight">
             <span className="text-primary">Engage</span>
@@ -76,13 +73,30 @@ export function AdminLoginPage() {
                 <FieldGroup>
                   <Field>
                     <FieldLabel>Email</FieldLabel>
-                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={busy} aria-invalid={!!errors.email} />
-                    {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
+                    <Input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      disabled={busy}
+                      aria-invalid={!!errors.email}
+                    />
+                    {errors.email ? (
+                      <p className="text-sm text-destructive">{errors.email}</p>
+                    ) : null}
                   </Field>
                   <Field>
                     <FieldLabel>Password</FieldLabel>
-                    <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required disabled={busy} aria-invalid={!!errors.password} />
-                    {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
+                    <PasswordInput
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      disabled={busy}
+                      aria-invalid={!!errors.password}
+                    />
+                    {errors.password ? (
+                      <p className="text-sm text-destructive">{errors.password}</p>
+                    ) : null}
                   </Field>
                 </FieldGroup>
                 <Button type="submit" size="lg" disabled={busy}>

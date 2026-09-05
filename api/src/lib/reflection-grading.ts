@@ -2,7 +2,8 @@ import { env } from '../config/env.js';
 
 export const MATCH_THRESHOLD = env.REFLECTION_MATCH_THRESHOLD;
 
-export type ReflectionReviewStatusValue = 'auto_passed' | 'pending_review' | 'approved' | 'rejected';
+export type ReflectionReviewStatusValue =
+  'auto_passed' | 'pending_review' | 'approved' | 'rejected';
 
 export type GradeResult = {
   matchScore: number | null;

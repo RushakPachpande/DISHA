@@ -27,9 +27,11 @@ export function ProfilePage() {
     const nextErrors: Record<string, string> = {};
     if (!currentPassword) nextErrors.currentPassword = 'Current password is required.';
     if (!newPassword) nextErrors.newPassword = 'New password is required.';
-    else if (newPassword.length < 8) nextErrors.newPassword = 'New password must be at least 8 characters.';
+    else if (newPassword.length < 8)
+      nextErrors.newPassword = 'New password must be at least 8 characters.';
     if (!confirmPassword) nextErrors.confirmPassword = 'Confirm your new password.';
-    else if (newPassword !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    else if (newPassword !== confirmPassword)
+      nextErrors.confirmPassword = 'Passwords do not match.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -74,7 +76,9 @@ export function ProfilePage() {
         <Card>
           <CardHeader>
             <CardTitle>Change password</CardTitle>
-            <CardDescription>After updating, you will be signed out on all devices.</CardDescription>
+            <CardDescription>
+              After updating, you will be signed out on all devices.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form className="flex flex-col gap-4" onSubmit={(e) => void onSubmit(e)}>
@@ -89,7 +93,9 @@ export function ProfilePage() {
                     disabled={saving}
                     aria-invalid={!!errors.currentPassword}
                   />
-                  {errors.currentPassword ? <p className="text-sm text-destructive">{errors.currentPassword}</p> : null}
+                  {errors.currentPassword ? (
+                    <p className="text-sm text-destructive">{errors.currentPassword}</p>
+                  ) : null}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="new-password">New password</FieldLabel>
@@ -101,7 +107,9 @@ export function ProfilePage() {
                     disabled={saving}
                     aria-invalid={!!errors.newPassword}
                   />
-                  {errors.newPassword ? <p className="text-sm text-destructive">{errors.newPassword}</p> : null}
+                  {errors.newPassword ? (
+                    <p className="text-sm text-destructive">{errors.newPassword}</p>
+                  ) : null}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
@@ -113,10 +121,12 @@ export function ProfilePage() {
                     disabled={saving}
                     aria-invalid={!!errors.confirmPassword}
                   />
-                  {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
+                  {errors.confirmPassword ? (
+                    <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+                  ) : null}
+                  <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
                 </Field>
               </FieldGroup>
-              <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
               <Button type="submit" disabled={saving}>
                 {saving ? <Spinner /> : null}
                 {saving ? 'Updating password…' : 'Update password'}

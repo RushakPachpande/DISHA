@@ -23,7 +23,11 @@ export function ThemeToggle({
       aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
       onClick={toggle}
     >
-      {dark ? <Sun className={showLabel ? 'size-4' : 'size-5'} /> : <Moon className={showLabel ? 'size-4' : 'size-5'} />}
+      {dark ? (
+        <Sun className={showLabel ? 'size-4' : 'size-5'} />
+      ) : (
+        <Moon className={showLabel ? 'size-4' : 'size-5'} />
+      )}
       {showLabel ? (dark ? 'Light theme' : 'Dark theme') : null}
     </Button>
   );

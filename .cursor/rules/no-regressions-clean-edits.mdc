@@ -1,5 +1,5 @@
 ---
-description: Edits must not break other behavior — no errors, crashes, or red diagnostics after changes
+description: Edits must not break other behavior — validate with CLI check/verify, not Problems panel
 alwaysApply: true
 ---
 
@@ -10,22 +10,22 @@ Every change must leave the rest of the app clean and working. Fix only what the
 ## Requirements
 
 - Do not introduce runtime crashes, broken flows, or regressions outside the requested edit.
-- After code changes, ensure there are **no red marks**: TypeScript errors, ESLint/IDE diagnostics, or broken imports in files you touched (and fix any you caused elsewhere).
+- Validate with CLI commands (`npm run check`, or `npm run verify` when high-risk / substantial) — see `code-quality-validation`. Do **not** require an empty Problems panel.
 - Preserve existing APIs, routes, props, and contracts unless the task explicitly changes them.
 - Prefer minimal, targeted diffs. Avoid drive-by refactors that risk unrelated breakage.
 - If a change could affect shared paths (auth, layout, API client, schema), verify callers still type-check and behave correctly.
-- Do not leave incomplete stubs, unused broken imports, or `any`-hiding that masks real errors.
+- Do not leave incomplete stubs, unused broken imports, or `any`-hiding that masks real errors. Do not use `@ts-ignore` / `@ts-expect-error` / `eslint-disable` merely to pass validation.
 
 ## Checklist Before Finishing
 
-1. Touched files compile / have no new diagnostics.
-2. Related call sites still type-check.
+1. Run root `npm run check` (prefer `npm run verify` for substantial / high-risk work); fix CLI failures before declaring done.
+2. Related call sites still type-check under CLI validation.
 3. Existing features not in scope still work as before.
 4. No half-migrated renames or missing exports.
 
 ## Examples
 
 ```text
-# ❌ BAD — fix reports export but break admin layout imports / leave TS errors
-# ✅ GOOD — scoped change; diagnostics clean; other pages still work
+# ❌ BAD — fix reports export but break admin layout imports / skip npm run check
+# ✅ GOOD — scoped change; npm run check (or verify) passes; other pages still work
 ```

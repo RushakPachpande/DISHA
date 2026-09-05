@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
 import { api, ApiError } from '@/lib/api';
 import {
   clearAttendanceQrSession,
@@ -11,18 +12,25 @@ import {
   type AttendanceStatusResponse,
 } from '@/lib/attendance-qr-session';
 import { cn } from '@/lib/utils';
+import { isSocketConnected } from '@/lib/socket';
 
 export function LiveAttendanceQrChip({ className }: { className?: string }) {
   const stored = useStoredAttendanceQr();
   const sessionId = stored?.sessionId;
   const q = useQuery({
     queryKey: ['att-status', sessionId],
-    queryFn: () => api<AttendanceStatusResponse>(`/api/attendance/admin/${sessionId}/status`),
+    queryFn: () =>
+      api<AttendanceStatusResponse>(`/api/attendance/admin/${sessionId}/status`, {
+        skipGlobalLoading: true,
+      }),
     enabled: Boolean(sessionId),
-    refetchInterval: 10_000,
+    refetchInterval: () => (isSocketConnected() ? 15_000 : 2_000),
   });
 
-  const inactive = Boolean(q.data && !q.data.session.active);
+  const session = q.data?.session;
+  useAttendanceQrLiveSync(sessionId, session);
+
+  const inactive = Boolean(session && !session.active);
   const missing = q.error instanceof ApiError && q.error.status === 404;
 
   useEffect(() => {
@@ -31,8 +39,8 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
 
   if (!stored || inactive || missing) return null;
 
-  const presentCount = q.data?.session.presentCount ?? 0;
-  const name = q.data?.session.name || stored.sessionName || 'Attendance';
+  const presentCount = session?.presentCount ?? 0;
+  const name = session?.name || stored.sessionName || 'Attendance';
 
   return (
     <div
@@ -44,9 +52,16 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
       <QrCode className="size-3.5 shrink-0 text-brand-green" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium leading-tight">{name}</p>
-        <p className="text-[11px] leading-tight text-muted-foreground tabular-nums">{presentCount} present</p>
+        <p className="text-[11px] leading-tight text-muted-foreground tabular-nums">
+          {presentCount} present
+        </p>
       </div>
-      <Button type="button" size="xs" variant="outline" onClick={() => openAttendanceDisplayWindow(stored.sessionId)}>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        onClick={() => openAttendanceDisplayWindow(stored.sessionId)}
+      >
         <ExternalLink data-icon="inline-start" />
         Open
       </Button>

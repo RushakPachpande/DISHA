@@ -1,14 +1,48 @@
 import { prisma } from './prisma.js';
-import { overallAsOfEndOfDay, overallBoardsAsOf } from './leaderboard.js';
 import {
+  overallAsOfEndOfDay,
+  overallBoardsAsOf,
+  rankGroupsByPercentage,
+  rankIndividualsByPercentage,
+} from './leaderboard.js';
+import {
+  courseIdsFrom,
   inclusiveInstantBounds,
   rangeAttendanceForStudents,
   registeredScope,
   reportEventWindow,
 } from './dashboard-reports.js';
 import { istYmd } from './ist-date.js';
-import { type ProgramScope, contentWhere, groupWhere, studentWhere } from './program-scope.js';
+import {
+  type ProgramFilter,
+  type ProgramScope,
+  contentWhere,
+  contentWhereFilter,
+  groupWhere,
+  groupWhereFilter,
+  studentWhere,
+  studentWhereFilter,
+} from './program-scope.js';
 import { realPresentAttendanceWhere, realStudentWhere } from './real-student.js';
+
+function isProgramFilter(scope: ProgramScope | ProgramFilter): scope is ProgramFilter {
+  return Array.isArray((scope as ProgramFilter).courseIds);
+}
+
+function studentScope(scope: ProgramScope | ProgramFilter, groupId?: string) {
+  const base = isProgramFilter(scope)
+    ? { ...realStudentWhere, ...studentWhereFilter(scope) }
+    : { ...realStudentWhere, ...studentWhere(scope) };
+  return groupId ? { ...base, groupId } : base;
+}
+
+function contentScope(scope: ProgramScope | ProgramFilter) {
+  return isProgramFilter(scope) ? contentWhereFilter(scope) : contentWhere(scope);
+}
+
+function groupsScope(scope: ProgramScope | ProgramFilter) {
+  return isProgramFilter(scope) ? groupWhereFilter(scope) : groupWhere(scope);
+}
 
 export interface OverviewStudent {
   name: string;
@@ -117,10 +151,6 @@ function meanAttemptPct(attempts: { score: number; maxScore: number }[]) {
   return round1((sum / attempts.length) * 100);
 }
 
-function studentScope(scope: ProgramScope, groupId?: string) {
-  return groupId ? { ...realStudentWhere, ...studentWhere(scope), groupId } : { ...realStudentWhere, ...studentWhere(scope) };
-}
-
 function rankedStudents(rows: OverviewStudent[]): OverviewStudentTop[] {
   return [...rows]
     .sort((a, b) => rankSortValue(a.individualRank) - rankSortValue(b.individualRank))
@@ -133,7 +163,14 @@ function rankedStudents(rows: OverviewStudent[]): OverviewStudentTop[] {
     }));
 }
 
-function quizItems(quizzes: { id: string; name: string; scheduledDate: Date; attempts: { score: number; maxScore: number }[] }[]) {
+function quizItems(
+  quizzes: {
+    id: string;
+    name: string;
+    scheduledDate: Date;
+    attempts: { score: number; maxScore: number }[];
+  }[],
+) {
   return quizzes.map((q) => ({
     id: q.id,
     name: q.name,
@@ -144,7 +181,12 @@ function quizItems(quizzes: { id: string; name: string; scheduledDate: Date; att
 }
 
 function reflectionSection(
-  reflections: { id: string; title: string; scheduledDate: Date; submissions: { studentId: string }[] }[],
+  reflections: {
+    id: string;
+    title: string;
+    scheduledDate: Date;
+    submissions: { studentId: string }[];
+  }[],
   eligible: number,
 ): OverviewSections['reflection'] {
   const completedIds = new Set(reflections.flatMap((r) => r.submissions.map((s) => s.studentId)));
@@ -187,96 +229,120 @@ function activitySection(
   };
 }
 
-export async function loadReportsOverview(from: string, to: string, scope: ProgramScope, groupId?: string) {
+export async function loadReportsOverview(
+  from: string,
+  to: string,
+  scope: ProgramScope | ProgramFilter,
+  groupId?: string,
+) {
   const instant = inclusiveInstantBounds(from, to);
   const events = reportEventWindow(from, to);
   const registered = registeredScope(scope, groupId);
   const scopedStudent = studentScope(scope, groupId);
-  const content = contentWhere(scope);
+  const content = contentScope(scope);
+  const ids = courseIdsFrom(scope);
+  const courseFilter = ids.length === 1 ? ids[0]! : { in: ids };
 
-  const [registeredCount, sessionRows, students, quizzes, reflections, activities, boards, groups] = await Promise.all([
-    prisma.student.count({ where: { ...registered, createdAt: { lt: instant.end } } }),
-    prisma.attendanceSession.findMany({
-      where: { ...content, date: { gte: events.eventStart, lt: events.eventEnd } },
-      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
-      orderBy: { startsAt: 'asc' },
-    }),
-    prisma.student.findMany({
-      where: { ...registered, createdAt: { lt: instant.end } },
-      include: {
-        specialization: true,
-        group: true,
-        attempts: {
-          where: {
-            isAuthoritative: true,
-            quiz: { scheduledDate: { gte: events.eventStart, lt: events.eventEnd } },
+  const boardParts = await Promise.all(
+    ids.map((courseId) => overallBoardsAsOf(overallAsOfEndOfDay(to, courseId, groupId))),
+  );
+  const boards = {
+    individuals: rankIndividualsByPercentage(boardParts.flatMap((b) => b.individuals)),
+    groups: rankGroupsByPercentage(boardParts.flatMap((b) => b.groups)),
+  };
+
+  const [registeredCount, sessionRows, students, quizzes, reflections, activities, groups] =
+    await Promise.all([
+      prisma.student.count({ where: { ...registered, createdAt: { lt: instant.end } } }),
+      prisma.attendanceSession.findMany({
+        where: { ...content, date: { gte: events.eventStart, lt: events.eventEnd } },
+        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+        orderBy: { startsAt: 'asc' },
+      }),
+      prisma.student.findMany({
+        where: { ...registered, createdAt: { lt: instant.end } },
+        include: {
+          specialization: true,
+          group: true,
+          attempts: {
+            where: {
+              isAuthoritative: true,
+              disqualified: false,
+              quiz: { scheduledDate: { gte: events.eventStart, lt: events.eventEnd } },
+            },
+          },
+          attendanceRecords: {
+            where: {
+              status: 'present',
+              session: { date: { gte: events.eventStart, lt: events.eventEnd } },
+            },
           },
         },
-        attendanceRecords: {
-          where: { status: 'present', session: { date: { gte: events.eventStart, lt: events.eventEnd } } },
+        orderBy: { fullName: 'asc' },
+      }),
+      prisma.quiz.findMany({
+        where: {
+          ...content,
+          status: { in: ['published', 'closed'] },
+          scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
         },
-      },
-      orderBy: { fullName: 'asc' },
-    }),
-    prisma.quiz.findMany({
-      where: {
-        ...content,
-        status: { in: ['published', 'closed'] },
-        scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
-      },
-      include: {
-        attempts: {
-          where: {
-            isAuthoritative: true,
-            status: { in: ['submitted', 'auto_submitted'] },
-            student: scopedStudent,
+        include: {
+          attempts: {
+            where: {
+              isAuthoritative: true,
+              disqualified: false,
+              status: { in: ['submitted', 'auto_submitted'] },
+              student: scopedStudent,
+            },
           },
         },
-      },
-      orderBy: { scheduledDate: 'asc' },
-    }),
-    prisma.reflection.findMany({
-      where: {
-        ...content,
-        status: { in: ['published', 'closed'] },
-        scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
-      },
-      include: {
-        submissions: {
-          where: { completedAt: { not: null }, student: scopedStudent },
-          select: { studentId: true },
+        orderBy: { scheduledDate: 'asc' },
+      }),
+      prisma.reflection.findMany({
+        where: {
+          ...content,
+          status: { in: ['published', 'closed'] },
+          scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
         },
-      },
-      orderBy: { scheduledDate: 'asc' },
-    }),
-    prisma.activity.findMany({
-      where: {
-        ...content,
-        status: { not: 'draft' },
-        activityDate: { gte: events.eventStart, lt: events.eventEnd },
-      },
-      include: {
-        individualScores: { where: { student: scopedStudent }, select: { id: true } },
-        groupScores: { where: groupId ? { groupId } : undefined, select: { id: true } },
-      },
-      orderBy: { activityDate: 'asc' },
-    }),
-    overallBoardsAsOf(overallAsOfEndOfDay(to, scope.courseId, groupId)),
-    prisma.group.findMany({
-      where: { ...groupWhere(scope), ...(groupId ? { id: groupId } : {}), active: true },
-      include: {
-        mentor: { select: { name: true } },
-        _count: { select: { students: { where: { ...realStudentWhere, createdAt: { lt: instant.end } } } } },
-      },
-      orderBy: { code: 'asc' },
-    }),
-  ]);
+        include: {
+          submissions: {
+            where: { completedAt: { not: null }, student: scopedStudent },
+            select: { studentId: true },
+          },
+        },
+        orderBy: { scheduledDate: 'asc' },
+      }),
+      prisma.activity.findMany({
+        where: {
+          ...content,
+          status: { not: 'draft' },
+          activityDate: { gte: events.eventStart, lt: events.eventEnd },
+        },
+        include: {
+          individualScores: { where: { student: scopedStudent }, select: { id: true } },
+          groupScores: { where: groupId ? { groupId } : undefined, select: { id: true } },
+        },
+        orderBy: { activityDate: 'asc' },
+      }),
+      prisma.group.findMany({
+        where: { ...groupsScope(scope), ...(groupId ? { id: groupId } : {}), active: true },
+        include: {
+          mentor: { select: { name: true } },
+          _count: {
+            select: {
+              students: { where: { ...realStudentWhere, createdAt: { lt: instant.end } } },
+            },
+          },
+        },
+        orderBy: { code: 'asc' },
+      }),
+    ]);
 
   const attendanceNow = await rangeAttendanceForStudents(
     from,
     to,
     students.map((s) => s.id),
-    scope.courseId,
+    courseFilter,
   );
   const rangeSessions = attendanceNow.sessions;
   const attendance = {
@@ -306,7 +372,10 @@ export async function loadReportsOverview(from: string, to: string, scope: Progr
       group: s.group?.name ?? '',
       attendanceCount: s.attendanceRecords.length,
       sessionCount: rangeSessions,
-      attendancePct: rangeSessions > 0 ? Math.round((s.attendanceRecords.length / rangeSessions) * 1000) / 10 : 0,
+      attendancePct:
+        rangeSessions > 0
+          ? Math.round((s.attendanceRecords.length / rangeSessions) * 1000) / 10
+          : 0,
       quizCount: s.attempts.length,
       totalScore: board?.score ?? 0,
       overallTotal: board?.total ?? 0,

@@ -10,7 +10,9 @@ export async function seedProductionSpecializations() {
     await prisma.specialization.create({ data: { name, active: true } });
     created += 1;
   }
-  console.log(`Specializations: ${created} created, ${PRODUCTION_SPECIALIZATIONS.length - created} already present`);
+  console.log(
+    `Specializations: ${created} created, ${PRODUCTION_SPECIALIZATIONS.length - created} already present`,
+  );
 }
 
 if (isDirectRun(import.meta.url)) {

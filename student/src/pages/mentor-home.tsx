@@ -11,7 +11,13 @@ import { useAuth } from '@/lib/auth';
 import { isMentorUser } from '@/lib/types';
 
 type Home = {
-  mentor: { id: string; name: string; groupId: string; groupName: string | null; memberCount: number };
+  mentor: {
+    id: string;
+    name: string;
+    groupId: string;
+    groupName: string | null;
+    memberCount: number;
+  };
   attendance: { date: string; sessionCount: number; present: number; absent: number };
 };
 
@@ -32,16 +38,23 @@ export function MentorHomePage() {
     );
   }
   if (q.isError) {
-    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load dashboard.'} />;
+    return (
+      <PageError
+        message={q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}
+      />
+    );
   }
 
   const d = q.data;
   return (
     <PageShell>
       <div>
-        <h1 className="font-display text-3xl font-extrabold">Welcome, {d?.mentor.name ?? mentor?.name}</h1>
+        <h1 className="font-display text-3xl font-extrabold">
+          Welcome, {d?.mentor.name ?? mentor?.name}
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Group: {d?.mentor.groupName ?? mentor?.groupName ?? 'Unassigned'} · {d?.mentor.memberCount ?? 0} members
+          Group: {d?.mentor.groupName ?? mentor?.groupName ?? 'Unassigned'} ·{' '}
+          {d?.mentor.memberCount ?? 0} members
         </p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -51,7 +64,9 @@ export function MentorHomePage() {
               <Users className="size-4" /> Group members
             </CardTitle>
           </CardHeader>
-          <CardContent className="font-display text-3xl font-extrabold">{d?.mentor.memberCount ?? 0}</CardContent>
+          <CardContent className="font-display text-3xl font-extrabold">
+            {d?.mentor.memberCount ?? 0}
+          </CardContent>
         </Card>
         <Card>
           <CardHeader>
@@ -67,7 +82,8 @@ export function MentorHomePage() {
               </span>
             </p>
             <p className="text-sm text-muted-foreground">
-              {d?.attendance.sessionCount ?? 0} session{(d?.attendance.sessionCount ?? 0) === 1 ? '' : 's'} today
+              {d?.attendance.sessionCount ?? 0} session
+              {(d?.attendance.sessionCount ?? 0) === 1 ? '' : 's'} today
             </p>
           </CardContent>
         </Card>

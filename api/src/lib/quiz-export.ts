@@ -4,15 +4,16 @@ import { istDisplayDate, istDisplayDateTime, istYmd } from './ist-date.js';
 import { realStudentWhere } from './real-student.js';
 
 export function quizExportFilename(quiz: { scheduledDate: Date; name: string }) {
-  const slug = quiz.name.trim().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || 'quiz';
+  const slug =
+    quiz.name
+      .trim()
+      .replace(/[^\w]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'quiz';
   return `quiz-${istYmd(quiz.scheduledDate)}-${slug}`;
 }
 
 /** Correct = questions marked right (1 mark each). Wrong = remaining of maxScore (incorrect + unanswered). */
-export function attemptCorrectWrong(
-  maxScore: number,
-  responses: { isCorrect: boolean }[],
-) {
+export function attemptCorrectWrong(maxScore: number, responses: { isCorrect: boolean }[]) {
   const correct = responses.filter((r) => r.isCorrect).length;
   return { correct, wrong: Math.max(0, maxScore - correct) };
 }
@@ -85,6 +86,7 @@ export async function quizResultsExport(quizId: string) {
         maxScore: '',
         startedAt: '',
         submittedAt: '',
+        disqualified: '',
         reattemptGrantCount,
         reattemptNotes,
       };
@@ -103,6 +105,7 @@ export async function quizResultsExport(quizId: string) {
       maxScore: attempt.maxScore,
       startedAt: istDisplayDateTime(attempt.startedAt),
       submittedAt: attempt.submittedAt ? istDisplayDateTime(attempt.submittedAt) : '',
+      disqualified: attempt.disqualified ? 'yes' : 'no',
       reattemptGrantCount,
       reattemptNotes,
     };

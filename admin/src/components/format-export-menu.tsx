@@ -54,10 +54,18 @@ export function FormatExportMenu({
     <Popover>
       <PopoverTrigger asChild>{button}</PopoverTrigger>
       <PopoverContent className="w-40 p-1" align="end">
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('xlsx')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('xlsx')}
+        >
           Excel
         </Button>
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('csv')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('csv')}
+        >
           CSV
         </Button>
       </PopoverContent>
@@ -87,11 +95,19 @@ export function FormatExportButtons({
 
   return (
     <div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={disabled || exporting !== null} onClick={() => void download('xlsx')}>
+      <Button
+        variant="outline"
+        disabled={disabled || exporting !== null}
+        onClick={() => void download('xlsx')}
+      >
         {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : null}
         Excel
       </Button>
-      <Button variant="outline" disabled={disabled || exporting !== null} onClick={() => void download('csv')}>
+      <Button
+        variant="outline"
+        disabled={disabled || exporting !== null}
+        onClick={() => void download('csv')}
+      >
         {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : null}
         CSV
       </Button>

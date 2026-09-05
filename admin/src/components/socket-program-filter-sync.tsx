@@ -1,0 +1,22 @@
+import { useEffect, useRef } from 'react';
+import { useProgramFilter } from '@/lib/program-filter';
+import { subscribeProgramFilter, unsubscribeProgramFilter } from '@/lib/socket';
+
+/** Keeps Socket.IO course rooms in sync with the admin program filter. */
+export function SocketProgramFilterSync() {
+  const { filter } = useProgramFilter();
+  const prevCourseIds = useRef<string[]>([]);
+
+  useEffect(() => {
+    const courseIds = filter?.courseIds ?? [];
+    const prev = prevCourseIds.current;
+    if (prev.length) unsubscribeProgramFilter(prev);
+    if (courseIds.length) subscribeProgramFilter(courseIds);
+    prevCourseIds.current = courseIds;
+    return () => {
+      if (courseIds.length) unsubscribeProgramFilter(courseIds);
+    };
+  }, [filter?.courseIds]);
+
+  return null;
+}

@@ -19,7 +19,10 @@ function hostnameOf(url: URL) {
 function youtubeIdFromUrl(url: URL): string | null {
   const host = hostnameOf(url);
   const isYoutube =
-    host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com' || host === 'youtu.be';
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtube-nocookie.com' ||
+    host === 'youtu.be';
   if (!isYoutube) return null;
 
   if (host === 'youtu.be') {
@@ -31,7 +34,9 @@ function youtubeIdFromUrl(url: URL): string | null {
   if (fromQuery && YOUTUBE_ID.test(fromQuery)) return fromQuery;
 
   const parts = url.pathname.split('/').filter(Boolean);
-  const embedIdx = parts.findIndex((p) => p === 'embed' || p === 'shorts' || p === 'live' || p === 'v');
+  const embedIdx = parts.findIndex(
+    (p) => p === 'embed' || p === 'shorts' || p === 'live' || p === 'v',
+  );
   if (embedIdx >= 0) {
     const id = parts[embedIdx + 1] ?? '';
     return YOUTUBE_ID.test(id) ? id : null;

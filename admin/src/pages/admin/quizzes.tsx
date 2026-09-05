@@ -7,10 +7,8 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin-pagination';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { PageShell } from '@/components/page-shell';
-import { RecordCard, ResponsiveRecordList } from '@/components/responsive-record-list';
 import { SortableHead } from '@/components/sortable-head';
-import { TableSelectBar, TableSelectCheckbox, TableSelectPageLabel } from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,13 +50,26 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import {
+  needsProgramTarget,
+  ProgramTargetFields,
+  programTargetReady,
+} from '@/components/program-target-fields';
 import {
   canExportQuiz,
   downloadQuizExport,
   EXPORT_DISABLED_HINT,
   quizExportFilename,
 } from '@/lib/quiz-export';
-import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm, todayYmd } from '@/lib/format-datetime';
+import { useProgramScope } from '@/lib/program-scope';
+import {
+  calendarYmd,
+  combineIstIso,
+  formatDisplayDateTimeRange,
+  formatTimeHm,
+  todayYmd,
+} from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Quiz = {
@@ -245,10 +256,18 @@ function QuizExportButton({ quiz }: { quiz: Quiz }) {
     <Popover>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent className="w-40 p-1" align="end">
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('xlsx')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('xlsx')}
+        >
           Excel
         </Button>
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('csv')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('csv')}
+        >
           CSV
         </Button>
       </PopoverContent>
@@ -289,6 +308,8 @@ function SwitchRow({
 export function QuizzesPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
   const [statusFilter, setStatusFilter] = useState('all');
@@ -313,7 +334,7 @@ export function QuizzesPage() {
   }, [searchQ, statusFilter, sortBy, sortDir]);
 
   const list = useQuery({
-    queryKey: ['quizzes'],
+    queryKey: ['quizzes', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ quizzes: Quiz[] }>('/api/quizzes'),
     placeholderData: keepPreviousData,
   });
@@ -394,6 +415,9 @@ export function QuizzesPage() {
         )}
         <QuizExportButton quiz={quiz} />
         <Button size="sm" variant="outline" asChild>
+          <Link to={`/admin/quizzes/${quiz.id}?tab=responses`}>Responses</Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
           <Link to={`/admin/quizzes/${quiz.id}`}>Manage</Link>
         </Button>
       </div>
@@ -402,13 +426,21 @@ export function QuizzesPage() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    if (!editingId && needsProgramTarget(user) && !programTargetReady(scope)) {
+      toast.error('Select a college and course before creating a quiz.');
+      return;
+    }
     const nextErrors: Record<string, string> = {};
-    if (form.name.trim().length < 2) nextErrors.name = 'Enter a quiz name with at least 2 characters.';
-    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (form.name.trim().length < 2)
+      nextErrors.name = 'Enter a quiz name with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid scheduled date.';
     if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
-    if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) nextErrors.endTime = 'End time must be after start time.';
-    if (!Number.isFinite(form.durationMinutes) || form.durationMinutes < 1) nextErrors.durationMinutes = 'Duration must be a positive number.';
+    if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime)
+      nextErrors.endTime = 'End time must be after start time.';
+    if (!Number.isFinite(form.durationMinutes) || form.durationMinutes < 1)
+      nextErrors.durationMinutes = 'Duration must be a positive number.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -486,7 +518,7 @@ export function QuizzesPage() {
   const filtersActive = q.length > 0 || statusFilter !== 'all';
 
   return (
-    <PageShell>
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Quizzes"
         description="Create, schedule, and publish induction quizzes."
@@ -557,109 +589,95 @@ export function QuizzesPage() {
         </Button>
       </TableSelectBar>
 
-      <ResponsiveRecordList
-        table={
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
-                  </TableHead>
-                  <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.isLoading
-                  ? Array.from({ length: 5 }).map((_, i) => (
-                      <TableRow key={i}>
-                        <TableCell colSpan={6}>
-                          <Skeleton className="h-8 w-full" />
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  : null}
-                {!list.isLoading && pageRows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
-                      {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10">
+                <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
+              </TableHead>
+              <SortableHead
+                label="Name"
+                column="name"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
+              <SortableHead
+                label="Status"
+                column="status"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
+              <SortableHead
+                label="Config"
+                column="config"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="end"
+              />
+              <SortableHead
+                label="Window"
+                column="window"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
+              <TableHead>Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.isLoading
+              ? Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={6}>
+                      <Skeleton className="h-8 w-full" />
                     </TableCell>
                   </TableRow>
-                ) : null}
-                {pageRows.map((quiz) => (
-                  <TableRow
-                    key={quiz.id}
-                    className="cursor-pointer"
-                    onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selection.selectedIds.has(quiz.id)}
-                        onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
-                        aria-label={`Select ${quiz.name}`}
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">{quiz.name}</TableCell>
-                    <TableCell>
-                      <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      {quizRowActions(quiz)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        }
-        cards={
-          <>
-            <TableSelectPageLabel selection={selection} entityLabel="quizzes" />
-            {list.isLoading ? (
-              Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
-            ) : pageRows.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
-              </p>
-            ) : (
-              pageRows.map((quiz) => (
-                <RecordCard key={quiz.id}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={selection.selectedIds.has(quiz.id)}
-                        onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
-                        aria-label={`Select ${quiz.name}`}
-                      />
-                      <div>
-                        <p className="font-medium">{quiz.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
-                        </p>
-                      </div>
-                    </div>
-                    <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
-                  </p>
-                  {quizRowActions(quiz)}
-                </RecordCard>
-              ))
-            )}
-          </>
-        }
-      />
+                ))
+              : null}
+            {!list.isLoading && pageRows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
+                  {list.isError ? 'Could not load quizzes.' : 'No quizzes match these filters.'}
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {pageRows.map((quiz) => (
+              <TableRow
+                key={quiz.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/admin/quizzes/${quiz.id}`)}
+              >
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={selection.selectedIds.has(quiz.id)}
+                    onCheckedChange={(checked) => selection.toggleOne(quiz.id, checked === true)}
+                    aria-label={`Select ${quiz.name}`}
+                  />
+                </TableCell>
+                <TableCell align="start" wrap className="font-medium">
+                  {quiz.name}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={statusVariant(quiz.status)}>{quiz.status}</Badge>
+                </TableCell>
+                <TableCell align="end" className="tabular-nums text-muted-foreground">
+                  {quiz._count.questions} q · {Math.round(quiz.durationSeconds / 60)}m
+                </TableCell>
+                <TableCell align="start" className="text-muted-foreground">
+                  {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>{quizRowActions(quiz)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
 
       <AdminPagination
         page={page}
@@ -672,193 +690,225 @@ export function QuizzesPage() {
         }}
       />
 
-      <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!saving) setOpen(next);
+        }}
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <SheetHeader>
             <SheetTitle>{editingId ? 'Edit quiz' : 'New quiz'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSave(e)}>
             <fieldset disabled={saving} className="contents">
-            <SheetBody className="flex flex-col gap-4">
-              <Tabs defaultValue="details">
-                <TabsList>
-                  <TabsTrigger value="details">Details</TabsTrigger>
-                  <TabsTrigger value="rules">Rules</TabsTrigger>
-                  <TabsTrigger value="visibility">Visibility</TabsTrigger>
-                  <TabsTrigger value="preview">Preview</TabsTrigger>
-                </TabsList>
-                <TabsContent value="details" className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="quiz-name">Name</Label>
-                    <Input
-                      id="quiz-name"
-                      minLength={2}
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+              <SheetBody className="flex flex-col gap-4">
+                <Tabs defaultValue="details">
+                  <TabsList>
+                    <TabsTrigger value="details">Details</TabsTrigger>
+                    <TabsTrigger value="rules">Rules</TabsTrigger>
+                    <TabsTrigger value="visibility">Visibility</TabsTrigger>
+                    <TabsTrigger value="preview">Preview</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="details" className="flex flex-col gap-4">
+                    {!editingId ? <ProgramTargetFields /> : null}
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="quiz-name">Name</Label>
+                      <Input
+                        id="quiz-name"
+                        minLength={2}
+                        value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        disabled={saving}
+                        aria-invalid={!!errors.name}
+                      />
+                      {errors.name ? (
+                        <p className="text-sm text-destructive">{errors.name}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Scheduled date</Label>
+                      <DatePicker
+                        value={parseLocalDate(form.scheduledDate)}
+                        onChange={(d) =>
+                          setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                        }
+                        placeholder="Pick scheduled date"
+                        disabled={saving}
+                        aria-invalid={!!errors.scheduledDate}
+                      />
+                      {errors.scheduledDate ? (
+                        <p className="text-sm text-destructive">{errors.scheduledDate}</p>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="flex flex-col gap-2">
+                        <Label>Starts At</Label>
+                        <TimePicker
+                          value={parseTime(form.startTime)}
+                          onChange={(d) =>
+                            setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })
+                          }
+                          placeholder="Pick start time"
+                          disabled={saving}
+                          aria-invalid={!!errors.startTime}
+                        />
+                        {errors.startTime ? (
+                          <p className="text-sm text-destructive">{errors.startTime}</p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Ends At</Label>
+                        <TimePicker
+                          value={parseTime(form.endTime)}
+                          onChange={(d) =>
+                            setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })
+                          }
+                          placeholder="Pick end time"
+                          disabled={saving}
+                          aria-invalid={!!errors.endTime}
+                        />
+                        {errors.endTime ? (
+                          <p className="text-sm text-destructive">{errors.endTime}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="quiz-duration">Duration (minutes)</Label>
+                      <Input
+                        id="quiz-duration"
+                        type="number"
+                        min={1}
+                        max={240}
+                        value={form.durationMinutes}
+                        onChange={(e) =>
+                          setForm({ ...form, durationMinutes: Number(e.target.value) })
+                        }
+                        disabled={saving}
+                        aria-invalid={!!errors.durationMinutes}
+                      />
+                      {errors.durationMinutes ? (
+                        <p className="text-sm text-destructive">{errors.durationMinutes}</p>
+                      ) : null}
+                    </div>
+                  </TabsContent>
+                  <TabsContent value="rules" className="flex flex-col gap-3">
+                    <SwitchRow
+                      label="Require attendance marking?"
+                      description="Students must mark today's attendance before starting this quiz."
+                      checked={form.requireAttendance}
+                      onCheckedChange={(v) => setForm({ ...form, requireAttendance: v })}
                       disabled={saving}
-                      aria-invalid={!!errors.name}
                     />
-                    {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Scheduled date</Label>
-                    <DatePicker
-                      value={parseLocalDate(form.scheduledDate)}
-                      onChange={(d) =>
-                        setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                    <SwitchRow
+                      label="Shuffle questions"
+                      checked={form.questionShuffle}
+                      onCheckedChange={(v) => setForm({ ...form, questionShuffle: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Shuffle options"
+                      checked={form.optionShuffle}
+                      onCheckedChange={(v) => setForm({ ...form, optionShuffle: v })}
+                      disabled={saving}
+                    />
+                  </TabsContent>
+                  <TabsContent value="visibility" className="flex flex-col gap-3">
+                    <SwitchRow
+                      label="Show scores to students"
+                      checked={form.scoreVisible}
+                      onCheckedChange={(v) => setForm({ ...form, scoreVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Show answers after submit"
+                      checked={form.answersVisible}
+                      onCheckedChange={(v) => setForm({ ...form, answersVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Count toward group scores"
+                      description="When off, this quiz still ranks students individually. Marks are not added to daily or overall group totals. You can change this later; group boards update on the next refresh."
+                      checked={form.countsForGroupLeaderboard}
+                      onCheckedChange={(v) => setForm({ ...form, countsForGroupLeaderboard: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Daily leaderboard"
+                      checked={form.dailyLeaderboardVisible}
+                      onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Overall leaderboard"
+                      checked={form.overallLeaderboardVisible}
+                      onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Daily group leaderboard"
+                      checked={form.dailyGroupLeaderboardVisible}
+                      onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Overall group leaderboard"
+                      checked={form.overallGroupLeaderboardVisible}
+                      onCheckedChange={(v) =>
+                        setForm({ ...form, overallGroupLeaderboardVisible: v })
                       }
-                      placeholder="Pick scheduled date"
                       disabled={saving}
-                      aria-invalid={!!errors.scheduledDate}
                     />
-                    {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-2">
-                      <Label>Starts At</Label>
-                      <TimePicker
-                        value={parseTime(form.startTime)}
-                        onChange={(d) => setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })}
-                        placeholder="Pick start time"
-                        disabled={saving}
-                        aria-invalid={!!errors.startTime}
-                      />
-                      {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>Ends At</Label>
-                      <TimePicker
-                        value={parseTime(form.endTime)}
-                        onChange={(d) => setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })}
-                        placeholder="Pick end time"
-                        disabled={saving}
-                        aria-invalid={!!errors.endTime}
-                      />
-                      {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="quiz-duration">Duration (minutes)</Label>
-                    <Input
-                      id="quiz-duration"
-                      type="number"
-                      min={1}
-                      max={240}
-                      value={form.durationMinutes}
-                      onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
-                      disabled={saving}
-                      aria-invalid={!!errors.durationMinutes}
-                    />
-                    {errors.durationMinutes ? <p className="text-sm text-destructive">{errors.durationMinutes}</p> : null}
-                  </div>
-                </TabsContent>
-                <TabsContent value="rules" className="flex flex-col gap-3">
-                  <SwitchRow
-                    label="Require attendance marking?"
-                    description="Students must mark today's attendance before starting this quiz."
-                    checked={form.requireAttendance}
-                    onCheckedChange={(v) => setForm({ ...form, requireAttendance: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Shuffle questions"
-                    checked={form.questionShuffle}
-                    onCheckedChange={(v) => setForm({ ...form, questionShuffle: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Shuffle options"
-                    checked={form.optionShuffle}
-                    onCheckedChange={(v) => setForm({ ...form, optionShuffle: v })}
-                    disabled={saving}
-                  />
-                </TabsContent>
-                <TabsContent value="visibility" className="flex flex-col gap-3">
-                  <SwitchRow
-                    label="Show scores to students"
-                    checked={form.scoreVisible}
-                    onCheckedChange={(v) => setForm({ ...form, scoreVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Show answers after submit"
-                    checked={form.answersVisible}
-                    onCheckedChange={(v) => setForm({ ...form, answersVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Count toward group scores"
-                    description="When off, this quiz still ranks students individually. Marks are not added to daily or overall group totals. You can change this later; group boards update on the next refresh."
-                    checked={form.countsForGroupLeaderboard}
-                    onCheckedChange={(v) => setForm({ ...form, countsForGroupLeaderboard: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Daily leaderboard"
-                    checked={form.dailyLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Overall leaderboard"
-                    checked={form.overallLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Daily group leaderboard"
-                    checked={form.dailyGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Overall group leaderboard"
-                    checked={form.overallGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallGroupLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                </TabsContent>
-                <TabsContent value="preview" className="flex flex-col gap-2 text-sm">
-                  <p>
-                    <span className="text-muted-foreground">Name · </span>
-                    {form.name || '—'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Window · </span>
-                    {form.scheduledDate || '—'} {form.startTime || '—'}–{form.endTime || '—'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Duration · </span>
-                    {form.durationMinutes} min
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Shuffle · </span>
-                    {[form.questionShuffle ? 'questions' : null, form.optionShuffle ? 'options' : null]
-                      .filter(Boolean)
-                      .join(', ') || 'off'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Attendance · </span>
-                    {form.requireAttendance ? 'required before attempt' : 'not required'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Visibility · </span>
-                    {[
-                      form.scoreVisible ? 'scores' : null,
-                      form.answersVisible ? 'answers' : null,
-                      form.dailyLeaderboardVisible ? 'daily LB' : null,
-                      form.overallLeaderboardVisible ? 'overall LB' : null,
-                      form.countsForGroupLeaderboard ? 'counts for groups' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(', ') || 'hidden'}
-                  </p>
-                </TabsContent>
-              </Tabs>
-            </SheetBody>
+                  </TabsContent>
+                  <TabsContent value="preview" className="flex flex-col gap-2 text-sm">
+                    <p>
+                      <span className="text-muted-foreground">Name · </span>
+                      {form.name || '—'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Window · </span>
+                      {form.scheduledDate || '—'} {form.startTime || '—'}–{form.endTime || '—'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Duration · </span>
+                      {form.durationMinutes} min
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Shuffle · </span>
+                      {[
+                        form.questionShuffle ? 'questions' : null,
+                        form.optionShuffle ? 'options' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'off'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Attendance · </span>
+                      {form.requireAttendance ? 'required before attempt' : 'not required'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Visibility · </span>
+                      {[
+                        form.scoreVisible ? 'scores' : null,
+                        form.answersVisible ? 'answers' : null,
+                        form.dailyLeaderboardVisible ? 'daily LB' : null,
+                        form.overallLeaderboardVisible ? 'overall LB' : null,
+                        form.countsForGroupLeaderboard ? 'counts for groups' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'hidden'}
+                    </p>
+                  </TabsContent>
+                </Tabs>
+              </SheetBody>
             </fieldset>
             <SheetFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
@@ -907,6 +957,6 @@ export function QuizzesPage() {
         loading={statusSaving}
         onConfirm={() => void onBulkStatusConfirm()}
       />
-    </PageShell>
+    </div>
   );
 }

@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
-import { assertDevMode, assertPrunePassword, isPruneTarget, runPrune } from '../../lib/dev-prune.js';
+import {
+  assertDevMode,
+  assertPrunePassword,
+  isPruneTarget,
+  runPrune,
+} from '../../lib/dev-prune.js';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/validate.js';
 import { requireProgramScope, scopeQuery, type ScopedRequest } from '../../lib/program-scope.js';

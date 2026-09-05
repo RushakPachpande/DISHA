@@ -1,6 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import type { HighlightRow } from '@/lib/leaderboard-highlights';
 import { cn } from '@/lib/utils';
 
@@ -74,11 +81,17 @@ function HighlightTable({
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Rank</TableHead>
-                  <TableHead>{kind === 'individual' ? 'Student' : 'Group'}</TableHead>
-                  {showGroup ? <TableHead>Group</TableHead> : null}
-                  <TableHead>Total</TableHead>
-                  <TableHead>Score</TableHead>
-                  <TableHead>Percentage</TableHead>
+                  <TableHead align="start" wrap>
+                    {kind === 'individual' ? 'Student' : 'Group'}
+                  </TableHead>
+                  {showGroup ? (
+                    <TableHead align="start" wrap>
+                      Group
+                    </TableHead>
+                  ) : null}
+                  <TableHead align="end">Total</TableHead>
+                  <TableHead align="end">Score</TableHead>
+                  <TableHead align="end">Percentage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -89,7 +102,7 @@ function HighlightTable({
                       <TableCell>
                         <RankBadge rank={row.rank} />
                       </TableCell>
-                      <TableCell className="font-medium">
+                      <TableCell align="start" wrap className="font-medium">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{row.name}</span>
                           {badge ? (
@@ -100,11 +113,17 @@ function HighlightTable({
                         </div>
                       </TableCell>
                       {showGroup ? (
-                        <TableCell className="text-muted-foreground">{row.groupName ?? '—'}</TableCell>
+                        <TableCell align="start" wrap className="text-muted-foreground">
+                          {row.groupName ?? '—'}
+                        </TableCell>
                       ) : null}
-                      <TableCell className="tabular-nums">{row.total ?? '—'}</TableCell>
-                      <TableCell className="font-semibold tabular-nums">{row.score}</TableCell>
-                      <TableCell className="font-medium tabular-nums">
+                      <TableCell align="end" className="tabular-nums">
+                        {row.total ?? '—'}
+                      </TableCell>
+                      <TableCell align="end" className="font-semibold tabular-nums">
+                        {row.score}
+                      </TableCell>
+                      <TableCell align="end" className="font-medium tabular-nums">
                         {row.percentage == null ? '—' : `${row.percentage}%`}
                       </TableCell>
                     </TableRow>

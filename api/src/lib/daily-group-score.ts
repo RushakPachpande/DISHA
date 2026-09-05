@@ -7,11 +7,7 @@ export type ScoreWeights = {
 
 export type ScoreStatus = 'good' | 'caution' | 'lagging' | 'pending';
 export type ScoreScenario =
-  | 'quiz_att_ref'
-  | 'quiz_att_act_ref'
-  | 'att_act_ref'
-  | 'att_ref'
-  | 'incomplete';
+  'quiz_att_ref' | 'quiz_att_act_ref' | 'att_act_ref' | 'att_ref' | 'incomplete';
 
 export type ScoreComponents = {
   quiz: number | null;
@@ -130,7 +126,12 @@ export function buildReflectionBundles(
 
 export function studentReflectionScore(studentId: string, bundles: ReflectionDayBundle[]) {
   if (bundles.length === 0) {
-    return { score: null as number | null, pending: false, marks: null as number | null, max: null as number | null };
+    return {
+      score: null as number | null,
+      pending: false,
+      marks: null as number | null,
+      max: null as number | null,
+    };
   }
   let pending = false;
   let marks = 0;

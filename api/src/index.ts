@@ -1,11 +1,12 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { resolveAdminAppUrl, resolveStudentAppUrl } from './lib/app-url.js';
-import { staticCorsOrigins } from './lib/cors-origin.js';
+import { isGlobalCorsEnabled, staticCorsOrigins } from './lib/cors-origin.js';
 import { startAttemptSweeper } from './lib/attempt-sweeper.js';
 import { getCloudBeaverUpgradeHandler } from './modules/cloudbeaver/proxy.js';
+import { attachSocketServer } from './socket/index.js';
 
-const app = createApp();
+const app = await createApp();
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
 
 const server = app.listen(env.PORT, env.HOST, () => {
@@ -14,12 +15,19 @@ const server = app.listen(env.PORT, env.HOST, () => {
   console.log(`Student app URL: ${resolveStudentAppUrl()}`);
   console.log(`Admin app URL: ${resolveAdminAppUrl()}`);
   console.log(`CORS origins: ${staticCorsOrigins().join(', ')}`);
+  if (isGlobalCorsEnabled()) {
+    console.log('ALLOW_GLOBAL_CORS: enabled (any Origin)');
+  }
   if (env.CORS_ALLOW_PRIVATE_NETWORK) {
     console.log('Private-network CORS: enabled for ports 5173 and 5174');
-    console.log('Mobile dev: open the student Network URL on your phone (same WiFi), not localhost');
+    console.log(
+      'Mobile dev: open the student Network URL on your phone (same WiFi), not localhost',
+    );
   }
   startAttemptSweeper();
 });
+
+await attachSocketServer(server);
 
 const cloudBeaverUpgrade = getCloudBeaverUpgradeHandler();
 if (cloudBeaverUpgrade) {
