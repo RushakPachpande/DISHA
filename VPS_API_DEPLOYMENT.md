@@ -534,8 +534,8 @@ test -f dist/index.js && echo "build ok"
 If you wiped the DB and need seed data (admins, etc.), run the project’s documented seed **only** when that is intentional:
 
 ```bash
-# Only if you intentionally want seed data on a fresh DB:
-# npm run prisma:wipe:seed
+# Only if you intentionally want a disposable empty DB wiped+seeded (NOT an npm script):
+# npx tsx prisma/archive/wipe-seed.ts
 ```
 
 Local smoke before Nginx (optional):

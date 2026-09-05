@@ -3,7 +3,7 @@
  * Leaves ASM → PGDM students and all imported program data untouched.
  * Layers IBMR/IPS courses, groups, induction windows, campus presets, and admins.
  *
- * Usage: npm run seed:disha:fresh  (from repo root or api/)
+ * Usage: npm run prisma:seed:catalog  (from api/)
  */
 import '../src/config/load-env.js';
 import bcrypt from 'bcryptjs';
@@ -61,14 +61,12 @@ const ADMINS = [
 
 function assertDishaTarget() {
   const url = process.env.DATABASE_URL ?? '';
-  const profile = process.env.APP_PROFILE ?? '';
-  const looksLikeDisha =
-    profile === 'disha' || url.includes(':5435') || url.includes('disha_induction');
+  const looksLikeDisha = url.includes(':5435') || url.includes('disha_induction');
 
   if (!looksLikeDisha) {
     throw new Error(
-      'seed-disha.ts refuses to run: target is not DISHA.\n' +
-        'Use `npm run seed:disha:fresh` (APP_PROFILE=disha) against disha_induction on port 5435.',
+      'seed-disha.ts refuses to run: DATABASE_URL is not the DISHA database.\n' +
+        'Point api/.env.dev at disha_induction on port 5435 (see api/.env.dev.example).',
     );
   }
 

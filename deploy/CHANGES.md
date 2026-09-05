@@ -1,3 +1,39 @@
+## 2026-09-05 — Archive destructive wipe seed (no npm entry)
+
+**Apps affected:** api (tooling only)
+
+### Steps
+1. Pull latest code
+2. No runtime deploy steps — local/tooling change only
+3. Do **not** run archived wipe against production or DISHA data with real students
+
+### Notes
+- Removed `npm run prisma:wipe:seed` and `npm run db:reset`
+- Removed Prisma config `migrations.seed` auto-hook
+- Wipe script moved to `api/prisma/archive/wipe-seed.ts` — manual only: `npx tsx prisma/archive/wipe-seed.ts`
+- Additive seeds unchanged (`prisma:seed:catalog`, `prisma:seed:production`, etc.)
+
+---
+
+## 2026-09-05 — Normalize DISHA branch: single-project local stack
+
+**Apps affected:** api (local tooling / env examples)
+
+### Steps
+1. Pull latest code on VPS only when cutting over this branch — local-only until then
+2. Local: copy `api/.env.dev.example` → `api/.env.dev` (and root `.env.dev.example` → `.env` if needed)
+3. Remove obsolete `api/.env.disha` if present (no longer loaded)
+4. Start stack: `npm run db:stack:up` (Postgres **5435**, Redis **6380**, CloudBeaver **8979**)
+5. `npm run db:migrate` then `cd api && npm run dev`
+
+### Notes
+- Dual-profile `.env.disha` / `APP_PROFILE` / `*:disha` npm scripts removed
+- Default local/prod example DB identity is `disha_induction` on host port **5435**; CloudBeaver upstream **8979**
+- Legacy induction compose (`docker-compose.yml` / 5433) is unused by npm scripts on this branch — leave legacy containers alone for hosting-branch rollback
+- See `deploy/LOCAL_DEV.md`
+
+---
+
 ## 2026-09-05 — Scrollbar corner fix for rounded overflow containers
 
 **Apps affected:** student, admin

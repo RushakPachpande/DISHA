@@ -114,7 +114,7 @@ After cutover, optionally seed or create a second course under ASM (e.g. MBA) in
 - Groups and leaderboards must be isolated per course
 - Cross-course ID access must return 404
 
-Use dev seed locally (`npm run prisma:wipe:seed` in `api/`) to rehearse before adding production MBA.
+Use additive local seeds (`npm run prisma:seed:catalog` in `api/`) to rehearse before adding production MBA. Do not use the archived wipe seed against real data.
 
 ## 10. What changed (reference)
 
@@ -130,5 +130,6 @@ Use dev seed locally (`npm run prisma:wipe:seed` in `api/`) to rehearse before a
 ## Related files
 
 - Backfill script: `api/prisma/backfill-multi-course.ts`
-- Dev seed: `api/prisma/seed.ts`
+- Additive catalog seed: `api/prisma/seed-disha.ts` (`npm run prisma:seed:catalog`)
+- Archived wipe seed (manual only): `api/prisma/archive/wipe-seed.ts`
 - Deploy log: `deploy/CHANGES.md`

@@ -1,13 +1,24 @@
-import '../src/config/load-env.js';
+/**
+ * ARCHIVED destructive wipe + seed — NOT registered in npm scripts.
+ *
+ * DELETES all application data, then recreates a demo catalog + super_admin.
+ * Do not run against production or any database with real induction data.
+ *
+ * Manual run (from api/):
+ *   npx tsx prisma/archive/wipe-seed.ts
+ *
+ * See prisma/archive/README.md
+ */
+import '../../src/config/load-env.js';
 import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { prisma } from '../src/lib/prisma.js';
-import { DEFAULT_SETTINGS, seedDefaultSettings } from '../src/lib/settings.js';
-import { combineIstDateTime, istDateOnly, istYmd } from '../src/lib/ist-date.js';
-import { SAMPLE_QUESTIONS } from './seeds/constants.js';
-import { seedGhostStudent } from './seeds/ghost-student.js';
+import { prisma } from '../../src/lib/prisma.js';
+import { DEFAULT_SETTINGS, seedDefaultSettings } from '../../src/lib/settings.js';
+import { combineIstDateTime, istDateOnly, istYmd } from '../../src/lib/ist-date.js';
+import { SAMPLE_QUESTIONS } from '../seeds/constants.js';
+import { seedGhostStudent } from '../seeds/ghost-student.js';
 
 const PRIMARY_COLLEGE = 'IBMR';
 const PRIMARY_COURSE_CODE = 'PGDM';

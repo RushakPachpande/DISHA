@@ -33,7 +33,7 @@ Backups are written to `/var/backups/pgdm-induction/<YYYY-MM-DD-HHMMSS>/`.
 
 Take one **immediately before** any of these:
 
-- `npm run prisma:wipe:seed` — deletes students, groups, admins, quizzes, and settings
+- Destructive wipe seed is archived at `api/prisma/archive/wipe-seed.ts` (not an npm script). It deletes students, groups, admins, quizzes, and settings if run manually.
 - Any `DELETE` or `UPDATE` you type by hand in CloudBeaver or `psql`
 - `npx prisma migrate deploy` when the migration drops or rewrites a column
 - Restoring an older backup (so you can undo the restore itself)
@@ -270,7 +270,7 @@ pm2 restart induction-api
 - Revert a row that still exists but whose values were changed. Options A and B never
   overwrite. The old values are still in the backup files if you need to apply them by
   hand.
-- Restore settings that a wipe seed recreated. `prisma:wipe:seed` deletes all
+- Restore settings that a wipe seed recreated. The archived wipe seed deletes all
   `system_settings` and recreates the same keys with **default** values, so the keys exist
   and the restore skips them. If your settings were customised, compare
   `tables/system_settings.json` against the live table and fix them manually.
@@ -306,9 +306,9 @@ was written. Resolve those rows, then run the dry run again.
 
 - Back up **before** the risky command, not after
 - Always run `--dry-run` before a real restore
-- Never run `npm run prisma:wipe:seed` on production unless you mean it, and never without
+- Never run the archived wipe seed (`npx tsx prisma/archive/wipe-seed.ts`) on production unless you mean it, and never without
   a verified backup
-- Never run `npm run db:reset` on production — it drops the schema
+- Never run `npx prisma migrate reset --force` on production — it drops the schema
 - `pg_restore --clean` is the only command here that destroys data; treat it as a last
   resort
 - Keep backups on `/var/backups`, out of the repository

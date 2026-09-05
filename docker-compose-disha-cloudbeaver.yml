@@ -1,22 +1,19 @@
-# CloudBeaver UI for DISHA multi-college SANDBOX (disha-induction-postgres).
-# Inspect experiment data only — legacy induction CloudBeaver stays on 8978.
+# CloudBeaver UI for DISHA Induction (disha-induction-postgres).
 #
-# Apply (DISHA Postgres + CloudBeaver):
-#   docker compose -f docker-compose-disha.yml -f docker-compose-disha-cloudbeaver.yml up -d
-#   npm run db:disha:stack:up
+# Apply (Postgres + Redis + CloudBeaver):
+#   npm run db:stack:up
 #
-# Postgres only:
-#   npm run db:disha:up
+# Postgres + Redis only:
+#   npm run db:up
 #
 # CloudBeaver only (db must already be healthy):
-#   npm run db:disha:cloudbeaver:up
+#   npm run db:cloudbeaver:up
 #
-# API proxy (api/.env.disha) — open while `npm run dev:disha` is running:
+# API proxy (api/.env.dev CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979):
 #   http://localhost:3001/cloudbeaver/
 #
-#   CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979
-#
 # Host 127.0.0.1:8979 is loopback-only; the API proxies /cloudbeaver to it.
+# Credentials: root .env (see .env.dev.example) — POSTGRES_* must match the db service.
 
 name: disha-induction
 
@@ -31,9 +28,9 @@ services:
     ports:
       - "127.0.0.1:8979:8978"
     environment:
-      POSTGRES_USER: disha
-      POSTGRES_PASSWORD: disha
-      POSTGRES_DB: disha_induction
+      POSTGRES_USER: ${POSTGRES_USER:-disha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-disha}
+      POSTGRES_DB: ${POSTGRES_DB:-disha_induction}
       CLOUDBEAVER_ROOT_URI: /cloudbeaver/
       CLOUDBEAVER_APP_ANONYMOUS_ACCESS_ENABLED: "false"
       CLOUDBEAVER_APP_SUPPORTS_CUSTOM_CONNECTIONS: "false"
@@ -43,9 +40,9 @@ services:
       CLOUDBEAVER_QM_DB_DRIVER: h2_embedded
       CLOUDBEAVER_QM_DB_URL: jdbc:h2:/opt/cloudbeaver/workspace/.data/cb-qm.h2.dat
       CB_SERVER_NAME: DISHA Induction
-      CB_SERVER_URL: http://localhost:3001/cloudbeaver/
-      CB_ADMIN_NAME: cbadmin
-      CB_ADMIN_PASSWORD: supersecurepasswordforCLOUDBEAVER
+      CB_SERVER_URL: ${CLOUDBEAVER_SERVER_URL:-http://localhost:3001/cloudbeaver/}
+      CB_ADMIN_NAME: ${CLOUDBEAVER_ADMIN_USER:-cbadmin}
+      CB_ADMIN_PASSWORD: ${CLOUDBEAVER_ADMIN_PASSWORD:-supersecurepasswordforCLOUDBEAVER}
     volumes:
       - ./cloudbeaver/disha-entrypoint.sh:/cloudbeaver-entrypoint.sh:ro
       - disha_induction_cloudbeaver_data:/opt/cloudbeaver/workspace

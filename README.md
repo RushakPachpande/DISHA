@@ -14,26 +14,24 @@ Runs beside LevelUP on the same machine/VPS: Induction uses API **3001** and Pos
 
 ## Clone production data into local Docker
 
-To test against live rows instead of the tiny seed, dump production, copy the `.sql` off the VPS (outside git), and restore into local `induction-postgres`. Step-by-step: [`deploy/CLONE_PROD_TO_DEV.md`](deploy/CLONE_PROD_TO_DEV.md). Do not run `prisma:wipe:seed` after that restore.
+To test against live rows instead of a tiny demo DB, dump production, copy the `.sql` off the VPS (outside git), and restore into local Docker. Step-by-step: [`deploy/CLONE_PROD_TO_DEV.md`](deploy/CLONE_PROD_TO_DEV.md). Do not run the archived wipe seed after that restore.
 
 ## Seed
 
-`npm run prisma:wipe:seed` from `api/` runs in an interactive terminal (PowerShell, cmd, bash, zsh, macOS Terminal, etc.). It asks for admin name, email, and password (min 8 characters, confirmed), then **wipes** the DB and seeds that admin, 10 demo groups, five specializations, default settings, a draft Practice Quiz, and the ghost/test student. Never run this on production.
+Destructive wipe+seed is **archived** (not in `npm run`). See [`api/prisma/archive/README.md`](api/prisma/archive/README.md). Do not use it on databases with real induction data.
 
-Additive (non-destructive) scripts — safe to re-run; they only insert missing rows:
+Additive (non-destructive) scripts — safe to re-run:
 
 | Command | What it adds |
 |---|---|
-| `npm run prisma:seed:production` | Settings (missing keys), 11 production specializations, Group 1–11, Practice Quiz if absent, ghost student |
-| `npm run prisma:seed:specializations` | Production specializations by name |
-| `npm run prisma:seed:groups` | Group 1–11 (codes `G01`–`G11`, or `GRP01`–`GRP11` if taken) |
-| `npm run prisma:seed:settings` | Missing system setting keys |
-| `npm run prisma:seed:quiz` | Practice Quiz + sample MCQs if that name does not exist |
+| `npm run prisma:seed:catalog` | IBMR/IPS courses, groups, induction window, campus presets, chairman/super_admin upsert (keeps ASM PGDM) |
+| `npm run prisma:seed:enneagram` | Enneagram assessment catalog |
+| `npm run prisma:seed:enneagram-attempts` | Demo enneagram attempts |
 | `npm run prisma:seed:ghost` | Ghost/test student |
 
-Ghost student login comes from API env: `GHOST_STUDENT_EMAIL` and `GHOST_STUDENT_PASSWORD` (phone stays `9999999999`). Both are required in production. Locally they default to `ghost@asm.internal` / `Ghost@1234` if unset. Change the env values and re-run `npm run prisma:seed:ghost` (or `prisma:seed:production`) to rotate credentials without wiping data. The account can use the student app (quiz, attendance, leaderboard) but is excluded from reports, attendance stats/exports, leaderboards, occupancy, and mentor rosters. Admins see it in Students with a **Test** badge.
+Ghost student login comes from API env: `GHOST_STUDENT_EMAIL` and `GHOST_STUDENT_PASSWORD` (phone stays `9999999999`). Both are required in production. Locally they default to `ghost@asm.internal` / `Ghost@1234` if unset. Change the env values and re-run `npm run prisma:seed:ghost` to rotate credentials without wiping data. The account can use the student app (quiz, attendance, leaderboard) but is excluded from reports, attendance stats/exports, leaderboards, occupancy, and mentor rosters. Admins see it in Students with a **Test** badge.
 
-Prisma 7 no longer auto-seeds after `migrate` / `migrate reset`, and `migrate` no longer runs `generate` automatically. Use `npm run prisma:wipe:seed` (or `npm run db:reset`) only when you intend to wipe, and `npm run prisma:generate` / `postinstall` for the client.
+Prisma 7 no longer auto-seeds after `migrate` / `migrate reset`. Use `npm run prisma:generate` / `postinstall` for the client.
 
 Campus geofence defaults to Pimpri, Pune (`18.6298, 73.7997`, 150 m). Disable enforcement in Admin → Settings for remote demos.
 
@@ -51,8 +49,9 @@ docker compose up -d db
 cd api
 copy .env.dev.example .env.dev   # Windows (use .env.prod.example → .env.prod for VPS)
 npm install
-npx prisma migrate dev --name init
-npm run prisma:wipe:seed
+npx prisma migrate deploy
+# Additive seeds only (never the archived wipe):
+# npm run prisma:seed:catalog
 npm run dev
 
 # 3. Student (new terminal)

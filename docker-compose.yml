@@ -1,3 +1,7 @@
+# LEGACY induction stack (hosting branch).
+# Not used by npm scripts on this multi-college branch — do not `docker compose up` these
+# here (would start induction-postgres on 5433). Use docker-compose-disha.yml via `npm run db:up`.
+
 services:
   db:
     image: postgres:16.4-alpine

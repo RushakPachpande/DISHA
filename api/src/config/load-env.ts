@@ -7,23 +7,6 @@ export const apiRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 function resolveEnvPath(): string | undefined {
   const isProduction = process.env.NODE_ENV === 'production';
-  const dishaPath = resolve(apiRoot, '.env.disha');
-
-  // Transition: if api/.env.disha exists locally, use it only (DISHA DB on 5435).
-  // Never auto-pick .env.disha in production (avoids a stray file on VPS).
-  if (!isProduction && existsSync(dishaPath)) {
-    return dishaPath;
-  }
-
-  if (process.env.APP_PROFILE === 'disha') {
-    if (existsSync(dishaPath)) {
-      return dishaPath;
-    }
-    console.warn(
-      '[load-env] APP_PROFILE=disha but api/.env.disha is missing — copy from api/.env.disha.example',
-    );
-    // Fall through to the normal candidate list so env is not left unloaded.
-  }
 
   // Prefer by NODE_ENV, but always fall through so Prisma CLI works when
   // migrate/generate run without NODE_ENV already set (common on VPS).
