@@ -1,5 +1,10 @@
 import { prisma } from './prisma.js';
-import { overallAsOfEndOfDay, overallBoardsAsOf } from './leaderboard.js';
+import {
+  overallAsOfEndOfDay,
+  overallBoardsAsOf,
+  rankGroupsByPercentage,
+  rankIndividualsByPercentage,
+} from './leaderboard.js';
 import {
   courseIdsFrom,
   inclusiveInstantBounds,
@@ -230,8 +235,8 @@ export async function loadReportsOverview(
     ids.map((courseId) => overallBoardsAsOf(overallAsOfEndOfDay(to, courseId, groupId))),
   );
   const boards = {
-    individuals: boardParts.flatMap((b) => b.individuals),
-    groups: boardParts.flatMap((b) => b.groups),
+    individuals: rankIndividualsByPercentage(boardParts.flatMap((b) => b.individuals)),
+    groups: rankGroupsByPercentage(boardParts.flatMap((b) => b.groups)),
   };
 
   const [registeredCount, sessionRows, students, quizzes, reflections, activities, groups] = await Promise.all([

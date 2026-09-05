@@ -62,12 +62,13 @@ function shouldAttachProgramScope(path: string): boolean {
   return true;
 }
 
-/** Dashboard / reports / stats / leaderboard reads use multi collegeIds+courseIds when available. */
+/** Dashboard / reports / stats / leaderboard / groups reads use multi collegeIds+courseIds when available. */
 function isMultiFilterPath(path: string): boolean {
   const pathname = path.split('?')[0] ?? path;
   if (pathname === '/api/admin/stats') return true;
   if (pathname.startsWith('/api/reports/')) return true;
   if (pathname.startsWith('/api/leaderboards/')) return true;
+  if (pathname === '/api/groups' || pathname === '/api/groups/') return true;
   return false;
 }
 

@@ -169,6 +169,19 @@ export async function loadProgramWindow(courseId: string): Promise<ProgramWindow
   return { start: settings.inductionStartDate, end: settings.inductionEndDate };
 }
 
+/** Min start / max end across courses for multi-program date clamping. */
+export async function loadUnionProgramWindow(courseIds: string[]): Promise<ProgramWindow> {
+  if (courseIds.length === 0) return { start: null, end: null };
+  if (courseIds.length === 1) return loadProgramWindow(courseIds[0]!);
+  const windows = await Promise.all(courseIds.map((id) => loadProgramWindow(id)));
+  const starts = windows.map((w) => w.start).filter((s): s is string => s != null);
+  const ends = windows.map((w) => w.end).filter((e): e is string => e != null);
+  if (starts.length === 0 || ends.length === 0) return { start: null, end: null };
+  starts.sort();
+  ends.sort();
+  return { start: starts[0]!, end: ends[ends.length - 1]! };
+}
+
 function policySourceType(value: unknown): PolicySourceType {
   return value === 'URL' ? 'URL' : 'FILE';
 }

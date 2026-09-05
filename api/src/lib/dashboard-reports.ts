@@ -8,7 +8,7 @@ import {
   shiftYmd,
   ymdDayBounds,
 } from './ist-date.js';
-import { loadProgramWindow, type ProgramWindow } from './settings.js';
+import { loadProgramWindow, loadUnionProgramWindow, type ProgramWindow } from './settings.js';
 import { type ProgramScope, type ProgramFilter, studentWhere, studentWhereFilter } from './program-scope.js';
 import { realActiveStudentWhere, realStudentWhere } from './real-student.js';
 
@@ -144,12 +144,16 @@ export function inclusiveInstantBounds(from: string, to: string) {
   return { start: istInstantBounds(from).start, end: istInstantBounds(to).end };
 }
 
-export function explicitDashboardRange(query: Record<string, unknown>, courseId: string) {
+export function explicitDashboardRange(query: Record<string, unknown>, courseIdOrIds: string | string[]) {
   const fromRaw = parseYmd(query.from);
   const toRaw = parseYmd(query.to);
   const dateRaw = parseYmd(query.date);
   if (fromRaw === undefined && toRaw === undefined && dateRaw === undefined) return Promise.resolve(null);
-  return resolveDashboardRange(query, courseId);
+  return resolveDashboardRange(query, courseIdOrIds);
+}
+
+export function normalizeCourseIds(courseIdOrIds: string | string[]): string[] {
+  return Array.isArray(courseIdOrIds) ? courseIdOrIds : [courseIdOrIds];
 }
 
 function daysInclusive(from: string, to: string) {
@@ -179,10 +183,16 @@ export function filterDateBounds(window: ProgramWindow, today = istYmd()) {
 
 export async function resolveDashboardRange(
   query: Record<string, unknown>,
-  courseId: string,
+  courseIdOrIds: string | string[],
 ): Promise<DashboardRange> {
   const today = istYmd();
-  const window = await loadProgramWindow(courseId);
+  const courseIds = normalizeCourseIds(courseIdOrIds);
+  const window =
+    courseIds.length === 0
+      ? ({ start: null, end: null } satisfies ProgramWindow)
+      : courseIds.length === 1
+        ? await loadProgramWindow(courseIds[0]!)
+        : await loadUnionProgramWindow(courseIds);
   const bounds = filterDateBounds(window, today);
   const fromRaw = parseYmd(query.from);
   const toRaw = parseYmd(query.to);
@@ -469,24 +479,30 @@ async function leaderboardSnippets(to: string, courseIds: string[], groupId?: st
   const individuals = boards.flatMap((b) => b.individuals);
   const groups = boards.flatMap((b) => b.groups);
   const individualRows = assignTopN(
-    individuals.filter((r) => r.attempted).map((r) => ({
-      studentId: r.studentId,
-      fullName: r.fullName,
-      groupName: r.groupName,
-      total: r.total,
-      score: r.score,
-      percentage: r.percentage,
-    })),
+    [...individuals]
+      .filter((r) => r.attempted)
+      .sort((a, b) => (b.percentage ?? -1) - (a.percentage ?? -1) || b.score - a.score)
+      .map((r) => ({
+        studentId: r.studentId,
+        fullName: r.fullName,
+        groupName: r.groupName,
+        total: r.total,
+        score: r.score,
+        percentage: r.percentage,
+      })),
   );
   const groupRows = assignTopN(
-    groups.filter((r) => r.attempted).map((r) => ({
-      groupId: r.groupId,
-      groupName: r.groupName,
-      members: r.memberCount,
-      total: r.total,
-      score: r.score,
-      percentage: r.percentage,
-    })),
+    [...groups]
+      .filter((r) => r.attempted)
+      .sort((a, b) => (b.percentage ?? -1) - (a.percentage ?? -1) || b.score - a.score)
+      .map((r) => ({
+        groupId: r.groupId,
+        groupName: r.groupName,
+        members: r.memberCount,
+        total: r.total,
+        score: r.score,
+        percentage: r.percentage,
+      })),
   );
   return { individualRows, groupRows };
 }

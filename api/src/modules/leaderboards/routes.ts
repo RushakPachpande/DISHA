@@ -7,11 +7,14 @@ import {
   ALL_QUIZZES_ID,
   dailyGroup,
   dailyGroupAll,
+  dailyGroupAcrossCourses,
   dailyIndividual,
   dailyIndividualAll,
+  dailyIndividualAcrossCourses,
   isAllQuizzesQuery,
   latestDailyUpdate,
   latestDailyUpdateForQuizzes,
+  overallAcrossCourses,
   overallBoardsToday,
   publishedQuizCount,
 } from '../../lib/leaderboard.js';
@@ -57,35 +60,6 @@ async function boardCourseId(req: AuthedRequest): Promise<string> {
   return first;
 }
 
-function rerankByScore<T extends { score: number; rank?: number }>(rows: T[]): T[] {
-  const sorted = [...rows].sort((a, b) => b.score - a.score);
-  return sorted.map((row, index) => ({ ...row, rank: index + 1 }));
-}
-
-async function dailyIndividualAcrossCourses(courseIds: string[]) {
-  const parts = await Promise.all(courseIds.map((courseId) => dailyIndividualAll(courseId)));
-  const quizzes = parts.flatMap((part) => part.quizzes);
-  const rows = rerankByScore(parts.flatMap((part) => part.rows));
-  return { quizzes, rows };
-}
-
-async function dailyGroupAcrossCourses(courseIds: string[]) {
-  const parts = await Promise.all(courseIds.map((courseId) => dailyGroupAll(courseId)));
-  const quizzes = parts.flatMap((part) => part.quizzes);
-  const rows = rerankByScore(parts.flatMap((part) => part.rows));
-  return { quizzes, rows };
-}
-
-async function overallAcrossCourses(courseIds: string[]) {
-  const parts = await Promise.all(courseIds.map((courseId) => overallBoardsToday(courseId)));
-  const quizCounts = await Promise.all(courseIds.map((courseId) => publishedQuizCount(courseId)));
-  return {
-    individuals: rerankByScore(parts.flatMap((part) => part.individuals)),
-    groups: rerankByScore(parts.flatMap((part) => part.groups)),
-    quizCount: quizCounts.reduce((sum, n) => sum + n, 0),
-  };
-}
-
 async function assertStudentPortalBoard(
   req: AuthedRequest,
   kind: 'individual' | 'group',
@@ -125,6 +99,13 @@ function queryQuizId(req: AuthedRequest) {
   return typeof req.query.quizId === 'string' ? req.query.quizId : undefined;
 }
 
+/** Multi-course without an explicit quiz → all quizzes (never first-course-only). */
+function shouldUseAllQuizzes(rawQuizId: string | undefined, courseIds: string[]) {
+  if (isAllQuizzesQuery(rawQuizId)) return true;
+  if (courseIds.length > 1 && !rawQuizId) return true;
+  return false;
+}
+
 const adminScope = [requireAuth, requireProgramScope()] as const;
 
 leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedRequest, res, next) => {
@@ -135,7 +116,7 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
     const courseIds = await boardCourseIds(req);
     const courseId = courseIds[0]!;
 
-    if (isAllQuizzesQuery(rawQuizId)) {
+    if (shouldUseAllQuizzes(rawQuizId, courseIds)) {
       const { quizzes, rows } =
         courseIds.length > 1
           ? await dailyIndividualAcrossCourses(courseIds)
@@ -150,7 +131,7 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
         pending: false,
         quizId: ALL_QUIZZES_ID,
         quizName: 'All quizzes',
-        quizCount: quizzes.length,
+        quizCount: courseIds.length > 1 ? null : quizzes.length,
         updatedAt,
         releasedAt: updatedAt,
         rows,
@@ -191,7 +172,7 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
     const courseIds = await boardCourseIds(req);
     const courseId = courseIds[0]!;
 
-    if (isAllQuizzesQuery(rawQuizId)) {
+    if (shouldUseAllQuizzes(rawQuizId, courseIds)) {
       const { quizzes, rows } =
         courseIds.length > 1 ? await dailyGroupAcrossCourses(courseIds) : await dailyGroupAll(courseId);
       if (quizzes.length === 0) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
@@ -204,7 +185,7 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
         pending: false,
         quizId: ALL_QUIZZES_ID,
         quizName: 'All quizzes',
-        quizCount: quizzes.length,
+        quizCount: courseIds.length > 1 ? null : quizzes.length,
         updatedAt,
         releasedAt: updatedAt,
         rows,

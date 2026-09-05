@@ -1,10 +1,15 @@
 ﻿import { prisma } from './prisma.js';
 import { ensureDailyScoresForDates } from './daily-score-engine.js';
 import { ymdFromDate } from './daily-group-score.js';
-import { filterDateBounds, inclusiveDbBounds, resolveDashboardRange } from './dashboard-reports.js';
+import {
+  filterDateBounds,
+  inclusiveDbBounds,
+  normalizeCourseIds,
+  resolveDashboardRange,
+} from './dashboard-reports.js';
 import { AppError } from './errors.js';
 import { istDateOnly, istDisplayDate, shiftYmd } from './ist-date.js';
-import { loadProgramWindow } from './settings.js';
+import { loadUnionProgramWindow } from './settings.js';
 
 export interface HeatmapWeights {
   quiz: number;
@@ -86,18 +91,19 @@ export function heatmapDayList(from: string, to: string): HeatmapDay[] {
   return days;
 }
 
-export async function parseHeatmapRange(query: Record<string, unknown>, courseId: string) {
+export async function parseHeatmapRange(query: Record<string, unknown>, courseIdOrIds: string | string[]) {
   if (query.from == null || query.from === '' || query.to == null || query.to === '') {
     throw new AppError(400, 'from and to are required');
   }
-  const range = await resolveDashboardRange(query, courseId);
+  const courseIds = normalizeCourseIds(courseIdOrIds);
+  const range = await resolveDashboardRange(query, courseIds);
   if (range.error) throw new AppError(400, range.error);
   if (!range.from || !range.to) throw new AppError(400, 'from and to are required');
   const start = istDateOnly(range.from).getTime();
   const end = istDateOnly(range.to).getTime();
   const days = Math.round((end - start) / 86_400_000) + 1;
   if (days < 2) {
-    const window = await loadProgramWindow(courseId);
+    const window = await loadUnionProgramWindow(courseIds);
     const bounds = filterDateBounds(window);
     const windowDays =
       Math.round(
@@ -135,23 +141,27 @@ const emptyWeights = (): HeatmapWeights => ({ quiz: 0, attendance: 0, activity: 
 export async function loadGroupDailyPerformance(
   from: string,
   to: string,
-  courseId: string,
+  courseIdOrIds: string | string[],
 ): Promise<GroupDailyPerformancePayload> {
+  const courseIds = normalizeCourseIds(courseIdOrIds);
+  const courseFilter = courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
   const days = heatmapDayList(from, to);
   const ymds = days.map((day) => day.ymd);
-  if (ymds.length > 0) await ensureDailyScoresForDates(ymds, courseId);
+  if (ymds.length > 0) {
+    await Promise.all(courseIds.map((courseId) => ensureDailyScoresForDates(ymds, courseId)));
+  }
 
   const bounds = inclusiveDbBounds(from, to);
   const [groups, performances] = await Promise.all([
     prisma.group.findMany({
-      where: { active: true, courseId },
+      where: { active: true, courseId: courseFilter },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
     prisma.groupDailyPerformance.findMany({
       where: {
         date: { gte: bounds.start, lt: bounds.end },
-        group: { courseId },
+        group: { courseId: courseFilter },
       },
       select: {
         groupId: true,

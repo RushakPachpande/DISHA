@@ -16,10 +16,12 @@ import {
   assertGroupInScope,
   groupWhere,
   requireProgramScope,
+  resolveAdminProgramFilter,
   resolveStudentProgramScope,
   scopeQuery,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
+import { isAdminPortalRole } from '../../lib/jwt.js';
 
 const schema = z.object({
   code: z.string().trim().min(1).max(16).optional(),
@@ -32,10 +34,21 @@ export const groupsRouter = Router();
 
 groupsRouter.get('/', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const where: { active: boolean; courseId?: string } = { active: true };
+    const where: { active: boolean; courseId?: string | { in: string[] } } = { active: true };
     if (req.auth?.role === 'student') {
       const scope = await resolveStudentProgramScope(req.auth.sub);
       where.courseId = scope.courseId;
+    } else if (isAdminPortalRole(req.auth?.role)) {
+      try {
+        const filter = await resolveAdminProgramFilter(req);
+        if (filter.courseIds.length === 1) {
+          where.courseId = filter.courseIds[0]!;
+        } else if (filter.courseIds.length > 1) {
+          where.courseId = { in: filter.courseIds };
+        }
+      } catch {
+        // No filter/scope on request — list all active groups (legacy callers)
+      }
     }
     const groups = await prisma.group.findMany({
       where,

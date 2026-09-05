@@ -5,9 +5,12 @@ import { requireAdminOrChairman, requireAuth } from '../../middleware/auth.js';
 import {
   dailyGroup,
   dailyGroupAll,
+  dailyGroupAcrossCourses,
   dailyIndividual,
   dailyIndividualAll,
+  dailyIndividualAcrossCourses,
   isAllQuizzesQuery,
+  overallAcrossCourses,
   overallAsOfEndOfDay,
   overallBoardsAsOf,
   overallBoardsToday,
@@ -45,7 +48,7 @@ import { reviewStatusLabel } from '../../lib/reflection-grading.js';
 import { realActiveStudentWhere, realStudentWhere } from '../../lib/real-student.js';
 import { loadGroupDailyPerformance, parseHeatmapRange } from '../../lib/group-daily-performance.js';
 import { loadDaywisePerformanceTrend } from '../../lib/daywise-performance-trend.js';
-import { loadProgramWindow } from '../../lib/settings.js';
+import { loadUnionProgramWindow } from '../../lib/settings.js';
 import { filterQuery, requireProgramFilter, type ScopedRequest } from '../../lib/program-scope.js';
 import {
   groupMatrixDetailExportRows,
@@ -79,10 +82,12 @@ function joinGrantNotes(
 
 type ExportRange = { from: string; to: string; groupId?: string };
 
-async function studentRows(range?: ExportRange, courseId?: string) {
+async function studentRows(range?: ExportRange, courseIds: string[] = []) {
+  const courseFilter =
+    courseIds.length === 0 ? undefined : courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
   const where = {
     ...realStudentWhere,
-    ...(courseId ? { courseId } : {}),
+    ...(courseFilter ? { courseId: courseFilter } : {}),
     ...(range?.groupId ? { groupId: range.groupId } : {}),
     ...(range ? { createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end } } : {}),
   };
@@ -109,11 +114,17 @@ async function studentRows(range?: ExportRange, courseId?: string) {
     },
     orderBy: { fullName: 'asc' },
   });
-  const ranks = range
-    ? (await overallBoardsAsOf(overallAsOfEndOfDay(range.to, courseId!, range.groupId))).individuals
-    : courseId
-      ? (await overallBoardsToday(courseId)).individuals
-      : [];
+  const rankParts =
+    courseIds.length === 0
+      ? []
+      : await Promise.all(
+          courseIds.map((courseId) =>
+            range
+              ? overallBoardsAsOf(overallAsOfEndOfDay(range.to, courseId, range.groupId))
+              : overallBoardsToday(courseId),
+          ),
+        );
+  const ranks = rankParts.flatMap((part) => part.individuals);
   const rankById = new Map(ranks.map((r) => [r.studentId, r]));
   return students.map((s) => ({
     name: s.fullName ?? '',
@@ -245,10 +256,12 @@ async function reattemptRows() {
   }));
 }
 
-async function groupRows(range?: ExportRange, courseId?: string) {
+async function groupRows(range?: ExportRange, courseIds: string[] = []) {
+  const courseFilter =
+    courseIds.length === 0 ? undefined : courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
   const groups = await prisma.group.findMany({
     where: {
-      ...(courseId ? { courseId } : {}),
+      ...(courseFilter ? { courseId: courseFilter } : {}),
       ...(range?.groupId ? { id: range.groupId } : {}),
     },
     include: {
@@ -261,16 +274,17 @@ async function groupRows(range?: ExportRange, courseId?: string) {
     },
     orderBy: { code: 'asc' },
   });
-  const byId = range
-    ? new Map(
-        (await overallBoardsAsOf(overallAsOfEndOfDay(range.to, courseId!, range.groupId))).groups.map((g) => [
-          g.groupId,
-          g,
-        ]),
-      )
-    : courseId
-      ? new Map((await overallBoardsToday(courseId)).groups.map((g) => [g.groupId, g]))
-      : new Map();
+  const rankParts =
+    courseIds.length === 0
+      ? []
+      : await Promise.all(
+          courseIds.map((courseId) =>
+            range
+              ? overallBoardsAsOf(overallAsOfEndOfDay(range.to, courseId, range.groupId))
+              : overallBoardsToday(courseId),
+          ),
+        );
+  const byId = new Map(rankParts.flatMap((part) => part.groups.map((g) => [g.groupId, g] as const)));
   return groups.map((g) => {
     const board = byId.get(g.id);
     const total = board && 'total' in board ? Number(board.total) : '';
@@ -335,8 +349,13 @@ async function activityMarksRows() {
   ];
 }
 
-async function studentPerformanceRows(courseId: string) {
-  const { individuals } = await overallBoardsToday(courseId);
+async function studentPerformanceRows(courseIds: string[]) {
+  const { individuals } =
+    courseIds.length > 1
+      ? await overallAcrossCourses(courseIds)
+      : {
+          individuals: (await overallBoardsToday(courseIds[0]!)).individuals,
+        };
   return individuals.map((r) => ({
     Student: r.fullName,
     Email: r.email,
@@ -347,11 +366,16 @@ async function studentPerformanceRows(courseId: string) {
     Score: r.score,
     Percentage: r.percentage ?? '',
     Rank: r.rank,
+    QuizzesAttempted: 'quizzesAttempted' in r ? r.quizzesAttempted : '',
+    QuizCount: 'quizCount' in r ? r.quizCount : '',
   }));
 }
 
-async function groupPerformanceRows(courseId: string) {
-  const { groups } = await overallBoardsToday(courseId);
+async function groupPerformanceRows(courseIds: string[]) {
+  const { groups } =
+    courseIds.length > 1
+      ? await overallAcrossCourses(courseIds)
+      : { groups: (await overallBoardsToday(courseIds[0]!)).groups };
   return groups.map((r) => ({
     Group: r.groupName,
     Members: r.memberCount,
@@ -486,8 +510,8 @@ async function reflectionGradingRows(reflectionId?: string) {
   return rows;
 }
 
-function dashboardQuery(query: Record<string, unknown>, courseId: string) {
-  return resolveDashboardRange(query, courseId).then((range) => {
+function dashboardQuery(query: Record<string, unknown>, courseIdOrIds: string | string[]) {
+  return resolveDashboardRange(query, courseIdOrIds).then((range) => {
     if (range.error) throw new AppError(400, range.error);
     if (!range.from || !range.to) throw new AppError(400, 'from and to are required');
     const groupId = parseDashboardGroupId(query.groupId);
@@ -496,8 +520,8 @@ function dashboardQuery(query: Record<string, unknown>, courseId: string) {
   });
 }
 
-function studentReportQuery(query: Record<string, unknown>, courseId: string) {
-  return dashboardQuery(query, courseId).then((base) => {
+function studentReportQuery(query: Record<string, unknown>, courseIdOrIds: string | string[]) {
+  return dashboardQuery(query, courseIdOrIds).then((base) => {
     const mentorId = parseDashboardMentorId(query.mentorId);
     if (mentorId === null) throw new AppError(400, 'mentorId must be a UUID');
     const q = String(query.q ?? '').trim();
@@ -505,8 +529,8 @@ function studentReportQuery(query: Record<string, unknown>, courseId: string) {
   });
 }
 
-function attendanceReportQuery(query: Record<string, unknown>, courseId: string) {
-  return dashboardQuery(query, courseId).then((base) => {
+function attendanceReportQuery(query: Record<string, unknown>, courseIdOrIds: string | string[]) {
+  return dashboardQuery(query, courseIdOrIds).then((base) => {
     const attendanceStatus = parseAttendanceFilter(query.attendanceStatus);
     if (attendanceStatus === null) throw new AppError(400, 'attendanceStatus is invalid');
     const q = String(query.q ?? '').trim();
@@ -514,8 +538,11 @@ function attendanceReportQuery(query: Record<string, unknown>, courseId: string)
   });
 }
 
-async function optionalExportRange(query: Record<string, unknown>, courseId: string): Promise<ExportRange | undefined> {
-  const parsed = await explicitDashboardRange(query, courseId);
+async function optionalExportRange(
+  query: Record<string, unknown>,
+  courseIdOrIds: string | string[],
+): Promise<ExportRange | undefined> {
+  const parsed = await explicitDashboardRange(query, courseIdOrIds);
   if (!parsed) return undefined;
   if (parsed.error) throw new AppError(400, parsed.error);
   const groupId = parseDashboardGroupId(query.groupId);
@@ -527,8 +554,7 @@ async function optionalExportRange(query: Record<string, unknown>, courseId: str
 reportsRouter.get('/program-window', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
     const filter = filterQuery(req);
-    const courseId = req.programScope?.courseId ?? filter.courseIds[0]!;
-    res.json(await loadProgramWindow(courseId));
+    res.json(await loadUnionProgramWindow(filter.courseIds));
   } catch (err) {
     next(err);
   }
@@ -537,9 +563,8 @@ reportsRouter.get('/program-window', requireAuth, requireAdminOrChairman, requir
 reportsRouter.get('/dashboard/group-performance', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
     const filter = filterQuery(req);
-    const courseId = req.programScope?.courseId ?? filter.courseIds[0]!;
-    const { from, to } = await parseHeatmapRange(req.query as Record<string, unknown>, courseId);
-    res.json(await loadGroupDailyPerformance(from, to, courseId));
+    const { from, to } = await parseHeatmapRange(req.query as Record<string, unknown>, filter.courseIds);
+    res.json(await loadGroupDailyPerformance(from, to, filter.courseIds));
   } catch (err) {
     next(err);
   }
@@ -548,7 +573,6 @@ reportsRouter.get('/dashboard/group-performance', requireAuth, requireAdminOrCha
 reportsRouter.get('/dashboard/daywise-trend', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
     const filter = filterQuery(req);
-    const courseId = req.programScope?.courseId ?? filter.courseIds[0]!;
     const groupId = parseDashboardGroupId(req.query.groupId);
     if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
     res.json(
@@ -557,7 +581,7 @@ reportsRouter.get('/dashboard/daywise-trend', requireAuth, requireAdminOrChairma
           ...(req.query as Record<string, unknown>),
           groupId: groupId ?? undefined,
         },
-        courseId,
+        filter.courseIds,
       ),
     );
   } catch (err) {
@@ -568,9 +592,8 @@ reportsRouter.get('/dashboard/daywise-trend', requireAuth, requireAdminOrChairma
 reportsRouter.get('/group-matrix', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
     const filter = filterQuery(req);
-    const courseId = req.programScope?.courseId ?? filter.courseIds[0]!;
     const page = Number(req.query.page ?? 1);
-    res.json(await loadGroupMatrix(Number.isFinite(page) ? page : 1, courseId));
+    res.json(await loadGroupMatrix(Number.isFinite(page) ? page : 1, filter.courseIds));
   } catch (err) {
     next(err);
   }
@@ -579,9 +602,8 @@ reportsRouter.get('/group-matrix', requireAuth, requireAdminOrChairman, requireP
 reportsRouter.get('/group-matrix/:groupId', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
     const filter = filterQuery(req);
-    const courseId = req.programScope?.courseId ?? filter.courseIds[0]!;
     const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-    res.json(await loadGroupMatrixDetail(req.params.groupId, courseId, date));
+    res.json(await loadGroupMatrixDetail(req.params.groupId, filter.courseIds, date));
   } catch (err) {
     next(err);
   }
@@ -591,8 +613,7 @@ reportsRouter.get('/dashboard', requireAuth, requireAdminOrChairman, requireProg
   try {
     const filter = filterQuery(req);
     const scope = req.programScope ?? filter;
-    const rangeCourseId = req.programScope?.courseId ?? filter.courseIds[0]!;
-    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>, rangeCourseId);
+    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>, filter.courseIds);
     res.json(await loadDashboard(from, to, scope, groupId));
   } catch (err) {
     next(err);
@@ -603,8 +624,7 @@ reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, requireProgr
   try {
     const filter = filterQuery(req);
     const scope = req.programScope ?? filter;
-    const rangeCourseId = req.programScope?.courseId ?? filter.courseIds[0]!;
-    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>, rangeCourseId);
+    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>, filter.courseIds);
     res.json(await loadReportsOverview(from, to, scope, groupId));
   } catch (err) {
     next(err);
@@ -621,8 +641,7 @@ reportsRouter.get('/student', requireAuth, requireAdminOrChairman, requireProgra
       res.json(await loadStudentPerformanceHistory(studentId));
       return;
     }
-    const rangeCourseId = req.programScope?.courseId ?? filter.courseIds[0]!;
-    const q = await studentReportQuery(req.query as Record<string, unknown>, rangeCourseId);
+    const q = await studentReportQuery(req.query as Record<string, unknown>, filter.courseIds);
     res.json(await loadStudentReport(q, scope));
   } catch (err) {
     next(err);
@@ -639,8 +658,7 @@ reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, requirePro
       res.json(await loadAttendanceStudentHistory(studentId));
       return;
     }
-    const rangeCourseId = req.programScope?.courseId ?? filter.courseIds[0]!;
-    const q = await attendanceReportQuery(req.query as Record<string, unknown>, rangeCourseId);
+    const q = await attendanceReportQuery(req.query as Record<string, unknown>, filter.courseIds);
     res.json(await loadAttendanceReport(q, scope));
   } catch (err) {
     next(err);
@@ -650,20 +668,18 @@ reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, requirePro
 reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
   try {
     const filter = filterQuery(req);
-    const scope = req.programScope ?? {
-      collegeId: filter.collegeIds[0]!,
-      courseId: filter.courseIds[0]!,
-    };
+    const scope = req.programScope ?? filter;
+    const courseIds = filter.courseIds;
     const type = String(req.query.type ?? 'students');
     const format = String(req.query.format ?? 'xlsx');
 
     const query = req.query as Record<string, unknown>;
-    const range = await optionalExportRange(query, scope.courseId);
+    const range = await optionalExportRange(query, courseIds);
 
     let rows: Record<string, unknown>[] = [];
     let name = 'report';
     if (type === 'students') {
-      rows = await studentRows(range, scope.courseId);
+      rows = await studentRows(range, courseIds);
       name = 'students';
     } else if (type === 'attendance') {
       rows = await attendanceRows(range);
@@ -675,12 +691,15 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgram
       rows = await reattemptRows();
       name = 'reattempts';
     } else if (type === 'groups') {
-      rows = await groupRows(range, scope.courseId);
+      rows = await groupRows(range, courseIds);
       name = 'groups';
     } else if (type === 'daily-individual') {
       const quizId = String(req.query.quizId ?? '');
       if (isAllQuizzesQuery(quizId)) {
-        rows = (await dailyIndividualAll(scope.courseId)).rows;
+        rows =
+          courseIds.length > 1
+            ? (await dailyIndividualAcrossCourses(courseIds)).rows
+            : (await dailyIndividualAll(courseIds[0]!)).rows;
       } else {
         rows = quizId ? await dailyIndividual(quizId) : [];
       }
@@ -688,26 +707,35 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgram
     } else if (type === 'daily-group') {
       const quizId = String(req.query.quizId ?? '');
       if (isAllQuizzesQuery(quizId)) {
-        rows = (await dailyGroupAll(scope.courseId)).rows;
+        rows =
+          courseIds.length > 1
+            ? (await dailyGroupAcrossCourses(courseIds)).rows
+            : (await dailyGroupAll(courseIds[0]!)).rows;
       } else {
         rows = quizId ? await dailyGroup(quizId) : [];
       }
       name = 'daily-group';
     } else if (type === 'overall-individual') {
-      const { individuals } = await overallBoardsToday(scope.courseId);
+      const { individuals } =
+        courseIds.length > 1
+          ? await overallAcrossCourses(courseIds)
+          : await overallBoardsToday(courseIds[0]!);
       rows = individuals.map(({ groupQuizPoints: _groupQuizPoints, ...row }) => row);
       name = 'overall-individual';
     } else if (type === 'overall-group') {
-      rows = (await overallBoardsToday(scope.courseId)).groups;
+      rows =
+        courseIds.length > 1
+          ? (await overallAcrossCourses(courseIds)).groups
+          : (await overallBoardsToday(courseIds[0]!)).groups;
       name = 'overall-group';
     } else if (type === 'activity-marks') {
       rows = await activityMarksRows();
       name = 'activity-marks';
     } else if (type === 'student-performance') {
-      rows = await studentPerformanceRows(scope.courseId);
+      rows = await studentPerformanceRows(courseIds);
       name = 'student-performance';
     } else if (type === 'group-performance') {
-      rows = await groupPerformanceRows(scope.courseId);
+      rows = await groupPerformanceRows(courseIds);
       name = 'group-performance';
     } else if (type === 'activity-performance') {
       const activityId = String(req.query.activityId ?? '');
@@ -718,12 +746,12 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgram
       rows = await reflectionGradingRows(reflectionId || undefined);
       name = 'reflection-grading';
     } else if (type === 'dashboard') {
-      const { from, to, groupId } = await dashboardQuery(query, scope.courseId);
+      const { from, to, groupId } = await dashboardQuery(query, courseIds);
       const payload = await loadDashboard(from, to, scope, groupId);
       await sendWorkbookExport(res, dashboardExportSheets(payload), 'dashboard', format);
       return;
     } else if (type === 'student-report') {
-      const filters = await studentReportQuery(query, scope.courseId);
+      const filters = await studentReportQuery(query, courseIds);
       const payload = await loadStudentReport(filters, scope);
       const filtered = filterStudentReportRows(payload.students, { q: filters.q });
       const sheets = studentReportExportSheets(payload, filtered);
@@ -734,7 +762,7 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgram
       await sendWorkbookExport(res, sheets, 'student-report', format);
       return;
     } else if (type === 'attendance-report') {
-      const filters = await attendanceReportQuery(query, scope.courseId);
+      const filters = await attendanceReportQuery(query, courseIds);
       const payload = await loadAttendanceReport(filters, scope);
       const filtered = filterAttendanceReportRows(payload.students, {
         attendanceStatus: filters.attendanceStatus,
@@ -760,13 +788,13 @@ reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgram
       await sendWorkbookExport(res, sheets, 'attendance-report', format);
       return;
     } else if (type === 'group-matrix') {
-      rows = await groupMatrixExportRows(scope.courseId);
+      rows = await groupMatrixExportRows(courseIds);
       name = 'group-matrix';
     } else if (type === 'group-matrix-detail') {
       const groupId = String(req.query.groupId ?? '');
       const date = String(req.query.date ?? '');
       if (!groupId || !date) throw new AppError(400, 'groupId and date are required');
-      rows = await groupMatrixDetailExportRows(groupId, date, scope.courseId);
+      rows = await groupMatrixDetailExportRows(groupId, date, courseIds);
       name = 'group-matrix-detail';
     }
 

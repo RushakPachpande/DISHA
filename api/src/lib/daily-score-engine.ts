@@ -626,6 +626,14 @@ export async function listReportableYmds(untilYmd: string, courseId: string) {
   return [...days].filter((ymd) => ymd >= from && ymd <= to).sort((a, b) => (a < b ? 1 : -1));
 }
 
+/** Union of reportable days across selected courses (newest first). */
+export async function listReportableYmdsForCourses(untilYmd: string, courseIds: string[]) {
+  if (courseIds.length === 0) return [];
+  if (courseIds.length === 1) return listReportableYmds(untilYmd, courseIds[0]!);
+  const parts = await Promise.all(courseIds.map((id) => listReportableYmds(untilYmd, id)));
+  return [...new Set(parts.flat())].sort((a, b) => (a < b ? 1 : -1));
+}
+
 export async function ensureDailyScoresForDates(ymds: string[], courseId: string) {
   for (const ymd of ymds) {
     await upsertDailyScoresForDate(ymd, courseId);
@@ -657,15 +665,17 @@ function toGroupRow(row: PersistedGroupRow): GroupMatrixRow {
   };
 }
 
-export async function loadGroupMatrix(page = 1, courseId: string): Promise<GroupMatrixPayload> {
+export async function loadGroupMatrix(page = 1, courseIdOrIds: string | string[]): Promise<GroupMatrixPayload> {
+  const courseIds = Array.isArray(courseIdOrIds) ? courseIdOrIds : [courseIdOrIds];
+  const courseFilter = courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
   const yesterday = shiftYmd(istYmd(), -1);
-  const reportable = await listReportableYmds(yesterday, courseId);
+  const reportable = await listReportableYmdsForCourses(yesterday, courseIds);
   const sliced = sliceReportableDays(reportable, page, 3);
-  await ensureDailyScoresForDates(sliced.ymds, courseId);
+  await Promise.all(courseIds.map((courseId) => ensureDailyScoresForDates(sliced.ymds, courseId)));
   const days: GroupMatrixDay[] = [];
   for (const ymd of sliced.ymds) {
     const rows = await prisma.groupDailyPerformance.findMany({
-      where: { date: istDateOnly(ymd), group: { courseId } },
+      where: { date: istDateOnly(ymd), group: { courseId: courseFilter } },
       include: { group: { select: { name: true, code: true, mentor: { select: { name: true } } } } },
     });
     const ranked = [...rows].sort(
@@ -692,14 +702,17 @@ export async function loadGroupMatrix(page = 1, courseId: string): Promise<Group
 
 export async function loadGroupMatrixDetail(
   groupId: string,
-  courseId: string,
+  courseIdOrIds: string | string[],
   dateYmd?: string,
 ): Promise<GroupDetailPayload> {
+  const courseIds = Array.isArray(courseIdOrIds) ? courseIdOrIds : [courseIdOrIds];
   const group = await prisma.group.findFirst({
-    where: { id: groupId, courseId },
-    select: { id: true, name: true, code: true, mentor: { select: { name: true } } },
+    where: { id: groupId, courseId: { in: courseIds } },
+    select: { id: true, name: true, code: true, courseId: true, mentor: { select: { name: true } } },
   });
   if (!group) throw new AppError(404, 'Group not found');
+  if (!group.courseId) throw new AppError(400, 'Group program is not configured');
+  const courseId = group.courseId;
   const tabs = await listReportableYmds(istYmd(), courseId);
   const ymd = dateYmd && tabs.includes(dateYmd) ? dateYmd : tabs[0];
   if (!ymd) throw new AppError(404, 'No reportable days yet');
@@ -761,13 +774,15 @@ export async function loadGroupMatrixDetail(
   };
 }
 
-export async function groupMatrixExportRows(courseId: string) {
-  const days = await listReportableYmds(shiftYmd(istYmd(), -1), courseId);
-  await ensureDailyScoresForDates(days, courseId);
+export async function groupMatrixExportRows(courseIdOrIds: string | string[]) {
+  const courseIds = Array.isArray(courseIdOrIds) ? courseIdOrIds : [courseIdOrIds];
+  const courseFilter = courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
+  const days = await listReportableYmdsForCourses(shiftYmd(istYmd(), -1), courseIds);
+  await Promise.all(courseIds.map((courseId) => ensureDailyScoresForDates(days, courseId)));
   const rows: Record<string, unknown>[] = [];
   for (const ymd of [...days].reverse()) {
     const payload = await prisma.groupDailyPerformance.findMany({
-      where: { date: istDateOnly(ymd), group: { courseId } },
+      where: { date: istDateOnly(ymd), group: { courseId: courseFilter } },
       include: { group: { select: { name: true, code: true, mentor: { select: { name: true } } } } },
       orderBy: [{ rank: 'asc' }, { group: { name: 'asc' } }],
     });
@@ -791,8 +806,12 @@ export async function groupMatrixExportRows(courseId: string) {
   return rows;
 }
 
-export async function groupMatrixDetailExportRows(groupId: string, dateYmd: string, courseId: string) {
-  const detail = await loadGroupMatrixDetail(groupId, courseId, dateYmd);
+export async function groupMatrixDetailExportRows(
+  groupId: string,
+  dateYmd: string,
+  courseIdOrIds: string | string[],
+) {
+  const detail = await loadGroupMatrixDetail(groupId, courseIdOrIds, dateYmd);
   return detail.students.map((student) => ({
     Date: detail.displayDate,
     Group: detail.groupName,

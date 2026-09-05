@@ -65,6 +65,8 @@ type IndividualRow = {
   attempted: boolean;
   status?: string;
   quizzesAttempted?: number;
+  quizCount?: number | null;
+  courseId?: string;
   rank: number;
 };
 
@@ -92,7 +94,7 @@ type Board = {
   quizName?: string;
   updatedAt?: string | null;
   releasedAt?: string | null;
-  quizCount?: number;
+  quizCount?: number | null;
   rows: IndividualRow[] | GroupRow[];
 };
 
@@ -763,7 +765,9 @@ export function LeaderboardsPage() {
       ? selectedQuizId === 'auto'
         ? 'All quizzes today'
         : (board?.quizName ?? 'Today’s quiz')
-      : `${board?.quizCount ?? 0} quizzes`;
+      : board?.quizCount == null
+        ? 'Per-course quizzes'
+        : `${board.quizCount} quizzes`;
 
   const highlights = useMemo(() => {
     if (kind === 'individual') {
@@ -1157,7 +1161,7 @@ export function LeaderboardsPage() {
                                       : r.attempted
                                         ? 'Submitted'
                                         : '—'
-                                    : `${r.quizzesAttempted ?? 0}/${board?.quizCount ?? 0}`}
+                                    : `${r.quizzesAttempted ?? 0}/${r.quizCount ?? board?.quizCount ?? 0}`}
                                 </TableCell>
                                 <TableCell align="end" className="tabular-nums">
                                   {r.total ?? '—'}

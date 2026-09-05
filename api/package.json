@@ -16,6 +16,7 @@
     "prisma:migrate": "prisma migrate dev && prisma generate",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed:catalog": "tsx prisma/seed-disha.ts",
+    "prisma:seed:dummy": "tsx prisma/seed-dummy-data.ts",
     "prisma:seed:enneagram": "tsx prisma/seeds/enneagram-assessment.ts",
     "prisma:seed:enneagram-attempts": "tsx prisma/seeds/enneagram-attempts-demo.ts",
     "prisma:seed:ghost": "tsx prisma/seeds/ghost-student.ts",

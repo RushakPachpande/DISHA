@@ -1,3 +1,20 @@
+## 2026-09-05 — Fix multi-program filter calculations
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` (if lockfile changed) then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build`
+4. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Multi-course leaderboards stamp per-row `quizCount` (no summed 11/66 denominators)
+- Heatmap, daywise trend, group matrix, and program window use all selected courses
+- Export and groups list respect multi `collegeIds`/`courseIds` filter
+
+---
+
 ## 2026-09-05 — Opaque sticky table columns
 
 **Apps affected:** admin, student

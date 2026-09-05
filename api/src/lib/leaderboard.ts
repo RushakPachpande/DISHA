@@ -11,6 +11,7 @@ import {
   assignRanks,
   overallAsOfEndOfDay,
   rankGroupsByPercentage,
+  rankIndividualsByPercentage,
   scorePercentage,
   type OverallAsOf,
 } from './leaderboard-math.js';
@@ -24,10 +25,12 @@ export {
   ALL_QUIZZES_ID,
   assignRanks,
   compareGroupsByPercentage,
+  compareIndividualsByPercentage,
   groupMemberBoardPoints,
   isAllQuizzesQuery,
   overallAsOfEndOfDay,
   rankGroupsByPercentage,
+  rankIndividualsByPercentage,
   scorePercentage,
 } from './leaderboard-math.js';
 export type { OverallAsOf } from './leaderboard-math.js';
@@ -328,6 +331,50 @@ export function invalidateOverallIndividualCache(courseId?: string) {
 
 export async function overallBoardsToday(courseId: string, groupId?: string) {
   return overallBoardsAsOf(overallAsOfEndOfDay(istYmd(), courseId, groupId));
+}
+
+/** Merge per-course overall boards; each row keeps its own course quizCount. */
+export async function overallAcrossCourses(courseIds: string[]) {
+  const parts = await Promise.all(
+    courseIds.map(async (courseId) => {
+      const [boards, quizCount] = await Promise.all([
+        overallBoardsToday(courseId),
+        publishedQuizCount(courseId),
+      ]);
+      return {
+        individuals: boards.individuals.map((row) => ({ ...row, courseId, quizCount })),
+        groups: boards.groups.map((row) => ({ ...row, courseId, quizCount })),
+        quizCount,
+      };
+    }),
+  );
+  return {
+    individuals: rankIndividualsByPercentage(parts.flatMap((part) => part.individuals)),
+    groups: rankGroupsByPercentage(parts.flatMap((part) => part.groups)),
+    quizCount: courseIds.length === 1 ? (parts[0]?.quizCount ?? 0) : null,
+  };
+}
+
+export async function dailyIndividualAcrossCourses(courseIds: string[], ymd = istYmd()) {
+  const parts = await Promise.all(courseIds.map((courseId) => dailyIndividualAll(courseId, ymd)));
+  const quizzes = parts.flatMap((part) => part.quizzes);
+  const rows = rankIndividualsByPercentage(
+    parts.flatMap((part, index) =>
+      part.rows.map((row) => ({ ...row, courseId: courseIds[index]! })),
+    ),
+  );
+  return { quizzes, rows };
+}
+
+export async function dailyGroupAcrossCourses(courseIds: string[], ymd = istYmd()) {
+  const parts = await Promise.all(courseIds.map((courseId) => dailyGroupAll(courseId, ymd)));
+  const quizzes = parts.flatMap((part) => part.quizzes);
+  const rows = rankGroupsByPercentage(
+    parts.flatMap((part, index) =>
+      part.rows.map((row) => ({ ...row, courseId: courseIds[index]! })),
+    ),
+  );
+  return { quizzes, rows };
 }
 
 function eventDateFilter(asOf?: OverallAsOf) {

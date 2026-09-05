@@ -18,7 +18,7 @@ import {
   type DayMark,
   type HistoryMark,
 } from './attendance-report-math.js';
-import { loadProgramWindow } from './settings.js';
+import { loadProgramWindow, loadUnionProgramWindow } from './settings.js';
 import { type ProgramFilter, type ProgramScope, groupWhere, groupWhereFilter } from './program-scope.js';
 import { realStudentWhere } from './real-student.js';
 import { type AttendanceFilter } from './student-report.js';
@@ -325,7 +325,6 @@ export async function loadAttendanceReport(
   const today = istYmd();
   const ids = courseIdsFrom(scope);
   const courseFilter = ids.length === 1 ? ids[0]! : { in: ids };
-  const primaryCourseId = ids[0]!;
 
   const [students, groups, firstSession, newRegistrations, programWindow] = await Promise.all([
     prisma.student.findMany({
@@ -346,7 +345,7 @@ export async function loadAttendanceReport(
     prisma.student.count({
       where: { ...registered, createdAt: { gte: toDay.start, lt: toDay.end } },
     }),
-    loadProgramWindow(primaryCourseId),
+    loadUnionProgramWindow(ids),
   ]);
 
   const studentIds = students.map((s) => s.id);

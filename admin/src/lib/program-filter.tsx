@@ -485,12 +485,12 @@ export function ProgramFilterBar({ className }: { className?: string }) {
         })}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex w-full gap-2">
         {pending ? (
           <Button
             type="button"
             size="sm"
-            className="h-9 shrink-0"
+            className="h-9 min-w-0 flex-1"
             disabled={filterTransitioning}
             onClick={() => void applyFilter()}
           >
@@ -503,7 +503,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
             type="button"
             size="sm"
             variant="ghost"
-            className="h-9 shrink-0"
+            className="h-9 min-w-0 flex-1"
             disabled={filterTransitioning}
             onClick={() => void clearFilter()}
           >
