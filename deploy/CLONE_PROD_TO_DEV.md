@@ -1,5 +1,7 @@
 # Clone production Postgres into local Docker
 
+> **Manual operator procedure only.** Not wired to any npm script (`db:import-prod` never DROPs or restores legacy). Do **not** run the DROP/CREATE steps below against **VPS live legacy**. Use only on a disposable local `induction-postgres` clone if you personally choose to reload it from a dump file.
+
 Copy the live Induction database onto this machine so local/dev testing uses real production rows (students, quizzes, attendance, reflections). The dump stays **outside git**. Production is not modified except for a read-only `pg_dump`.
 
 This is **not** the archived wipe seed (`api/prisma/archive/wipe-seed.ts`). That script deletes the clone. Do not run it after these steps.

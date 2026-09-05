@@ -53,24 +53,22 @@ Student / admin: usual Vite apps against `http://localhost:3001`.
 CloudBeaver (with API running): [http://localhost:3001/cloudbeaver/](http://localhost:3001/cloudbeaver/)  
 First login: `cbadmin` / value from root `.env` (`CLOUDBEAVER_ADMIN_PASSWORD`, default in `.env.dev.example`).
 
-## Import a prod dump
+## Import legacy → DISHA (read-only legacy)
 
-Load a legacy/prod `pg_dump` into local DISHA for realistic testing. Restores into local **induction-postgres (5433)** first, then copies data into DISHA (**5435**), **clones PGDM content onto each college** (IBMR + IIBR), resets **student** passwords to `Test@1234`, and ensures `superadmin@disha.internal` (`SuperAdmin@123`). Legacy admin/mentor/chairman passwords and roles are unchanged.
+Copies data from running **induction-postgres (5433)** into DISHA (**5435**) via `pg_dump --data-only` (legacy is never written), **clones PGDM content onto each college** (IBMR + IIBR), resets **student** passwords to `Test@1234`, and ensures `superadmin@disha.internal` (`SuperAdmin@123`). Legacy admin/mentor/chairman passwords and roles are unchanged.
 
-**Prerequisites:** both Docker stacks running and healthy (`induction-postgres` on 5433 + `disha-induction-postgres` on 5435). No docker-compose changes.
+**Prerequisites:** both Docker stacks running and healthy (`induction-postgres` on 5433 + `disha-induction-postgres` on 5435). Ensure legacy already holds the rows you want (manual dump load if needed — not automated by this script).
 
 ```powershell
 # Preview steps only
-npm run db:import-prod -- --sql=".\legacy-db.sql" --dry-run
+npm run db:import-prod -- --dry-run
 
-# Full import (wipes local 5433 clone + DISHA data — never production)
-npm run db:import-prod -- --sql=".\legacy-db.sql"
-# or: npm run db:import-prod -- --sql="D:\path\induction_YYYYMMDD.sql"
+# Full import (wipes DISHA data only — never writes legacy)
+npm run db:import-prod
 ```
 
 Optional flags:
 
-- `--skip-restore` — reuse already-loaded local legacy staging
 - `--skip-catalog` — skip additive IBMR/IPS MBA/MCA seed
 - `--force-asm` — emergency sandbox: remap everyone to ASM → PGDM (not the default cutover path)
 
@@ -91,7 +89,7 @@ Optional flags:
 | `npm run db:stack:down` | Stop DISHA stack (volumes kept) |
 | `npm run db:migrate` | `prisma migrate deploy` against `.env.dev` |
 | `npm run db:setup` | up → wait → migrate |
-| `npm run db:import-prod -- --sql=<path>` | Restore dump → DISHA + dual-college PGDM + student password reset |
+| `npm run db:import-prod` | Read-only copy legacy → DISHA + dual-college PGDM + auth |
 | `cd api && npm run dev` | API on 3001 |
 | `cd api && npm run prisma:seed:catalog` | Additive IBMR/IPS catalog |
 | `cd api && npm run prisma:seed:dummy` | DEV-only dummy MBA/MCA data |

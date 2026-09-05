@@ -181,7 +181,7 @@ function toForm(settings: Settings): SettingsForm {
 
 export function SettingsPage() {
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, replaceAccessToken } = useAuth();
   const { scope, scopeLabel } = useProgramScope();
   const superAdmin = isSuperAdmin(user?.role);
   const [saving, setSaving] = useState(false);
@@ -427,7 +427,8 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Sessions</CardTitle>
             <CardDescription>
-              Freeze non-admin logins, or sign everyone else out immediately. Administrators can always sign in.
+              Freeze non-admin logins or sign everyone else out for this course only. Other programs are unaffected.
+              Administrators can always sign in.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
@@ -435,7 +436,7 @@ export function SettingsPage() {
               <div className="min-w-0 flex-1">
                 <FieldLabel>Non-admin logins frozen</FieldLabel>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Students, mentors, and chairmen cannot sign in while this is on. Save settings to apply.
+                  Students and mentors for this course cannot sign in while this is on. Save settings to apply.
                 </p>
               </div>
               <Switch
@@ -447,8 +448,9 @@ export function SettingsPage() {
               <div className="min-w-0 sm:max-w-xl">
                 <p className="font-medium">Sign out all</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Ends sessions for students, mentors, chairmen, and other admin devices. You stay signed in here. This
-                  requires your admin password.
+                  Ends sessions for this course only
+                  {scopeLabel ? ` (${scopeLabel})` : ''}: students, mentors, other course admins, and your other
+                  devices. Only this device stays signed in. Requires your admin password.
                 </p>
               </div>
               <Button
@@ -953,7 +955,7 @@ export function SettingsPage() {
             setFreezeLogins(false);
           }
         }}
-        title="Sign out everyone else?"
+        title={scopeLabel ? `Sign out everyone in ${scopeLabel}?` : 'Sign out everyone in this course?'}
         variant="destructive"
         confirmLabel="Sign out all"
         loading={signOutAllBusy}
@@ -965,8 +967,9 @@ export function SettingsPage() {
         description={
           <span className="flex flex-col gap-3">
             <span>
-              This immediately ends sessions for students, mentors, chairmen, and other admin devices. You stay signed
-              in on this device. They can sign back in unless you also freeze logins.
+              This immediately ends sessions for students, mentors, and other course admins in the selected program
+              only. Your other devices are signed out too — only this device stays active. Other colleges and courses
+              stay signed in. They can sign back in unless you also freeze logins for this course.
             </span>
             <label className="flex items-start gap-2 text-sm font-normal text-current">
               <Checkbox
@@ -975,7 +978,7 @@ export function SettingsPage() {
                 className="mt-0.5"
               />
               <span>
-                Also freeze further logins. Students, mentors, and chairmen cannot sign in until an admin turns the
+                Also freeze further logins for this course. Students and mentors cannot sign in until an admin turns the
                 freeze off on this page. Administrators can always sign in.
               </span>
             </label>
@@ -985,14 +988,19 @@ export function SettingsPage() {
           if (!signOutPassword.trim()) return;
           setSignOutAllBusy(true);
           try {
-            await api('/api/admin/emergency/sign-out-all', {
+            const data = await api<{
+              ok: boolean;
+              freezeLogins: boolean;
+              token: string;
+            }>('/api/admin/emergency/sign-out-all', {
               method: 'POST',
               body: JSON.stringify({ freezeLogins, password: signOutPassword }),
             });
+            if (data.token) replaceAccessToken(data.token);
             toast.success(
               freezeLogins
-                ? 'Everyone else was signed out. Non-admin logins are frozen.'
-                : 'Everyone else was signed out.',
+                ? 'Everyone else in this course was signed out (including your other devices). Non-admin logins are frozen for this course.'
+                : 'Everyone else in this course was signed out, including your other devices.',
             );
             setSignOutAllOpen(false);
             setSignOutPassword('');

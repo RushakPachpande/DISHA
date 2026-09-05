@@ -212,7 +212,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
 
     const updated = await prisma.student.update({
       where: { id: student.id },
-      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      data: { lastLoginAt: new Date() },
       include: studentPublicInclude,
     });
     const { session, rawRefresh } = await createAuthSession({
@@ -250,9 +250,11 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       if (!student.courseId) throw new AppError(400, 'Student program is not configured');
       await assertNonAdminLoginsAllowed(student.courseId);
 
+      // Do not bump sessionVersion on login — multi-device sessions stay valid until
+      // password change, deactivation, or emergency sign-out-all.
       const updated = await prisma.student.update({
         where: { id: student.id },
-        data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+        data: { lastLoginAt: new Date() },
         include: studentPublicInclude,
       });
       const { session, rawRefresh } = await createAuthSession({
@@ -286,7 +288,7 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
 
     const updatedMentor = await prisma.adminUser.update({
       where: { id: mentor.id },
-      data: { sessionVersion: { increment: 1 }, lastLoginAt: new Date() },
+      data: { lastLoginAt: new Date() },
       include: { group: { select: { name: true, code: true, courseId: true } } },
     });
     const mentorSession = await createAuthSession({
@@ -325,6 +327,8 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     const ok = await bcrypt.compare(password, admin.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
 
+    // Multi-device: do not bump sessionVersion or revoke other AuthSessions on login.
+    // Sessions end on password change, deactivation, or emergency sign-out-all.
     const updated = await prisma.adminUser.update({
       where: { id: admin.id },
       data: { lastLoginAt: new Date() },

@@ -163,17 +163,70 @@ export async function revokeSessionById(id: string) {
   });
 }
 
-export async function revokeAllSessionsExcept(sessionId: string) {
+/** Users belonging to a course for emergency sign-out (students + course admins + mentors). */
+async function programActorIds(courseId: string) {
+  const [students, admins] = await Promise.all([
+    prisma.student.findMany({
+      where: { courseId },
+      select: { id: true },
+    }),
+    prisma.adminUser.findMany({
+      where: {
+        OR: [
+          { role: 'admin', courseId },
+          { role: 'mentor', group: { courseId } },
+        ],
+      },
+      select: { id: true },
+    }),
+  ]);
+  return {
+    studentIds: students.map((s) => s.id),
+    adminUserIds: admins.map((a) => a.id),
+  };
+}
+
+/** Revoke active sessions for one course; also kick the acting admin's other devices. Keep only `sessionId`. */
+export async function revokeProgramSessionsExcept(
+  courseId: string,
+  sessionId: string,
+  actingAdminUserId: string,
+) {
+  const { studentIds, adminUserIds } = await programActorIds(courseId);
+  const adminIds = [...new Set([...adminUserIds, actingAdminUserId])];
+
+  if (studentIds.length === 0 && adminIds.length === 0) return;
+
   await prisma.authSession.updateMany({
-    where: { revokedAt: null, id: { not: sessionId } },
+    where: {
+      revokedAt: null,
+      id: { not: sessionId },
+      OR: [
+        ...(studentIds.length > 0 ? [{ studentId: { in: studentIds } }] : []),
+        ...(adminIds.length > 0 ? [{ adminUserId: { in: adminIds } }] : []),
+      ],
+    },
     data: { revokedAt: new Date() },
   });
 }
 
-export async function bumpSessionVersionsExcept(adminUserId: string) {
-  await prisma.student.updateMany({ data: { sessionVersion: { increment: 1 } } });
+/**
+ * Bump JWT session versions for one course (students + course admins + mentors).
+ * Does not bump `exceptAdminUserId` — caller should bump that admin separately and re-issue their token.
+ */
+export async function bumpProgramSessionVersionsExcept(courseId: string, exceptAdminUserId: string) {
+  await prisma.student.updateMany({
+    where: { courseId },
+    data: { sessionVersion: { increment: 1 } },
+  });
   await prisma.adminUser.updateMany({
-    where: { id: { not: adminUserId } },
+    where: {
+      id: { not: exceptAdminUserId },
+      OR: [
+        { role: 'admin', courseId },
+        { role: 'mentor', group: { courseId } },
+      ],
+    },
     data: { sessionVersion: { increment: 1 } },
   });
 }

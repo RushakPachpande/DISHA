@@ -1,0 +1,18 @@
+What you do next (short version):
+
+1. Dump legacy read-only → ~/pg_backups/...
+
+2. Copy .env.prod.example → root .env and api/.env.prod (DISHA on 5435, Redis 6380)
+
+3. npm run db:stack:up (DISHA only — leave legacy alone)
+
+4. cd api && npm ci && npx prisma migrate deploy
+
+5. NODE_ENV=production DISHA_IMPORT_OK=1 npm run db:import-prod
+   (reads legacy only; never drops or writes legacy)
+
+6. Verify IBMR/PGDM + IIBR/PGDM both have quizzes/sessions; login as superadmin@disha.internal / SuperAdmin@123
+
+7. Point DISHA API/frontends at the new DB; do not run prisma:seed:dummy on prod
+
+Full guide: deploy/DISHA_FRESH_VPS_SETUP.md

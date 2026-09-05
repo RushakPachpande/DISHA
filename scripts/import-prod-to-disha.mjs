@@ -1,17 +1,17 @@
 /**
- * Restore a legacy/prod pg_dump into local induction-postgres (5433), copy data into
- * DISHA (5435), clone PGDM content per college (IBMR/IIBR), reset student passwords to
- * Test@1234, ensure superadmin@disha.internal, then optionally run additive catalog seed.
+ * Copy legacy induction data into DISHA (read-only on legacy).
+ *
+ * - Reads from induction-postgres via pg_dump --data-only (never writes to legacy)
+ * - Writes only to disha-induction-postgres (wipe DISHA tables, load, backfill, auth, catalog)
  *
  * Usage (repo root):
- *   npm run db:import-prod -- --sql=.\legacy-db.sql
- *   npm run db:import-prod -- --sql=D:\dumps\induction.sql --dry-run
- *   npm run db:import-prod -- --skip-restore
- *   npm run db:import-prod -- --sql=.\legacy-db.sql --skip-catalog
- *   npm run db:import-prod -- --sql=.\legacy-db.sql --force-asm
+ *   npm run db:import-prod
+ *   npm run db:import-prod -- --dry-run
+ *   npm run db:import-prod -- --skip-catalog
+ *   npm run db:import-prod -- --force-asm
  *
- * Wipes local 5433 induction DB (unless --skip-restore) and all DISHA data tables.
- * Never touches production / remote hosts. Does not modify docker-compose.
+ * Does not modify docker-compose. Does not DROP or restore the legacy database.
+ * Loading a .sql dump into local induction-postgres (if needed) is manual operator work.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -42,15 +42,8 @@ const BLOCKED_HOST_PATTERNS = [
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
-const skipRestore = args.includes('--skip-restore');
 const skipCatalog = args.includes('--skip-catalog');
 const forceAsm = args.includes('--force-asm');
-
-function parseSqlPath() {
-  const flag = args.find((a) => a.startsWith('--sql='));
-  if (!flag) return null;
-  return flag.slice('--sql='.length).trim().replace(/^["']|["']$/g, '');
-}
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,6 +54,18 @@ function log(step, message) {
 function fail(message) {
   console.error(`\nError: ${message}`);
   process.exit(1);
+}
+
+function warnRemovedFlags() {
+  const hasSql = args.some((a) => a.startsWith('--sql='));
+  const hasSkipRestore = args.includes('--skip-restore');
+  if (hasSql || hasSkipRestore) {
+    log(
+      'note',
+      '--sql= and --skip-restore were removed. This script never restores or drops legacy; ' +
+        'it only reads induction-postgres and writes DISHA.',
+    );
+  }
 }
 
 function run(cmd, options = {}) {
@@ -129,12 +134,12 @@ function assertLocalDevOnly() {
   }
 }
 
-function preflight(sqlPath) {
+function preflight() {
   log('preflight', 'Checking Docker containers…');
 
   if (!dockerRunning(LEGACY_CONTAINER)) {
     fail(
-      `Legacy container "${LEGACY_CONTAINER}" is not running. Start local legacy stack (port 5433).`,
+      `Legacy container "${LEGACY_CONTAINER}" is not running. Start legacy stack (read-only source).`,
     );
   }
   if (!dockerHealthy(LEGACY_CONTAINER)) {
@@ -147,69 +152,15 @@ function preflight(sqlPath) {
     fail(`DISHA container "${DISHA_CONTAINER}" is not healthy yet. Wait and retry.`);
   }
 
-  let resolved = null;
-  if (!skipRestore) {
-    if (!sqlPath) {
-      fail('Missing --sql=<path> to a legacy/prod .sql dump file.');
-    }
-    resolved = path.isAbsolute(sqlPath) ? sqlPath : path.resolve(repoRoot, sqlPath);
-    if (!fs.existsSync(resolved)) {
-      fail(`SQL file not found: ${resolved}`);
-    }
-    const size = fs.statSync(resolved).size;
-    if (size <= 0) {
-      fail(`SQL file is empty: ${resolved}`);
-    }
-    log('preflight', `SQL dump: ${resolved} (${(size / 1024 / 1024).toFixed(2)} MiB)`);
-  } else {
-    log('preflight', 'Skip restore — using current data in induction-postgres');
+  const students = psqlCount(LEGACY_CONTAINER, LEGACY_USER, LEGACY_DB, 'students');
+  if (students === 0) {
+    log('preflight', 'Warning: 0 students in legacy source — check induction-postgres data.');
+  } else if (students !== null) {
+    log('preflight', `Legacy source has ${students} students (read-only)`);
   }
 
   assertLocalDevOnly();
-  log('preflight', 'Containers OK');
-  return resolved;
-}
-
-function restoreLegacy(sqlAbsPath) {
-  if (skipRestore) {
-    log('restore', 'Skipped (--skip-restore)');
-    return;
-  }
-
-  log('restore', 'Recreating local induction database on 5433…');
-  if (dryRun) {
-    log('dry-run', 'restore: DROP/CREATE induction + stream SQL');
-    return;
-  }
-
-  run(
-    `docker exec ${LEGACY_CONTAINER} psql -U ${LEGACY_USER} -d postgres -v ON_ERROR_STOP=1 -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${LEGACY_DB}' AND pid <> pg_backend_pid();"`,
-    { label: 'terminate legacy connections' },
-  );
-  run(
-    `docker exec ${LEGACY_CONTAINER} psql -U ${LEGACY_USER} -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS ${LEGACY_DB};"`,
-    { label: 'drop induction' },
-  );
-  run(
-    `docker exec ${LEGACY_CONTAINER} psql -U ${LEGACY_USER} -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${LEGACY_DB} OWNER ${LEGACY_USER};"`,
-    { label: 'create induction' },
-  );
-
-  // Windows-friendly: cmd.exe redirection into docker exec -i (CLONE_PROD_TO_DEV pattern)
-  const restoreCmd =
-    process.platform === 'win32'
-      ? `cmd.exe /c "docker exec -i ${LEGACY_CONTAINER} psql -U ${LEGACY_USER} -d ${LEGACY_DB} -v ON_ERROR_STOP=1 < "${sqlAbsPath}""`
-      : `cat "${sqlAbsPath}" | docker exec -i ${LEGACY_CONTAINER} psql -U ${LEGACY_USER} -d ${LEGACY_DB} -v ON_ERROR_STOP=1`;
-
-  log('restore', 'Streaming dump into induction-postgres (this can take a while)…');
-  run(restoreCmd, { label: 'psql restore' });
-
-  const students = psqlCount(LEGACY_CONTAINER, LEGACY_USER, LEGACY_DB, 'students');
-  if (students === 0) {
-    log('restore', 'Warning: 0 students after restore — check the dump.');
-  } else if (students !== null) {
-    log('restore', `Legacy staging now has ${students} students`);
-  }
+  log('preflight', 'Containers OK — legacy will not be written');
 }
 
 function migrateDisha() {
@@ -218,7 +169,7 @@ function migrateDisha() {
 }
 
 function wipeDishaData() {
-  log('wipe', 'Truncating DISHA data tables (keeping _prisma_migrations)…');
+  log('wipe', 'Truncating DISHA data tables only (keeping _prisma_migrations)…');
 
   const sql = `
 DO $$
@@ -239,7 +190,7 @@ END $$;
 
   run(
     `docker exec -i ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -v ON_ERROR_STOP=1`,
-    { label: 'wipe', input: sql },
+    { label: 'wipe-disha', input: sql },
   );
 }
 
@@ -276,13 +227,13 @@ function copyData() {
       `docker exec ${DISHA_CONTAINER} psql -U ${DISHA_USER} -d ${DISHA_DB} -v ON_ERROR_STOP=1 -f ${dishaDumpPath}`,
       { label: 'psql load' },
     );
-    run(`docker exec ${LEGACY_CONTAINER} rm -f ${legacyDumpPath}`, { label: 'cleanup legacy' });
-    run(`docker exec ${DISHA_CONTAINER} rm -f ${dishaDumpPath}`, { label: 'cleanup disha' });
+    run(`docker exec ${LEGACY_CONTAINER} rm -f ${legacyDumpPath}`, { label: 'cleanup legacy tmp' });
+    run(`docker exec ${DISHA_CONTAINER} rm -f ${dishaDumpPath}`, { label: 'cleanup disha tmp' });
   } finally {
     fs.rmSync(dumpPath, { force: true });
   }
 
-  log('copy', 'Data copy complete');
+  log('copy', 'Data copy complete (legacy untouched)');
 }
 
 function runBackfill() {
@@ -365,15 +316,20 @@ function verify() {
     }
     log('verify', `${SUPERADMIN_EMAIL} role: ${role}`);
   }
+
+  const legacyStudents = psqlCount(LEGACY_CONTAINER, LEGACY_USER, LEGACY_DB, 'students');
+  if (legacyStudents !== null) {
+    log('verify', `Legacy students still present (unchanged): ${legacyStudents}`);
+  }
 }
 
 function main() {
   const mode = forceAsm ? 'ASM/PGDM force' : 'clone PGDM per college (IBMR/IIBR)';
-  console.log(`=== Import prod dump → DISHA (${mode}) ===\n`);
+  console.log(`=== Import legacy → DISHA (read-only legacy, ${mode}) ===\n`);
   if (dryRun) console.log('(dry-run mode — no changes will be made)\n');
 
-  const sqlAbs = preflight(parseSqlPath());
-  restoreLegacy(sqlAbs);
+  warnRemovedFlags();
+  preflight();
   migrateDisha();
   wipeDishaData();
   copyData();
@@ -383,6 +339,7 @@ function main() {
   verify();
 
   console.log('\n=== Import complete ===');
+  console.log('Legacy induction-postgres: not modified');
   console.log('Start API: cd api && npm run dev');
   console.log('Students: Test@1234');
   console.log('Admins / mentors / chairman: legacy passwords (roles unchanged)');

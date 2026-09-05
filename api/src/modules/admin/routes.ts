@@ -5,7 +5,11 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
-import { revokeAdminSessions, revokeAllSessionsExcept, bumpSessionVersionsExcept } from '../../lib/auth-sessions.js';
+import {
+  revokeAdminSessions,
+  revokeProgramSessionsExcept,
+  bumpProgramSessionVersionsExcept,
+} from '../../lib/auth-sessions.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
   requireAdmin,
@@ -15,6 +19,7 @@ import {
   type AuthedRequest,
 } from '../../middleware/auth.js';
 import { writeAudit } from '../../lib/audit.js';
+import { signToken } from '../../lib/jwt.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { getSettings, upsertSettings } from '../../lib/settings.js';
@@ -351,8 +356,22 @@ adminRouter.post(
       if (!sid || !adminId) throw new AppError(401, 'Unauthorized');
       const { freezeLogins, password } = req.body as z.infer<typeof signOutAllSchema>;
       await verifyActingAdminPassword(adminId, password);
-      await revokeAllSessionsExcept(sid);
-      await bumpSessionVersionsExcept(adminId);
+      // Program-scoped kick + acting admin's other devices; only this session stays.
+      await revokeProgramSessionsExcept(scope.courseId, sid, adminId);
+      await bumpProgramSessionVersionsExcept(scope.courseId, adminId);
+      // Bump acting admin so their other devices' JWTs die; re-issue token for this device.
+      const actor = await prisma.adminUser.update({
+        where: { id: adminId },
+        data: { sessionVersion: { increment: 1 } },
+        select: { id: true, role: true, sessionVersion: true },
+      });
+      const token = signToken({
+        sub: actor.id,
+        role: actor.role,
+        sid,
+        sessionVersion: actor.sessionVersion,
+        typ: 'admin',
+      });
       if (freezeLogins) {
         await upsertSettings(scope.courseId, { nonAdminLoginsFrozen: true });
       }
@@ -362,9 +381,19 @@ adminRouter.post(
         action: 'emergency.sign_out_all',
         entityType: 'AuthSession',
         entityId: sid,
-        metadata: { freezeLogins },
+        metadata: {
+          freezeLogins,
+          collegeId: scope.collegeId,
+          courseId: scope.courseId,
+        },
       });
-      res.json({ ok: true, freezeLogins });
+      res.json({
+        ok: true,
+        freezeLogins,
+        collegeId: scope.collegeId,
+        courseId: scope.courseId,
+        token,
+      });
     } catch (err) {
       next(err);
     }

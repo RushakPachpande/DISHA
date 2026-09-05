@@ -1,3 +1,66 @@
+## 2026-09-05 — Sign out all is program-scoped
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API (`pm2 restart api` or equivalent)
+3. In `admin/`: `npm ci && npm run build` then re-serve the admin static build
+
+### Notes
+- Emergency sign-out only affects students, course admins, and mentors for the selected college/course
+- Program admins are limited to their assigned course; super admins follow the active program scope filter
+- Only the device that runs Sign out all stays signed in; the actor’s other devices are revoked too (API returns a fresh access token)
+- Freeze logins remains per-course settings (unchanged)
+
+---
+
+## 2026-09-05 — Allow multi-device login (no kick on new sign-in)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Login no longer increments `session_version` — same user can stay signed in on projector + phone
+- Existing sessions still end on password change, account deactivation, or Settings → emergency Sign out all (program-scoped)
+
+---
+
+## 2026-09-05 — Import never drops legacy (read-only)
+
+**Apps affected:** api (scripts / docs)
+
+### Steps
+1. Pull latest code: `git pull`
+2. Use `npm run db:import-prod` (no `--sql` / `--skip-restore` — those flags were removed)
+3. Follow [`deploy/DISHA_FRESH_VPS_SETUP.md`](./DISHA_FRESH_VPS_SETUP.md) for VPS cutover
+
+### Notes
+- `scripts/import-prod-to-disha.mjs` no longer contains DROP/CREATE on `induction-postgres`
+- Legacy is read-only; only DISHA tables are truncated/reloaded
+- Do not run `prisma:seed:dummy` on production
+
+---
+
+## 2026-09-05 — Fresh DISHA VPS setup runbook
+
+**Apps affected:** api (docs / ops)
+
+### Steps
+1. Follow [`deploy/DISHA_FRESH_VPS_SETUP.md`](./DISHA_FRESH_VPS_SETUP.md) on the VPS
+2. Run `npm run db:import-prod` (legacy read-only)
+3. Do not run `prisma:seed:dummy` on production
+
+### Notes
+- Brings up DISHA on 5435 / 6380 / 8979 beside running legacy
+- Dual-college PGDM clone + catalog seed + `superadmin@disha.internal`
+
+---
+
 ## 2026-09-05 — Dual-college PGDM legacy → DISHA import
 
 **Apps affected:** api
@@ -21,7 +84,7 @@
 - Do **not** run `prisma:seed:dummy` on production
 - Do **not** use `BACKFILL_FORCE_ASM_PGDM` for this cutover
 - Students → `Test@1234`; legacy admin passwords unchanged; `superadmin@disha.internal` / `SuperAdmin@123`
-- Local rehearsal: `npm run db:import-prod -- --sql=.\legacy-db.sql`
+- Local rehearsal: `npm run db:import-prod`
 
 ---
 
