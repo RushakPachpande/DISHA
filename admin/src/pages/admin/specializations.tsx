@@ -12,10 +12,23 @@ import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
@@ -173,7 +186,10 @@ export function SpecializationsPage() {
     try {
       await Promise.all(
         ids.map((id) =>
-          api(`/api/specializations/${id}`, { method: 'DELETE', body: JSON.stringify({ password }) }),
+          api(`/api/specializations/${id}`, {
+            method: 'DELETE',
+            body: JSON.stringify({ password }),
+          }),
         ),
       );
       await invalidateSpecs();
@@ -195,7 +211,13 @@ export function SpecializationsPage() {
       />
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
-          <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
+          <Input
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={creating}
+            aria-invalid={!!createError}
+          />
           {createError ? <p className="text-sm text-destructive">{createError}</p> : null}
         </div>
         <Button disabled={creating} onClick={() => void create()}>
@@ -233,8 +255,21 @@ export function SpecializationsPage() {
               <TableHead className="w-10">
                 <TableSelectCheckbox selection={selection} entityLabel="specializations" />
               </TableHead>
-              <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead
+                label="Name"
+                column="name"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
+              <SortableHead
+                label="Status"
+                column="status"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
               <TableHead className="w-48">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -252,7 +287,9 @@ export function SpecializationsPage() {
                   {s.name}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
+                  <Badge variant={s.active ? 'success' : 'outline'}>
+                    {s.active ? 'Active' : 'Inactive'}
+                  </Badge>
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
@@ -305,11 +342,17 @@ export function SpecializationsPage() {
             <DialogTitle>Edit specialization</DialogTitle>
           </DialogHeader>
           <fieldset disabled={saving} className="contents">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="spec-name">Name</Label>
-            <Input id="spec-name" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={saving} aria-invalid={!!editError} />
-            {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
-          </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="spec-name">Name</Label>
+              <Input
+                id="spec-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                disabled={saving}
+                aria-invalid={!!editError}
+              />
+              {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
+            </div>
           </fieldset>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>

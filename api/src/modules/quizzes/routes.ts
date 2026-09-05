@@ -6,7 +6,13 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAdminOrChairman, requireAuth, requireStudent } from '../../middleware/auth.js';
+import {
+  AuthedRequest,
+  requireAdmin,
+  requireAdminOrChairman,
+  requireAuth,
+  requireStudent,
+} from '../../middleware/auth.js';
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { quizResultsExport } from '../../lib/quiz-export.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
@@ -15,8 +21,17 @@ import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { expireIfNeeded } from '../../lib/attempt-lifecycle.js';
 import { realStudentWhere } from '../../lib/real-student.js';
-import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
-import { calendarYmd, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
+import {
+  confirmAdminPasswordSchema,
+  verifyActingAdminPassword,
+} from '../../lib/verify-admin-password.js';
+import {
+  calendarYmd,
+  istWindowFromInput,
+  istYmd,
+  serializeIstWindow,
+  withIstWindow,
+} from '../../lib/ist-date.js';
 import {
   assertCourseResource,
   contentWhere,
@@ -41,7 +56,8 @@ ensureQuestionsMediaDir();
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, questionsMediaDir()),
-    filename: (_req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/[^\w.\-]/g, '_')}`),
+    filename: (_req, file, cb) =>
+      cb(null, `${Date.now()}-${file.originalname.replace(/[^\w.-]/g, '_')}`),
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
@@ -77,9 +93,19 @@ const quizSchema = z.object({
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
   endsAt: z.string().min(8),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  durationSeconds: z.number().int().min(30).max(4 * 60 * 60),
+  startTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
+  endTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
+  durationSeconds: z
+    .number()
+    .int()
+    .min(30)
+    .max(4 * 60 * 60),
   requireAttendance: z.boolean().optional(),
   questionShuffle: z.boolean().optional(),
   optionShuffle: z.boolean().optional(),
@@ -131,14 +157,21 @@ function cellText(value: unknown): string {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return String(value).trim();
   }
-  if (typeof value === 'object' && 'text' in value && typeof (value as { text: unknown }).text === 'string') {
+  if (
+    typeof value === 'object' &&
+    'text' in value &&
+    typeof (value as { text: unknown }).text === 'string'
+  ) {
     return (value as { text: string }).text.trim();
   }
   return String(value).trim();
 }
 
 function headerKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '');
 }
 
 function normalizeImportType(raw?: string): ImportRow['type'] {
@@ -164,7 +197,10 @@ function normalizeQuestionImagePath(raw: string | null | undefined): string | nu
   if (/^https?:\/\//i.test(value)) return value;
   const resolved = resolveQuestionImage(value);
   if (resolved.imagePath) return resolved.imagePath;
-  if (value.startsWith('/media/questions/') || /^[a-zA-Z0-9._-]+\.(png|jpe?g|gif|webp|svg)$/i.test(value)) {
+  if (
+    value.startsWith('/media/questions/') ||
+    /^[a-zA-Z0-9._-]+\.(png|jpe?g|gif|webp|svg)$/i.test(value)
+  ) {
     return questionMediaPublicPath(value);
   }
   return null;
@@ -274,8 +310,7 @@ async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
       issues.push(`Row ${i + 1}: mark at least one correct option (e.g. A or A,C)`);
       continue;
     }
-    const type =
-      row.type ?? (correctLetters.length > 1 ? 'multiple_mcq' : 'single_mcq');
+    const type = row.type ?? (correctLetters.length > 1 ? 'multiple_mcq' : 'single_mcq');
     const resolved = resolveQuestionImage(row.image);
     if (resolved.issue) {
       issues.push(`Row ${i + 1}: ${resolved.issue} (question text kept; image skipped)`);
@@ -379,146 +414,171 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
   }
 });
 
-quizzesRouter.get('/', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const quizzes = await prisma.quiz.findMany({
-      where: contentWhereFilter(filter),
-      include: { _count: { select: { questions: true, attempts: true } } },
-      orderBy: { scheduledDate: 'desc' },
-    });
-    res.json({ quizzes: quizzes.map(withIstWindow) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-quizzesRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(quizSchema), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const body = req.body as z.infer<typeof quizSchema>;
-    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
-    assertQuizWindow(ymd, startsAt, endsAt);
-    const quiz = await prisma.quiz.create({
-      data: {
-        courseId: scope.courseId,
-        name: body.name,
-        scheduledDate: date,
-        startsAt,
-        endsAt,
-        durationSeconds: body.durationSeconds,
-        requireAttendance: body.requireAttendance ?? true,
-        questionShuffle: body.questionShuffle ?? true,
-        optionShuffle: body.optionShuffle ?? true,
-        scoreVisible: body.scoreVisible ?? false,
-        answersVisible: body.answersVisible ?? false,
-        dailyLeaderboardVisible: body.dailyLeaderboardVisible ?? true,
-        overallLeaderboardVisible: body.overallLeaderboardVisible ?? true,
-        dailyGroupLeaderboardVisible: body.dailyGroupLeaderboardVisible ?? true,
-        overallGroupLeaderboardVisible: body.overallGroupLeaderboardVisible ?? true,
-        countsForGroupLeaderboard: body.countsForGroupLeaderboard ?? true,
-        status: body.status ?? 'draft',
-      },
-    });
-    emitQuizChanged({ quizId: quiz.id, courseId: quiz.courseId, status: quiz.status });
-    res.status(201).json({ quiz: withIstWindow(quiz) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-quizzesRouter.get('/admin/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
-    );
-    const format = String(req.query.format ?? 'xlsx');
-    if (format !== 'xlsx' && format !== 'csv') {
-      throw new AppError(400, 'Format must be xlsx or csv');
+quizzesRouter.get(
+  '/',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const quizzes = await prisma.quiz.findMany({
+        where: contentWhereFilter(filter),
+        include: { _count: { select: { questions: true, attempts: true } } },
+        orderBy: { scheduledDate: 'desc' },
+      });
+      res.json({ quizzes: quizzes.map(withIstWindow) });
+    } catch (err) {
+      next(err);
     }
-    const { rows, filename } = await quizResultsExport(req.params.id);
-    await sendTabularExport(res, rows, filename, format);
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
-quizzesRouter.get('/admin/:id/responses', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({
-        where: { id: req.params.id, ...contentWhere(scope) },
-        select: { id: true, name: true, status: true, scheduledDate: true, courseId: true },
-      }),
-    );
+quizzesRouter.post(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(quizSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const body = req.body as z.infer<typeof quizSchema>;
+      const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+      assertQuizWindow(ymd, startsAt, endsAt);
+      const quiz = await prisma.quiz.create({
+        data: {
+          courseId: scope.courseId,
+          name: body.name,
+          scheduledDate: date,
+          startsAt,
+          endsAt,
+          durationSeconds: body.durationSeconds,
+          requireAttendance: body.requireAttendance ?? true,
+          questionShuffle: body.questionShuffle ?? true,
+          optionShuffle: body.optionShuffle ?? true,
+          scoreVisible: body.scoreVisible ?? false,
+          answersVisible: body.answersVisible ?? false,
+          dailyLeaderboardVisible: body.dailyLeaderboardVisible ?? true,
+          overallLeaderboardVisible: body.overallLeaderboardVisible ?? true,
+          dailyGroupLeaderboardVisible: body.dailyGroupLeaderboardVisible ?? true,
+          overallGroupLeaderboardVisible: body.overallGroupLeaderboardVisible ?? true,
+          countsForGroupLeaderboard: body.countsForGroupLeaderboard ?? true,
+          status: body.status ?? 'draft',
+        },
+      });
+      emitQuizChanged({ quizId: quiz.id, courseId: quiz.courseId, status: quiz.status });
+      res.status(201).json({ quiz: withIstWindow(quiz) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-    const attempts = await prisma.quizAttempt.findMany({
-      where: {
-        quizId: quiz.id,
-        isAuthoritative: true,
-        student: realStudentWhere,
-      },
-      include: {
-        student: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            group: { select: { name: true } },
+quizzesRouter.get(
+  '/admin/:id/export',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
+      const format = String(req.query.format ?? 'xlsx');
+      if (format !== 'xlsx' && format !== 'csv') {
+        throw new AppError(400, 'Format must be xlsx or csv');
+      }
+      const { rows, filename } = await quizResultsExport(req.params.id);
+      await sendTabularExport(res, rows, filename, format);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+quizzesRouter.get(
+  '/admin/:id/responses',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          select: { id: true, name: true, status: true, scheduledDate: true, courseId: true },
+        }),
+      );
+
+      const attempts = await prisma.quizAttempt.findMany({
+        where: {
+          quizId: quiz.id,
+          isAuthoritative: true,
+          student: realStudentWhere,
+        },
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              group: { select: { name: true } },
+            },
           },
         },
-      },
-      orderBy: [{ submittedAt: 'desc' }, { startedAt: 'desc' }],
-    });
+        orderBy: [{ submittedAt: 'desc' }, { startedAt: 'desc' }],
+      });
 
-    const freshAttempts = await Promise.all(
-      attempts.map(async (attempt) => {
-        if (attempt.status !== 'in_progress') return attempt;
-        const expired = await expireIfNeeded(attempt.id);
-        if (!expired || expired.id !== attempt.id) return attempt;
-        if (expired.status === 'in_progress') return attempt;
-        return {
-          ...attempt,
-          status: expired.status,
-          score: expired.score,
-          maxScore: expired.maxScore,
-          submittedAt: expired.submittedAt,
-        };
-      }),
-    );
+      const freshAttempts = await Promise.all(
+        attempts.map(async (attempt) => {
+          if (attempt.status !== 'in_progress') return attempt;
+          const expired = await expireIfNeeded(attempt.id);
+          if (!expired || expired.id !== attempt.id) return attempt;
+          if (expired.status === 'in_progress') return attempt;
+          return {
+            ...attempt,
+            status: expired.status,
+            score: expired.score,
+            maxScore: expired.maxScore,
+            submittedAt: expired.submittedAt,
+          };
+        }),
+      );
 
-    res.json({
-      quiz: {
-        id: quiz.id,
-        name: quiz.name,
-        status: quiz.status,
-        scheduledDate: quiz.scheduledDate,
-      },
-      attempts: freshAttempts.map((attempt) => ({
-        id: attempt.id,
-        status: attempt.status,
-        score: attempt.score,
-        maxScore: attempt.maxScore,
-        startedAt: attempt.startedAt,
-        submittedAt: attempt.submittedAt,
-        disqualified: attempt.disqualified,
-        disqualifiedAt: attempt.disqualifiedAt,
-        student: {
-          id: attempt.student.id,
-          fullName: attempt.student.fullName,
-          email: attempt.student.email,
-          groupName: attempt.student.group?.name ?? null,
+      res.json({
+        quiz: {
+          id: quiz.id,
+          name: quiz.name,
+          status: quiz.status,
+          scheduledDate: quiz.scheduledDate,
         },
-      })),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+        attempts: freshAttempts.map((attempt) => ({
+          id: attempt.id,
+          status: attempt.status,
+          score: attempt.score,
+          maxScore: attempt.maxScore,
+          startedAt: attempt.startedAt,
+          submittedAt: attempt.submittedAt,
+          disqualified: attempt.disqualified,
+          disqualifiedAt: attempt.disqualifiedAt,
+          student: {
+            id: attempt.student.id,
+            fullName: attempt.student.fullName,
+            email: attempt.student.email,
+            groupName: attempt.student.group?.name ?? null,
+          },
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 const disqualifySchema = z.object({
   disqualified: z.boolean(),
@@ -616,72 +676,94 @@ quizzesRouter.patch(
   },
 );
 
-quizzesRouter.get('/:id', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({
-        where: { id: req.params.id, ...contentWhere(scope) },
-        include: {
-          questions: {
-            where: { quizId: req.params.id },
-            include: { options: true },
-            orderBy: { orderIndex: 'asc' },
+quizzesRouter.get(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          include: {
+            questions: {
+              where: { quizId: req.params.id },
+              include: { options: true },
+              orderBy: { orderIndex: 'asc' },
+            },
+            _count: { select: { attempts: true } },
           },
-          _count: { select: { attempts: true } },
-        },
-      }),
-    );
-    res.json({ quiz: withIstWindow(quiz) });
-  } catch (err) {
-    next(err);
-  }
-});
+        }),
+      );
+      res.json({ quiz: withIstWindow(quiz) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-quizzesRouter.patch('/:id', requireAuth, requireAdmin, requireProgramScope(), validateBody(quizSchema.partial()), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const found = await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } });
-    const existing = await assertCourseResource(scope, found);
-    const body = req.body as z.infer<typeof quizSchema>;
-    const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
-    const windowTouched =
-      scheduledDate != null ||
-      startsAtRaw != null ||
-      endsAtRaw != null ||
-      startTime != null ||
-      endTime != null;
-    let startsAt = existing.startsAt;
-    let endsAt = existing.endsAt;
-    let date = existing.scheduledDate;
-    if (windowTouched) {
-      const resolved = istWindowFromInput({
-        scheduledDate: scheduledDate ?? existing.scheduledDate,
+quizzesRouter.patch(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(quizSchema.partial()),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const found = await prisma.quiz.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
+      });
+      const existing = await assertCourseResource(scope, found);
+      const body = req.body as z.infer<typeof quizSchema>;
+      const {
         startTime,
         endTime,
-        startsAt: startsAtRaw ?? existing.startsAt,
-        endsAt: endsAtRaw ?? existing.endsAt,
+        scheduledDate,
+        startsAt: startsAtRaw,
+        endsAt: endsAtRaw,
+        ...rest
+      } = body;
+      const windowTouched =
+        scheduledDate != null ||
+        startsAtRaw != null ||
+        endsAtRaw != null ||
+        startTime != null ||
+        endTime != null;
+      let startsAt = existing.startsAt;
+      let endsAt = existing.endsAt;
+      let date = existing.scheduledDate;
+      if (windowTouched) {
+        const resolved = istWindowFromInput({
+          scheduledDate: scheduledDate ?? existing.scheduledDate,
+          startTime,
+          endTime,
+          startsAt: startsAtRaw ?? existing.startsAt,
+          endsAt: endsAtRaw ?? existing.endsAt,
+        });
+        assertQuizWindow(resolved.ymd, resolved.startsAt, resolved.endsAt);
+        startsAt = resolved.startsAt;
+        endsAt = resolved.endsAt;
+        date = resolved.date;
+      }
+      const quiz = await prisma.quiz.update({
+        where: { id: existing.id },
+        data: {
+          ...rest,
+          ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
+        },
       });
-      assertQuizWindow(resolved.ymd, resolved.startsAt, resolved.endsAt);
-      startsAt = resolved.startsAt;
-      endsAt = resolved.endsAt;
-      date = resolved.date;
+      invalidateOverallIndividualCache(scope.courseId);
+      emitQuizChanged({ quizId: quiz.id, courseId: quiz.courseId, status: quiz.status });
+      res.json({ quiz: withIstWindow(quiz) });
+    } catch (err) {
+      next(err);
     }
-    const quiz = await prisma.quiz.update({
-      where: { id: existing.id },
-      data: {
-        ...rest,
-        ...(windowTouched ? { scheduledDate: date, startsAt, endsAt } : {}),
-      },
-    });
-    invalidateOverallIndividualCache(scope.courseId);
-    emitQuizChanged({ quizId: quiz.id, courseId: quiz.courseId, status: quiz.status });
-    res.json({ quiz: withIstWindow(quiz) });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 quizzesRouter.delete(
   '/:id',
@@ -728,201 +810,233 @@ quizzesRouter.delete(
   },
 );
 
-quizzesRouter.post('/:id/questions', requireAuth, requireAdmin, requireProgramScope(), validateBody(questionSchema), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
-    );
-    const body = req.body as z.infer<typeof questionSchema>;
-    if (!body.options.some((o) => o.isCorrect)) {
-      throw new AppError(400, 'At least one option must be marked correct');
-    }
-    const count = await prisma.question.count({ where: { quizId: quiz.id } });
-    const question = await prisma.question.create({
-      data: {
-        quizId: quiz.id,
-        type: body.type,
-        text: body.text,
-        imagePath: normalizeQuestionImagePath(body.imagePath),
-        marks: body.marks ?? 1,
-        active: body.active ?? true,
-        orderIndex: body.orderIndex ?? count,
-        options: {
-          create: body.options.map((o, i) => ({
-            text: o.text,
-            isCorrect: o.isCorrect,
-            orderIndex: i,
-          })),
-        },
-      },
-      include: { options: true },
-    });
-    res.status(201).json({ question });
-  } catch (err) {
-    next(err);
-  }
-});
-
-quizzesRouter.patch('/:id/questions/:questionId', requireAuth, requireAdmin, requireProgramScope(), validateBody(questionSchema.partial()), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
-    );
-    const question = await prisma.question.findFirst({
-      where: { id: req.params.questionId, quizId: req.params.id },
-    });
-    if (!question) throw new AppError(404, 'Question not found');
-    const body = req.body as z.infer<typeof questionSchema>;
-    if (body.options && !body.options.some((o) => o.isCorrect)) {
-      throw new AppError(400, 'At least one option must be marked correct');
-    }
-    const updated = await prisma.$transaction(async (tx) => {
-      if (body.options) {
-        await tx.questionOption.deleteMany({ where: { questionId: question.id } });
+quizzesRouter.post(
+  '/:id/questions',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(questionSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
+      const body = req.body as z.infer<typeof questionSchema>;
+      if (!body.options.some((o) => o.isCorrect)) {
+        throw new AppError(400, 'At least one option must be marked correct');
       }
-      return tx.question.update({
-        where: { id: question.id },
+      const count = await prisma.question.count({ where: { quizId: quiz.id } });
+      const question = await prisma.question.create({
         data: {
-          ...(body.type ? { type: body.type } : {}),
-          ...(body.text ? { text: body.text } : {}),
-          ...(body.imagePath !== undefined
-            ? { imagePath: normalizeQuestionImagePath(body.imagePath) }
-            : {}),
-          ...(body.marks ? { marks: body.marks } : {}),
-          ...(body.active !== undefined ? { active: body.active } : {}),
-          ...(body.options
-            ? {
-                options: {
-                  create: body.options.map((o, i) => ({
-                    text: o.text,
-                    isCorrect: o.isCorrect,
-                    orderIndex: i,
-                  })),
-                },
-              }
-            : {}),
+          quizId: quiz.id,
+          type: body.type,
+          text: body.text,
+          imagePath: normalizeQuestionImagePath(body.imagePath),
+          marks: body.marks ?? 1,
+          active: body.active ?? true,
+          orderIndex: body.orderIndex ?? count,
+          options: {
+            create: body.options.map((o, i) => ({
+              text: o.text,
+              isCorrect: o.isCorrect,
+              orderIndex: i,
+            })),
+          },
         },
         include: { options: true },
       });
-    });
-    res.json({ question: updated });
-  } catch (err) {
-    next(err);
-  }
-});
+      res.status(201).json({ question });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-quizzesRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
-    );
-    const question = await prisma.question.findFirst({
-      where: { id: req.params.questionId, quizId: req.params.id },
-    });
-    if (!question) throw new AppError(404, 'Question not found');
-    await prisma.question.delete({ where: { id: question.id } });
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+quizzesRouter.patch(
+  '/:id/questions/:questionId',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(questionSchema.partial()),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
+      const question = await prisma.question.findFirst({
+        where: { id: req.params.questionId, quizId: req.params.id },
+      });
+      if (!question) throw new AppError(404, 'Question not found');
+      const body = req.body as z.infer<typeof questionSchema>;
+      if (body.options && !body.options.some((o) => o.isCorrect)) {
+        throw new AppError(400, 'At least one option must be marked correct');
+      }
+      const updated = await prisma.$transaction(async (tx) => {
+        if (body.options) {
+          await tx.questionOption.deleteMany({ where: { questionId: question.id } });
+        }
+        return tx.question.update({
+          where: { id: question.id },
+          data: {
+            ...(body.type ? { type: body.type } : {}),
+            ...(body.text ? { text: body.text } : {}),
+            ...(body.imagePath !== undefined
+              ? { imagePath: normalizeQuestionImagePath(body.imagePath) }
+              : {}),
+            ...(body.marks ? { marks: body.marks } : {}),
+            ...(body.active !== undefined ? { active: body.active } : {}),
+            ...(body.options
+              ? {
+                  options: {
+                    create: body.options.map((o, i) => ({
+                      text: o.text,
+                      isCorrect: o.isCorrect,
+                      orderIndex: i,
+                    })),
+                  },
+                }
+              : {}),
+          },
+          include: { options: true },
+        });
+      });
+      res.json({ question: updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-quizzesRouter.post('/upload-image', requireAuth, requireAdmin, upload.single('file'), async (req, res, next) => {
-  try {
-    if (!req.file) throw new AppError(400, 'Image is required');
-    res.json({ path: questionMediaPublicPath(req.file.filename) });
-  } catch (err) {
-    next(err);
-  }
-});
+quizzesRouter.delete(
+  '/:id/questions/:questionId',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
+      const question = await prisma.question.findFirst({
+        where: { id: req.params.questionId, quizId: req.params.id },
+      });
+      if (!question) throw new AppError(404, 'Question not found');
+      await prisma.question.delete({ where: { id: question.id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-quizzesRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const quiz = await assertCourseResource(
-      scope,
-      await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
-    );
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Questions');
-    sheet.columns = [
-      { header: 'quiz', key: 'quiz', width: 28 },
-      { header: 'text', key: 'text', width: 48 },
-      { header: 'type', key: 'type', width: 16 },
-      { header: 'image', key: 'image', width: 28 },
-      { header: 'optionA', key: 'optionA', width: 28 },
-      { header: 'optionB', key: 'optionB', width: 28 },
-      { header: 'optionC', key: 'optionC', width: 28 },
-      { header: 'optionD', key: 'optionD', width: 28 },
-      { header: 'correct', key: 'correct', width: 12 },
-    ];
-    const quizLabel = quiz.name;
-    sheet.addRow({
-      quiz: quizLabel,
-      text: 'What is marketing?',
-      type: 'single_mcq',
-      image: '',
-      optionA: 'Selling only',
-      optionB: 'Creating customer value',
-      optionC: 'Accounting',
-      optionD: 'Hiring',
-      correct: 'B',
-    });
-    sheet.addRow({
-      quiz: quizLabel,
-      text: 'Which are 4Ps of marketing?',
-      type: 'multiple_mcq',
-      image: '',
-      optionA: 'Product',
-      optionB: 'Price',
-      optionC: 'Promotion',
-      optionD: 'Payroll',
-      correct: 'A,B,C',
-    });
-    sheet.addRow({
-      quiz: quizLabel,
-      text: 'Identify the chart type shown in the image',
-      type: 'single_mcq',
-      image: 'sample-chart.png',
-      optionA: 'Pie chart',
-      optionB: 'Bar chart',
-      optionC: 'Scatter plot',
-      optionD: 'Radar chart',
-      correct: 'B',
-    });
-    sheet.addRow({
-      quiz: quizLabel,
-      text: 'Which labels appear in the diagram? (see image)',
-      type: 'multiple_mcq',
-      image: 'https://example.com/diagram.jpg',
-      optionA: 'Inputs',
-      optionB: 'Process',
-      optionC: 'Outputs',
-      optionD: 'Payroll tax',
-      correct: 'A,B,C',
-    });
-    sheet.getRow(1).font = { bold: true };
-    const safeName = quiz.name.replace(/[^\w.\-]+/g, '_').slice(0, 40) || 'quiz';
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${safeName}-questions-sample.xlsx"`,
-    );
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    next(err);
-  }
-});
+quizzesRouter.post(
+  '/upload-image',
+  requireAuth,
+  requireAdmin,
+  upload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) throw new AppError(400, 'Image is required');
+      res.json({ path: questionMediaPublicPath(req.file.filename) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+quizzesRouter.get(
+  '/:id/questions/sample.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
+      );
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Questions');
+      sheet.columns = [
+        { header: 'quiz', key: 'quiz', width: 28 },
+        { header: 'text', key: 'text', width: 48 },
+        { header: 'type', key: 'type', width: 16 },
+        { header: 'image', key: 'image', width: 28 },
+        { header: 'optionA', key: 'optionA', width: 28 },
+        { header: 'optionB', key: 'optionB', width: 28 },
+        { header: 'optionC', key: 'optionC', width: 28 },
+        { header: 'optionD', key: 'optionD', width: 28 },
+        { header: 'correct', key: 'correct', width: 12 },
+      ];
+      const quizLabel = quiz.name;
+      sheet.addRow({
+        quiz: quizLabel,
+        text: 'What is marketing?',
+        type: 'single_mcq',
+        image: '',
+        optionA: 'Selling only',
+        optionB: 'Creating customer value',
+        optionC: 'Accounting',
+        optionD: 'Hiring',
+        correct: 'B',
+      });
+      sheet.addRow({
+        quiz: quizLabel,
+        text: 'Which are 4Ps of marketing?',
+        type: 'multiple_mcq',
+        image: '',
+        optionA: 'Product',
+        optionB: 'Price',
+        optionC: 'Promotion',
+        optionD: 'Payroll',
+        correct: 'A,B,C',
+      });
+      sheet.addRow({
+        quiz: quizLabel,
+        text: 'Identify the chart type shown in the image',
+        type: 'single_mcq',
+        image: 'sample-chart.png',
+        optionA: 'Pie chart',
+        optionB: 'Bar chart',
+        optionC: 'Scatter plot',
+        optionD: 'Radar chart',
+        correct: 'B',
+      });
+      sheet.addRow({
+        quiz: quizLabel,
+        text: 'Which labels appear in the diagram? (see image)',
+        type: 'multiple_mcq',
+        image: 'https://example.com/diagram.jpg',
+        optionA: 'Inputs',
+        optionB: 'Process',
+        optionC: 'Outputs',
+        optionD: 'Payroll tax',
+        correct: 'A,B,C',
+      });
+      sheet.getRow(1).font = { bold: true };
+      const safeName = quiz.name.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'quiz';
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeName}-questions-sample.xlsx"`,
+      );
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 quizzesRouter.post(
   '/:id/import',

@@ -4,12 +4,7 @@ import {
   listReportableYmds,
   type MetricCell,
 } from './daily-score-engine.js';
-import {
-  mean,
-  round1,
-  scoreStatus,
-  type ScoreStatus,
-} from './daily-group-score.js';
+import { mean, round1, scoreStatus, type ScoreStatus } from './daily-group-score.js';
 import { registeredScope, inclusiveInstantBounds, courseIdsFrom } from './dashboard-reports.js';
 import { AppError } from './errors.js';
 import { istDateOnly, istDisplayDate, istYmd, shiftYmd, ymdDayBounds } from './ist-date.js';
@@ -112,7 +107,9 @@ function metricCell(applicable: boolean, pending: boolean, value: number | null)
 }
 
 function weekdayLong(ymd: string) {
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(istDateOnly(ymd));
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(
+    istDateOnly(ymd),
+  );
 }
 
 function displayDay(ymd: string) {
@@ -163,7 +160,11 @@ function aggregateMetric(
   return metricCell(true, false, mean(valued.map((row) => value(row)!)));
 }
 
-function sumMarks(days: DailyRow[], getMarks: (row: DailyRow) => number | null, getMax: (row: DailyRow) => number | null) {
+function sumMarks(
+  days: DailyRow[],
+  getMarks: (row: DailyRow) => number | null,
+  getMax: (row: DailyRow) => number | null,
+) {
   let marks = 0;
   let max = 0;
   let any = false;
@@ -176,7 +177,9 @@ function sumMarks(days: DailyRow[], getMarks: (row: DailyRow) => number | null, 
       any = true;
     }
   }
-  return any ? { marks: round1(marks), max: round1(max) } : { marks: null as number | null, max: null as number | null };
+  return any
+    ? { marks: round1(marks), max: round1(max) }
+    : { marks: null as number | null, max: null as number | null };
 }
 
 function aggregateStudentDays(days: DailyRow[]) {
@@ -286,14 +289,12 @@ export function parseAttendanceFilter(raw: unknown): AttendanceFilter | null {
   return null;
 }
 
-export function filterStudentReportRows(
-  rows: StudentReportRow[],
-  opts: { q?: string },
-) {
+export function filterStudentReportRows(rows: StudentReportRow[], opts: { q?: string }) {
   const term = opts.q?.trim().toLowerCase() ?? '';
   if (!term) return rows;
   return rows.filter((row) => {
-    const hay = `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`.toLowerCase();
+    const hay =
+      `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`.toLowerCase();
     return hay.includes(term);
   });
 }
@@ -320,9 +321,14 @@ function studentExportRow(row: StudentReportRow) {
   };
 }
 
-export function studentReportExportSheets(payload: StudentReportPayload, filtered: StudentReportRow[]) {
+export function studentReportExportSheets(
+  payload: StudentReportPayload,
+  filtered: StudentReportRow[],
+) {
   const rangeLabel =
-    payload.from === payload.to ? payload.displayFrom : `${payload.displayFrom} – ${payload.displayTo}`;
+    payload.from === payload.to
+      ? payload.displayFrom
+      : `${payload.displayFrom} – ${payload.displayTo}`;
   const { kpis } = payload;
   return [
     {
@@ -363,10 +369,19 @@ function calendarYmdsDescending(from: string, to: string) {
   return days;
 }
 
-export async function loadStudentPerformanceHistory(studentId: string): Promise<StudentPerformanceHistory> {
+export async function loadStudentPerformanceHistory(
+  studentId: string,
+): Promise<StudentPerformanceHistory> {
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    select: { id: true, fullName: true, email: true, courseId: true, createdAt: true, group: { select: { name: true } } },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      courseId: true,
+      createdAt: true,
+      group: { select: { name: true } },
+    },
   });
   if (!student) throw new AppError(404, 'Student not found');
   if (!student.courseId) throw new AppError(400, 'Student program is not configured');
@@ -395,7 +410,9 @@ export async function loadStudentPerformanceHistory(studentId: string): Promise<
     byYmd.set(row.date.toISOString().slice(0, 10), row);
   }
 
-  const days = calendarYmdsDescending(range.from, range.to).map((ymd) => mapDayRow(ymd, byYmd.get(ymd)));
+  const days = calendarYmdsDescending(range.from, range.to).map((ymd) =>
+    mapDayRow(ymd, byYmd.get(ymd)),
+  );
 
   return {
     studentId: student.id,
@@ -421,7 +438,9 @@ export async function loadStudentReport(
   const asOfTo = { ...registered, createdAt: { lt: instant.end } };
   const ids = courseIdsFrom(scope);
   const courseFilter = ids.length === 1 ? ids[0]! : { in: ids };
-  const ymdLists = await Promise.all(ids.map((courseId) => reportableYmdsInRange(from, to, courseId)));
+  const ymdLists = await Promise.all(
+    ids.map((courseId) => reportableYmdsInRange(from, to, courseId)),
+  );
   const ymds = [...new Set(ymdLists.flat())].sort();
   await Promise.all(
     ids.map(async (courseId, index) => {
@@ -450,7 +469,10 @@ export async function loadStudentReport(
       ? Promise.resolve([] as DailyRow[])
       : prisma.studentDailyPerformance.findMany({
           where: {
-            date: { gte: istDateOnly(ymds[0]!), lt: istDateOnly(shiftYmd(ymds[ymds.length - 1]!, 1)) },
+            date: {
+              gte: istDateOnly(ymds[0]!),
+              lt: istDateOnly(shiftYmd(ymds[ymds.length - 1]!, 1)),
+            },
             student: asOfTo,
           },
         }),

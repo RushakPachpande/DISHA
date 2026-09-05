@@ -34,20 +34,30 @@ export async function getCollegeDeleteImpact(collegeId: string): Promise<College
 
   const courseIds = await courseIdsForCollege(collegeId);
   const studentWhere = studentScope(collegeId, courseIds);
-  const courseWhere = courseIds.length > 0 ? { courseId: { in: courseIds } } : { courseId: { in: [] } };
+  const courseWhere =
+    courseIds.length > 0 ? { courseId: { in: courseIds } } : { courseId: { in: [] } };
 
-  const [courses, students, groups, specializations, quizzes, activities, reflections, assessments, attendanceSessions] =
-    await Promise.all([
-      prisma.course.count({ where: { collegeId } }),
-      prisma.student.count({ where: studentWhere }),
-      prisma.group.count({ where: courseWhere }),
-      prisma.specialization.count({ where: courseWhere }),
-      prisma.quiz.count({ where: courseWhere }),
-      prisma.activity.count({ where: courseWhere }),
-      prisma.reflection.count({ where: courseWhere }),
-      prisma.assessment.count({ where: courseWhere }),
-      prisma.attendanceSession.count({ where: courseWhere }),
-    ]);
+  const [
+    courses,
+    students,
+    groups,
+    specializations,
+    quizzes,
+    activities,
+    reflections,
+    assessments,
+    attendanceSessions,
+  ] = await Promise.all([
+    prisma.course.count({ where: { collegeId } }),
+    prisma.student.count({ where: studentWhere }),
+    prisma.group.count({ where: courseWhere }),
+    prisma.specialization.count({ where: courseWhere }),
+    prisma.quiz.count({ where: courseWhere }),
+    prisma.activity.count({ where: courseWhere }),
+    prisma.reflection.count({ where: courseWhere }),
+    prisma.assessment.count({ where: courseWhere }),
+    prisma.attendanceSession.count({ where: courseWhere }),
+  ]);
 
   return {
     courses,

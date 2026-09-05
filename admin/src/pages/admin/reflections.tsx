@@ -39,7 +39,14 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
@@ -225,8 +232,10 @@ export function ReflectionsPage() {
       return;
     }
     const nextErrors: Record<string, string> = {};
-    if (form.title.trim().length < 2) nextErrors.title = 'Enter a title with at least 2 characters.';
-    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (form.title.trim().length < 2)
+      nextErrors.title = 'Enter a title with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid scheduled date.';
     if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
     if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) {
@@ -245,7 +254,9 @@ export function ReflectionsPage() {
       setOpen(false);
       setForm(emptyForm());
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+      );
     } finally {
       setSaving(false);
     }
@@ -257,9 +268,13 @@ export function ReflectionsPage() {
     try {
       await api(`/api/reflections/${statusConfirm.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: statusConfirm.action === 'publish' ? 'published' : 'closed' }),
+        body: JSON.stringify({
+          status: statusConfirm.action === 'publish' ? 'published' : 'closed',
+        }),
       });
-      toast.success(statusConfirm.action === 'publish' ? 'Reflection published' : 'Reflection closed');
+      toast.success(
+        statusConfirm.action === 'publish' ? 'Reflection published' : 'Reflection closed',
+      );
       await qc.invalidateQueries({ queryKey: ['reflections'] });
       setStatusConfirm(null);
     } catch (err) {
@@ -346,9 +361,29 @@ export function ReflectionsPage() {
           <Table stickyFirst minWidth="min-w-[36rem]">
             <TableHeader>
               <TableRow>
-                <SortableHead label="Title" column="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+                <SortableHead
+                  label="Title"
+                  column="title"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Status"
+                  column="status"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                />
+                <SortableHead
+                  label="Window"
+                  column="window"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
                 <SortableHead
                   label="Questions"
                   column="questions"
@@ -372,7 +407,9 @@ export function ReflectionsPage() {
               {rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-muted-foreground">
-                    {list.isError ? 'Could not load reflections.' : 'No reflections match these filters.'}
+                    {list.isError
+                      ? 'Could not load reflections.'
+                      : 'No reflections match these filters.'}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -404,78 +441,99 @@ export function ReflectionsPage() {
         </div>
       )}
 
-      <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!saving) setOpen(next);
+        }}
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <form className="flex h-full flex-col" onSubmit={onSave}>
             <SheetHeader>
               <SheetTitle>New reflection</SheetTitle>
             </SheetHeader>
             <fieldset disabled={saving} className="contents">
-            <SheetBody className="flex flex-col gap-4">
-              <ProgramTargetFields />
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="title">Title</Label>
-                <Input
-                  id="title"
-                  value={form.title}
-                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  required
-                  disabled={saving}
-                  aria-invalid={!!errors.title}
-                />
-                {errors.title ? <p className="text-sm text-destructive">{errors.title}</p> : null}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Scheduled date</Label>
-                <DatePicker
-                  value={parseLocalDate(form.scheduledDate)}
-                  onChange={(d) => setForm((prev) => ({ ...prev, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' }))}
-                  placeholder="Pick scheduled date"
-                  disabled={saving}
-                  aria-invalid={!!errors.scheduledDate}
-                />
-                {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <SheetBody className="flex flex-col gap-4">
+                <ProgramTargetFields />
                 <div className="flex flex-col gap-2">
-                  <Label>Starts at</Label>
-                  <TimePicker
-                    value={parseTime(form.startTime)}
-                    onChange={(d) => setForm((prev) => ({ ...prev, startTime: d ? format(d, 'HH:mm') : '' }))}
-                    placeholder="Pick start time"
+                  <Label htmlFor="title">Title</Label>
+                  <Input
+                    id="title"
+                    value={form.title}
+                    onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                    required
                     disabled={saving}
-                    aria-invalid={!!errors.startTime}
+                    aria-invalid={!!errors.title}
                   />
-                  {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
+                  {errors.title ? <p className="text-sm text-destructive">{errors.title}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label>Ends at</Label>
-                  <TimePicker
-                    value={parseTime(form.endTime)}
-                    onChange={(d) => setForm((prev) => ({ ...prev, endTime: d ? format(d, 'HH:mm') : '' }))}
-                    placeholder="Pick end time"
+                  <Label>Scheduled date</Label>
+                  <DatePicker
+                    value={parseLocalDate(form.scheduledDate)}
+                    onChange={(d) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        scheduledDate: d ? format(d, 'yyyy-MM-dd') : '',
+                      }))
+                    }
+                    placeholder="Pick scheduled date"
                     disabled={saving}
-                    aria-invalid={!!errors.endTime}
+                    aria-invalid={!!errors.scheduledDate}
                   />
-                  {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
+                  {errors.scheduledDate ? (
+                    <p className="text-sm text-destructive">{errors.scheduledDate}</p>
+                  ) : null}
                 </div>
-              </div>
-              <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-                <span>
-                  <span className="font-medium">Evaluate answers</span>
-                  <span className="mt-0.5 block text-muted-foreground">
-                    When off, expected answers are optional and submissions are accepted without AI review.
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <Label>Starts at</Label>
+                    <TimePicker
+                      value={parseTime(form.startTime)}
+                      onChange={(d) =>
+                        setForm((prev) => ({ ...prev, startTime: d ? format(d, 'HH:mm') : '' }))
+                      }
+                      placeholder="Pick start time"
+                      disabled={saving}
+                      aria-invalid={!!errors.startTime}
+                    />
+                    {errors.startTime ? (
+                      <p className="text-sm text-destructive">{errors.startTime}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label>Ends at</Label>
+                    <TimePicker
+                      value={parseTime(form.endTime)}
+                      onChange={(d) =>
+                        setForm((prev) => ({ ...prev, endTime: d ? format(d, 'HH:mm') : '' }))
+                      }
+                      placeholder="Pick end time"
+                      disabled={saving}
+                      aria-invalid={!!errors.endTime}
+                    />
+                    {errors.endTime ? (
+                      <p className="text-sm text-destructive">{errors.endTime}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                  <span>
+                    <span className="font-medium">Evaluate answers</span>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      When off, expected answers are optional and submissions are accepted without
+                      AI review.
+                    </span>
                   </span>
-                </span>
-                <Switch
-                  checked={form.evaluationEnabled}
-                  onCheckedChange={(checked) =>
-                    setForm((prev) => ({ ...prev, evaluationEnabled: checked }))
-                  }
-                  disabled={saving}
-                />
-              </label>
-            </SheetBody>
+                  <Switch
+                    checked={form.evaluationEnabled}
+                    onCheckedChange={(checked) =>
+                      setForm((prev) => ({ ...prev, evaluationEnabled: checked }))
+                    }
+                    disabled={saving}
+                  />
+                </label>
+              </SheetBody>
             </fieldset>
             <SheetFooter>
               <Button type="submit" disabled={saving}>

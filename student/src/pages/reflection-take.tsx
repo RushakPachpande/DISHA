@@ -107,7 +107,11 @@ export function ReflectionTakePage() {
     });
   }, [drafts, reflection]);
 
-  const currentText = current ? (current.submitted ? current.answer : (drafts[current.id] ?? '')) : '';
+  const currentText = current
+    ? current.submitted
+      ? current.answer
+      : (drafts[current.id] ?? '')
+    : '';
   const canAdvance = !current?.required || currentText.trim().length > 0;
   const lastQuestion = Boolean(reflection && index === reflection.questions.length - 1);
 
@@ -144,7 +148,11 @@ export function ReflectionTakePage() {
 
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.isError || !reflection) {
-    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load this reflection.'} />;
+    return (
+      <PageError
+        message={q.error instanceof Error ? q.error.message : 'Could not load this reflection.'}
+      />
+    );
   }
 
   return (
@@ -157,14 +165,18 @@ export function ReflectionTakePage() {
           </Link>
         </Button>
         <h1 className="font-display text-2xl font-bold">{reflection.title}</h1>
-        <p className="text-sm text-muted-foreground">{formatDisplayQuizWindow(reflection.startsAt, reflection.endsAt)}</p>
+        <p className="text-sm text-muted-foreground">
+          {formatDisplayQuizWindow(reflection.startsAt, reflection.endsAt)}
+        </p>
       </div>
 
       {reflection.window === 'upcoming' ? (
         <p className="text-sm text-muted-foreground">This reflection is not open yet.</p>
       ) : reflection.questions.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {reflection.window === 'ended' ? 'This reflection has ended.' : 'No questions are available.'}
+          {reflection.window === 'ended'
+            ? 'This reflection has ended.'
+            : 'No questions are available.'}
         </p>
       ) : readOnly ? (
         <div className="flex flex-col gap-5">
@@ -177,12 +189,18 @@ export function ReflectionTakePage() {
             </Field>
           ))}
           <p className="text-sm text-muted-foreground">
-            {reflection.completed ? 'You have already submitted this reflection.' : 'This reflection is no longer open.'}
+            {reflection.completed
+              ? 'You have already submitted this reflection.'
+              : 'This reflection is no longer open.'}
           </p>
         </div>
       ) : current ? (
         <div className="flex flex-col gap-5">
-          <QuizProgress current={index + 1} total={reflection.questions.length} answered={answeredCount} />
+          <QuizProgress
+            current={index + 1}
+            total={reflection.questions.length}
+            answered={answeredCount}
+          />
           <Field>
             <FieldLabel htmlFor={current.id}>
               {current.text}
@@ -199,11 +217,19 @@ export function ReflectionTakePage() {
               disabled={current.submitted}
             />
             {current.submitted ? (
-              <p className="text-sm text-muted-foreground">This answer was already saved and cannot be changed.</p>
+              <p className="text-sm text-muted-foreground">
+                This answer was already saved and cannot be changed.
+              </p>
             ) : null}
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="lg" disabled={index === 0} onClick={() => setIndex((n) => n - 1)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={index === 0}
+              onClick={() => setIndex((n) => n - 1)}
+            >
               Back
             </Button>
             {lastQuestion ? (
@@ -217,7 +243,12 @@ export function ReflectionTakePage() {
                 Submit
               </Button>
             ) : (
-              <Button type="button" size="lg" disabled={!canAdvance} onClick={() => setIndex((n) => n + 1)}>
+              <Button
+                type="button"
+                size="lg"
+                disabled={!canAdvance}
+                onClick={() => setIndex((n) => n + 1)}
+              >
                 Next
               </Button>
             )}
@@ -236,9 +267,9 @@ export function ReflectionTakePage() {
         loading={busy}
         description={
           <span>
-            Submitting is final. You will not be able to edit these answers later. The reflection must still be open
-            when you submit — if the time window has closed, your answers will not be saved. Make sure every required
-            question is complete before you continue.
+            Submitting is final. You will not be able to edit these answers later. The reflection
+            must still be open when you submit — if the time window has closed, your answers will
+            not be saved. Make sure every required question is complete before you continue.
           </span>
         }
         onConfirm={onConfirmSubmit}

@@ -49,7 +49,10 @@ export function StatusBadge({ status }: { status: ScoreStatus }) {
   if (status === 'caution') return <Badge variant="warning">Caution</Badge>;
   if (status === 'lagging') {
     return (
-      <Badge className="border-destructive/40 bg-destructive/15 text-destructive capitalize" variant="outline">
+      <Badge
+        className="border-destructive/40 bg-destructive/15 text-destructive capitalize"
+        variant="outline"
+      >
         Lagging
       </Badge>
     );
@@ -75,7 +78,10 @@ export function GroupMatrixCalcInfo() {
           <SheetBody className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               {SCENARIOS.map((scenario) => (
-                <div key={scenario.title} className="flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2.5">
+                <div
+                  key={scenario.title}
+                  className="flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2.5"
+                >
                   <p className="text-sm font-medium text-foreground">{scenario.title}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {scenario.weights.map((weight) => (
@@ -89,15 +95,18 @@ export function GroupMatrixCalcInfo() {
             </div>
             <div className="flex flex-col gap-2 text-sm text-muted-foreground">
               <p>
-                Components not conducted that day are <span className="font-medium text-foreground">N/A</span> and are
-                left out of the total.
+                Components not conducted that day are{' '}
+                <span className="font-medium text-foreground">N/A</span> and are left out of the
+                total.
               </p>
               <p>
-                Missing activity or reflection points are <span className="font-medium text-foreground">Pending</span>{' '}
-                and are never treated as 0%.
+                Missing activity or reflection points are{' '}
+                <span className="font-medium text-foreground">Pending</span> and are never treated
+                as 0%.
               </p>
               <p>
-                Reflection scores use admin-assigned points out of each reflection&apos;s max points.
+                Reflection scores use admin-assigned points out of each reflection&apos;s max
+                points.
               </p>
               <p>
                 Status is <span className="font-medium text-foreground">Good</span> at 70%+,{' '}

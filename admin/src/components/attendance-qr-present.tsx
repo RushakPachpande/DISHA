@@ -96,12 +96,16 @@ export function AttendanceQrPresentView({
       </div>
       {announcement ? (
         <div className="pointer-events-none fixed right-4 bottom-4 z-60 max-w-sm rounded-2xl border border-brand-green/40 bg-card/95 px-5 py-3 text-right shadow-elevated">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Just marked</p>
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Just marked
+          </p>
           <p className="font-display mt-1 text-xl font-bold md:text-2xl">{announcement}</p>
         </div>
       ) : null}
       <footer className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-4">
-        <p className="text-sm text-foreground md:text-base">Scan in the student portal to mark attendance</p>
+        <p className="text-sm text-foreground md:text-base">
+          Scan in the student portal to mark attendance
+        </p>
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner /> {session?.presentCount ?? 0} present
         </p>

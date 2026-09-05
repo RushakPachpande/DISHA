@@ -7,7 +7,12 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { formatDisplayDate, shiftYmd, todayYmd } from '@/lib/format-datetime';
-import { clampRange, filterDateBounds, useProgramWindow, type ProgramWindow } from '@/lib/program-window';
+import {
+  clampRange,
+  filterDateBounds,
+  useProgramWindow,
+  type ProgramWindow,
+} from '@/lib/program-window';
 import { cn } from '@/lib/utils';
 
 export const MAX_PERFORMANCE_SPAN_DAYS = 92;
@@ -90,7 +95,14 @@ export function PerformanceRangeFilter({
   const [draft, setDraft] = useState(value);
 
   useEffect(() => {
-    if (!clampOnWindowChange || !windowQ.isSuccess || value.preset !== 'last7' || !value.from || !value.to) return;
+    if (
+      !clampOnWindowChange ||
+      !windowQ.isSuccess ||
+      value.preset !== 'last7' ||
+      !value.from ||
+      !value.to
+    )
+      return;
     const next = clampRange(value.from, value.to, windowQ.data);
     if (!next.hasReportableDays) return;
     if (next.from !== value.from || next.to !== value.to) {
@@ -135,17 +147,28 @@ export function PerformanceRangeFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" className="w-full justify-start text-left font-normal sm:w-56">
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-start text-left font-normal sm:w-56"
+        >
           <CalendarIcon className="size-4" />
           <span className="truncate">{performanceRangeLabel(value)}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className={cn('p-0', draft.preset === 'custom' ? 'w-auto' : 'w-85')}>
+      <PopoverContent
+        align="end"
+        className={cn('p-0', draft.preset === 'custom' ? 'w-auto' : 'w-85')}
+      >
         <div className="border-b bg-muted/40 px-4 py-2.5">
           <p className="text-center text-sm font-medium">{title}</p>
         </div>
         <div className="flex flex-col gap-3 px-4 py-3">
-          <RadioGroup value={draft.preset} onValueChange={(next) => selectPreset(next as PerformanceRangePreset)} className="gap-2.5">
+          <RadioGroup
+            value={draft.preset}
+            onValueChange={(next) => selectPreset(next as PerformanceRangePreset)}
+            className="gap-2.5"
+          >
             <div className="flex items-center gap-2">
               <RadioGroupItem value="last7" id="performance-last7" />
               <Label htmlFor="performance-last7" className="font-normal">
@@ -182,7 +205,11 @@ export function PerformanceRangeFilter({
           ) : null}
         </div>
         <div className="flex justify-end gap-2 border-t px-4 py-3">
-          <Button type="button" variant="secondary" onClick={() => setDraft(resetRange(windowQ.data))}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setDraft(resetRange(windowQ.data))}
+          >
             Reset
           </Button>
           <Button

@@ -53,7 +53,9 @@ export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> 
       isActive: true,
       mustChangePassword: true,
       group: { select: { name: true, code: true } },
-      course: { select: { id: true, name: true, collegeId: true, college: { select: { name: true } } } },
+      course: {
+        select: { id: true, name: true, collegeId: true, college: { select: { name: true } } },
+      },
     },
   });
   if (!user || !user.isActive) throw new AppError(401, 'Unauthorized');
@@ -74,7 +76,9 @@ export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> 
   };
 }
 
-export async function requireMentorGroup(req: AuthedRequest): Promise<PortalActor & { groupId: string }> {
+export async function requireMentorGroup(
+  req: AuthedRequest,
+): Promise<PortalActor & { groupId: string }> {
   const actor = await loadPortalActor(req);
   if (actor.role !== 'mentor') return actor as PortalActor & { groupId: string };
   if (!actor.groupId) {

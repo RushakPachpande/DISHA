@@ -4,13 +4,26 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, FilterX, Search } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
 import { type TimelineValue } from '@/components/filter-timeline';
-import { GroupMatrixCalcInfo, StatusBadge, formatMetric, type MetricCell, type ScoreStatus } from '@/components/group-matrix-calc-info';
+import {
+  GroupMatrixCalcInfo,
+  StatusBadge,
+  formatMetric,
+  type MetricCell,
+  type ScoreStatus,
+} from '@/components/group-matrix-calc-info';
 import { SortableHead } from '@/components/sortable-head';
 import { StudentPerformanceHistoryDialog } from '@/components/student-performance-history-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { useTableSort } from '@/hooks/use-table-sort';
@@ -90,7 +103,9 @@ function filterRows(rows: StudentReportRow[], search: string) {
   const term = search.trim().toLowerCase();
   if (!term) return rows;
   return rows.filter((row) =>
-    `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`.toLowerCase().includes(term),
+    `${row.studentName} ${row.email} ${row.groupName ?? ''} ${row.mentorName ?? ''}`
+      .toLowerCase()
+      .includes(term),
   );
 }
 
@@ -121,7 +136,8 @@ export function ReportsStudentTab({
 
   const q = useQuery({
     queryKey: ['reports-student', timeline.from, timeline.to, groupId, mentorId],
-    queryFn: () => api<StudentReportPayload>(studentPath(timeline.from, timeline.to, groupId, mentorId)),
+    queryFn: () =>
+      api<StudentReportPayload>(studentPath(timeline.from, timeline.to, groupId, mentorId)),
   });
   const d = q.data;
   const filtered = useMemo(() => filterRows(d?.students ?? [], search), [d?.students, search]);
@@ -194,7 +210,10 @@ export function ReportsStudentTab({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Select value={groupId || 'all'} onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}>
+        <Select
+          value={groupId || 'all'}
+          onValueChange={(value) => onGroupId(value === 'all' ? '' : value)}
+        >
           <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Groups" />
           </SelectTrigger>
@@ -209,7 +228,10 @@ export function ReportsStudentTab({
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Select value={mentorId || 'all'} onValueChange={(value) => setMentorId(value === 'all' ? '' : value)}>
+        <Select
+          value={mentorId || 'all'}
+          onValueChange={(value) => setMentorId(value === 'all' ? '' : value)}
+        >
           <SelectTrigger className="w-full shrink-0 sm:w-44">
             <SelectValue placeholder="All Mentors" />
           </SelectTrigger>
@@ -257,16 +279,85 @@ export function ReportsStudentTab({
             <Table stickyFirst minWidth="min-w-[52rem]">
               <TableHeader>
                 <TableRow>
-                  <SortableHead label="Student" column="name" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                  <SortableHead label="Group" column="group" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                  <SortableHead label="Mentor" column="mentor" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                  <SortableHead label="Registration Date" column="registered" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="start" />
-                  <SortableHead label="Attendance %" column="attendance" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                  <SortableHead label="Reflection %" column="reflection" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                  <SortableHead label="Quiz" column="quiz" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                  <SortableHead label="Activity" column="activity" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                  <SortableHead label="Total %" column="total" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} align="end" />
-                  <SortableHead label="Status" column="status" sortBy={sort.sortBy} sortDir={sort.sortDir} onSort={sort.onSort} />
+                  <SortableHead
+                    label="Student"
+                    column="name"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Group"
+                    column="group"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Mentor"
+                    column="mentor"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Registration Date"
+                    column="registered"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Attendance %"
+                    column="attendance"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Reflection %"
+                    column="reflection"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Quiz"
+                    column="quiz"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Activity"
+                    column="activity"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Total %"
+                    column="total"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                    align="end"
+                  />
+                  <SortableHead
+                    label="Status"
+                    column="status"
+                    sortBy={sort.sortBy}
+                    sortDir={sort.sortDir}
+                    onSort={sort.onSort}
+                  />
                 </TableRow>
               </TableHeader>
               <TableBody>

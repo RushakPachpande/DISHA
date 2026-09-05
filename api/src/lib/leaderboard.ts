@@ -195,7 +195,10 @@ function dailyIndividualFromAttempts(
       student: s,
       score: nextScore,
       status: nextStatus,
-      tieBreakAt: latestTieBreakAt([existing?.tieBreakAt ?? null, a.submittedAt?.getTime() ?? null]),
+      tieBreakAt: latestTieBreakAt([
+        existing?.tieBreakAt ?? null,
+        a.submittedAt?.getTime() ?? null,
+      ]),
     });
   }
   const rows = [...byStudent.values()].map(({ student: s, score, status, tieBreakAt }) => ({
@@ -265,7 +268,9 @@ async function dailyGroupFromIndividuals(
 ) {
   const groups = await prisma.group.findMany({
     where: { active: true, courseId },
-    include: { _count: { select: { students: { where: { isActive: true, isGhost: false, courseId } } } } },
+    include: {
+      _count: { select: { students: { where: { isActive: true, isGhost: false, courseId } } } },
+    },
   });
   const totals = groups
     .map((g) => {
@@ -308,7 +313,8 @@ export async function dailyGroup(quizId: string) {
 export async function dailyGroupAll(courseId: string, ymd = istYmd()) {
   const quizzes = await publishedQuizzesOnDay(ymd, courseId);
   const groupQuizzes = quizzes.filter((q) => q.countsForGroupLeaderboard);
-  if (groupQuizzes.length === 0) return { quizzes, rows: [] as Awaited<ReturnType<typeof dailyGroup>> };
+  if (groupQuizzes.length === 0)
+    return { quizzes, rows: [] as Awaited<ReturnType<typeof dailyGroup>> };
   const perMemberQuizMax = groupQuizzes.reduce((sum, q) => sum + quizQuestionMax(q.questions), 0);
   const attempts = await dailyAttemptsForQuizIds(
     groupQuizzes.map((q) => q.id),
@@ -494,7 +500,8 @@ async function computeOverallIndividual(asOf: OverallAsOf) {
     const activityPoints = activityAgg?.score ?? 0;
     const reflectionPoints = reflectionAgg?.score ?? 0;
     const score = quizPoints + activityPoints + reflectionPoints;
-    const attempted = Boolean(quizAgg) || activityByStudent.has(s.id) || reflectionByStudent.has(s.id);
+    const attempted =
+      Boolean(quizAgg) || activityByStudent.has(s.id) || reflectionByStudent.has(s.id);
     return {
       studentId: s.id,
       fullName: displayName(s.fullName, s.email),
@@ -670,7 +677,8 @@ async function loadAsOfMaxima(asOf: OverallAsOf): Promise<AsOfMaxima> {
     }),
   ]);
 
-  const quizMarks = (questions: { marks: number }[]) => questions.reduce((sum, q) => sum + q.marks, 0);
+  const quizMarks = (questions: { marks: number }[]) =>
+    questions.reduce((sum, q) => sum + q.marks, 0);
   return {
     quizMaxAll: quizzes.reduce((sum, q) => sum + quizMarks(q.questions), 0),
     quizMaxGroup: quizzes
@@ -689,7 +697,11 @@ async function loadAsOfMaxima(asOf: OverallAsOf): Promise<AsOfMaxima> {
 function individualMaxTotal(groupId: string | null, maxima: AsOfMaxima) {
   let activityTotal = 0;
   for (const activity of maxima.activities) {
-    if (!activityHasIndividual(activity.type) || !activityAppliesToGroup(activity.groupIds, groupId)) continue;
+    if (
+      !activityHasIndividual(activity.type) ||
+      !activityAppliesToGroup(activity.groupIds, groupId)
+    )
+      continue;
     activityTotal += individualMax(activity);
   }
   return maxima.quizMaxAll + activityTotal;

@@ -163,7 +163,14 @@ function rankedStudents(rows: OverviewStudent[]): OverviewStudentTop[] {
     }));
 }
 
-function quizItems(quizzes: { id: string; name: string; scheduledDate: Date; attempts: { score: number; maxScore: number }[] }[]) {
+function quizItems(
+  quizzes: {
+    id: string;
+    name: string;
+    scheduledDate: Date;
+    attempts: { score: number; maxScore: number }[];
+  }[],
+) {
   return quizzes.map((q) => ({
     id: q.id,
     name: q.name,
@@ -174,7 +181,12 @@ function quizItems(quizzes: { id: string; name: string; scheduledDate: Date; att
 }
 
 function reflectionSection(
-  reflections: { id: string; title: string; scheduledDate: Date; submissions: { studentId: string }[] }[],
+  reflections: {
+    id: string;
+    title: string;
+    scheduledDate: Date;
+    submissions: { studentId: string }[];
+  }[],
   eligible: number,
 ): OverviewSections['reflection'] {
   const completedIds = new Set(reflections.flatMap((r) => r.submissions.map((s) => s.studentId)));
@@ -239,84 +251,92 @@ export async function loadReportsOverview(
     groups: rankGroupsByPercentage(boardParts.flatMap((b) => b.groups)),
   };
 
-  const [registeredCount, sessionRows, students, quizzes, reflections, activities, groups] = await Promise.all([
-    prisma.student.count({ where: { ...registered, createdAt: { lt: instant.end } } }),
-    prisma.attendanceSession.findMany({
-      where: { ...content, date: { gte: events.eventStart, lt: events.eventEnd } },
-      include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
-      orderBy: { startsAt: 'asc' },
-    }),
-    prisma.student.findMany({
-      where: { ...registered, createdAt: { lt: instant.end } },
-      include: {
-        specialization: true,
-        group: true,
-        attempts: {
-          where: {
-            isAuthoritative: true,
-            disqualified: false,
-            quiz: { scheduledDate: { gte: events.eventStart, lt: events.eventEnd } },
+  const [registeredCount, sessionRows, students, quizzes, reflections, activities, groups] =
+    await Promise.all([
+      prisma.student.count({ where: { ...registered, createdAt: { lt: instant.end } } }),
+      prisma.attendanceSession.findMany({
+        where: { ...content, date: { gte: events.eventStart, lt: events.eventEnd } },
+        include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
+        orderBy: { startsAt: 'asc' },
+      }),
+      prisma.student.findMany({
+        where: { ...registered, createdAt: { lt: instant.end } },
+        include: {
+          specialization: true,
+          group: true,
+          attempts: {
+            where: {
+              isAuthoritative: true,
+              disqualified: false,
+              quiz: { scheduledDate: { gte: events.eventStart, lt: events.eventEnd } },
+            },
+          },
+          attendanceRecords: {
+            where: {
+              status: 'present',
+              session: { date: { gte: events.eventStart, lt: events.eventEnd } },
+            },
           },
         },
-        attendanceRecords: {
-          where: { status: 'present', session: { date: { gte: events.eventStart, lt: events.eventEnd } } },
+        orderBy: { fullName: 'asc' },
+      }),
+      prisma.quiz.findMany({
+        where: {
+          ...content,
+          status: { in: ['published', 'closed'] },
+          scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
         },
-      },
-      orderBy: { fullName: 'asc' },
-    }),
-    prisma.quiz.findMany({
-      where: {
-        ...content,
-        status: { in: ['published', 'closed'] },
-        scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
-      },
-      include: {
-        attempts: {
-          where: {
-            isAuthoritative: true,
-            disqualified: false,
-            status: { in: ['submitted', 'auto_submitted'] },
-            student: scopedStudent,
+        include: {
+          attempts: {
+            where: {
+              isAuthoritative: true,
+              disqualified: false,
+              status: { in: ['submitted', 'auto_submitted'] },
+              student: scopedStudent,
+            },
           },
         },
-      },
-      orderBy: { scheduledDate: 'asc' },
-    }),
-    prisma.reflection.findMany({
-      where: {
-        ...content,
-        status: { in: ['published', 'closed'] },
-        scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
-      },
-      include: {
-        submissions: {
-          where: { completedAt: { not: null }, student: scopedStudent },
-          select: { studentId: true },
+        orderBy: { scheduledDate: 'asc' },
+      }),
+      prisma.reflection.findMany({
+        where: {
+          ...content,
+          status: { in: ['published', 'closed'] },
+          scheduledDate: { gte: events.eventStart, lt: events.eventEnd },
         },
-      },
-      orderBy: { scheduledDate: 'asc' },
-    }),
-    prisma.activity.findMany({
-      where: {
-        ...content,
-        status: { not: 'draft' },
-        activityDate: { gte: events.eventStart, lt: events.eventEnd },
-      },
-      include: {
-        individualScores: { where: { student: scopedStudent }, select: { id: true } },
-        groupScores: { where: groupId ? { groupId } : undefined, select: { id: true } },
-      },
-      orderBy: { activityDate: 'asc' },
-    }),
-    prisma.group.findMany({
-      where: { ...groupsScope(scope), ...(groupId ? { id: groupId } : {}), active: true },
-      include: {
-        mentor: { select: { name: true } },
-        _count: { select: { students: { where: { ...realStudentWhere, createdAt: { lt: instant.end } } } } },
-      },
-      orderBy: { code: 'asc' },
-    }),
-  ]);
+        include: {
+          submissions: {
+            where: { completedAt: { not: null }, student: scopedStudent },
+            select: { studentId: true },
+          },
+        },
+        orderBy: { scheduledDate: 'asc' },
+      }),
+      prisma.activity.findMany({
+        where: {
+          ...content,
+          status: { not: 'draft' },
+          activityDate: { gte: events.eventStart, lt: events.eventEnd },
+        },
+        include: {
+          individualScores: { where: { student: scopedStudent }, select: { id: true } },
+          groupScores: { where: groupId ? { groupId } : undefined, select: { id: true } },
+        },
+        orderBy: { activityDate: 'asc' },
+      }),
+      prisma.group.findMany({
+        where: { ...groupsScope(scope), ...(groupId ? { id: groupId } : {}), active: true },
+        include: {
+          mentor: { select: { name: true } },
+          _count: {
+            select: {
+              students: { where: { ...realStudentWhere, createdAt: { lt: instant.end } } },
+            },
+          },
+        },
+        orderBy: { code: 'asc' },
+      }),
+    ]);
 
   const attendanceNow = await rangeAttendanceForStudents(
     from,
@@ -352,7 +372,10 @@ export async function loadReportsOverview(
       group: s.group?.name ?? '',
       attendanceCount: s.attendanceRecords.length,
       sessionCount: rangeSessions,
-      attendancePct: rangeSessions > 0 ? Math.round((s.attendanceRecords.length / rangeSessions) * 1000) / 10 : 0,
+      attendancePct:
+        rangeSessions > 0
+          ? Math.round((s.attendanceRecords.length / rangeSessions) * 1000) / 10
+          : 0,
       quizCount: s.attempts.length,
       totalScore: board?.score ?? 0,
       overallTotal: board?.total ?? 0,

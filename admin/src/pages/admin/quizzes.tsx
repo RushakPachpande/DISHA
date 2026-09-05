@@ -63,7 +63,13 @@ import {
   quizExportFilename,
 } from '@/lib/quiz-export';
 import { useProgramScope } from '@/lib/program-scope';
-import { calendarYmd, combineIstIso, formatDisplayDateTimeRange, formatTimeHm, todayYmd } from '@/lib/format-datetime';
+import {
+  calendarYmd,
+  combineIstIso,
+  formatDisplayDateTimeRange,
+  formatTimeHm,
+  todayYmd,
+} from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Quiz = {
@@ -250,10 +256,18 @@ function QuizExportButton({ quiz }: { quiz: Quiz }) {
     <Popover>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent className="w-40 p-1" align="end">
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('xlsx')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('xlsx')}
+        >
           Excel
         </Button>
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('csv')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('csv')}
+        >
           CSV
         </Button>
       </PopoverContent>
@@ -417,12 +431,16 @@ export function QuizzesPage() {
       return;
     }
     const nextErrors: Record<string, string> = {};
-    if (form.name.trim().length < 2) nextErrors.name = 'Enter a quiz name with at least 2 characters.';
-    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid scheduled date.';
+    if (form.name.trim().length < 2)
+      nextErrors.name = 'Enter a quiz name with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid scheduled date.';
     if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
-    if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) nextErrors.endTime = 'End time must be after start time.';
-    if (!Number.isFinite(form.durationMinutes) || form.durationMinutes < 1) nextErrors.durationMinutes = 'Duration must be a positive number.';
+    if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime)
+      nextErrors.endTime = 'End time must be after start time.';
+    if (!Number.isFinite(form.durationMinutes) || form.durationMinutes < 1)
+      nextErrors.durationMinutes = 'Duration must be a positive number.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -578,10 +596,37 @@ export function QuizzesPage() {
               <TableHead className="w-10">
                 <TableSelectCheckbox selection={selection} entityLabel="quizzes" />
               </TableHead>
-              <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-              <SortableHead label="Config" column="config" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-              <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
+              <SortableHead
+                label="Name"
+                column="name"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
+              <SortableHead
+                label="Status"
+                column="status"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
+              <SortableHead
+                label="Config"
+                column="config"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="end"
+              />
+              <SortableHead
+                label="Window"
+                column="window"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
               <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -627,9 +672,7 @@ export function QuizzesPage() {
                 <TableCell align="start" className="text-muted-foreground">
                   {formatDisplayDateTimeRange(quiz.startsAt, quiz.endsAt)}
                 </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  {quizRowActions(quiz)}
-                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>{quizRowActions(quiz)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -647,194 +690,225 @@ export function QuizzesPage() {
         }}
       />
 
-      <Sheet open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!saving) setOpen(next);
+        }}
+      >
         <SheetContent className="w-[min(100%,36rem)]">
           <SheetHeader>
             <SheetTitle>{editingId ? 'Edit quiz' : 'New quiz'}</SheetTitle>
           </SheetHeader>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSave(e)}>
             <fieldset disabled={saving} className="contents">
-            <SheetBody className="flex flex-col gap-4">
-              <Tabs defaultValue="details">
-                <TabsList>
-                  <TabsTrigger value="details">Details</TabsTrigger>
-                  <TabsTrigger value="rules">Rules</TabsTrigger>
-                  <TabsTrigger value="visibility">Visibility</TabsTrigger>
-                  <TabsTrigger value="preview">Preview</TabsTrigger>
-                </TabsList>
-                <TabsContent value="details" className="flex flex-col gap-4">
-                  {!editingId ? <ProgramTargetFields /> : null}
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="quiz-name">Name</Label>
-                    <Input
-                      id="quiz-name"
-                      minLength={2}
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+              <SheetBody className="flex flex-col gap-4">
+                <Tabs defaultValue="details">
+                  <TabsList>
+                    <TabsTrigger value="details">Details</TabsTrigger>
+                    <TabsTrigger value="rules">Rules</TabsTrigger>
+                    <TabsTrigger value="visibility">Visibility</TabsTrigger>
+                    <TabsTrigger value="preview">Preview</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="details" className="flex flex-col gap-4">
+                    {!editingId ? <ProgramTargetFields /> : null}
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="quiz-name">Name</Label>
+                      <Input
+                        id="quiz-name"
+                        minLength={2}
+                        value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        disabled={saving}
+                        aria-invalid={!!errors.name}
+                      />
+                      {errors.name ? (
+                        <p className="text-sm text-destructive">{errors.name}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Scheduled date</Label>
+                      <DatePicker
+                        value={parseLocalDate(form.scheduledDate)}
+                        onChange={(d) =>
+                          setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                        }
+                        placeholder="Pick scheduled date"
+                        disabled={saving}
+                        aria-invalid={!!errors.scheduledDate}
+                      />
+                      {errors.scheduledDate ? (
+                        <p className="text-sm text-destructive">{errors.scheduledDate}</p>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="flex flex-col gap-2">
+                        <Label>Starts At</Label>
+                        <TimePicker
+                          value={parseTime(form.startTime)}
+                          onChange={(d) =>
+                            setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })
+                          }
+                          placeholder="Pick start time"
+                          disabled={saving}
+                          aria-invalid={!!errors.startTime}
+                        />
+                        {errors.startTime ? (
+                          <p className="text-sm text-destructive">{errors.startTime}</p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Ends At</Label>
+                        <TimePicker
+                          value={parseTime(form.endTime)}
+                          onChange={(d) =>
+                            setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })
+                          }
+                          placeholder="Pick end time"
+                          disabled={saving}
+                          aria-invalid={!!errors.endTime}
+                        />
+                        {errors.endTime ? (
+                          <p className="text-sm text-destructive">{errors.endTime}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="quiz-duration">Duration (minutes)</Label>
+                      <Input
+                        id="quiz-duration"
+                        type="number"
+                        min={1}
+                        max={240}
+                        value={form.durationMinutes}
+                        onChange={(e) =>
+                          setForm({ ...form, durationMinutes: Number(e.target.value) })
+                        }
+                        disabled={saving}
+                        aria-invalid={!!errors.durationMinutes}
+                      />
+                      {errors.durationMinutes ? (
+                        <p className="text-sm text-destructive">{errors.durationMinutes}</p>
+                      ) : null}
+                    </div>
+                  </TabsContent>
+                  <TabsContent value="rules" className="flex flex-col gap-3">
+                    <SwitchRow
+                      label="Require attendance marking?"
+                      description="Students must mark today's attendance before starting this quiz."
+                      checked={form.requireAttendance}
+                      onCheckedChange={(v) => setForm({ ...form, requireAttendance: v })}
                       disabled={saving}
-                      aria-invalid={!!errors.name}
                     />
-                    {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Scheduled date</Label>
-                    <DatePicker
-                      value={parseLocalDate(form.scheduledDate)}
-                      onChange={(d) =>
-                        setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                    <SwitchRow
+                      label="Shuffle questions"
+                      checked={form.questionShuffle}
+                      onCheckedChange={(v) => setForm({ ...form, questionShuffle: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Shuffle options"
+                      checked={form.optionShuffle}
+                      onCheckedChange={(v) => setForm({ ...form, optionShuffle: v })}
+                      disabled={saving}
+                    />
+                  </TabsContent>
+                  <TabsContent value="visibility" className="flex flex-col gap-3">
+                    <SwitchRow
+                      label="Show scores to students"
+                      checked={form.scoreVisible}
+                      onCheckedChange={(v) => setForm({ ...form, scoreVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Show answers after submit"
+                      checked={form.answersVisible}
+                      onCheckedChange={(v) => setForm({ ...form, answersVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Count toward group scores"
+                      description="When off, this quiz still ranks students individually. Marks are not added to daily or overall group totals. You can change this later; group boards update on the next refresh."
+                      checked={form.countsForGroupLeaderboard}
+                      onCheckedChange={(v) => setForm({ ...form, countsForGroupLeaderboard: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Daily leaderboard"
+                      checked={form.dailyLeaderboardVisible}
+                      onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Overall leaderboard"
+                      checked={form.overallLeaderboardVisible}
+                      onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Daily group leaderboard"
+                      checked={form.dailyGroupLeaderboardVisible}
+                      onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Overall group leaderboard"
+                      checked={form.overallGroupLeaderboardVisible}
+                      onCheckedChange={(v) =>
+                        setForm({ ...form, overallGroupLeaderboardVisible: v })
                       }
-                      placeholder="Pick scheduled date"
                       disabled={saving}
-                      aria-invalid={!!errors.scheduledDate}
                     />
-                    {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-2">
-                      <Label>Starts At</Label>
-                      <TimePicker
-                        value={parseTime(form.startTime)}
-                        onChange={(d) => setForm({ ...form, startTime: d ? format(d, 'HH:mm') : '' })}
-                        placeholder="Pick start time"
-                        disabled={saving}
-                        aria-invalid={!!errors.startTime}
-                      />
-                      {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>Ends At</Label>
-                      <TimePicker
-                        value={parseTime(form.endTime)}
-                        onChange={(d) => setForm({ ...form, endTime: d ? format(d, 'HH:mm') : '' })}
-                        placeholder="Pick end time"
-                        disabled={saving}
-                        aria-invalid={!!errors.endTime}
-                      />
-                      {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="quiz-duration">Duration (minutes)</Label>
-                    <Input
-                      id="quiz-duration"
-                      type="number"
-                      min={1}
-                      max={240}
-                      value={form.durationMinutes}
-                      onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
-                      disabled={saving}
-                      aria-invalid={!!errors.durationMinutes}
-                    />
-                    {errors.durationMinutes ? <p className="text-sm text-destructive">{errors.durationMinutes}</p> : null}
-                  </div>
-                </TabsContent>
-                <TabsContent value="rules" className="flex flex-col gap-3">
-                  <SwitchRow
-                    label="Require attendance marking?"
-                    description="Students must mark today's attendance before starting this quiz."
-                    checked={form.requireAttendance}
-                    onCheckedChange={(v) => setForm({ ...form, requireAttendance: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Shuffle questions"
-                    checked={form.questionShuffle}
-                    onCheckedChange={(v) => setForm({ ...form, questionShuffle: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Shuffle options"
-                    checked={form.optionShuffle}
-                    onCheckedChange={(v) => setForm({ ...form, optionShuffle: v })}
-                    disabled={saving}
-                  />
-                </TabsContent>
-                <TabsContent value="visibility" className="flex flex-col gap-3">
-                  <SwitchRow
-                    label="Show scores to students"
-                    checked={form.scoreVisible}
-                    onCheckedChange={(v) => setForm({ ...form, scoreVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Show answers after submit"
-                    checked={form.answersVisible}
-                    onCheckedChange={(v) => setForm({ ...form, answersVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Count toward group scores"
-                    description="When off, this quiz still ranks students individually. Marks are not added to daily or overall group totals. You can change this later; group boards update on the next refresh."
-                    checked={form.countsForGroupLeaderboard}
-                    onCheckedChange={(v) => setForm({ ...form, countsForGroupLeaderboard: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Daily leaderboard"
-                    checked={form.dailyLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Overall leaderboard"
-                    checked={form.overallLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Daily group leaderboard"
-                    checked={form.dailyGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, dailyGroupLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                  <SwitchRow
-                    label="Overall group leaderboard"
-                    checked={form.overallGroupLeaderboardVisible}
-                    onCheckedChange={(v) => setForm({ ...form, overallGroupLeaderboardVisible: v })}
-                    disabled={saving}
-                  />
-                </TabsContent>
-                <TabsContent value="preview" className="flex flex-col gap-2 text-sm">
-                  <p>
-                    <span className="text-muted-foreground">Name · </span>
-                    {form.name || '—'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Window · </span>
-                    {form.scheduledDate || '—'} {form.startTime || '—'}–{form.endTime || '—'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Duration · </span>
-                    {form.durationMinutes} min
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Shuffle · </span>
-                    {[form.questionShuffle ? 'questions' : null, form.optionShuffle ? 'options' : null]
-                      .filter(Boolean)
-                      .join(', ') || 'off'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Attendance · </span>
-                    {form.requireAttendance ? 'required before attempt' : 'not required'}
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Visibility · </span>
-                    {[
-                      form.scoreVisible ? 'scores' : null,
-                      form.answersVisible ? 'answers' : null,
-                      form.dailyLeaderboardVisible ? 'daily LB' : null,
-                      form.overallLeaderboardVisible ? 'overall LB' : null,
-                      form.countsForGroupLeaderboard ? 'counts for groups' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(', ') || 'hidden'}
-                  </p>
-                </TabsContent>
-              </Tabs>
-            </SheetBody>
+                  </TabsContent>
+                  <TabsContent value="preview" className="flex flex-col gap-2 text-sm">
+                    <p>
+                      <span className="text-muted-foreground">Name · </span>
+                      {form.name || '—'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Window · </span>
+                      {form.scheduledDate || '—'} {form.startTime || '—'}–{form.endTime || '—'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Duration · </span>
+                      {form.durationMinutes} min
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Shuffle · </span>
+                      {[
+                        form.questionShuffle ? 'questions' : null,
+                        form.optionShuffle ? 'options' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'off'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Attendance · </span>
+                      {form.requireAttendance ? 'required before attempt' : 'not required'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Visibility · </span>
+                      {[
+                        form.scoreVisible ? 'scores' : null,
+                        form.answersVisible ? 'answers' : null,
+                        form.dailyLeaderboardVisible ? 'daily LB' : null,
+                        form.overallLeaderboardVisible ? 'overall LB' : null,
+                        form.countsForGroupLeaderboard ? 'counts for groups' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'hidden'}
+                    </p>
+                  </TabsContent>
+                </Tabs>
+              </SheetBody>
             </fieldset>
             <SheetFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>

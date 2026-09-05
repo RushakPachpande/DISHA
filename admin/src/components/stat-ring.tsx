@@ -19,7 +19,11 @@ export function StatRing({
   const dim = (radius + stroke) * 2;
 
   const strokeColor =
-    tone === 'success' ? 'stroke-brand-green' : tone === 'warning' ? 'stroke-warning' : 'stroke-primary';
+    tone === 'success'
+      ? 'stroke-brand-green'
+      : tone === 'warning'
+        ? 'stroke-warning'
+        : 'stroke-primary';
 
   return (
     <div className="flex flex-col items-center gap-1">

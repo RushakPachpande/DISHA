@@ -33,12 +33,21 @@ test('fills prominent bands by exact count and Nil when missing', () => {
   const p2 = result.prominent.find((row) => row.code === 'P2');
   const p3 = result.prominent.find((row) => row.code === 'P3');
   assert.equal(p0?.value, 8);
-  assert.deepEqual(p0?.types?.map((row) => row.number), [1]);
+  assert.deepEqual(
+    p0?.types?.map((row) => row.number),
+    [1],
+  );
   assert.equal(p1?.value, 7);
-  assert.deepEqual(p1?.types?.map((row) => row.number), [2]);
+  assert.deepEqual(
+    p1?.types?.map((row) => row.number),
+    [2],
+  );
   assert.equal(p2?.types, null);
   assert.equal(p3?.value, 5);
-  assert.deepEqual(p3?.types?.map((row) => row.number), [3]);
+  assert.deepEqual(
+    p3?.types?.map((row) => row.number),
+    [3],
+  );
 });
 
 test('assigns overlap to prominent and leaves remainder as dominant/neutral', () => {
@@ -48,5 +57,8 @@ test('assigns overlap to prominent and leaves remainder as dominant/neutral', ()
   assert.deepEqual(prominentNumbers.sort(), [1, 2, 3]);
   assert.ok(!dominantNumbers.includes(1));
   assert.ok(dominantNumbers.includes(5));
-  assert.deepEqual(result.neutral.map((row) => row.number), [4]);
+  assert.deepEqual(
+    result.neutral.map((row) => row.number),
+    [4],
+  );
 });

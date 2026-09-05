@@ -219,7 +219,9 @@ async function runPreserveCollegeBackfill() {
 
   const primaryCourseId = courseByCollege.get(primaryCollegeId)!;
   const primaryCollege = colleges.find((c) => c.id === primaryCollegeId)!;
-  console.log(`\nPrimary college for shared entities: ${primaryCollege.name} (${primaryCollegeId})`);
+  console.log(
+    `\nPrimary college for shared entities: ${primaryCollege.name} (${primaryCollegeId})`,
+  );
 
   let studentsUpdated = 0;
   for (const [collegeId, courseId] of courseByCollege) {
@@ -332,10 +334,7 @@ async function verifyBackfill(collegeId: string, courseId: string) {
     studentMismatchCount = await prisma.student.count({
       where: {
         courseId: { not: null },
-        OR: [
-          { collegeId: { not: collegeId } },
-          { course: { collegeId: { not: collegeId } } },
-        ],
+        OR: [{ collegeId: { not: collegeId } }, { course: { collegeId: { not: collegeId } } }],
       },
     });
   }

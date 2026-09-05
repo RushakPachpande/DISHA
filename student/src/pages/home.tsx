@@ -26,7 +26,13 @@ type Dashboard = {
     capacity: number;
     members: GroupMember[];
   } | null;
-  attendance: { sessionId: string; name: string; status: string; startsAt: string; endsAt: string } | null;
+  attendance: {
+    sessionId: string;
+    name: string;
+    status: string;
+    startsAt: string;
+    endsAt: string;
+  } | null;
   attendanceMarkedToday: boolean;
   quiz: {
     id: string;
@@ -72,7 +78,11 @@ export function HomePage() {
 
   if (q.isPending) return <HomeSkeleton />;
   if (q.isError) {
-    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load your dashboard.'} />;
+    return (
+      <PageError
+        message={q.error instanceof Error ? q.error.message : 'Could not load your dashboard.'}
+      />
+    );
   }
 
   const att = d?.attendance;
@@ -85,7 +95,10 @@ export function HomePage() {
     Boolean(quiz?.requireAttendance) && !quizInProgress && !d?.attendanceMarkedToday;
   const assessmentInProgress = assessment?.attempt?.status === 'in_progress';
   const assessmentNeedsAttendance =
-    Boolean(assessment?.requireAttendance) && !assessmentInProgress && !assessment?.attempt && !d?.attendanceMarkedToday;
+    Boolean(assessment?.requireAttendance) &&
+    !assessmentInProgress &&
+    !assessment?.attempt &&
+    !d?.attendanceMarkedToday;
 
   return (
     <PageShell>
@@ -105,84 +118,118 @@ export function HomePage() {
 
       <BentoGrid className="md:grid-cols-2">
         <BentoCell>
-        <ActionCard
-          accent={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'muted'}
-          icon={<QrCode />}
-          title="Today's attendance"
-          description={att?.name ?? 'No session today'}
-          footer={
-            <Button className="w-full sm:w-auto" variant="outline" asChild>
-              <Link to="/attendance/history">View all attendance</Link>
-            </Button>
-          }
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm">Status</span>
-            <Badge variant={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'outline'}>
-              {att?.status ?? 'unavailable'}
-            </Badge>
-          </div>
-          {attPending ? (
-            <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
-              <Link to="/attendance">
-                <QrCode data-icon="inline-start" />
-                Scan attendance QR
-              </Link>
-            </Button>
-          ) : att?.status === 'present' ? (
-            <p className="text-sm text-brand-green">You're checked in for {att.name}.</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">Attendance is not open right now.</p>
-          )}
-        </ActionCard>
+          <ActionCard
+            accent={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'muted'}
+            icon={<QrCode />}
+            title="Today's attendance"
+            description={att?.name ?? 'No session today'}
+            footer={
+              <Button className="w-full sm:w-auto" variant="outline" asChild>
+                <Link to="/attendance/history">View all attendance</Link>
+              </Button>
+            }
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm">Status</span>
+              <Badge
+                variant={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'outline'}
+              >
+                {att?.status ?? 'unavailable'}
+              </Badge>
+            </div>
+            {attPending ? (
+              <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
+                <Link to="/attendance">
+                  <QrCode data-icon="inline-start" />
+                  Scan attendance QR
+                </Link>
+              </Button>
+            ) : att?.status === 'present' ? (
+              <p className="text-sm text-brand-green">You're checked in for {att.name}.</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Attendance is not open right now.</p>
+            )}
+          </ActionCard>
         </BentoCell>
 
         <BentoCell>
-        <ActionCard
-          accent={quizLive ? 'success' : 'muted'} icon={<ClipboardList />} title="Today's quiz" description={quiz?.name ?? 'No quiz scheduled'}>
-          {quiz ? (
-            <>
-              <p className="text-sm text-muted-foreground">
-                {formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
-                {' · '}
-                {Math.round(quiz.durationSeconds / 60)} min
-              </p>
-              {quizNeedsAttendance ? (
-                <Button className="w-full sm:w-auto" variant={quizLive ? 'success' : 'default'} size="lg" onClick={() => setAttendanceBlock(true)}>
-                  <ClipboardList data-icon="inline-start" />
-                  Open quiz
-                </Button>
-              ) : (
-                <Button className="w-full sm:w-auto" variant={quizLive ? 'success' : 'default'} size="lg" asChild>
-                  <Link to="/quiz">
+          <ActionCard
+            accent={quizLive ? 'success' : 'muted'}
+            icon={<ClipboardList />}
+            title="Today's quiz"
+            description={quiz?.name ?? 'No quiz scheduled'}
+          >
+            {quiz ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
+                  {' · '}
+                  {Math.round(quiz.durationSeconds / 60)} min
+                </p>
+                {quizNeedsAttendance ? (
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant={quizLive ? 'success' : 'default'}
+                    size="lg"
+                    onClick={() => setAttendanceBlock(true)}
+                  >
                     <ClipboardList data-icon="inline-start" />
-                    {quizInProgress ? 'Resume quiz' : 'Open quiz'}
-                  </Link>
-                </Button>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">Today's challenge hasn't been published.</p>
-          )}
-        </ActionCard>
+                    Open quiz
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant={quizLive ? 'success' : 'default'}
+                    size="lg"
+                    asChild
+                  >
+                    <Link to="/quiz">
+                      <ClipboardList data-icon="inline-start" />
+                      {quizInProgress ? 'Resume quiz' : 'Open quiz'}
+                    </Link>
+                  </Button>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Today's challenge hasn't been published.
+              </p>
+            )}
+          </ActionCard>
         </BentoCell>
       </BentoGrid>
 
       {assessment ? (
-        <ActionCard accent="success" icon={<Hexagon />} title="Today's assessment" description={assessment.name}>
+        <ActionCard
+          accent="success"
+          icon={<Hexagon />}
+          title="Today's assessment"
+          description={assessment.name}
+        >
           <p className="text-sm text-muted-foreground">
             {formatDisplayTimeRange(assessment.startsAt, assessment.endsAt)}
             {' · '}
             {Math.round(assessment.durationSeconds / 60)} min
           </p>
           {assessmentNeedsAttendance ? (
-            <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => setAttendanceBlock(true)}>
+            <Button
+              className="w-full sm:w-auto"
+              variant="success"
+              size="lg"
+              onClick={() => setAttendanceBlock(true)}
+            >
               <Hexagon data-icon="inline-start" />
               Open assessment
             </Button>
           ) : (
             <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
-              <Link to={assessmentInProgress && assessment.attempt ? `/assessment/${assessment.attempt.id}` : '/assessment'}>
+              <Link
+                to={
+                  assessmentInProgress && assessment.attempt
+                    ? `/assessment/${assessment.attempt.id}`
+                    : '/assessment'
+                }
+              >
                 <Hexagon data-icon="inline-start" />
                 {assessmentInProgress
                   ? 'Resume assessment'
@@ -199,58 +246,62 @@ export function HomePage() {
 
       <BentoGrid className="md:grid-cols-2">
         <BentoCell>
-        <ActionCard icon={<Users />} title="Your group">
-          {d?.group ? (
-            <>
-              <p className="font-display text-xl font-bold">{d.group.name}</p>
+          <ActionCard icon={<Users />} title="Your group">
+            {d?.group ? (
+              <>
+                <p className="font-display text-xl font-bold">{d.group.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {d.group.memberCount} / {d.group.capacity} members
+                  {showGroupRank && d.ranks.groupRank ? ` · Rank #${d.ranks.groupRank}` : ''}
+                </p>
+                {d.group.members.length > 0 ? (
+                  <ul className="flex flex-col gap-1.5 border-t pt-3">
+                    {d.group.members.map((member) => {
+                      const isSelf = member.id === user?.id;
+                      return (
+                        <li
+                          key={member.id}
+                          className="flex items-center justify-between gap-2 text-sm"
+                        >
+                          <span className={isSelf ? 'font-medium text-primary' : 'text-foreground'}>
+                            {member.fullName}
+                          </span>
+                          {isSelf ? (
+                            <Badge variant="secondary" className="shrink-0 text-xs">
+                              You
+                            </Badge>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </>
+            ) : (
               <p className="text-sm text-muted-foreground">
-                {d.group.memberCount} / {d.group.capacity} members
-                {showGroupRank && d.ranks.groupRank ? ` · Rank #${d.ranks.groupRank}` : ''}
+                Choose your group to unlock group competition.
               </p>
-              {d.group.members.length > 0 ? (
-                <ul className="flex flex-col gap-1.5 border-t pt-3">
-                  {d.group.members.map((member) => {
-                    const isSelf = member.id === user?.id;
-                    return (
-                      <li
-                        key={member.id}
-                        className="flex items-center justify-between gap-2 text-sm"
-                      >
-                        <span className={isSelf ? 'font-medium text-primary' : 'text-foreground'}>
-                          {member.fullName}
-                        </span>
-                        {isSelf ? (
-                          <Badge variant="secondary" className="shrink-0 text-xs">
-                            You
-                          </Badge>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">Choose your group to unlock group competition.</p>
-          )}
-        </ActionCard>
+            )}
+          </ActionCard>
         </BentoCell>
         {showRanks ? (
           <BentoCell>
-          <ActionCard
-            icon={<Trophy />}
-            title="Your ranking"
-            footer={
-              <Button className="w-full sm:w-auto" variant="outline" asChild>
-                <Link to="/leaderboard">View leaderboard</Link>
-              </Button>
-            }
-          >
-            <p className="font-display text-2xl font-extrabold tabular-nums">
-              {d?.ranks.individualRank ? `#${d.ranks.individualRank}` : '—'}
-            </p>
-            <p className="text-sm text-muted-foreground">Individual rank on today's daily board.</p>
-          </ActionCard>
+            <ActionCard
+              icon={<Trophy />}
+              title="Your ranking"
+              footer={
+                <Button className="w-full sm:w-auto" variant="outline" asChild>
+                  <Link to="/leaderboard">View leaderboard</Link>
+                </Button>
+              }
+            >
+              <p className="font-display text-2xl font-extrabold tabular-nums">
+                {d?.ranks.individualRank ? `#${d.ranks.individualRank}` : '—'}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Individual rank on today's daily board.
+              </p>
+            </ActionCard>
           </BentoCell>
         ) : null}
       </BentoGrid>
@@ -268,11 +319,15 @@ export function HomePage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Quiz attempts</p>
-              <p className="font-display text-xl font-bold tabular-nums">{d.performance.quizPoints}</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {d.performance.quizPoints}
+              </p>
             </div>
             <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Individual activities</p>
-              <p className="font-display text-xl font-bold tabular-nums">{d.performance.activityPoints}</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {d.performance.activityPoints}
+              </p>
             </div>
             <div className="min-w-0 rounded-lg bg-muted/45 p-3">
               <p className="text-xs text-muted-foreground">Total</p>

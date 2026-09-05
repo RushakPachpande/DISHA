@@ -38,7 +38,14 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
@@ -51,7 +58,13 @@ import {
   EXPORT_DISABLED_HINT,
   sessionExportFilename,
 } from '@/lib/session-export';
-import { calendarYmd, formatDisplayDate, formatDisplayTimeRange, formatTimeHm, todayYmd } from '@/lib/format-datetime';
+import {
+  calendarYmd,
+  formatDisplayDate,
+  formatDisplayTimeRange,
+  formatTimeHm,
+  todayYmd,
+} from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 
 type Session = {
@@ -142,10 +155,18 @@ function SessionExportButton({ session }: { session: Session }) {
     <Popover>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent className="w-40 p-1" align="end">
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('xlsx')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('xlsx')}
+        >
           Excel
         </Button>
-        <Button variant="ghost" className="w-full justify-start" onClick={() => void download('csv')}>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => void download('csv')}
+        >
           CSV
         </Button>
       </PopoverContent>
@@ -271,7 +292,10 @@ export function AttendancePage() {
   async function persistSession() {
     const payload = sessionPayload(form);
     if (editingId) {
-      await api(`/api/attendance/admin/${editingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      await api(`/api/attendance/admin/${editingId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
       await qc.invalidateQueries({ queryKey: ['att-status', editingId] });
       toast.success('Attendance session updated');
       return;
@@ -287,8 +311,10 @@ export function AttendancePage() {
       return;
     }
     const nextErrors: Record<string, string> = {};
-    if (form.name.trim().length < 2) nextErrors.name = 'Enter a session name with at least 2 characters.';
-    if (!parseLocalDate(form.scheduledDate)) nextErrors.scheduledDate = 'Select a valid session date.';
+    if (form.name.trim().length < 2)
+      nextErrors.name = 'Enter a session name with at least 2 characters.';
+    if (!parseLocalDate(form.scheduledDate))
+      nextErrors.scheduledDate = 'Select a valid session date.';
     if (!parseTime(form.startTime)) nextErrors.startTime = 'Select a valid start time.';
     if (!parseTime(form.endTime)) nextErrors.endTime = 'Select a valid end time.';
     if (parseTime(form.startTime) && parseTime(form.endTime) && form.endTime <= form.startTime) {
@@ -302,7 +328,9 @@ export function AttendancePage() {
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
       closeForm();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : editingId ? 'Update failed' : 'Create failed');
+      toast.error(
+        err instanceof ApiError ? err.message : editingId ? 'Update failed' : 'Create failed',
+      );
     } finally {
       setSaving(false);
     }
@@ -332,7 +360,10 @@ export function AttendancePage() {
     try {
       await Promise.all(
         ids.map((id) =>
-          api(`/api/attendance/admin/${id}`, { method: 'DELETE', body: JSON.stringify({ password }) }),
+          api(`/api/attendance/admin/${id}`, {
+            method: 'DELETE',
+            body: JSON.stringify({ password }),
+          }),
         ),
       );
       await qc.invalidateQueries({ queryKey: ['att-admin'] });
@@ -397,7 +428,9 @@ export function AttendancePage() {
               <QrCode />
             </EmptyMedia>
             <EmptyTitle>No sessions yet</EmptyTitle>
-            <EmptyDescription>Create a session with a date and time window, then activate a live QR.</EmptyDescription>
+            <EmptyDescription>
+              Create a session with a date and time window, then activate a live QR.
+            </EmptyDescription>
           </EmptyHeader>
           <Button onClick={openCreate}>
             <Plus />
@@ -406,81 +439,120 @@ export function AttendancePage() {
         </Empty>
       ) : (
         <>
-        <TableSelectBar selection={selection}>
-          <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
-            <Trash2 className="size-4" />
-            Delete
-          </Button>
-        </TableSelectBar>
-        <div className="overflow-hidden rounded-lg border">
-          <Table stickyFirst={2} minWidth="min-w-[40rem]">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">
-                  <TableSelectCheckbox selection={selection} entityLabel="sessions" />
-                </TableHead>
-                <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Window" column="window" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
-                <SortableHead label="Present" column="present" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((s) => (
-                <TableRow
-                  key={s.id}
-                  className="cursor-pointer"
-                  onClick={() => navigate(`/admin/attendance/${s.id}`)}
-                >
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selection.selectedIds.has(s.id)}
-                      onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                      aria-label={`Select ${s.name}`}
-                    />
-                  </TableCell>
-                  <TableCell align="start" wrap className="font-medium">
-                    {s.name}
-                  </TableCell>
-                  <TableCell align="start">{formatSessionDate(s.date)}</TableCell>
-                  <TableCell align="start">
-                    {formatDisplayTimeRange(s.startsAt, s.endsAt)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
-                      <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
-                      <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell align="end" className="tabular-nums">
-                    {s.presentCount}
-                  </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <div className="flex gap-1">
-                      <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
-                        <Pencil />
-                      </Button>
-                      <SessionExportButton session={s} />
-                      <Button size="sm" asChild>
-                        <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Delete ${s.name}`}
-                        onClick={() => setDeleteTarget(s)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </TableCell>
+          <TableSelectBar selection={selection}>
+            <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
+              <Trash2 className="size-4" />
+              Delete
+            </Button>
+          </TableSelectBar>
+          <div className="overflow-hidden rounded-lg border">
+            <Table stickyFirst={2} minWidth="min-w-[40rem]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={selection} entityLabel="sessions" />
+                  </TableHead>
+                  <SortableHead
+                    label="Name"
+                    column="name"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Date"
+                    column="date"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Window"
+                    column="window"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="start"
+                  />
+                  <SortableHead
+                    label="Status"
+                    column="status"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                  />
+                  <SortableHead
+                    label="Present"
+                    column="present"
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    onSort={onSort}
+                    align="end"
+                  />
+                  <TableHead>Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {rows.map((s) => (
+                  <TableRow
+                    key={s.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/admin/attendance/${s.id}`)}
+                  >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selection.selectedIds.has(s.id)}
+                        onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
+                        aria-label={`Select ${s.name}`}
+                      />
+                    </TableCell>
+                    <TableCell align="start" wrap className="font-medium">
+                      {s.name}
+                    </TableCell>
+                    <TableCell align="start">{formatSessionDate(s.date)}</TableCell>
+                    <TableCell align="start">
+                      {formatDisplayTimeRange(s.startsAt, s.endsAt)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
+                        <Badge variant="outline">{modeLabel(s.markMode)}</Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell align="end" className="tabular-nums">
+                      {s.presentCount}
+                    </TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <div className="flex gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Edit ${s.name}`}
+                          onClick={() => openEdit(s)}
+                        >
+                          <Pencil />
+                        </Button>
+                        <SessionExportButton session={s} />
+                        <Button size="sm" asChild>
+                          <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Delete ${s.name}`}
+                          onClick={() => setDeleteTarget(s)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </>
       )}
 
@@ -495,7 +567,9 @@ export function AttendancePage() {
         <DialogContent className="sm:max-w-md">
           <form onSubmit={(e) => void onSave(e)}>
             <DialogHeader>
-              <DialogTitle>{editingId ? 'Edit attendance session' : 'Create attendance session'}</DialogTitle>
+              <DialogTitle>
+                {editingId ? 'Edit attendance session' : 'Create attendance session'}
+              </DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-4 py-4">
               {!editingId ? <ProgramTargetFields /> : null}
@@ -516,12 +590,16 @@ export function AttendancePage() {
                 <Label>Date</Label>
                 <DatePicker
                   value={parseLocalDate(form.scheduledDate)}
-                  onChange={(d) => setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })}
+                  onChange={(d) =>
+                    setForm({ ...form, scheduledDate: d ? format(d, 'yyyy-MM-dd') : '' })
+                  }
                   placeholder="Pick session date"
                   disabled={saving}
                   aria-invalid={!!errors.scheduledDate}
                 />
-                {errors.scheduledDate ? <p className="text-sm text-destructive">{errors.scheduledDate}</p> : null}
+                {errors.scheduledDate ? (
+                  <p className="text-sm text-destructive">{errors.scheduledDate}</p>
+                ) : null}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
@@ -533,7 +611,9 @@ export function AttendancePage() {
                     disabled={saving}
                     aria-invalid={!!errors.startTime}
                   />
-                  {errors.startTime ? <p className="text-sm text-destructive">{errors.startTime}</p> : null}
+                  {errors.startTime ? (
+                    <p className="text-sm text-destructive">{errors.startTime}</p>
+                  ) : null}
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>Ends at</Label>
@@ -544,7 +624,9 @@ export function AttendancePage() {
                     disabled={saving}
                     aria-invalid={!!errors.endTime}
                   />
-                  {errors.endTime ? <p className="text-sm text-destructive">{errors.endTime}</p> : null}
+                  {errors.endTime ? (
+                    <p className="text-sm text-destructive">{errors.endTime}</p>
+                  ) : null}
                 </div>
               </div>
               <div className="flex flex-col gap-2">
@@ -565,8 +647,8 @@ export function AttendancePage() {
                   </label>
                 </RadioGroup>
                 <p className="text-xs text-muted-foreground">
-                  You can change this later, even after some students have marked. Admin present/absent override always
-                  works.
+                  You can change this later, even after some students have marked. Admin
+                  present/absent override always works.
                 </p>
               </div>
             </div>
@@ -576,7 +658,13 @@ export function AttendancePage() {
               </Button>
               <Button type="submit" disabled={saving}>
                 {saving ? <Spinner data-icon="inline-start" /> : null}
-                {saving ? (editingId ? 'Saving…' : 'Creating…') : editingId ? 'Save changes' : 'Create session'}
+                {saving
+                  ? editingId
+                    ? 'Saving…'
+                    : 'Creating…'
+                  : editingId
+                    ? 'Save changes'
+                    : 'Create session'}
               </Button>
             </DialogFooter>
           </form>

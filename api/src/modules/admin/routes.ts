@@ -178,7 +178,10 @@ const createAdminSchema = z
         path: ['groupId'],
       });
     }
-    if ((value.role === 'chairman' || value.role === 'super_admin' || value.role === 'mentor') && value.courseId) {
+    if (
+      (value.role === 'chairman' || value.role === 'super_admin' || value.role === 'mentor') &&
+      value.courseId
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Only college admins are assigned to a course',
@@ -278,7 +281,10 @@ function publicAdmin(admin: {
 }
 
 async function assertGroupAvailable(groupId: string, exceptUserId?: string) {
-  const group = await prisma.group.findUnique({ where: { id: groupId }, select: { id: true, courseId: true } });
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { id: true, courseId: true },
+  });
   if (!group) throw new AppError(404, 'Group not found');
   const taken = await prisma.adminUser.findFirst({
     where: {
@@ -303,14 +309,6 @@ async function assertMentorGroupInActorScope(req: AuthedRequest, groupId: string
   }
 }
 
-async function assertActiveCourse(courseId: string) {
-  const course = await prisma.course.findFirst({
-    where: { id: courseId, active: true },
-    select: { id: true },
-  });
-  if (!course) throw new AppError(400, 'Invalid or inactive course');
-}
-
 function isElevatedAdminRole(role: string) {
   return role === 'admin' || role === 'super_admin';
 }
@@ -321,14 +319,20 @@ function requiresSuperAdminForTarget(role: string) {
 
 export const adminRouter = Router();
 
-adminRouter.get('/settings', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    res.json({ settings: await getSettings(scope.courseId) });
-  } catch (err) {
-    next(err);
-  }
-});
+adminRouter.get(
+  '/settings',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      res.json({ settings: await getSettings(scope.courseId) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 adminRouter.put(
   '/settings',
@@ -517,26 +521,32 @@ adminRouter.post(
   },
 );
 
-adminRouter.get('/stats', requireAuth, requireAdmin, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const [students, groups, quizzes, sessions] = await Promise.all([
-      prisma.student.count({
-        where: {
-          ...realStudentWhere,
-          collegeId: { in: filter.collegeIds },
-          courseId: { in: filter.courseIds },
-        },
-      }),
-      prisma.group.count({ where: { courseId: { in: filter.courseIds } } }),
-      prisma.quiz.count({ where: { courseId: { in: filter.courseIds } } }),
-      prisma.attendanceSession.count({ where: { courseId: { in: filter.courseIds } } }),
-    ]);
-    res.json({ students, groups, quizzes, sessions });
-  } catch (err) {
-    next(err);
-  }
-});
+adminRouter.get(
+  '/stats',
+  requireAuth,
+  requireAdmin,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const [students, groups, quizzes, sessions] = await Promise.all([
+        prisma.student.count({
+          where: {
+            ...realStudentWhere,
+            collegeId: { in: filter.collegeIds },
+            courseId: { in: filter.courseIds },
+          },
+        }),
+        prisma.group.count({ where: { courseId: { in: filter.courseIds } } }),
+        prisma.quiz.count({ where: { courseId: { in: filter.courseIds } } }),
+        prisma.attendanceSession.count({ where: { courseId: { in: filter.courseIds } } }),
+      ]);
+      res.json({ students, groups, quizzes, sessions });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 adminRouter.post(
   '/account/password',
@@ -626,10 +636,11 @@ adminRouter.post(
 
       const email = normalizeEmail(body.email);
       const existing = await prisma.adminUser.findUnique({ where: { email } });
-      if (existing) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+      if (existing)
+        throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
 
-      const groupId = role === 'mentor' ? body.groupId ?? null : null;
-      let courseId: string | null = role === 'admin' ? body.courseId ?? null : null;
+      const groupId = role === 'mentor' ? (body.groupId ?? null) : null;
+      const courseId: string | null = role === 'admin' ? (body.courseId ?? null) : null;
 
       if (role === 'mentor') {
         if (!groupId) throw new AppError(400, 'Assign a group to the mentor');
@@ -738,7 +749,8 @@ adminRouter.patch(
         nextEmail = normalizeEmail(body.email);
         if (nextEmail !== target.email) {
           const taken = await prisma.adminUser.findUnique({ where: { email: nextEmail } });
-          if (taken) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+          if (taken)
+            throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
         }
       }
 
@@ -842,7 +854,10 @@ adminRouter.delete(
       const id = req.params.id;
       if (!id) throw new AppError(400, 'Admin id is required');
       const selfId = req.auth!.sub;
-      await verifyActingAdminPassword(selfId, (req.body as z.infer<typeof confirmPasswordSchema>).password);
+      await verifyActingAdminPassword(
+        selfId,
+        (req.body as z.infer<typeof confirmPasswordSchema>).password,
+      );
       if (id === selfId) throw new AppError(400, 'You cannot delete your own account');
 
       const target = await prisma.adminUser.findUnique({ where: { id } });

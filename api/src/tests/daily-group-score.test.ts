@@ -11,10 +11,30 @@ import {
 } from '../lib/daily-group-score.js';
 
 test('approved weights match the four fixed scenarios', () => {
-  assert.deepEqual(approvedWeights(true, false), { quiz: 40, attendance: 30, activity: 0, reflection: 30 });
-  assert.deepEqual(approvedWeights(true, true), { quiz: 40, attendance: 20, activity: 20, reflection: 20 });
-  assert.deepEqual(approvedWeights(false, true), { quiz: 0, attendance: 40, activity: 30, reflection: 30 });
-  assert.deepEqual(approvedWeights(false, false), { quiz: 0, attendance: 50, activity: 0, reflection: 50 });
+  assert.deepEqual(approvedWeights(true, false), {
+    quiz: 40,
+    attendance: 30,
+    activity: 0,
+    reflection: 30,
+  });
+  assert.deepEqual(approvedWeights(true, true), {
+    quiz: 40,
+    attendance: 20,
+    activity: 20,
+    reflection: 20,
+  });
+  assert.deepEqual(approvedWeights(false, true), {
+    quiz: 0,
+    attendance: 40,
+    activity: 30,
+    reflection: 30,
+  });
+  assert.deepEqual(approvedWeights(false, false), {
+    quiz: 0,
+    attendance: 50,
+    activity: 0,
+    reflection: 50,
+  });
 });
 
 test('missing attendance or reflection leaves the scenario incomplete', () => {

@@ -6,7 +6,14 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api } from '@/lib/api';
 
 type MarkInfo = boolean | { present: boolean; status: string | null; source: string | null };
@@ -14,7 +21,12 @@ type MarkInfo = boolean | { present: boolean; status: string | null; source: str
 type Attendance = {
   date: string;
   sessions: { id: string; name: string; startsAt: string; endsAt: string; active: boolean }[];
-  students: { id: string; fullName: string | null; email: string; marks: Record<string, MarkInfo> }[];
+  students: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    marks: Record<string, MarkInfo>;
+  }[];
 };
 
 function isPresent(mark: MarkInfo | undefined) {
@@ -50,12 +62,19 @@ export function MentorStudentsPage() {
           <h1 className="font-display text-3xl font-extrabold">Group</h1>
           <p className="text-sm text-muted-foreground">Attendance for your assigned students.</p>
         </div>
-        <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full sm:w-44" />
+        <Input
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          className="w-full sm:w-44"
+        />
       </div>
       {q.isPending ? (
         <Skeleton className="h-48" />
       ) : q.isError ? (
-        <PageError message={q.error instanceof Error ? q.error.message : 'Could not load attendance.'} />
+        <PageError
+          message={q.error instanceof Error ? q.error.message : 'Could not load attendance.'}
+        />
       ) : !q.data || q.data.students.length === 0 ? (
         <PageEmpty title="No students" description="Your group has no assigned students yet." />
       ) : q.data.sessions.length === 0 ? (

@@ -127,7 +127,10 @@ test('group board member points use group-counting quizzes only', () => {
   const groupQuizPoints = 50;
   const activityPoints = 10;
   assert.equal(groupMemberBoardPoints(groupQuizPoints, activityPoints), 60);
-  assert.notEqual(groupMemberBoardPoints(groupQuizPoints, activityPoints), allQuizPoints + activityPoints);
+  assert.notEqual(
+    groupMemberBoardPoints(groupQuizPoints, activityPoints),
+    allQuizPoints + activityPoints,
+  );
 });
 
 test('daily all-quizzes scope is the IST calendar day only', () => {

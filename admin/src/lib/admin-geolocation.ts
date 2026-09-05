@@ -10,7 +10,10 @@ const LOW_ACCURACY_MS = 15_000;
 function classifyGeoError(err: unknown): Exclude<AdminLocationResult['status'], 'granted'> {
   if (typeof window !== 'undefined' && !window.isSecureContext) return 'insecure';
   if (!navigator.geolocation) return 'unsupported';
-  const code = err && typeof err === 'object' && 'code' in err ? Number((err as GeolocationPositionError).code) : NaN;
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? Number((err as GeolocationPositionError).code)
+      : NaN;
   if (code === 1) return 'permission-denied';
   if (code === 2) return 'services-off';
   if (code === 3) return 'timeout';
@@ -27,7 +30,10 @@ function watchOnce(options: PositionOptions): Promise<AdminLocationResult> {
       resolve({ status: 'unsupported' });
       return;
     }
-    const timer = window.setTimeout(() => resolve({ status: 'timeout' }), options.timeout ?? HIGH_ACCURACY_MS);
+    const timer = window.setTimeout(
+      () => resolve({ status: 'timeout' }),
+      options.timeout ?? HIGH_ACCURACY_MS,
+    );
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         window.clearTimeout(timer);
@@ -53,15 +59,25 @@ function watchOnce(options: PositionOptions): Promise<AdminLocationResult> {
 export async function requestAdminLocationFix(): Promise<AdminLocationResult> {
   if (typeof window !== 'undefined' && !window.isSecureContext) return { status: 'insecure' };
   if (!navigator.geolocation) return { status: 'unsupported' };
-  const high = await watchOnce({ enableHighAccuracy: true, timeout: HIGH_ACCURACY_MS, maximumAge: 0 });
+  const high = await watchOnce({
+    enableHighAccuracy: true,
+    timeout: HIGH_ACCURACY_MS,
+    maximumAge: 0,
+  });
   if (high.status === 'granted') return high;
-  if (high.status === 'permission-denied' || high.status === 'unsupported' || high.status === 'insecure') {
+  if (
+    high.status === 'permission-denied' ||
+    high.status === 'unsupported' ||
+    high.status === 'insecure'
+  ) {
     return high;
   }
   return watchOnce({ enableHighAccuracy: false, timeout: LOW_ACCURACY_MS, maximumAge: 0 });
 }
 
-export function adminLocationErrorMessage(status: Exclude<AdminLocationResult['status'], 'granted'>): string {
+export function adminLocationErrorMessage(
+  status: Exclude<AdminLocationResult['status'], 'granted'>,
+): string {
   if (status === 'permission-denied') {
     return 'Location is blocked for this site. Allow location in the browser, then try again.';
   }

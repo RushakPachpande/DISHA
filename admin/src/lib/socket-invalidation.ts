@@ -2,7 +2,14 @@ import { queryClient } from '@/lib/query-client';
 import type { InvalidatePayload } from '@/lib/socket';
 
 const TAG_QUERY_KEYS: Record<string, string[][]> = {
-  attendance: [['att'], ['att-status'], ['att-admin'], ['attendance'], ['attendance-admin'], ['live-att']],
+  attendance: [
+    ['att'],
+    ['att-status'],
+    ['att-admin'],
+    ['attendance'],
+    ['attendance-admin'],
+    ['live-att'],
+  ],
   leaderboards: [['lb'], ['leaderboards'], ['leaderboard']],
   quizzes: [['quizzes'], ['quiz']],
   attempts: [['attempts'], ['quiz']],

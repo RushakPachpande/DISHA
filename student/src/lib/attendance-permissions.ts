@@ -9,12 +9,10 @@ export type LocationIssue = 'permission-denied' | 'services-off' | 'timeout' | '
 export type CameraIssue = 'permission-denied' | 'in-use' | 'not-found' | 'insecure';
 
 export type LocationFixResult =
-  | { status: 'granted'; position: GeoPosition }
-  | { status: LocationIssue };
+  { status: 'granted'; position: GeoPosition } | { status: LocationIssue };
 
 export type RearCameraResult =
-  | { status: 'granted'; cameraId: string | null; usedFront: boolean }
-  | { status: CameraIssue };
+  { status: 'granted'; cameraId: string | null; usedFront: boolean } | { status: CameraIssue };
 
 export type HardwareProbe =
   | { kind: 'ready'; position: GeoPosition; cameraId: string | null; usedFront: boolean }
@@ -29,13 +27,16 @@ const HIGH_ACCURACY_MS = 20_000;
 const LOW_ACCURACY_MS = 15_000;
 const CAMERA_PROBE_MS = 10_000;
 
-const IN_APP_UA = /instagram|fbav|fban|fb_iab|line\/|whatsapp|twitter|tiktok|bytedance|snapchat|micromessenger|discord|telegram|webview|; ?wv\)|version\/4\.0/i;
+const IN_APP_UA =
+  /instagram|fbav|fban|fb_iab|line\/|whatsapp|twitter|tiktok|bytedance|snapchat|micromessenger|discord|telegram|webview|; ?wv\)|version\/4\.0/i;
 const REAR_LABEL = /back|rear|environment|world|facing back/i;
 const FRONT_LABEL = /front|user|face|selfie|facing front/i;
 
 export function classifyDevice(ua = navigator.userAgent): DeviceKind {
   if (IN_APP_UA.test(ua)) return 'in-app';
-  const iOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const iOS =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /Android/i.test(ua);
   if (iOS) return /CriOS|FxiOS|EdgiOS/i.test(ua) ? 'ios-chrome' : 'ios-safari';
   if (android) return 'android-chrome';
@@ -43,13 +44,21 @@ export function classifyDevice(ua = navigator.userAgent): DeviceKind {
 }
 
 export function classifyDevicePlatform(ua = navigator.userAgent): 'ios' | 'android' | 'other' {
-  if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
+    return 'ios';
   if (/Android/i.test(ua)) return 'android';
   return 'other';
 }
 
 export function isSecureAttendanceContext(): boolean {
-  return typeof window !== 'undefined' && window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
+  return (
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    Boolean(navigator.mediaDevices?.getUserMedia)
+  );
 }
 
 export async function probeAttendanceHardware(): Promise<HardwareProbe> {
@@ -59,7 +68,11 @@ export async function probeAttendanceHardware(): Promise<HardwareProbe> {
   const locPerm = await queryPermission('geolocation');
   const camPerm = await queryPermission('camera');
   if (locPerm === 'denied' || camPerm === 'denied') {
-    return { kind: 'blocked', locationDenied: locPerm === 'denied', cameraDenied: camPerm === 'denied' };
+    return {
+      kind: 'blocked',
+      locationDenied: locPerm === 'denied',
+      cameraDenied: camPerm === 'denied',
+    };
   }
   if (locPerm === 'prompt' || camPerm === 'prompt') return { kind: 'needs-prompt' };
 
@@ -108,7 +121,11 @@ export async function enableLocationAccess(): Promise<HardwareProbe> {
 
 export async function requestLocationFix(): Promise<LocationFixResult> {
   if (!navigator.geolocation) return { status: 'unsupported' };
-  const high = await watchOnce({ enableHighAccuracy: true, timeout: HIGH_ACCURACY_MS, maximumAge: 0 });
+  const high = await watchOnce({
+    enableHighAccuracy: true,
+    timeout: HIGH_ACCURACY_MS,
+    maximumAge: 0,
+  });
   if (high.status === 'granted') return high;
   if (high.status === 'permission-denied' || high.status === 'unsupported') return high;
   return watchOnce({ enableHighAccuracy: false, timeout: LOW_ACCURACY_MS, maximumAge: 0 });
@@ -127,7 +144,9 @@ export async function requestRearCamera(): Promise<RearCameraResult> {
   }
 }
 
-export async function rearCameraStartTargets(preferredId: string | null): Promise<Array<string | MediaTrackConstraints>> {
+export async function rearCameraStartTargets(
+  preferredId: string | null,
+): Promise<Array<string | MediaTrackConstraints>> {
   const targets: Array<string | MediaTrackConstraints> = [];
   if (preferredId) targets.push(preferredId);
   const rearId = await labeledRearCameraId();
@@ -141,13 +160,25 @@ export function classifyCameraError(err: unknown): CameraIssue {
   if (!isSecureAttendanceContext()) return 'insecure';
   const name = err instanceof DOMException ? err.name : '';
   const message = errorText(err);
-  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || /permission|not allowed|denied/.test(message)) {
+  if (
+    name === 'NotAllowedError' ||
+    name === 'PermissionDeniedError' ||
+    /permission|not allowed|denied/.test(message)
+  ) {
     return 'permission-denied';
   }
-  if (name === 'NotReadableError' || name === 'TrackStartError' || /in use|trackstart/.test(message)) {
+  if (
+    name === 'NotReadableError' ||
+    name === 'TrackStartError' ||
+    /in use|trackstart/.test(message)
+  ) {
     return 'in-use';
   }
-  if (name === 'NotFoundError' || name === 'OverconstrainedError' || /no camera|not found|overconstrained/.test(message)) {
+  if (
+    name === 'NotFoundError' ||
+    name === 'OverconstrainedError' ||
+    /no camera|not found|overconstrained/.test(message)
+  ) {
     return 'not-found';
   }
   if (name === 'SecurityError' || /https|secure/.test(message)) return 'insecure';
@@ -185,16 +216,23 @@ async function settleHardware(
     if (!fromUserGesture && camPerm !== 'granted') return { kind: 'needs-prompt' };
     return { kind: 'blocked', locationDenied: false, cameraDenied: true };
   }
-  if (cam.status !== 'granted') return { kind: 'camera', issue: cam.status, position: loc.position };
+  if (cam.status !== 'granted')
+    return { kind: 'camera', issue: cam.status, position: loc.position };
 
-  return { kind: 'ready', position: loc.position, cameraId: cam.cameraId, usedFront: cam.usedFront };
+  return {
+    kind: 'ready',
+    position: loc.position,
+    cameraId: cam.cameraId,
+    usedFront: cam.usedFront,
+  };
 }
 
 async function queryPermission(name: 'geolocation' | 'camera'): Promise<PermissionQueryState> {
   if (!navigator.permissions?.query) return 'unknown';
   try {
     const status = await navigator.permissions.query({ name } as PermissionDescriptor);
-    if (status.state === 'granted' || status.state === 'denied' || status.state === 'prompt') return status.state;
+    if (status.state === 'granted' || status.state === 'denied' || status.state === 'prompt')
+      return status.state;
     return 'unknown';
   } catch {
     return 'unknown';
@@ -227,7 +265,10 @@ function watchOnce(options: PositionOptions): Promise<LocationFixResult> {
       options,
     );
 
-    const timer = window.setTimeout(() => finish({ status: 'timeout' }), (options.timeout ?? HIGH_ACCURACY_MS) + 1000);
+    const timer = window.setTimeout(
+      () => finish({ status: 'timeout' }),
+      (options.timeout ?? HIGH_ACCURACY_MS) + 1000,
+    );
   });
 }
 
@@ -237,12 +278,19 @@ function classifyGeoError(err: GeolocationPositionError): LocationIssue {
   return 'services-off';
 }
 
-async function openRearStream(): Promise<{ stream: MediaStream; cameraId: string | null; usedFront: boolean }> {
+async function openRearStream(): Promise<{
+  stream: MediaStream;
+  cameraId: string | null;
+  usedFront: boolean;
+}> {
   const attempts = await rearStreamConstraints();
   let lastError: unknown;
   for (const constraints of attempts) {
     try {
-      const stream = await withTimeout(navigator.mediaDevices.getUserMedia(constraints), CAMERA_PROBE_MS);
+      const stream = await withTimeout(
+        navigator.mediaDevices.getUserMedia(constraints),
+        CAMERA_PROBE_MS,
+      );
       const track = stream.getVideoTracks()[0];
       const settings = track?.getSettings() ?? {};
       if (settings.facingMode === 'user') {
@@ -250,7 +298,11 @@ async function openRearStream(): Promise<{ stream: MediaStream; cameraId: string
         lastError = new DOMException('Front camera skipped', 'OverconstrainedError');
         continue;
       }
-      return { stream, cameraId: settings.deviceId ?? deviceIdFromConstraints(constraints), usedFront: false };
+      return {
+        stream,
+        cameraId: settings.deviceId ?? deviceIdFromConstraints(constraints),
+        usedFront: false,
+      };
     } catch (err) {
       lastError = err;
     }
@@ -266,7 +318,8 @@ async function rearStreamConstraints(): Promise<MediaStreamConstraints[]> {
   const rearId = await labeledRearCameraId();
   if (rearId) attempts.push({ video: { deviceId: { exact: rearId } } });
   const unlabeledRear = await unlabeledRearDeviceId();
-  if (unlabeledRear && unlabeledRear !== rearId) attempts.push({ video: { deviceId: { exact: unlabeledRear } } });
+  if (unlabeledRear && unlabeledRear !== rearId)
+    attempts.push({ video: { deviceId: { exact: unlabeledRear } } });
   attempts.push({ video: { facingMode: { exact: 'environment' } } });
   attempts.push({ video: { facingMode: { ideal: 'environment' } } });
   return attempts;
@@ -292,12 +345,16 @@ async function tryFrontIfNoRear(
 
 async function labeledRearCameraId(): Promise<string | null> {
   const devices = await videoDevices();
-  return devices.find((device) => REAR_LABEL.test(device.label) && !FRONT_LABEL.test(device.label))?.deviceId ?? null;
+  return (
+    devices.find((device) => REAR_LABEL.test(device.label) && !FRONT_LABEL.test(device.label))
+      ?.deviceId ?? null
+  );
 }
 
 async function unlabeledRearDeviceId(): Promise<string | null> {
   const devices = await videoDevices();
-  if (devices.some((device) => REAR_LABEL.test(device.label) || FRONT_LABEL.test(device.label))) return null;
+  if (devices.some((device) => REAR_LABEL.test(device.label) || FRONT_LABEL.test(device.label)))
+    return null;
   if (devices.length > 1) return devices[devices.length - 1]?.deviceId ?? null;
   return null;
 }
@@ -330,7 +387,10 @@ function stopStream(stream: MediaStream) {
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new DOMException('Camera timed out', 'TimeoutError')), ms);
+    const timer = window.setTimeout(
+      () => reject(new DOMException('Camera timed out', 'TimeoutError')),
+      ms,
+    );
     promise.then(
       (value) => {
         window.clearTimeout(timer);

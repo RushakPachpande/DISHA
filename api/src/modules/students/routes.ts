@@ -6,7 +6,14 @@ import multer from 'multer';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { validateBody } from '../../middleware/validate.js';
-import { AuthedRequest, requireAdmin, requireAuth, requireStaff, requireStaffOrChairman, requireStudent } from '../../middleware/auth.js';
+import {
+  AuthedRequest,
+  requireAdmin,
+  requireAuth,
+  requireStaff,
+  requireStaffOrChairman,
+  requireStudent,
+} from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
 import {
@@ -15,7 +22,10 @@ import {
   resolveStudentProgramAssignment,
 } from '../../lib/student-program-assignment.js';
 import { revokeStudentSessions } from '../../lib/auth-sessions.js';
-import { importCollegeEmails, parseCollegeEmailImportFile } from '../../lib/college-email-import.js';
+import {
+  importCollegeEmails,
+  parseCollegeEmailImportFile,
+} from '../../lib/college-email-import.js';
 import {
   assertChairmanFilename,
   assertChairmanVideoUrl,
@@ -27,23 +37,25 @@ import {
 } from '../../lib/chairman.js';
 import { getSettings, loadProgramWindow } from '../../lib/settings.js';
 import { signMediaToken } from '../../lib/jwt.js';
-import { dailyGroup, dailyIndividual, invalidateOverallIndividualCache, overallIndividual } from '../../lib/leaderboard.js';
+import {
+  dailyGroup,
+  dailyIndividual,
+  invalidateOverallIndividualCache,
+  overallIndividual,
+} from '../../lib/leaderboard.js';
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
-import { isAttemptComplete, resolveStudentTodayAssessmentId } from '../../lib/assessment-lifecycle.js';
+import {
+  isAttemptComplete,
+  resolveStudentTodayAssessmentId,
+} from '../../lib/assessment-lifecycle.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { buildGroupScoreHistory, buildStudentScoreHistory } from '../../lib/score-history.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { CHAIRMAN_MODULE_ENABLED } from '../../lib/chairman-module.js';
-import {
-  contentWhere,
-  requireProgramScope,
-  scopeQuery,
-  studentWhere,
-  type ScopedRequest,
-} from '../../lib/program-scope.js';
+import { requireProgramScope, studentWhere, type ScopedRequest } from '../../lib/program-scope.js';
 
 const profileSchema = z
   .object({
@@ -61,7 +73,17 @@ const groupSchema = z.object({
   groupId: z.string().uuid(),
 });
 
-const STUDENT_SORT = ['name', 'email', 'phone', 'specialization', 'college', 'group', 'video', 'status', 'registered'] as const;
+const STUDENT_SORT = [
+  'name',
+  'email',
+  'phone',
+  'specialization',
+  'college',
+  'group',
+  'video',
+  'status',
+  'registered',
+] as const;
 
 const importUpload = multer({
   storage: multer.memoryStorage(),
@@ -167,274 +189,323 @@ studentsRouter.get('/me', requireAuth, requireStudent, async (req: AuthedRequest
     });
     if (!student) throw new AppError(404, 'Student not found');
     const assigned = await ensureStudentChairmanAssignment(student);
-    const programWindow = student.courseId ? await loadProgramWindow(student.courseId) : { start: null, end: null };
-    res.json({ user: publicStudent(assigned), onboarding: await onboardingState(assigned), programWindow });
-  } catch (err) {
-    next(err);
-  }
-});
-
-studentsRouter.put('/me', requireAuth, requireStudent, validateBody(profileSchema), async (req: AuthedRequest, res, next) => {
-  try {
-    const { firstName, lastName, fullName: bodyFullName, specializationId, collegeId } = req.body as z.infer<
-      typeof profileSchema
-    >;
-    const spec = await prisma.specialization.findFirst({
-      where: { id: specializationId, active: true },
-    });
-    if (!spec) throw new AppError(400, 'Select a valid specialization');
-    const college = await prisma.college.findFirst({
-      where: { id: collegeId, active: true },
-    });
-    if (!college) throw new AppError(400, 'Select a valid college');
-
-    const givenName = firstName?.trim() ?? '';
-    const familyName = lastName?.trim() ?? '';
-    const fullName = givenName && familyName ? `${givenName} ${familyName}` : (bodyFullName ?? '').trim();
-    const mappingName = givenName || mappingNameFromStudent({ firstName: givenName || null, fullName });
-    const resolved = await resolveChairmanVideo(mappingName);
-    const student = await prisma.student.update({
-      where: { id: req.auth!.sub },
-      data: {
-        ...(givenName ? { firstName: givenName } : {}),
-        ...(familyName ? { lastName: familyName } : {}),
-        fullName,
-        specializationId,
-        collegeId,
-        ...chairmanAssignment(resolved),
-      },
-      include: studentPublicInclude,
-    });
-    res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-studentsRouter.get('/me/dashboard', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const student = await prisma.student.findUnique({
-      where: { id: req.auth!.sub },
-      include: {
-        specialization: true,
-        college: true,
-        group: {
-          include: {
-            students: {
-              where: realStudentWhere,
-              select: { id: true, fullName: true },
-              orderBy: { fullName: 'asc' },
-            },
-          },
-        },
-      },
-    });
-    if (!student) throw new AppError(404, 'Student not found');
-    const assigned = await ensureStudentChairmanAssignment(student);
-
-    const attendanceCtx = await studentAttendanceContext(assigned.id);
-
-    const studentTodayQuizId = await resolveStudentTodayQuizId();
-    const todayQuiz = studentTodayQuizId
-      ? await prisma.quiz.findUnique({
-          where: { id: studentTodayQuizId },
-          include: {
-            attempts: {
-              where: { studentId: student.id },
-              orderBy: { createdAt: 'desc' },
-            },
-          },
-        })
-      : null;
-
-    const studentTodayAssessmentId = await resolveStudentTodayAssessmentId();
-    const todayAssessment = studentTodayAssessmentId
-      ? await prisma.assessment.findUnique({
-          where: { id: studentTodayAssessmentId },
-          include: {
-            attempts: {
-              where: { studentId: student.id },
-              take: 1,
-              include: { responses: { select: { questionId: true, answeredYes: true } } },
-            },
-            questions: { where: { active: true }, select: { id: true } },
-            _count: { select: { questions: { where: { active: true } } } },
-          },
-        })
-      : null;
-
-    const rankQuizId = await resolveDailyQuizId(student.courseId!, studentTodayQuizId ?? undefined);
-    const settings = await getSettings(student.courseId!);
-    let individualRank: number | null = null;
-    let groupRank: number | null = null;
-    if (rankQuizId && settings.studentLeaderboardEnabled) {
-      const rankQuiz = await prisma.quiz.findUnique({ where: { id: rankQuizId } });
-      if (rankQuiz?.dailyLeaderboardVisible) {
-        const ind = await dailyIndividual(rankQuizId);
-        individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
-      }
-      if (settings.studentGroupLeaderboardEnabled && rankQuiz?.dailyGroupLeaderboardVisible && student.groupId) {
-        const grp = await dailyGroup(rankQuizId);
-        groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
-      }
-    }
-
-    const [overallRows, visibleActivityScores] = await Promise.all([
-      overallIndividual(student.courseId!),
-      prisma.individualActivityScore.findMany({
-        where: {
-          studentId: student.id,
-          activity: {
-            type: { in: ['individual', 'both'] },
-            visibleToStudents: true,
-          },
-        },
-        include: {
-          activity: {
-            select: { id: true, name: true, maxMarks: true, activityDate: true },
-          },
-        },
-        orderBy: { activity: { activityDate: 'asc' } },
-      }),
-    ]);
-    const overallRow = overallRows.find((r) => r.studentId === student.id);
-    const performance = {
-      quizPoints: overallRow?.quizPoints ?? 0,
-      activityPoints: overallRow?.activityPoints ?? 0,
-      total: overallRow?.score ?? 0,
-      overallRank: overallRow?.rank ?? null,
-      activities: visibleActivityScores.map((s) => ({
-        id: s.activity.id,
-        name: s.activity.name,
-        marks: s.marks,
-        maxMarks: s.activity.maxMarks,
-      })),
-    };
-
     const programWindow = student.courseId
       ? await loadProgramWindow(student.courseId)
       : { start: null, end: null };
-
     res.json({
-      student: publicStudent(assigned),
+      user: publicStudent(assigned),
       onboarding: await onboardingState(assigned),
       programWindow,
-      group: assigned.group
-        ? {
-            id: assigned.group.id,
-            name: assigned.group.name,
-            code: assigned.group.code,
-            capacity: assigned.group.capacity,
-            memberCount: assigned.group.students.length,
-            members: assigned.group.students.map((member) => ({
-              id: member.id,
-              fullName: member.fullName,
-            })),
-          }
-        : null,
-      attendance: attendanceCtx.session
-        ? {
-            sessionId: attendanceCtx.session.id,
-            name: attendanceCtx.session.name,
-            startsAt: attendanceCtx.session.startsAt,
-            endsAt: attendanceCtx.session.endsAt,
-            status: attendanceCtx.status,
-            active: attendanceCtx.session.active,
-          }
-        : null,
-      quiz: todayQuiz
-        ? {
-            id: todayQuiz.id,
-            name: todayQuiz.name,
-            startsAt: todayQuiz.startsAt,
-            endsAt: todayQuiz.endsAt,
-            durationSeconds: todayQuiz.durationSeconds,
-            requireAttendance: todayQuiz.requireAttendance,
-            scoreVisible: todayQuiz.scoreVisible,
-            attempt: todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
-          }
-        : null,
-      assessment: todayAssessment
-        ? {
-            id: todayAssessment.id,
-            name: todayAssessment.name,
-            type: todayAssessment.type,
-            startsAt: todayAssessment.startsAt,
-            endsAt: todayAssessment.endsAt,
-            durationSeconds: todayAssessment.durationSeconds,
-            requireAttendance: todayAssessment.requireAttendance,
-            resultVisible: todayAssessment.resultVisible,
-            questionCount: todayAssessment._count.questions,
-            attempt: todayAssessment.attempts[0]
-              ? {
-                  id: todayAssessment.attempts[0].id,
-                  status: todayAssessment.attempts[0].status,
-                  submittedAt: todayAssessment.attempts[0].submittedAt,
-                  complete:
-                    todayAssessment.attempts[0].status !== 'in_progress' &&
-                    isAttemptComplete(todayAssessment.questions, todayAssessment.attempts[0].responses),
-                }
-              : null,
-          }
-        : null,
-      attendanceMarkedToday: await hasTodayAttendanceMarked(student.id),
-      ranks: { individualRank, groupRank },
-      performance,
     });
   } catch (err) {
     next(err);
   }
 });
 
-studentsRouter.get('/me/history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const history = await buildStudentScoreHistory(req.auth!.sub);
-    res.json(history);
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.put(
+  '/me',
+  requireAuth,
+  requireStudent,
+  validateBody(profileSchema),
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const {
+        firstName,
+        lastName,
+        fullName: bodyFullName,
+        specializationId,
+        collegeId,
+      } = req.body as z.infer<typeof profileSchema>;
+      const spec = await prisma.specialization.findFirst({
+        where: { id: specializationId, active: true },
+      });
+      if (!spec) throw new AppError(400, 'Select a valid specialization');
+      const college = await prisma.college.findFirst({
+        where: { id: collegeId, active: true },
+      });
+      if (!college) throw new AppError(400, 'Select a valid college');
 
-studentsRouter.get('/me/group-history', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const student = await prisma.student.findUnique({
-      where: { id: req.auth!.sub },
-      select: { groupId: true },
-    });
-    if (!student) throw new AppError(404, 'Student not found');
-    if (!student.groupId) throw new AppError(404, 'You are not assigned to a group');
-    const history = await buildGroupScoreHistory(student.groupId);
-    res.json(history);
-  } catch (err) {
-    next(err);
-  }
-});
+      const givenName = firstName?.trim() ?? '';
+      const familyName = lastName?.trim() ?? '';
+      const fullName =
+        givenName && familyName ? `${givenName} ${familyName}` : (bodyFullName ?? '').trim();
+      const mappingName =
+        givenName || mappingNameFromStudent({ firstName: givenName || null, fullName });
+      const resolved = await resolveChairmanVideo(mappingName);
+      const student = await prisma.student.update({
+        where: { id: req.auth!.sub },
+        data: {
+          ...(givenName ? { firstName: givenName } : {}),
+          ...(familyName ? { lastName: familyName } : {}),
+          fullName,
+          specializationId,
+          collegeId,
+          ...chairmanAssignment(resolved),
+        },
+        include: studentPublicInclude,
+      });
+      res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-studentsRouter.get('/me/group', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const student = await prisma.student.findUnique({
-      where: { id: req.auth!.sub },
-      include: { group: true },
-    });
-    if (!student) throw new AppError(404, 'Student not found');
-    if (!student.group) return res.json({ group: null });
-    const memberCount = await prisma.student.count({
-      where: { groupId: student.group.id, ...realStudentWhere },
-    });
-    res.json({
-      group: {
-        id: student.group.id,
-        name: student.group.name,
-        code: student.group.code,
-        capacity: student.group.capacity,
-        memberCount,
-        locked: student.groupSelectionLocked,
-      },
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.get(
+  '/me/dashboard',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const student = await prisma.student.findUnique({
+        where: { id: req.auth!.sub },
+        include: {
+          specialization: true,
+          college: true,
+          group: {
+            include: {
+              students: {
+                where: realStudentWhere,
+                select: { id: true, fullName: true },
+                orderBy: { fullName: 'asc' },
+              },
+            },
+          },
+        },
+      });
+      if (!student) throw new AppError(404, 'Student not found');
+      const assigned = await ensureStudentChairmanAssignment(student);
+
+      const attendanceCtx = await studentAttendanceContext(assigned.id);
+
+      const studentTodayQuizId = await resolveStudentTodayQuizId();
+      const todayQuiz = studentTodayQuizId
+        ? await prisma.quiz.findUnique({
+            where: { id: studentTodayQuizId },
+            include: {
+              attempts: {
+                where: { studentId: student.id },
+                orderBy: { createdAt: 'desc' },
+              },
+            },
+          })
+        : null;
+
+      const studentTodayAssessmentId = await resolveStudentTodayAssessmentId();
+      const todayAssessment = studentTodayAssessmentId
+        ? await prisma.assessment.findUnique({
+            where: { id: studentTodayAssessmentId },
+            include: {
+              attempts: {
+                where: { studentId: student.id },
+                take: 1,
+                include: { responses: { select: { questionId: true, answeredYes: true } } },
+              },
+              questions: { where: { active: true }, select: { id: true } },
+              _count: { select: { questions: { where: { active: true } } } },
+            },
+          })
+        : null;
+
+      const rankQuizId = await resolveDailyQuizId(
+        student.courseId!,
+        studentTodayQuizId ?? undefined,
+      );
+      const settings = await getSettings(student.courseId!);
+      let individualRank: number | null = null;
+      let groupRank: number | null = null;
+      if (rankQuizId && settings.studentLeaderboardEnabled) {
+        const rankQuiz = await prisma.quiz.findUnique({ where: { id: rankQuizId } });
+        if (rankQuiz?.dailyLeaderboardVisible) {
+          const ind = await dailyIndividual(rankQuizId);
+          individualRank = ind.find((r) => r.studentId === student.id)?.rank ?? null;
+        }
+        if (
+          settings.studentGroupLeaderboardEnabled &&
+          rankQuiz?.dailyGroupLeaderboardVisible &&
+          student.groupId
+        ) {
+          const grp = await dailyGroup(rankQuizId);
+          groupRank = grp.find((r) => r.groupId === student.groupId)?.rank ?? null;
+        }
+      }
+
+      const [overallRows, visibleActivityScores] = await Promise.all([
+        overallIndividual(student.courseId!),
+        prisma.individualActivityScore.findMany({
+          where: {
+            studentId: student.id,
+            activity: {
+              type: { in: ['individual', 'both'] },
+              visibleToStudents: true,
+            },
+          },
+          include: {
+            activity: {
+              select: { id: true, name: true, maxMarks: true, activityDate: true },
+            },
+          },
+          orderBy: { activity: { activityDate: 'asc' } },
+        }),
+      ]);
+      const overallRow = overallRows.find((r) => r.studentId === student.id);
+      const performance = {
+        quizPoints: overallRow?.quizPoints ?? 0,
+        activityPoints: overallRow?.activityPoints ?? 0,
+        total: overallRow?.score ?? 0,
+        overallRank: overallRow?.rank ?? null,
+        activities: visibleActivityScores.map((s) => ({
+          id: s.activity.id,
+          name: s.activity.name,
+          marks: s.marks,
+          maxMarks: s.activity.maxMarks,
+        })),
+      };
+
+      const programWindow = student.courseId
+        ? await loadProgramWindow(student.courseId)
+        : { start: null, end: null };
+
+      res.json({
+        student: publicStudent(assigned),
+        onboarding: await onboardingState(assigned),
+        programWindow,
+        group: assigned.group
+          ? {
+              id: assigned.group.id,
+              name: assigned.group.name,
+              code: assigned.group.code,
+              capacity: assigned.group.capacity,
+              memberCount: assigned.group.students.length,
+              members: assigned.group.students.map((member) => ({
+                id: member.id,
+                fullName: member.fullName,
+              })),
+            }
+          : null,
+        attendance: attendanceCtx.session
+          ? {
+              sessionId: attendanceCtx.session.id,
+              name: attendanceCtx.session.name,
+              startsAt: attendanceCtx.session.startsAt,
+              endsAt: attendanceCtx.session.endsAt,
+              status: attendanceCtx.status,
+              active: attendanceCtx.session.active,
+            }
+          : null,
+        quiz: todayQuiz
+          ? {
+              id: todayQuiz.id,
+              name: todayQuiz.name,
+              startsAt: todayQuiz.startsAt,
+              endsAt: todayQuiz.endsAt,
+              durationSeconds: todayQuiz.durationSeconds,
+              requireAttendance: todayQuiz.requireAttendance,
+              scoreVisible: todayQuiz.scoreVisible,
+              attempt:
+                todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,
+            }
+          : null,
+        assessment: todayAssessment
+          ? {
+              id: todayAssessment.id,
+              name: todayAssessment.name,
+              type: todayAssessment.type,
+              startsAt: todayAssessment.startsAt,
+              endsAt: todayAssessment.endsAt,
+              durationSeconds: todayAssessment.durationSeconds,
+              requireAttendance: todayAssessment.requireAttendance,
+              resultVisible: todayAssessment.resultVisible,
+              questionCount: todayAssessment._count.questions,
+              attempt: todayAssessment.attempts[0]
+                ? {
+                    id: todayAssessment.attempts[0].id,
+                    status: todayAssessment.attempts[0].status,
+                    submittedAt: todayAssessment.attempts[0].submittedAt,
+                    complete:
+                      todayAssessment.attempts[0].status !== 'in_progress' &&
+                      isAttemptComplete(
+                        todayAssessment.questions,
+                        todayAssessment.attempts[0].responses,
+                      ),
+                  }
+                : null,
+            }
+          : null,
+        attendanceMarkedToday: await hasTodayAttendanceMarked(student.id),
+        ranks: { individualRank, groupRank },
+        performance,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.get(
+  '/me/history',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const history = await buildStudentScoreHistory(req.auth!.sub);
+      res.json(history);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.get(
+  '/me/group-history',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const student = await prisma.student.findUnique({
+        where: { id: req.auth!.sub },
+        select: { groupId: true },
+      });
+      if (!student) throw new AppError(404, 'Student not found');
+      if (!student.groupId) throw new AppError(404, 'You are not assigned to a group');
+      const history = await buildGroupScoreHistory(student.groupId);
+      res.json(history);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.get(
+  '/me/group',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const student = await prisma.student.findUnique({
+        where: { id: req.auth!.sub },
+        include: { group: true },
+      });
+      if (!student) throw new AppError(404, 'Student not found');
+      if (!student.group) return res.json({ group: null });
+      const memberCount = await prisma.student.count({
+        where: { groupId: student.group.id, ...realStudentWhere },
+      });
+      res.json({
+        group: {
+          id: student.group.id,
+          name: student.group.name,
+          code: student.group.code,
+          capacity: student.group.capacity,
+          memberCount,
+          locked: student.groupSelectionLocked,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 studentsRouter.post(
   '/me/group-selection',
@@ -451,20 +522,29 @@ studentsRouter.post(
       }
       const assigned = await ensureStudentChairmanAssignment(student);
       const settings = await getSettings(student.courseId!);
-      if (CHAIRMAN_MODULE_ENABLED && settings.chairmanVideoEnabled && !assigned.chairmanVideoViewed) {
+      if (
+        CHAIRMAN_MODULE_ENABLED &&
+        settings.chairmanVideoEnabled &&
+        !assigned.chairmanVideoViewed
+      ) {
         throw new AppError(400, 'Watch the chairman welcome video first', 'CHAIRMAN_REQUIRED');
       }
-    if (assigned.groupSelectionLocked && assigned.groupId) {
-      const locked = await prisma.student.findUnique({
-        where: { id: student.id },
-        include: studentPublicInclude,
-      });
-      if (!locked) throw new AppError(404, 'Student not found');
-      throw new AppError(409, 'Your group selection is confirmed and cannot be changed', 'GROUP_LOCKED', {
-        user: publicStudent(locked),
-        onboarding: await onboardingState(locked),
-      });
-    }
+      if (assigned.groupSelectionLocked && assigned.groupId) {
+        const locked = await prisma.student.findUnique({
+          where: { id: student.id },
+          include: studentPublicInclude,
+        });
+        if (!locked) throw new AppError(404, 'Student not found');
+        throw new AppError(
+          409,
+          'Your group selection is confirmed and cannot be changed',
+          'GROUP_LOCKED',
+          {
+            user: publicStudent(locked),
+            onboarding: await onboardingState(locked),
+          },
+        );
+      }
 
       await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
@@ -472,7 +552,11 @@ studentsRouter.post(
         if (!group) throw new AppError(404, 'Group not found');
         const count = await tx.student.count({ where: { groupId, ...realStudentWhere } });
         if (count >= group.capacity) {
-          throw new AppError(409, `This group has reached its maximum capacity of ${group.capacity} students. Please select another group.`, 'GROUP_FULL');
+          throw new AppError(
+            409,
+            `This group has reached its maximum capacity of ${group.capacity} students. Please select another group.`,
+            'GROUP_FULL',
+          );
         }
         await tx.student.update({
           where: { id: student.id },
@@ -499,30 +583,35 @@ studentsRouter.post(
   },
 );
 
-studentsRouter.get('/me/chairman-video', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
-    if (!student) throw new AppError(404, 'Student not found');
-    const assigned = await ensureStudentChairmanAssignment(student);
-    const settings = await getSettings(student.courseId!);
-    const playback = chairmanPlaybackForStudent(assigned);
-    const mediaToken =
-      playback?.mode === 'file' && assigned.chairmanVideoFilename
-        ? signMediaToken({ sub: assigned.id, filename: assigned.chairmanVideoFilename })
-        : null;
-    res.json({
-      enabled: settings.chairmanVideoEnabled,
-      viewed: assigned.chairmanVideoViewed,
-      playbackEnded: assigned.chairmanVideoPlaybackEnded,
-      filename: assigned.chairmanVideoFilename,
-      playback,
-      mediaToken,
-      url: playback?.mode === 'file' ? playback.url : null,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.get(
+  '/me/chairman-video',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
+      if (!student) throw new AppError(404, 'Student not found');
+      const assigned = await ensureStudentChairmanAssignment(student);
+      const settings = await getSettings(student.courseId!);
+      const playback = chairmanPlaybackForStudent(assigned);
+      const mediaToken =
+        playback?.mode === 'file' && assigned.chairmanVideoFilename
+          ? signMediaToken({ sub: assigned.id, filename: assigned.chairmanVideoFilename })
+          : null;
+      res.json({
+        enabled: settings.chairmanVideoEnabled,
+        viewed: assigned.chairmanVideoViewed,
+        playbackEnded: assigned.chairmanVideoPlaybackEnded,
+        filename: assigned.chairmanVideoFilename,
+        playback,
+        mediaToken,
+        url: playback?.mode === 'file' ? playback.url : null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 studentsRouter.post(
   '/me/chairman-video/progress',
@@ -547,91 +636,116 @@ studentsRouter.post(
   },
 );
 
-studentsRouter.post('/me/chairman-video/complete', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const existing = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
-    if (!existing) throw new AppError(404, 'Student not found');
-    const assigned = await ensureStudentChairmanAssignment(existing);
-    const playback = chairmanPlaybackForStudent(assigned);
-    if (!playback) {
-      throw new AppError(400, 'A welcome video is not available yet. Please try again.');
+studentsRouter.post(
+  '/me/chairman-video/complete',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const existing = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
+      if (!existing) throw new AppError(404, 'Student not found');
+      const assigned = await ensureStudentChairmanAssignment(existing);
+      const playback = chairmanPlaybackForStudent(assigned);
+      if (!playback) {
+        throw new AppError(400, 'A welcome video is not available yet. Please try again.');
+      }
+      if (
+        (playback.mode === 'file' || playback.mode === 'direct') &&
+        !assigned.chairmanVideoPlaybackEnded
+      ) {
+        throw new AppError(400, 'Watch the full video to continue');
+      }
+      const student = await prisma.student.update({
+        where: { id: assigned.id },
+        data: { chairmanVideoViewed: true },
+        include: studentPublicInclude,
+      });
+      res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
+    } catch (err) {
+      next(err);
     }
-    if ((playback.mode === 'file' || playback.mode === 'direct') && !assigned.chairmanVideoPlaybackEnded) {
-      throw new AppError(400, 'Watch the full video to continue');
-    }
-    const student = await prisma.student.update({
-      where: { id: assigned.id },
-      data: { chairmanVideoViewed: true },
-      include: studentPublicInclude,
-    });
-    res.json({ user: publicStudent(student), onboarding: await onboardingState(student) });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 // --- admin student management ---
-studentsRouter.get('/', requireAuth, requireStaff, requireProgramScope(), async (req: AuthedRequest & ScopedRequest, res, next) => {
-  try {
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
-    const sortBy = STUDENT_SORT.includes(req.query.sortBy as (typeof STUDENT_SORT)[number])
-      ? String(req.query.sortBy)
-      : '';
-    const sortDir = req.query.sortDir === 'asc' ? 'asc' : 'desc';
-    const where = await scopedStudentListWhere(req);
-    const [total, rows] = await Promise.all([
-      prisma.student.count({ where }),
-      prisma.student.findMany({
-        where,
-        include: studentPublicInclude,
-        orderBy: studentListOrderBy(sortBy, sortDir),
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-    ]);
-    res.json({
-      total,
-      page,
-      pageSize,
-      students: rows.map((s) => ({ ...publicStudent(s), createdAt: s.createdAt.toISOString() })),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.get(
+  '/',
+  requireAuth,
+  requireStaff,
+  requireProgramScope(),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page ?? 1));
+      const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
+      const sortBy = STUDENT_SORT.includes(req.query.sortBy as (typeof STUDENT_SORT)[number])
+        ? String(req.query.sortBy)
+        : '';
+      const sortDir = req.query.sortDir === 'asc' ? 'asc' : 'desc';
+      const where = await scopedStudentListWhere(req);
+      const [total, rows] = await Promise.all([
+        prisma.student.count({ where }),
+        prisma.student.findMany({
+          where,
+          include: studentPublicInclude,
+          orderBy: studentListOrderBy(sortBy, sortDir),
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+      ]);
+      res.json({
+        total,
+        page,
+        pageSize,
+        students: rows.map((s) => ({ ...publicStudent(s), createdAt: s.createdAt.toISOString() })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-studentsRouter.get('/ids', requireAuth, requireStaff, requireProgramScope(), async (req: AuthedRequest & ScopedRequest, res, next) => {
-  try {
-    const where = await scopedStudentListWhere(req);
-    const rows = await prisma.student.findMany({ where, select: { id: true } });
-    res.json({ ids: rows.map((r) => r.id), total: rows.length });
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.get(
+  '/ids',
+  requireAuth,
+  requireStaff,
+  requireProgramScope(),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
+    try {
+      const where = await scopedStudentListWhere(req);
+      const rows = await prisma.student.findMany({ where, select: { id: true } });
+      res.json({ ids: rows.map((r) => r.id), total: rows.length });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-studentsRouter.get('/college-email/sample.xlsx', requireAuth, requireAdmin, async (_req, res, next) => {
-  try {
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('College emails');
-    sheet.columns = [
-      { header: 'email', key: 'email', width: 32 },
-      { header: 'collegeEmail', key: 'collegeEmail', width: 36 },
-    ];
-    sheet.addRow({ email: 'student@example.com', collegeEmail: 'student@college.edu' });
-    sheet.getRow(1).font = { bold: true };
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader('Content-Disposition', 'attachment; filename="college-email-sample.xlsx"');
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.get(
+  '/college-email/sample.xlsx',
+  requireAuth,
+  requireAdmin,
+  async (_req, res, next) => {
+    try {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('College emails');
+      sheet.columns = [
+        { header: 'email', key: 'email', width: 32 },
+        { header: 'collegeEmail', key: 'collegeEmail', width: 36 },
+      ];
+      sheet.addRow({ email: 'student@example.com', collegeEmail: 'student@college.edu' });
+      sheet.getRow(1).font = { bold: true };
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', 'attachment; filename="college-email-sample.xlsx"');
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 studentsRouter.post(
   '/college-email/import',
@@ -714,18 +828,23 @@ studentsRouter.delete(
   },
 );
 
-studentsRouter.get('/:id/history', requireAuth, requireStaffOrChairman, async (req: AuthedRequest, res, next) => {
-  try {
-    await assertMentorCanViewStudent(req, req.params.id);
-    const history = await buildStudentScoreHistory(req.params.id, {
-      revealScores: true,
-      includeHiddenActivities: true,
-    });
-    res.json(history);
-  } catch (err) {
-    next(err);
-  }
-});
+studentsRouter.get(
+  '/:id/history',
+  requireAuth,
+  requireStaffOrChairman,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      await assertMentorCanViewStudent(req, req.params.id);
+      const history = await buildStudentScoreHistory(req.params.id, {
+        revealScores: true,
+        includeHiddenActivities: true,
+      });
+      res.json(history);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
   try {
@@ -751,7 +870,9 @@ studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest,
       orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
       select: { id: true, name: true, date: true, startsAt: true, endsAt: true },
     });
-    const recordBySession = new Map(student.attendanceRecords.map((record) => [record.sessionId, record]));
+    const recordBySession = new Map(
+      student.attendanceRecords.map((record) => [record.sessionId, record]),
+    );
     res.json({
       student: {
         ...publicStudent(student),
@@ -905,14 +1026,15 @@ async function buildAdminStudentPatch(
   });
   Object.assign(data, programPatch);
 
-  const effectiveCourseId =
-    data.courseId !== undefined ? data.courseId : student.courseId;
+  const effectiveCourseId = data.courseId !== undefined ? data.courseId : student.courseId;
 
   if (body.isActive !== undefined) data.isActive = body.isActive;
   if (body.fullName !== undefined) {
     data.fullName = body.fullName;
     const composed =
-      student.firstName && student.lastName ? `${student.firstName} ${student.lastName}`.trim() : student.fullName;
+      student.firstName && student.lastName
+        ? `${student.firstName} ${student.lastName}`.trim()
+        : student.fullName;
     if (body.fullName.trim() !== (composed ?? '').trim()) {
       data.firstName = null;
       data.lastName = null;
@@ -921,14 +1043,21 @@ async function buildAdminStudentPatch(
   if (body.email !== undefined) {
     const email = normalizeEmail(body.email);
     const clash = await prisma.student.findFirst({ where: { email, id: { not: student.id } } });
-    if (clash) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    if (clash)
+      throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
     data.email = email;
   }
   if (body.phone !== undefined) {
     const phone = normalizePhone(body.phone);
-    if (!isValidPhone(phone)) throw new AppError(400, 'Enter a valid 10-digit mobile number', 'INVALID_PHONE');
+    if (!isValidPhone(phone))
+      throw new AppError(400, 'Enter a valid 10-digit mobile number', 'INVALID_PHONE');
     const clash = await prisma.student.findFirst({ where: { phone, id: { not: student.id } } });
-    if (clash) throw new AppError(409, 'An account with this phone number already exists', 'DUPLICATE_PHONE');
+    if (clash)
+      throw new AppError(
+        409,
+        'An account with this phone number already exists',
+        'DUPLICATE_PHONE',
+      );
     data.phone = phone;
   }
   if (body.specializationId !== undefined) {
@@ -976,151 +1105,171 @@ async function buildAdminStudentPatch(
   return data;
 }
 
-studentsRouter.post('/bulk-update', requireAuth, requireAdmin, validateBody(bulkUpdateSchema), async (req, res, next) => {
-  try {
-    const body = req.body as z.infer<typeof bulkUpdateSchema>;
-    const ids = [...new Set(body.ids)];
+studentsRouter.post(
+  '/bulk-update',
+  requireAuth,
+  requireAdmin,
+  validateBody(bulkUpdateSchema),
+  async (req, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof bulkUpdateSchema>;
+      const ids = [...new Set(body.ids)];
 
-    const existing = await prisma.student.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, groupId: true },
-    });
-    if (existing.length !== ids.length) {
-      throw new AppError(404, 'One or more students were not found');
-    }
-
-    if (body.specializationId) {
-      await assertSpecializationForCourse(body.specializationId, body.courseId ?? undefined);
-    }
-
-    if (body.collegeId) {
-      const college = await prisma.college.findFirst({
-        where: { id: body.collegeId, active: true },
-      });
-      if (!college) throw new AppError(400, 'Select a valid college');
-    }
-
-    const programPatch = await resolveBulkProgramAssignment({
-      collegeId: body.collegeId,
-      courseId: body.courseId,
-    });
-
-    const videoPatch =
-      body.chairmanVideoFilename === undefined && body.chairmanVideoUrl === undefined
-        ? undefined
-        : videoAssignmentFromBody(body);
-
-    const updated = await prisma.$transaction(async (tx) => {
-      if (body.groupId) {
-        await tx.$queryRaw`SELECT id FROM groups WHERE id = ${body.groupId} FOR UPDATE`;
-        const group = await tx.group.findFirst({ where: { id: body.groupId, active: true } });
-        if (!group) throw new AppError(404, 'Group not found');
-        const alreadyIn = existing.filter((s) => s.groupId === body.groupId).length;
-        const incoming = existing.length - alreadyIn;
-        const currentCount = await tx.student.count({ where: { groupId: body.groupId, ...realStudentWhere } });
-        if (currentCount + incoming > group.capacity) {
-          throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
-        }
-      }
-
-      const data: AdminStudentPatch = { ...programPatch };
-      if (body.isActive !== undefined) data.isActive = body.isActive;
-      if (body.specializationId !== undefined) data.specializationId = body.specializationId;
-      if (videoPatch) {
-        data.chairmanVideoFilename = videoPatch.chairmanVideoFilename;
-        data.chairmanVideoUrl = videoPatch.chairmanVideoUrl;
-        data.chairmanVideoPlaybackEnded = false;
-      }
-      if (body.chairmanVideoViewed !== undefined) {
-        data.chairmanVideoViewed = body.chairmanVideoViewed;
-        if (body.chairmanVideoViewed === false) data.chairmanVideoPlaybackEnded = false;
-      }
-      if (body.groupId) {
-        data.groupId = body.groupId;
-        data.groupSelectionLocked = true;
-        data.groupSelectedAt = new Date();
-      } else if (body.groupId === null) {
-        data.groupId = null;
-        data.groupSelectionLocked = false;
-        data.groupSelectedAt = null;
-      }
-
-      const result = await tx.student.updateMany({
+      const existing = await prisma.student.findMany({
         where: { id: { in: ids } },
-        data,
+        select: { id: true, groupId: true },
       });
-      return result.count;
-    });
-
-    if (body.groupId !== undefined || body.courseId !== undefined || body.collegeId !== undefined) {
-      invalidateOverallIndividualCache();
-    }
-
-    res.json({ updated });
-  } catch (err) {
-    next(err);
-  }
-});
-
-studentsRouter.patch('/:id', requireAuth, requireAdmin, validateBody(adminPatchSchema), async (req, res, next) => {
-  try {
-    const body = req.body as z.infer<typeof adminPatchSchema>;
-    const student = await prisma.student.findUnique({ where: { id: req.params.id } });
-    if (!student) throw new AppError(404, 'Student not found');
-
-    const data = await buildAdminStudentPatch(student, body);
-    const { groupId } = body;
-    const effectiveCourseId = data.courseId !== undefined ? data.courseId : student.courseId;
-
-    if (groupId) {
-      if (effectiveCourseId) {
-        const scopedGroup = await prisma.group.findFirst({
-          where: { id: groupId, active: true, courseId: effectiveCourseId },
-        });
-        if (!scopedGroup) throw new AppError(400, 'Group does not belong to the selected course');
+      if (existing.length !== ids.length) {
+        throw new AppError(404, 'One or more students were not found');
       }
-      await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
-        const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
-        if (!group) throw new AppError(404, 'Group not found');
-        const count = await tx.student.count({
-          where: { groupId, id: { not: student.id }, ...realStudentWhere },
+
+      if (body.specializationId) {
+        await assertSpecializationForCourse(body.specializationId, body.courseId ?? undefined);
+      }
+
+      if (body.collegeId) {
+        const college = await prisma.college.findFirst({
+          where: { id: body.collegeId, active: true },
         });
-        if (count >= group.capacity) {
-          throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
+        if (!college) throw new AppError(400, 'Select a valid college');
+      }
+
+      const programPatch = await resolveBulkProgramAssignment({
+        collegeId: body.collegeId,
+        courseId: body.courseId,
+      });
+
+      const videoPatch =
+        body.chairmanVideoFilename === undefined && body.chairmanVideoUrl === undefined
+          ? undefined
+          : videoAssignmentFromBody(body);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        if (body.groupId) {
+          await tx.$queryRaw`SELECT id FROM groups WHERE id = ${body.groupId} FOR UPDATE`;
+          const group = await tx.group.findFirst({ where: { id: body.groupId, active: true } });
+          if (!group) throw new AppError(404, 'Group not found');
+          const alreadyIn = existing.filter((s) => s.groupId === body.groupId).length;
+          const incoming = existing.length - alreadyIn;
+          const currentCount = await tx.student.count({
+            where: { groupId: body.groupId, ...realStudentWhere },
+          });
+          if (currentCount + incoming > group.capacity) {
+            throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
+          }
         }
-        await tx.student.update({
+
+        const data: AdminStudentPatch = { ...programPatch };
+        if (body.isActive !== undefined) data.isActive = body.isActive;
+        if (body.specializationId !== undefined) data.specializationId = body.specializationId;
+        if (videoPatch) {
+          data.chairmanVideoFilename = videoPatch.chairmanVideoFilename;
+          data.chairmanVideoUrl = videoPatch.chairmanVideoUrl;
+          data.chairmanVideoPlaybackEnded = false;
+        }
+        if (body.chairmanVideoViewed !== undefined) {
+          data.chairmanVideoViewed = body.chairmanVideoViewed;
+          if (body.chairmanVideoViewed === false) data.chairmanVideoPlaybackEnded = false;
+        }
+        if (body.groupId) {
+          data.groupId = body.groupId;
+          data.groupSelectionLocked = true;
+          data.groupSelectedAt = new Date();
+        } else if (body.groupId === null) {
+          data.groupId = null;
+          data.groupSelectionLocked = false;
+          data.groupSelectedAt = null;
+        }
+
+        const result = await tx.student.updateMany({
+          where: { id: { in: ids } },
+          data,
+        });
+        return result.count;
+      });
+
+      if (
+        body.groupId !== undefined ||
+        body.courseId !== undefined ||
+        body.collegeId !== undefined
+      ) {
+        invalidateOverallIndividualCache();
+      }
+
+      res.json({ updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.patch(
+  '/:id',
+  requireAuth,
+  requireAdmin,
+  validateBody(adminPatchSchema),
+  async (req, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof adminPatchSchema>;
+      const student = await prisma.student.findUnique({ where: { id: req.params.id } });
+      if (!student) throw new AppError(404, 'Student not found');
+
+      const data = await buildAdminStudentPatch(student, body);
+      const { groupId } = body;
+      const effectiveCourseId = data.courseId !== undefined ? data.courseId : student.courseId;
+
+      if (groupId) {
+        if (effectiveCourseId) {
+          const scopedGroup = await prisma.group.findFirst({
+            where: { id: groupId, active: true, courseId: effectiveCourseId },
+          });
+          if (!scopedGroup) throw new AppError(400, 'Group does not belong to the selected course');
+        }
+        await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
+          const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
+          if (!group) throw new AppError(404, 'Group not found');
+          const count = await tx.student.count({
+            where: { groupId, id: { not: student.id }, ...realStudentWhere },
+          });
+          if (count >= group.capacity) {
+            throw new AppError(409, 'Target group is at capacity', 'GROUP_FULL');
+          }
+          await tx.student.update({
+            where: { id: student.id },
+            data: {
+              ...data,
+              groupId,
+              groupSelectionLocked: true,
+              groupSelectedAt: new Date(),
+            },
+          });
+        });
+      } else {
+        await prisma.student.update({
           where: { id: student.id },
           data: {
             ...data,
-            groupId,
-            groupSelectionLocked: true,
-            groupSelectedAt: new Date(),
+            ...(groupId === null
+              ? { groupId: null, groupSelectionLocked: false, groupSelectedAt: null }
+              : {}),
           },
         });
-      });
-    } else {
-      await prisma.student.update({
+      }
+
+      if (groupId !== undefined && groupId !== student.groupId) invalidateOverallIndividualCache();
+      if (data.courseId !== undefined && data.courseId !== student.courseId) {
+        if (student.courseId) invalidateOverallIndividualCache(student.courseId);
+        if (data.courseId) invalidateOverallIndividualCache(data.courseId);
+      }
+
+      const updated = await prisma.student.findUnique({
         where: { id: student.id },
-        data: {
-          ...data,
-          ...(groupId === null ? { groupId: null, groupSelectionLocked: false, groupSelectedAt: null } : {}),
-        },
+        include: studentPublicInclude,
       });
+      res.json({ student: publicStudent(updated!) });
+    } catch (err) {
+      next(err);
     }
-
-    if (groupId !== undefined && groupId !== student.groupId) invalidateOverallIndividualCache();
-    if (data.courseId !== undefined && data.courseId !== student.courseId) {
-      if (student.courseId) invalidateOverallIndividualCache(student.courseId);
-      if (data.courseId) invalidateOverallIndividualCache(data.courseId);
-    }
-
-    const updated = await prisma.student.findUnique({
-      where: { id: student.id },
-      include: studentPublicInclude,
-    });
-    res.json({ student: publicStudent(updated!) });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);

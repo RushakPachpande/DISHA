@@ -13,11 +13,30 @@ import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { isSuperAdmin, useAuth } from '@/lib/auth';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
@@ -91,7 +110,9 @@ export function AdminsPage() {
   const createCourses =
     colleges.find((c) => c.id === createCollegeId)?.courses.filter((c) => c.active) ?? [];
 
-  const rows = (list.data?.admins ?? []).filter((a) => a.role === 'admin' || a.role === 'super_admin');
+  const rows = (list.data?.admins ?? []).filter(
+    (a) => a.role === 'admin' || a.role === 'super_admin',
+  );
   const courseAdmins = useMemo(() => rows.filter((a) => a.role === 'admin'), [rows]);
   const superAdmins = useMemo(() => rows.filter((a) => a.role === 'super_admin'), [rows]);
   const adminCount = rows.length;
@@ -149,7 +170,9 @@ export function AdminsPage() {
 
   function renderAdminTable(sectionRows: AdminRow[]) {
     if (sectionRows.length === 0) {
-      return <p className="px-4 py-6 text-sm text-muted-foreground">No accounts in this section.</p>;
+      return (
+        <p className="px-4 py-6 text-sm text-muted-foreground">No accounts in this section.</p>
+      );
     }
     return (
       <Table stickyFirst minWidth="min-w-[40rem]">
@@ -227,11 +250,13 @@ export function AdminsPage() {
     const nextErrors: Record<string, string> = {};
     if (!name.trim()) nextErrors.name = 'Name is required.';
     if (!email.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
-    if (createRole === 'admin' && !createCourseId) nextErrors.courseId = 'Assign a college and course.';
+    if (createRole === 'admin' && !createCourseId)
+      nextErrors.courseId = 'Assign a college and course.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setCreating(true);
@@ -264,7 +289,8 @@ export function AdminsPage() {
     const nextErrors: Record<string, string> = {};
     if (!editName.trim()) nextErrors.name = 'Name is required.';
     if (!editEmail.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     if (editTarget.role === 'admin' && !editCourseId) nextErrors.courseId = 'Course is required.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -371,129 +397,145 @@ export function AdminsPage() {
             <DialogTitle>Create admin</DialogTitle>
           </DialogHeader>
           <fieldset disabled={creating} className="contents">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="admin-name">Name</Label>
-              <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!errors.name} />
-              {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="admin-name">Name</Label>
+                <Input
+                  id="admin-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.name}
+                />
+                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="admin-email">Email</Label>
+                <Input
+                  id="admin-email"
+                  type="email"
+                  autoComplete="off"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.email}
+                />
+                {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="admin-password">Password</Label>
+                <PasswordInput
+                  id="admin-password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.password}
+                />
+                {errors.password ? (
+                  <p className="text-sm text-destructive">{errors.password}</p>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="admin-confirm">Confirm password</Label>
+                <PasswordInput
+                  id="admin-confirm"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={creating}
+                  aria-invalid={!!errors.confirmPassword}
+                />
+                {errors.confirmPassword ? (
+                  <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+                ) : null}
+              </div>
+              <PasswordRequirements password={password} confirmPassword={confirmPassword} />
+              <div className="flex flex-col gap-1.5">
+                <Label>Role</Label>
+                <Select
+                  value={createRole}
+                  onValueChange={(value) => {
+                    const role = value as 'admin' | 'super_admin';
+                    setCreateRole(role);
+                    if (role === 'super_admin') {
+                      setCreateCollegeId('');
+                      setCreateCourseId('');
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin">College admin</SelectItem>
+                    <SelectItem value="super_admin">Super admin</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {createRole === 'admin' ? (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>College</Label>
+                    <Select
+                      value={createCollegeId || undefined}
+                      onValueChange={(v) => {
+                        setCreateCollegeId(v);
+                        const college = colleges.find((c) => c.id === v);
+                        const first = college?.courses.find((c) => c.active);
+                        setCreateCourseId(first?.id ?? '');
+                      }}
+                    >
+                      <SelectTrigger aria-invalid={!!errors.courseId}>
+                        <SelectValue placeholder="Select college" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {colleges
+                          .filter((c) => c.active)
+                          .map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Course</Label>
+                    <Select
+                      value={createCourseId || undefined}
+                      onValueChange={setCreateCourseId}
+                      disabled={!createCollegeId}
+                    >
+                      <SelectTrigger aria-invalid={!!errors.courseId}>
+                        <SelectValue placeholder="Select course" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {createCourses.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {errors.courseId ? (
+                      <p className="text-sm text-destructive">{errors.courseId}</p>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Super admins are not locked to a college or course.
+                </p>
+              )}
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={mustChangePassword}
+                  onCheckedChange={(checked) => setMustChangePassword(checked === true)}
+                />
+                Require password change at next login
+              </label>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="admin-email">Email</Label>
-              <Input
-                id="admin-email"
-                type="email"
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.email}
-              />
-              {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="admin-password">Password</Label>
-              <PasswordInput
-                id="admin-password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.password}
-              />
-              {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="admin-confirm">Confirm password</Label>
-              <PasswordInput
-                id="admin-confirm"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                disabled={creating}
-                aria-invalid={!!errors.confirmPassword}
-              />
-              {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
-            </div>
-            <PasswordRequirements password={password} confirmPassword={confirmPassword} />
-            <div className="flex flex-col gap-1.5">
-              <Label>Role</Label>
-              <Select
-                value={createRole}
-                onValueChange={(value) => {
-                  const role = value as 'admin' | 'super_admin';
-                  setCreateRole(role);
-                  if (role === 'super_admin') {
-                    setCreateCollegeId('');
-                    setCreateCourseId('');
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="admin">College admin</SelectItem>
-                  <SelectItem value="super_admin">Super admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {createRole === 'admin' ? (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <Label>College</Label>
-                  <Select
-                    value={createCollegeId || undefined}
-                    onValueChange={(v) => {
-                      setCreateCollegeId(v);
-                      const college = colleges.find((c) => c.id === v);
-                      const first = college?.courses.find((c) => c.active);
-                      setCreateCourseId(first?.id ?? '');
-                    }}
-                  >
-                    <SelectTrigger aria-invalid={!!errors.courseId}>
-                      <SelectValue placeholder="Select college" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {colleges.filter((c) => c.active).map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>Course</Label>
-                  <Select
-                    value={createCourseId || undefined}
-                    onValueChange={setCreateCourseId}
-                    disabled={!createCollegeId}
-                  >
-                    <SelectTrigger aria-invalid={!!errors.courseId}>
-                      <SelectValue placeholder="Select course" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {createCourses.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {errors.courseId ? <p className="text-sm text-destructive">{errors.courseId}</p> : null}
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">Super admins are not locked to a college or course.</p>
-            )}
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={mustChangePassword}
-                onCheckedChange={(checked) => setMustChangePassword(checked === true)}
-              />
-              Require password change at next login
-            </label>
-          </div>
           </fieldset>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
@@ -528,7 +570,9 @@ export function AdminsPage() {
                   onChange={(e) => setEditName(e.target.value)}
                   aria-invalid={!!editErrors.name}
                 />
-                {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
+                {editErrors.name ? (
+                  <p className="text-sm text-destructive">{editErrors.name}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-admin-email">Email</Label>
@@ -540,7 +584,9 @@ export function AdminsPage() {
                   onChange={(e) => setEditEmail(e.target.value)}
                   aria-invalid={!!editErrors.email}
                 />
-                {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
+                {editErrors.email ? (
+                  <p className="text-sm text-destructive">{editErrors.email}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Status</Label>
@@ -575,11 +621,13 @@ export function AdminsPage() {
                         <SelectValue placeholder="Select college" />
                       </SelectTrigger>
                       <SelectContent>
-                        {colleges.filter((c) => c.active).map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.name}
-                          </SelectItem>
-                        ))}
+                        {colleges
+                          .filter((c) => c.active)
+                          .map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -595,7 +643,9 @@ export function AdminsPage() {
                       </SelectTrigger>
                       <SelectContent>
                         {(
-                          colleges.find((c) => c.id === editCollegeId)?.courses.filter((c) => c.active) ?? []
+                          colleges
+                            .find((c) => c.id === editCollegeId)
+                            ?.courses.filter((c) => c.active) ?? []
                         ).map((course) => (
                           <SelectItem key={course.id} value={course.id}>
                             {course.name}
@@ -628,7 +678,11 @@ export function AdminsPage() {
                 Cancel
               </Button>
               <Button disabled={saving} onClick={() => void saveEdit()}>
-                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                {saving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Pencil className="size-4" />
+                )}
                 Save
               </Button>
             </div>

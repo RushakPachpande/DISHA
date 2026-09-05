@@ -22,9 +22,17 @@ import {
 } from '../../lib/auth-sessions.js';
 import { isValidPhone, normalizeEmail, normalizePhone } from '../../lib/normalize.js';
 import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
-import { chairmanAssignment, ensureStudentChairmanAssignment, resolveChairmanVideo } from '../../lib/chairman.js';
-import { getSettings, studentLeaderboardFeatures, assertNonAdminLoginsAllowed } from '../../lib/settings.js';
-import { resolveProgramScopePair, resolveStudentProgramScope } from '../../lib/program-scope.js';
+import {
+  chairmanAssignment,
+  ensureStudentChairmanAssignment,
+  resolveChairmanVideo,
+} from '../../lib/chairman.js';
+import {
+  getSettings,
+  studentLeaderboardFeatures,
+  assertNonAdminLoginsAllowed,
+} from '../../lib/settings.js';
+import { resolveProgramScopePair } from '../../lib/program-scope.js';
 import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
@@ -78,10 +86,7 @@ const refreshSchema = z.object({
 
 export const authRouter = Router();
 
-function issueStudentToken(
-  student: { id: string; sessionVersion: number },
-  sessionId: string,
-) {
+function issueStudentToken(student: { id: string; sessionVersion: number }, sessionId: string) {
   return signToken({
     sub: student.id,
     role: 'student',
@@ -91,10 +96,7 @@ function issueStudentToken(
   });
 }
 
-function issueMentorToken(
-  mentor: { id: string; sessionVersion: number },
-  sessionId: string,
-) {
+function issueMentorToken(mentor: { id: string; sessionVersion: number }, sessionId: string) {
   return signToken({
     sub: mentor.id,
     role: 'mentor',
@@ -180,10 +182,15 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     if (!college) throw new AppError(400, 'Select a valid college');
 
     const existingEmail = await prisma.student.findUnique({ where: { email } });
-    if (existingEmail) throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    if (existingEmail)
+      throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
     const existingPhone = await prisma.student.findUnique({ where: { phone } });
     if (existingPhone) {
-      throw new AppError(409, 'An account with this phone number already exists', 'DUPLICATE_PHONE');
+      throw new AppError(
+        409,
+        'An account with this phone number already exists',
+        'DUPLICATE_PHONE',
+      );
     }
 
     const firstName = body.firstName.trim();
@@ -609,7 +616,10 @@ authRouter.get('/me', requireAuth, async (req: AuthedRequest, res, next) => {
       const actor = await loadPortalActor(req);
       if (req.auth?.role === 'mentor') {
         const group = actor.groupId
-          ? await prisma.group.findUnique({ where: { id: actor.groupId }, select: { courseId: true } })
+          ? await prisma.group.findUnique({
+              where: { id: actor.groupId },
+              select: { courseId: true },
+            })
           : null;
         const courseId = group?.courseId;
         return res.json({

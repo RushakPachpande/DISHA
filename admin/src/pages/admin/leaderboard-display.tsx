@@ -6,16 +6,22 @@ import { BrandMark } from '@/components/brand';
 import { RankHighlights } from '@/components/rank-highlights';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
-import {
-  groupHighlight,
-  individualHighlight,
-  pickHighlights,
-} from '@/lib/leaderboard-highlights';
-import type { LeaderboardDisplayKind, LeaderboardDisplayPeriod } from '@/lib/leaderboard-display-window';
+import { groupHighlight, individualHighlight, pickHighlights } from '@/lib/leaderboard-highlights';
+import type {
+  LeaderboardDisplayKind,
+  LeaderboardDisplayPeriod,
+} from '@/lib/leaderboard-display-window';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { isSocketConnected } from '@/lib/socket';
@@ -70,8 +76,12 @@ function pendingCopy(reason?: string) {
 }
 
 function boardPath(kind: LeaderboardDisplayKind, period: LeaderboardDisplayPeriod, quizId: string) {
-  const daily = kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
-  const overall = kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
+  const daily =
+    kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
+  const overall =
+    kind === 'individual'
+      ? '/api/leaderboards/overall/individual'
+      : '/api/leaderboards/overall/group';
   if (period !== 'daily') return overall;
   const resolved = !quizId || quizId === 'auto' ? 'all' : quizId;
   return `${daily}?quizId=${encodeURIComponent(resolved)}`;
@@ -148,10 +158,8 @@ export function LeaderboardDisplayPage() {
     return pickHighlights(rows as GroupRow[], groupHighlight);
   }, [kind, rows]);
 
-  const title =
-    period === 'overall' ? 'Overall standings' : (board?.quizName ?? 'Daily quiz');
-  const emptyLabel =
-    period === 'daily' ? 'No attempts yet for this quiz.' : 'No rankings yet.';
+  const title = period === 'overall' ? 'Overall standings' : (board?.quizName ?? 'Daily quiz');
+  const emptyLabel = period === 'daily' ? 'No attempts yet for this quiz.' : 'No rankings yet.';
 
   return (
     <div className="hero-mesh fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden text-foreground">
@@ -167,7 +175,9 @@ export function LeaderboardDisplayPage() {
           Exit
         </Button>
         <BrandMark variant="header" subtitle="Hall rankings" className="md:flex-row md:gap-3" />
-        <p className="font-display mt-3 text-center text-2xl font-bold tracking-tight md:text-3xl">{title}</p>
+        <p className="font-display mt-3 text-center text-2xl font-bold tracking-tight md:text-3xl">
+          {title}
+        </p>
         <div className="mt-4 flex w-full max-w-5xl flex-wrap items-center justify-center gap-2">
           <Tabs value={kind} onValueChange={(value) => patchParams({ kind: parseKind(value) })}>
             <TabsList className="w-auto">
@@ -179,7 +189,10 @@ export function LeaderboardDisplayPage() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Tabs value={period} onValueChange={(value) => patchParams({ period: parsePeriod(value) })}>
+          <Tabs
+            value={period}
+            onValueChange={(value) => patchParams({ period: parsePeriod(value) })}
+          >
             <TabsList className="w-auto">
               <TabsTrigger className="h-11 min-w-28 flex-none text-base" value="daily">
                 This quiz
@@ -215,7 +228,10 @@ export function LeaderboardDisplayPage() {
         {boardQuery.isPending ? (
           <Skeleton className="mx-auto h-80 max-w-4xl" />
         ) : boardQuery.isError ? (
-          <Alert variant={isForbidden(boardQuery.error) ? 'warning' : 'destructive'} className="mx-auto max-w-xl">
+          <Alert
+            variant={isForbidden(boardQuery.error) ? 'warning' : 'destructive'}
+            className="mx-auto max-w-xl"
+          >
             <AlertDescription>
               {isForbidden(boardQuery.error)
                 ? 'This leaderboard is not visible yet.'

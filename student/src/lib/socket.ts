@@ -67,7 +67,11 @@ export type ServerToClientEvents = {
   invalidate: (payload: InvalidatePayload) => void;
   'attendance:marked': (payload: AttendanceMarkedPayload) => void;
   'attendance:session:changed': (payload: AttendanceSessionChangedPayload) => void;
-  'attendance:qr:rotated': (payload: { sessionId: string; qrGeneration: number; courseId?: string | null }) => void;
+  'attendance:qr:rotated': (payload: {
+    sessionId: string;
+    qrGeneration: number;
+    courseId?: string | null;
+  }) => void;
   'leaderboard:updated': (payload: LeaderboardUpdatedPayload) => void;
   'quiz:changed': (payload: QuizChangedPayload) => void;
   'attempt:finalized': (payload: AttemptFinalizedPayload) => void;

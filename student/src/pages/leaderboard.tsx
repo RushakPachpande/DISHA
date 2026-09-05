@@ -17,7 +17,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
@@ -228,7 +236,8 @@ function isClickable(
     return 'groupId' in row && Boolean(groupId) && row.groupId === groupId;
   }
   if (role === 'mentor') {
-    if (kind === 'individual') return 'studentId' in row && Boolean(groupId) && row.groupId === groupId;
+    if (kind === 'individual')
+      return 'studentId' in row && Boolean(groupId) && row.groupId === groupId;
     return 'groupId' in row && Boolean(groupId) && row.groupId === groupId;
   }
   return false;
@@ -389,7 +398,8 @@ function ScoreBreakdownDialog({
   const error = target?.kind === 'individual' ? studentHistory.isError : groupHistory.isError;
   const student = studentHistory.data;
   const group = groupHistory.data;
-  const memberActivityPoints = group?.members.reduce((sum, member) => sum + member.activityPoints, 0) ?? 0;
+  const memberActivityPoints =
+    group?.members.reduce((sum, member) => sum + member.activityPoints, 0) ?? 0;
   const studentActivities = student
     ? [
         ...student.activities.map((entry) => ({ ...entry, type: 'Individual' as const })),
@@ -415,9 +425,12 @@ function ScoreBreakdownDialog({
     <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[88svh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{target ? `${target.name} — score breakdown` : 'Score breakdown'}</DialogTitle>
+          <DialogTitle>
+            {target ? `${target.name} — score breakdown` : 'Score breakdown'}
+          </DialogTitle>
           <DialogDescription>
-            Quiz, activity, and reflection points that explain this leaderboard total. Sections are ordered by date.
+            Quiz, activity, and reflection points that explain this leaderboard total. Sections are
+            ordered by date.
           </DialogDescription>
         </DialogHeader>
         {pending ? (
@@ -452,8 +465,12 @@ function ScoreBreakdownDialog({
                           <TableCell align="start" wrap className="font-medium">
                             {attempt.quizName}
                           </TableCell>
-                          <TableCell align="start">{formatDisplayDate(attempt.scheduledDate)}</TableCell>
-                          <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                          <TableCell align="start">
+                            {formatDisplayDate(attempt.scheduledDate)}
+                          </TableCell>
+                          <TableCell className="capitalize">
+                            {attempt.status.replace('_', ' ')}
+                          </TableCell>
                           <TableCell align="end" className="tabular-nums">
                             {scoreLabel(attempt.score, attempt.maxScore)}
                           </TableCell>
@@ -502,7 +519,9 @@ function ScoreBreakdownDialog({
                             {entry.name}
                           </TableCell>
                           <TableCell align="start">{entry.type}</TableCell>
-                          <TableCell align="start">{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell align="start">
+                            {formatDisplayDate(entry.activityDate)}
+                          </TableCell>
                           <TableCell align="end" className="tabular-nums">
                             {entry.marks} / {entry.maxMarks}
                           </TableCell>
@@ -550,8 +569,12 @@ function ScoreBreakdownDialog({
                           <TableCell align="start" wrap className="font-medium">
                             {entry.title}
                           </TableCell>
-                          <TableCell align="start">{formatDisplayDate(entry.scheduledDate)}</TableCell>
-                          <TableCell className="capitalize">{entry.status.replace('_', ' ')}</TableCell>
+                          <TableCell align="start">
+                            {formatDisplayDate(entry.scheduledDate)}
+                          </TableCell>
+                          <TableCell className="capitalize">
+                            {entry.status.replace('_', ' ')}
+                          </TableCell>
                           <TableCell align="end" className="tabular-nums">
                             {entry.points} / {entry.maxPoints}
                           </TableCell>
@@ -616,8 +639,12 @@ function ScoreBreakdownDialog({
                           <TableCell align="start" wrap>
                             {attempt.studentName}
                           </TableCell>
-                          <TableCell align="start">{formatDisplayDate(attempt.scheduledDate)}</TableCell>
-                          <TableCell className="capitalize">{attempt.status.replace('_', ' ')}</TableCell>
+                          <TableCell align="start">
+                            {formatDisplayDate(attempt.scheduledDate)}
+                          </TableCell>
+                          <TableCell className="capitalize">
+                            {attempt.status.replace('_', ' ')}
+                          </TableCell>
                           <TableCell align="end" className="tabular-nums">
                             {scoreLabel(attempt.score, attempt.maxScore)}
                           </TableCell>
@@ -672,7 +699,9 @@ function ScoreBreakdownDialog({
                           <TableCell align="start" wrap>
                             {entry.studentName}
                           </TableCell>
-                          <TableCell align="start">{formatDisplayDate(entry.activityDate)}</TableCell>
+                          <TableCell align="start">
+                            {formatDisplayDate(entry.activityDate)}
+                          </TableCell>
                           <TableCell align="end" className="tabular-nums">
                             {entry.marks} / {entry.maxMarks}
                           </TableCell>
@@ -734,8 +763,12 @@ function ScoreBreakdownDialog({
                           <TableCell align="start" wrap>
                             {entry.studentName}
                           </TableCell>
-                          <TableCell align="start">{formatDisplayDate(entry.scheduledDate)}</TableCell>
-                          <TableCell className="capitalize">{entry.status.replace('_', ' ')}</TableCell>
+                          <TableCell align="start">
+                            {formatDisplayDate(entry.scheduledDate)}
+                          </TableCell>
+                          <TableCell className="capitalize">
+                            {entry.status.replace('_', ' ')}
+                          </TableCell>
                           <TableCell align="end" className="tabular-nums">
                             {entry.points} / {entry.maxPoints}
                           </TableCell>
@@ -912,7 +945,9 @@ function LeaderboardTable({
                     </TableCell>
                     <TableCell align="start" wrap>
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className={cn('font-medium', highlighted && 'font-semibold')}>{row.fullName}</p>
+                        <p className={cn('font-medium', highlighted && 'font-semibold')}>
+                          {row.fullName}
+                        </p>
                         {badge ? <Badge variant="secondary">{badge}</Badge> : null}
                       </div>
                     </TableCell>
@@ -956,7 +991,9 @@ function LeaderboardTable({
                     </TableCell>
                     <TableCell align="start" wrap>
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className={cn('font-medium', highlighted && 'font-semibold')}>{row.groupName}</p>
+                        <p className={cn('font-medium', highlighted && 'font-semibold')}>
+                          {row.groupName}
+                        </p>
                         {badge ? <Badge variant="secondary">{badge}</Badge> : null}
                       </div>
                     </TableCell>
@@ -1014,7 +1051,9 @@ export function LeaderboardPage() {
   const dailyPath =
     kind === 'individual' ? '/api/leaderboards/daily/individual' : '/api/leaderboards/daily/group';
   const overallPath =
-    kind === 'individual' ? '/api/leaderboards/overall/individual' : '/api/leaderboards/overall/group';
+    kind === 'individual'
+      ? '/api/leaderboards/overall/individual'
+      : '/api/leaderboards/overall/group';
 
   const daily = useQuery({
     queryKey: ['lb', 'daily', kind],
@@ -1085,7 +1124,9 @@ export function LeaderboardPage() {
     <PageShell>
       <div>
         <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
-        <p className="text-sm text-muted-foreground">{user?.group?.name ? `Your group: ${user.group.name}` : ''}</p>
+        <p className="text-sm text-muted-foreground">
+          {user?.group?.name ? `Your group: ${user.group.name}` : ''}
+        </p>
         <p className="mt-1 text-xs text-muted-foreground">
           Note: Marks are based on Quiz, Reflection &amp; Activity attempts and submissions.
         </p>
@@ -1095,7 +1136,11 @@ export function LeaderboardPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {showKindTabs ? (
-          <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)} className="w-full min-w-0 sm:flex-1">
+          <Tabs
+            value={kind}
+            onValueChange={(v) => setKind(v as Kind)}
+            className="w-full min-w-0 sm:flex-1"
+          >
             <TabsList>
               <TabsTrigger value="individual">Individual</TabsTrigger>
               <TabsTrigger value="group">Group</TabsTrigger>
@@ -1116,10 +1161,16 @@ export function LeaderboardPage() {
             variant="outline"
             className="flex w-full min-w-0 gap-1 rounded-xl border border-border bg-muted p-1.5 shadow-sm sm:flex-1 data-[variant=outline]:shadow-sm"
           >
-            <ToggleGroupItem value="daily" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
+            <ToggleGroupItem
+              value="daily"
+              className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md"
+            >
               Today
             </ToggleGroupItem>
-            <ToggleGroupItem value="overall" className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md">
+            <ToggleGroupItem
+              value="overall"
+              className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md"
+            >
               Overall
             </ToggleGroupItem>
           </ToggleGroup>

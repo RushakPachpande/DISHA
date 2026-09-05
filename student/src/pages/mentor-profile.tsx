@@ -47,7 +47,9 @@ export function MentorProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle className="font-display text-2xl">{mentor?.name}</CardTitle>
-          <p className="text-sm text-muted-foreground">{mentor?.group?.name ?? mentor?.groupName ?? 'No group'}</p>
+          <p className="text-sm text-muted-foreground">
+            {mentor?.group?.name ?? mentor?.groupName ?? 'No group'}
+          </p>
         </CardHeader>
         <CardContent className="text-sm">
           <p>{mentor?.email}</p>
@@ -61,7 +63,10 @@ export function MentorProfilePage() {
           <FieldGroup>
             <Field>
               <FieldLabel>Current password</FieldLabel>
-              <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+              <PasswordInput
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
             </Field>
             <Field>
               <FieldLabel>New password</FieldLabel>
@@ -69,7 +74,10 @@ export function MentorProfilePage() {
             </Field>
             <Field>
               <FieldLabel>Confirm new password</FieldLabel>
-              <PasswordInput value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+              <PasswordInput
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
               <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
             </Field>
           </FieldGroup>

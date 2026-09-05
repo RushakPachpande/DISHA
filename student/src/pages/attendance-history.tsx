@@ -99,7 +99,9 @@ export function AttendanceHistoryPage() {
   }
 
   if (error) {
-    return <PageError message={error instanceof Error ? error.message : 'Could not load attendance.'} />;
+    return (
+      <PageError message={error instanceof Error ? error.message : 'Could not load attendance.'} />
+    );
   }
 
   if (grouped.length === 0) {
@@ -111,7 +113,9 @@ export function AttendanceHistoryPage() {
             Sessions that have already started, and whether you were present.
           </p>
         </div>
-        {activeSessionId && contextQ.data?.session ? <LiveSessionBanner session={contextQ.data.session} /> : null}
+        {activeSessionId && contextQ.data?.session ? (
+          <LiveSessionBanner session={contextQ.data.session} />
+        ) : null}
         <PageEmpty
           icon={CalendarCheck}
           title="No sessions yet"
@@ -129,7 +133,9 @@ export function AttendanceHistoryPage() {
           Sessions that have already started, and whether you were present.
         </p>
       </div>
-      {activeSessionId && contextQ.data?.session ? <LiveSessionBanner session={contextQ.data.session} /> : null}
+      {activeSessionId && contextQ.data?.session ? (
+        <LiveSessionBanner session={contextQ.data.session} />
+      ) : null}
       {grouped.map(([day, sessions]) => (
         <Card key={day}>
           <CardHeader>
@@ -142,9 +148,13 @@ export function AttendanceHistoryPage() {
                 <div key={session.id} className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium">{session.name}</p>
-                    <p className="text-xs text-muted-foreground">{formatWindow(session.startsAt, session.endsAt)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatWindow(session.startsAt, session.endsAt)}
+                    </p>
                     {session.present && session.scannedAt ? (
-                      <p className="text-xs text-muted-foreground">Marked at {formatDisplayTime(session.scannedAt)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Marked at {formatDisplayTime(session.scannedAt)}
+                      </p>
                     ) : null}
                     {session.source === 'admin' ? (
                       <p className="text-xs text-muted-foreground">Set by an administrator</p>

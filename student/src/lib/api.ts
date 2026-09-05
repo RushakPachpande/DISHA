@@ -11,7 +11,10 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const API_UNREACHABLE = 'Cannot reach the API. Check that it is running on port 3001.';
 const API_TIMED_OUT = 'Request timed out. Check that the API is running on port 3001.';
 
-function mergeAbortSignals(userSignal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+function mergeAbortSignals(
+  userSignal: AbortSignal | null | undefined,
+  timeoutMs: number,
+): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs);
   if (!userSignal) return timeout;
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([userSignal, timeout]);
@@ -110,7 +113,8 @@ async function rotateSession(): Promise<RotatedSession | null> {
       const res = await postRefresh();
       if (res.status === 204 || !res.ok) return null;
       const data = (await res.json()) as { token?: string; user?: { role?: string } };
-      if (!data.token || (data.user?.role !== 'student' && data.user?.role !== 'mentor')) return null;
+      if (!data.token || (data.user?.role !== 'student' && data.user?.role !== 'mentor'))
+        return null;
       setAccessToken(data.token);
       return { token: data.token, user: data.user };
     } catch {

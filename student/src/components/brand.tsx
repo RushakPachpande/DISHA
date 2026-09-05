@@ -41,7 +41,12 @@ export function BrandMark({ subtitle, variant = 'header', className, inverted }:
           DISHA
         </p>
         {subtitle ? (
-          <p className={cn('mt-0.5 text-xs leading-snug sm:text-sm', inverted ? 'text-white/70' : 'text-muted-foreground')}>
+          <p
+            className={cn(
+              'mt-0.5 text-xs leading-snug sm:text-sm',
+              inverted ? 'text-white/70' : 'text-muted-foreground',
+            )}
+          >
             {subtitle}
           </p>
         ) : null}

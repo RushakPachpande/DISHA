@@ -9,7 +9,11 @@ export function canExportSession(session: { active: boolean; presentCount: numbe
 
 export function sessionExportFilename(session: { date: string; name: string }) {
   const day = session.date.slice(0, 10);
-  const slug = session.name.trim().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || 'session';
+  const slug =
+    session.name
+      .trim()
+      .replace(/[^\w]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'session';
   return `attendance-${day}-${slug}`;
 }
 

@@ -52,9 +52,16 @@ export function LiveAttendanceQrChip({ className }: { className?: string }) {
       <QrCode className="size-3.5 shrink-0 text-brand-green" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium leading-tight">{name}</p>
-        <p className="text-[11px] leading-tight text-muted-foreground tabular-nums">{presentCount} present</p>
+        <p className="text-[11px] leading-tight text-muted-foreground tabular-nums">
+          {presentCount} present
+        </p>
       </div>
-      <Button type="button" size="xs" variant="outline" onClick={() => openAttendanceDisplayWindow(stored.sessionId)}>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        onClick={() => openAttendanceDisplayWindow(stored.sessionId)}
+      >
         <ExternalLink data-icon="inline-start" />
         Open
       </Button>

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayAttendanceMark, overallAttendanceRange, studentDayHistoryRows, studentOverallDayStats } from '../lib/attendance-report-math.js';
+import {
+  dayAttendanceMark,
+  overallAttendanceRange,
+  studentDayHistoryRows,
+  studentOverallDayStats,
+} from '../lib/attendance-report-math.js';
 
 test('overall range uses induction start through today', () => {
   const range = overallAttendanceRange(

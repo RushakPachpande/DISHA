@@ -73,14 +73,19 @@ export function ConfigureColumnsDialog({
         </div>
         <div className="max-h-72 overflow-y-auto">
           {filtered.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No columns match that search.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No columns match that search.
+            </p>
           ) : (
             <ul className="flex flex-col">
               {filtered.map((column) => {
                 const checked = draft.has(column.id);
                 const inputId = `column-${column.id}`;
                 return (
-                  <li key={column.id} className="flex items-center gap-3 border-b py-3 last:border-b-0">
+                  <li
+                    key={column.id}
+                    className="flex items-center gap-3 border-b py-3 last:border-b-0"
+                  >
                     <Checkbox
                       id={inputId}
                       checked={checked}

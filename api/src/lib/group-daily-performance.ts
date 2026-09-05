@@ -91,7 +91,10 @@ export function heatmapDayList(from: string, to: string): HeatmapDay[] {
   return days;
 }
 
-export async function parseHeatmapRange(query: Record<string, unknown>, courseIdOrIds: string | string[]) {
+export async function parseHeatmapRange(
+  query: Record<string, unknown>,
+  courseIdOrIds: string | string[],
+) {
   if (query.from == null || query.from === '' || query.to == null || query.to === '') {
     throw new AppError(400, 'from and to are required');
   }
@@ -115,7 +118,9 @@ export async function parseHeatmapRange(query: Record<string, unknown>, courseId
 }
 
 function overallMean(cells: HeatmapCell[]) {
-  const scores = cells.map((cell) => cell.dailyScore).filter((value): value is number => value != null);
+  const scores = cells
+    .map((cell) => cell.dailyScore)
+    .filter((value): value is number => value != null);
   if (scores.length === 0) return null;
   return round1(mean(scores));
 }

@@ -36,7 +36,9 @@ import {
 import { formatDisplayDate, formatDisplayTimeRange } from '@/lib/format-datetime';
 import { isSocketConnected, useSocketEvent } from '@/lib/socket';
 
-function statusVariant(status: AttendanceStatusResponse['session']['status']): 'success' | 'warning' | 'outline' {
+function statusVariant(
+  status: AttendanceStatusResponse['session']['status'],
+): 'success' | 'warning' | 'outline' {
   if (status === 'active') return 'success';
   if (status === 'inactive') return 'warning';
   return 'outline';
@@ -167,13 +169,14 @@ export function AttendanceQrPage() {
 
   async function issueQr(rotate: boolean) {
     if (!id) return;
-    const res = await api<{ qrDataUrl: string; deepLink?: string; session?: { qrGeneration?: number } }>(
-      `/api/attendance/admin/${id}/activate`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ rotate }),
-      },
-    );
+    const res = await api<{
+      qrDataUrl: string;
+      deepLink?: string;
+      session?: { qrGeneration?: number };
+    }>(`/api/attendance/admin/${id}/activate`, {
+      method: 'POST',
+      body: JSON.stringify({ rotate }),
+    });
     await qc.invalidateQueries({ queryKey: ['att-status', id] });
     await qc.invalidateQueries({ queryKey: ['att-status-roster', id] });
     await qc.invalidateQueries({ queryKey: ['att-admin'] });
@@ -218,7 +221,9 @@ export function AttendanceQrPage() {
     try {
       await issueQr(true);
       setRotateOpen(false);
-      toast.success('All QRs rotated — other admin screens and the projector refresh automatically');
+      toast.success(
+        'All QRs rotated — other admin screens and the projector refresh automatically',
+      );
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Rotate failed');
     } finally {
@@ -314,7 +319,11 @@ export function AttendanceQrPage() {
         disabled={!exportEnabled || exporting !== null}
         onClick={() => void exportSession('xlsx')}
       >
-        {exporting === 'xlsx' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+        {exporting === 'xlsx' ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <Download data-icon="inline-start" />
+        )}
         Excel
       </Button>
       <Button
@@ -322,7 +331,11 @@ export function AttendanceQrPage() {
         disabled={!exportEnabled || exporting !== null}
         onClick={() => void exportSession('csv')}
       >
-        {exporting === 'csv' ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+        {exporting === 'csv' ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <Download data-icon="inline-start" />
+        )}
         CSV
       </Button>
     </>

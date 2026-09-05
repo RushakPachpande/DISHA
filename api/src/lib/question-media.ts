@@ -21,9 +21,10 @@ export function questionMediaDiskPath(filename: string) {
 }
 
 /** Resolve import/editor image value: URL, /media/questions/…, or bare filename in media/questions. */
-export function resolveQuestionImage(
-  raw: string | null | undefined,
-): { imagePath: string | null; issue?: string } {
+export function resolveQuestionImage(raw: string | null | undefined): {
+  imagePath: string | null;
+  issue?: string;
+} {
   const value = (raw ?? '').trim();
   if (!value) return { imagePath: null };
 
@@ -31,7 +32,7 @@ export function resolveQuestionImage(
     return { imagePath: value };
   }
 
-  let filename: string | null = null;
+  let filename: string;
   if (value.startsWith('/media/questions/')) {
     filename = path.basename(value);
   } else if (IMAGE_FILENAME.test(value) && !/[\\/]/.test(value)) {

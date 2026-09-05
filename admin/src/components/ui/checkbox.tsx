@@ -18,7 +18,11 @@ export function Checkbox({
       {...props}
     >
       <CheckboxPrimitive.Indicator className="flex items-center justify-center">
-        {checked === 'indeterminate' ? <Minus className="size-3.5" /> : <Check className="size-3.5" />}
+        {checked === 'indeterminate' ? (
+          <Minus className="size-3.5" />
+        ) : (
+          <Check className="size-3.5" />
+        )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

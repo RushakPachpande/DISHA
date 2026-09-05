@@ -309,13 +309,15 @@ export function ProgramScopeGate({ children }: { children: ReactNode }) {
           Select a program
         </CardTitle>
         <CardDescription>
-          Choose a college and course in the sidebar before managing induction data. Settings, students, groups, and
-          reports are scoped to the selected course.
+          Choose a college and course in the sidebar before managing induction data. Settings,
+          students, groups, and reports are scoped to the selected course.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {collegesError ? (
-          <p className="text-sm text-destructive">Could not load colleges. Refresh and try again.</p>
+          <p className="text-sm text-destructive">
+            Could not load colleges. Refresh and try again.
+          </p>
         ) : null}
         {!hasCourses ? (
           <p className="text-sm text-muted-foreground">

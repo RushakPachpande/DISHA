@@ -9,7 +9,14 @@ import {
   type ReactNode,
 } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError, accessTokenIsFresh, bindAccessToken, setAuthFailureHandler, tryBootstrapSession } from './api';
+import {
+  api,
+  ApiError,
+  accessTokenIsFresh,
+  bindAccessToken,
+  setAuthFailureHandler,
+  tryBootstrapSession,
+} from './api';
 import { clearQueryCache } from './query-client';
 import { clearAttendanceQrSession } from './attendance-qr-session';
 
@@ -187,7 +194,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as { user: AdminUser };
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: nextToken, user: parsed.user }));
+        sessionStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ token: nextToken, user: parsed.user }),
+        );
         return;
       } catch {
         /* fall through */

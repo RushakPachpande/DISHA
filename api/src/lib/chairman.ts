@@ -5,7 +5,11 @@ import { getSettings } from './settings.js';
 import { env } from '../config/env.js';
 import { AppError } from './errors.js';
 import { realStudentWhere } from './real-student.js';
-import { assertChairmanVideoUrl, tryParseChairmanVideoUrl, type ChairmanPlayback } from './chairman-url.js';
+import {
+  assertChairmanVideoUrl,
+  tryParseChairmanVideoUrl,
+  type ChairmanPlayback,
+} from './chairman-url.js';
 
 export type ResolvedChairmanVideo = {
   filename: string | null;
@@ -20,20 +24,31 @@ export function firstNameToken(fullName: string) {
 }
 
 export function normalizeGivenNameKey(givenName: string) {
-  return givenName.trim().toLowerCase().replace(/[^a-z]/g, '');
+  return givenName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
 }
 
 export function normalizeFirstNameKey(fullName: string) {
-  return firstNameToken(fullName).toLowerCase().replace(/[^a-z]/g, '');
+  return firstNameToken(fullName)
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
 }
 
-export function mappingNameFromStudent(student: { firstName?: string | null; fullName?: string | null }) {
+export function mappingNameFromStudent(student: {
+  firstName?: string | null;
+  fullName?: string | null;
+}) {
   if (student.firstName?.trim()) return student.firstName.trim();
   if (student.fullName?.trim()) return firstNameToken(student.fullName);
   return '';
 }
 
-export function mappingKeyFromStudent(student: { firstName?: string | null; fullName?: string | null }) {
+export function mappingKeyFromStudent(student: {
+  firstName?: string | null;
+  fullName?: string | null;
+}) {
   if (student.firstName?.trim()) return normalizeGivenNameKey(student.firstName);
   if (student.fullName?.trim()) return normalizeFirstNameKey(student.fullName);
   return '';
@@ -50,7 +65,9 @@ function findConventionFilename(givenName: string) {
   const key = normalizeGivenNameKey(trimmed);
   if (!key) return null;
   return (
-    listChairmanVideoFiles().find((file) => fileStemToFirstNameKey(file) === key && !isGenericStem(file)) ?? null
+    listChairmanVideoFiles().find(
+      (file) => fileStemToFirstNameKey(file) === key && !isGenericStem(file),
+    ) ?? null
   );
 }
 
@@ -59,7 +76,11 @@ function isGenericStem(filename: string) {
 }
 
 function resolveGenericFallbackFilename(configured: string): string | null {
-  return findChairmanFileIgnoreCase(configured) ?? listChairmanVideoFiles().find((file) => isGenericStem(file)) ?? null;
+  return (
+    findChairmanFileIgnoreCase(configured) ??
+    listChairmanVideoFiles().find((file) => isGenericStem(file)) ??
+    null
+  );
 }
 
 export function chairmanDir() {
@@ -166,7 +187,10 @@ type NamedStudent = {
 };
 
 function fileStemToFirstNameKey(filename: string) {
-  return path.parse(filename).name.toLowerCase().replace(/[^a-z]/g, '');
+  return path
+    .parse(filename)
+    .name.toLowerCase()
+    .replace(/[^a-z]/g, '');
 }
 
 export async function resolveChairmanVideo(
@@ -256,9 +280,7 @@ export function chairmanPlaybackForStudent(student: {
   if (student.chairmanVideoFilename) {
     const onDisk = findChairmanFileIgnoreCase(student.chairmanVideoFilename);
     if (!onDisk) {
-      console.warn(
-        `Chairman video file missing on disk: ${student.chairmanVideoFilename}`,
-      );
+      console.warn(`Chairman video file missing on disk: ${student.chairmanVideoFilename}`);
       return null;
     }
     return {

@@ -173,7 +173,8 @@ async function attendanceRows(range?: ExportRange) {
       const present = record?.status === 'present';
       const day = istDisplayDate(session.date);
       row[`${day} - ${session.name}`] = present ? 'Present' : 'Absent';
-      row[`${day} - ${session.name} source`] = record?.source === 'admin' ? 'Admin' : present ? 'QR' : '';
+      row[`${day} - ${session.name} source`] =
+        record?.source === 'admin' ? 'Admin' : present ? 'QR' : '';
     }
     return row;
   });
@@ -267,7 +268,10 @@ async function groupRows(range?: ExportRange, courseIds: string[] = []) {
     include: {
       students: {
         where: range
-          ? { ...realStudentWhere, createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end } }
+          ? {
+              ...realStudentWhere,
+              createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end },
+            }
           : realStudentWhere,
       },
       mentor: { select: { name: true } },
@@ -284,11 +288,13 @@ async function groupRows(range?: ExportRange, courseIds: string[] = []) {
               : overallBoardsToday(courseId),
           ),
         );
-  const byId = new Map(rankParts.flatMap((part) => part.groups.map((g) => [g.groupId, g] as const)));
+  const byId = new Map(
+    rankParts.flatMap((part) => part.groups.map((g) => [g.groupId, g] as const)),
+  );
   return groups.map((g) => {
     const board = byId.get(g.id);
     const total = board && 'total' in board ? Number(board.total) : '';
-    const percentage = board && 'percentage' in board ? board.percentage ?? '' : '';
+    const percentage = board && 'percentage' in board ? (board.percentage ?? '') : '';
     return {
       code: g.code,
       name: g.name,
@@ -434,7 +440,9 @@ async function activityPerformanceRows(activityId?: string) {
       const scores = await prisma.groupActivityScore.findMany({
         where: { activityId: activity.id },
         include: {
-          group: { include: { _count: { select: { students: { where: realActiveStudentWhere } } } } },
+          group: {
+            include: { _count: { select: { students: { where: realActiveStudentWhere } } } },
+          },
         },
         orderBy: { marks: 'desc' },
       });
@@ -551,255 +559,324 @@ async function optionalExportRange(
   return { from: parsed.from, to: parsed.to, groupId };
 }
 
-reportsRouter.get('/program-window', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    res.json(await loadUnionProgramWindow(filter.courseIds));
-  } catch (err) {
-    next(err);
-  }
-});
+reportsRouter.get(
+  '/program-window',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      res.json(await loadUnionProgramWindow(filter.courseIds));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-reportsRouter.get('/dashboard/group-performance', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const { from, to } = await parseHeatmapRange(req.query as Record<string, unknown>, filter.courseIds);
-    res.json(await loadGroupDailyPerformance(from, to, filter.courseIds));
-  } catch (err) {
-    next(err);
-  }
-});
-
-reportsRouter.get('/dashboard/daywise-trend', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const groupId = parseDashboardGroupId(req.query.groupId);
-    if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
-    res.json(
-      await loadDaywisePerformanceTrend(
-        {
-          ...(req.query as Record<string, unknown>),
-          groupId: groupId ?? undefined,
-        },
+reportsRouter.get(
+  '/dashboard/group-performance',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const { from, to } = await parseHeatmapRange(
+        req.query as Record<string, unknown>,
         filter.courseIds,
-      ),
-    );
-  } catch (err) {
-    next(err);
-  }
-});
-
-reportsRouter.get('/group-matrix', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const page = Number(req.query.page ?? 1);
-    res.json(await loadGroupMatrix(Number.isFinite(page) ? page : 1, filter.courseIds));
-  } catch (err) {
-    next(err);
-  }
-});
-
-reportsRouter.get('/group-matrix/:groupId', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-    res.json(await loadGroupMatrixDetail(req.params.groupId, filter.courseIds, date));
-  } catch (err) {
-    next(err);
-  }
-});
-
-reportsRouter.get('/dashboard', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const scope = req.programScope ?? filter;
-    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>, filter.courseIds);
-    res.json(await loadDashboard(from, to, scope, groupId));
-  } catch (err) {
-    next(err);
-  }
-});
-
-reportsRouter.get('/overview', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const scope = req.programScope ?? filter;
-    const { from, to, groupId } = await dashboardQuery(req.query as Record<string, unknown>, filter.courseIds);
-    res.json(await loadReportsOverview(from, to, scope, groupId));
-  } catch (err) {
-    next(err);
-  }
-});
-
-reportsRouter.get('/student', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const scope = req.programScope ?? filter;
-    const studentId = parseDashboardGroupId(req.query.studentId);
-    if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
-    if (studentId) {
-      res.json(await loadStudentPerformanceHistory(studentId));
-      return;
+      );
+      res.json(await loadGroupDailyPerformance(from, to, filter.courseIds));
+    } catch (err) {
+      next(err);
     }
-    const q = await studentReportQuery(req.query as Record<string, unknown>, filter.courseIds);
-    res.json(await loadStudentReport(q, scope));
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
-reportsRouter.get('/attendance', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const scope = req.programScope ?? filter;
-    const studentId = parseDashboardGroupId(req.query.studentId);
-    if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
-    if (studentId) {
-      res.json(await loadAttendanceStudentHistory(studentId));
-      return;
+reportsRouter.get(
+  '/dashboard/daywise-trend',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const groupId = parseDashboardGroupId(req.query.groupId);
+      if (groupId === null) throw new AppError(400, 'groupId must be a UUID');
+      res.json(
+        await loadDaywisePerformanceTrend(
+          {
+            ...(req.query as Record<string, unknown>),
+            groupId: groupId ?? undefined,
+          },
+          filter.courseIds,
+        ),
+      );
+    } catch (err) {
+      next(err);
     }
-    const q = await attendanceReportQuery(req.query as Record<string, unknown>, filter.courseIds);
-    res.json(await loadAttendanceReport(q, scope));
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
-reportsRouter.get('/export', requireAuth, requireAdminOrChairman, requireProgramFilter(), async (req: ScopedRequest, res, next) => {
-  try {
-    const filter = filterQuery(req);
-    const scope = req.programScope ?? filter;
-    const courseIds = filter.courseIds;
-    const type = String(req.query.type ?? 'students');
-    const format = String(req.query.format ?? 'xlsx');
+reportsRouter.get(
+  '/group-matrix',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const page = Number(req.query.page ?? 1);
+      res.json(await loadGroupMatrix(Number.isFinite(page) ? page : 1, filter.courseIds));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-    const query = req.query as Record<string, unknown>;
-    const range = await optionalExportRange(query, courseIds);
+reportsRouter.get(
+  '/group-matrix/:groupId',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+      res.json(await loadGroupMatrixDetail(req.params.groupId, filter.courseIds, date));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-    let rows: Record<string, unknown>[] = [];
-    let name = 'report';
-    if (type === 'students') {
-      rows = await studentRows(range, courseIds);
-      name = 'students';
-    } else if (type === 'attendance') {
-      rows = await attendanceRows(range);
-      name = 'attendance';
-    } else if (type === 'quizzes') {
-      rows = await quizRows(range);
-      name = 'quizzes';
-    } else if (type === 'reattempts') {
-      rows = await reattemptRows();
-      name = 'reattempts';
-    } else if (type === 'groups') {
-      rows = await groupRows(range, courseIds);
-      name = 'groups';
-    } else if (type === 'daily-individual') {
-      const quizId = String(req.query.quizId ?? '');
-      if (isAllQuizzesQuery(quizId)) {
-        rows =
-          courseIds.length > 1
-            ? (await dailyIndividualAcrossCourses(courseIds)).rows
-            : (await dailyIndividualAll(courseIds[0]!)).rows;
-      } else {
-        rows = quizId ? await dailyIndividual(quizId) : [];
-      }
-      name = 'daily-individual';
-    } else if (type === 'daily-group') {
-      const quizId = String(req.query.quizId ?? '');
-      if (isAllQuizzesQuery(quizId)) {
-        rows =
-          courseIds.length > 1
-            ? (await dailyGroupAcrossCourses(courseIds)).rows
-            : (await dailyGroupAll(courseIds[0]!)).rows;
-      } else {
-        rows = quizId ? await dailyGroup(quizId) : [];
-      }
-      name = 'daily-group';
-    } else if (type === 'overall-individual') {
-      const { individuals } =
-        courseIds.length > 1
-          ? await overallAcrossCourses(courseIds)
-          : await overallBoardsToday(courseIds[0]!);
-      rows = individuals.map(({ groupQuizPoints: _groupQuizPoints, ...row }) => row);
-      name = 'overall-individual';
-    } else if (type === 'overall-group') {
-      rows =
-        courseIds.length > 1
-          ? (await overallAcrossCourses(courseIds)).groups
-          : (await overallBoardsToday(courseIds[0]!)).groups;
-      name = 'overall-group';
-    } else if (type === 'activity-marks') {
-      rows = await activityMarksRows();
-      name = 'activity-marks';
-    } else if (type === 'student-performance') {
-      rows = await studentPerformanceRows(courseIds);
-      name = 'student-performance';
-    } else if (type === 'group-performance') {
-      rows = await groupPerformanceRows(courseIds);
-      name = 'group-performance';
-    } else if (type === 'activity-performance') {
-      const activityId = String(req.query.activityId ?? '');
-      rows = await activityPerformanceRows(activityId || undefined);
-      name = 'activity-performance';
-    } else if (type === 'reflection-grading') {
-      const reflectionId = String(req.query.reflectionId ?? '');
-      rows = await reflectionGradingRows(reflectionId || undefined);
-      name = 'reflection-grading';
-    } else if (type === 'dashboard') {
-      const { from, to, groupId } = await dashboardQuery(query, courseIds);
-      const payload = await loadDashboard(from, to, scope, groupId);
-      await sendWorkbookExport(res, dashboardExportSheets(payload), 'dashboard', format);
-      return;
-    } else if (type === 'student-report') {
-      const filters = await studentReportQuery(query, courseIds);
-      const payload = await loadStudentReport(filters, scope);
-      const filtered = filterStudentReportRows(payload.students, { q: filters.q });
-      const sheets = studentReportExportSheets(payload, filtered);
-      if (format === 'csv') {
-        await sendTabularExport(res, studentReportTableRows(filtered), 'student-report', format);
+reportsRouter.get(
+  '/dashboard',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const scope = req.programScope ?? filter;
+      const { from, to, groupId } = await dashboardQuery(
+        req.query as Record<string, unknown>,
+        filter.courseIds,
+      );
+      res.json(await loadDashboard(from, to, scope, groupId));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reportsRouter.get(
+  '/overview',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const scope = req.programScope ?? filter;
+      const { from, to, groupId } = await dashboardQuery(
+        req.query as Record<string, unknown>,
+        filter.courseIds,
+      );
+      res.json(await loadReportsOverview(from, to, scope, groupId));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reportsRouter.get(
+  '/student',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const scope = req.programScope ?? filter;
+      const studentId = parseDashboardGroupId(req.query.studentId);
+      if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
+      if (studentId) {
+        res.json(await loadStudentPerformanceHistory(studentId));
         return;
       }
-      await sendWorkbookExport(res, sheets, 'student-report', format);
-      return;
-    } else if (type === 'attendance-report') {
-      const filters = await attendanceReportQuery(query, courseIds);
-      const payload = await loadAttendanceReport(filters, scope);
-      const filtered = filterAttendanceReportRows(payload.students, {
-        attendanceStatus: filters.attendanceStatus,
-        q: filters.q,
-        hasSessionsOnTo: payload.hasSessionsOnTo,
-      });
-      if (format === 'csv') {
-        await sendTabularExport(
-          res,
-          attendanceReportTableRows(filtered, payload.last4Days),
-          'attendance-report',
-          format,
-        );
+      const q = await studentReportQuery(req.query as Record<string, unknown>, filter.courseIds);
+      res.json(await loadStudentReport(q, scope));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reportsRouter.get(
+  '/attendance',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const scope = req.programScope ?? filter;
+      const studentId = parseDashboardGroupId(req.query.studentId);
+      if (studentId === null) throw new AppError(400, 'studentId must be a UUID');
+      if (studentId) {
+        res.json(await loadAttendanceStudentHistory(studentId));
         return;
       }
-      const sheets = attendanceReportExportSheets(payload, filtered);
-      const matrix = await attendanceRows({
-        from: filters.from,
-        to: filters.to,
-        groupId: filters.groupId,
-      });
-      sheets.push({ name: 'Session matrix', rows: matrix });
-      await sendWorkbookExport(res, sheets, 'attendance-report', format);
-      return;
-    } else if (type === 'group-matrix') {
-      rows = await groupMatrixExportRows(courseIds);
-      name = 'group-matrix';
-    } else if (type === 'group-matrix-detail') {
-      const groupId = String(req.query.groupId ?? '');
-      const date = String(req.query.date ?? '');
-      if (!groupId || !date) throw new AppError(400, 'groupId and date are required');
-      rows = await groupMatrixDetailExportRows(groupId, date, courseIds);
-      name = 'group-matrix-detail';
+      const q = await attendanceReportQuery(req.query as Record<string, unknown>, filter.courseIds);
+      res.json(await loadAttendanceReport(q, scope));
+    } catch (err) {
+      next(err);
     }
+  },
+);
 
-    await sendTabularExport(res, rows, name, format);
-  } catch (err) {
-    next(err);
-  }
-});
+reportsRouter.get(
+  '/export',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramFilter(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const filter = filterQuery(req);
+      const scope = req.programScope ?? filter;
+      const courseIds = filter.courseIds;
+      const type = String(req.query.type ?? 'students');
+      const format = String(req.query.format ?? 'xlsx');
+
+      const query = req.query as Record<string, unknown>;
+      const range = await optionalExportRange(query, courseIds);
+
+      let rows: Record<string, unknown>[] = [];
+      let name = 'report';
+      if (type === 'students') {
+        rows = await studentRows(range, courseIds);
+        name = 'students';
+      } else if (type === 'attendance') {
+        rows = await attendanceRows(range);
+        name = 'attendance';
+      } else if (type === 'quizzes') {
+        rows = await quizRows(range);
+        name = 'quizzes';
+      } else if (type === 'reattempts') {
+        rows = await reattemptRows();
+        name = 'reattempts';
+      } else if (type === 'groups') {
+        rows = await groupRows(range, courseIds);
+        name = 'groups';
+      } else if (type === 'daily-individual') {
+        const quizId = String(req.query.quizId ?? '');
+        if (isAllQuizzesQuery(quizId)) {
+          rows =
+            courseIds.length > 1
+              ? (await dailyIndividualAcrossCourses(courseIds)).rows
+              : (await dailyIndividualAll(courseIds[0]!)).rows;
+        } else {
+          rows = quizId ? await dailyIndividual(quizId) : [];
+        }
+        name = 'daily-individual';
+      } else if (type === 'daily-group') {
+        const quizId = String(req.query.quizId ?? '');
+        if (isAllQuizzesQuery(quizId)) {
+          rows =
+            courseIds.length > 1
+              ? (await dailyGroupAcrossCourses(courseIds)).rows
+              : (await dailyGroupAll(courseIds[0]!)).rows;
+        } else {
+          rows = quizId ? await dailyGroup(quizId) : [];
+        }
+        name = 'daily-group';
+      } else if (type === 'overall-individual') {
+        const { individuals } =
+          courseIds.length > 1
+            ? await overallAcrossCourses(courseIds)
+            : await overallBoardsToday(courseIds[0]!);
+        rows = individuals.map(({ groupQuizPoints: _groupQuizPoints, ...row }) => row);
+        name = 'overall-individual';
+      } else if (type === 'overall-group') {
+        rows =
+          courseIds.length > 1
+            ? (await overallAcrossCourses(courseIds)).groups
+            : (await overallBoardsToday(courseIds[0]!)).groups;
+        name = 'overall-group';
+      } else if (type === 'activity-marks') {
+        rows = await activityMarksRows();
+        name = 'activity-marks';
+      } else if (type === 'student-performance') {
+        rows = await studentPerformanceRows(courseIds);
+        name = 'student-performance';
+      } else if (type === 'group-performance') {
+        rows = await groupPerformanceRows(courseIds);
+        name = 'group-performance';
+      } else if (type === 'activity-performance') {
+        const activityId = String(req.query.activityId ?? '');
+        rows = await activityPerformanceRows(activityId || undefined);
+        name = 'activity-performance';
+      } else if (type === 'reflection-grading') {
+        const reflectionId = String(req.query.reflectionId ?? '');
+        rows = await reflectionGradingRows(reflectionId || undefined);
+        name = 'reflection-grading';
+      } else if (type === 'dashboard') {
+        const { from, to, groupId } = await dashboardQuery(query, courseIds);
+        const payload = await loadDashboard(from, to, scope, groupId);
+        await sendWorkbookExport(res, dashboardExportSheets(payload), 'dashboard', format);
+        return;
+      } else if (type === 'student-report') {
+        const filters = await studentReportQuery(query, courseIds);
+        const payload = await loadStudentReport(filters, scope);
+        const filtered = filterStudentReportRows(payload.students, { q: filters.q });
+        const sheets = studentReportExportSheets(payload, filtered);
+        if (format === 'csv') {
+          await sendTabularExport(res, studentReportTableRows(filtered), 'student-report', format);
+          return;
+        }
+        await sendWorkbookExport(res, sheets, 'student-report', format);
+        return;
+      } else if (type === 'attendance-report') {
+        const filters = await attendanceReportQuery(query, courseIds);
+        const payload = await loadAttendanceReport(filters, scope);
+        const filtered = filterAttendanceReportRows(payload.students, {
+          attendanceStatus: filters.attendanceStatus,
+          q: filters.q,
+          hasSessionsOnTo: payload.hasSessionsOnTo,
+        });
+        if (format === 'csv') {
+          await sendTabularExport(
+            res,
+            attendanceReportTableRows(filtered, payload.last4Days),
+            'attendance-report',
+            format,
+          );
+          return;
+        }
+        const sheets = attendanceReportExportSheets(payload, filtered);
+        const matrix = await attendanceRows({
+          from: filters.from,
+          to: filters.to,
+          groupId: filters.groupId,
+        });
+        sheets.push({ name: 'Session matrix', rows: matrix });
+        await sendWorkbookExport(res, sheets, 'attendance-report', format);
+        return;
+      } else if (type === 'group-matrix') {
+        rows = await groupMatrixExportRows(courseIds);
+        name = 'group-matrix';
+      } else if (type === 'group-matrix-detail') {
+        const groupId = String(req.query.groupId ?? '');
+        const date = String(req.query.date ?? '');
+        if (!groupId || !date) throw new AppError(400, 'groupId and date are required');
+        rows = await groupMatrixDetailExportRows(groupId, date, courseIds);
+        name = 'group-matrix-detail';
+      }
+
+      await sendTabularExport(res, rows, name, format);
+    } catch (err) {
+      next(err);
+    }
+  },
+);

@@ -53,8 +53,9 @@ export function AttendancePermissionGate({
           <Alert variant="warning">
             <AlertTitle>Open in Safari or Chrome</AlertTitle>
             <AlertDescription>
-              Location{locationOnly ? '' : ' and camera'} do not work inside Instagram, WhatsApp, or similar in-app
-              browsers. Open this link in your phone&apos;s native browser, then return to attendance.
+              Location{locationOnly ? '' : ' and camera'} do not work inside Instagram, WhatsApp, or
+              similar in-app browsers. Open this link in your phone&apos;s native browser, then
+              return to attendance.
             </AlertDescription>
           </Alert>
         ) : null}
@@ -63,15 +64,18 @@ export function AttendancePermissionGate({
           <Alert variant="destructive">
             <AlertTitle>HTTPS required</AlertTitle>
             <AlertDescription>
-              Location{locationOnly ? '' : ' and camera'} only work on a secure page. Open the student app at the{' '}
-              <span className="font-mono">https://</span> address, then return here.
+              Location{locationOnly ? '' : ' and camera'} only work on a secure page. Open the
+              student app at the <span className="font-mono">https://</span> address, then return
+              here.
             </AlertDescription>
           </Alert>
         ) : null}
 
         <div className="space-y-2">
           <StatusRow icon={MapPin} label="Location" status={locationStatus} busy={busy} />
-          {!locationOnly ? <StatusRow icon={Camera} label="Back camera" status={cameraStatus} busy={busy} /> : null}
+          {!locationOnly ? (
+            <StatusRow icon={Camera} label="Back camera" status={cameraStatus} busy={busy} />
+          ) : null}
         </div>
 
         {steps.items.length > 0 ? (
@@ -100,7 +104,11 @@ export function AttendancePermissionGate({
           </Button>
         ) : probe && probe.kind !== 'insecure' ? (
           <Button size="lg" className="w-full" disabled={busy} onClick={onRetry}>
-            {busy ? <Spinner data-icon="inline-start" /> : <CheckCircle2 data-icon="inline-start" />}
+            {busy ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <CheckCircle2 data-icon="inline-start" />
+            )}
             {checking ? 'Checking…' : 'I’ve allowed it — Try again'}
           </Button>
         ) : null}
@@ -111,20 +119,26 @@ export function AttendancePermissionGate({
 
 type Status = 'idle' | 'checking' | 'ready' | 'blocked' | 'unavailable';
 
-function permissionStatuses(probe: HardwareProbe | null, locationOnly: boolean): { locationStatus: Status; cameraStatus: Status } {
+function permissionStatuses(
+  probe: HardwareProbe | null,
+  locationOnly: boolean,
+): { locationStatus: Status; cameraStatus: Status } {
   if (!probe) return { locationStatus: 'idle', cameraStatus: 'idle' };
   if (probe.kind === 'in-app' || probe.kind === 'insecure') {
     return { locationStatus: 'unavailable', cameraStatus: locationOnly ? 'idle' : 'unavailable' };
   }
-  if (probe.kind === 'needs-prompt') return { locationStatus: 'idle', cameraStatus: locationOnly ? 'idle' : 'idle' };
-  if (probe.kind === 'ready') return { locationStatus: 'ready', cameraStatus: locationOnly ? 'idle' : 'ready' };
+  if (probe.kind === 'needs-prompt')
+    return { locationStatus: 'idle', cameraStatus: locationOnly ? 'idle' : 'idle' };
+  if (probe.kind === 'ready')
+    return { locationStatus: 'ready', cameraStatus: locationOnly ? 'idle' : 'ready' };
   if (probe.kind === 'blocked') {
     return {
       locationStatus: probe.locationDenied ? 'blocked' : 'ready',
       cameraStatus: locationOnly ? 'idle' : probe.cameraDenied ? 'blocked' : 'ready',
     };
   }
-  if (probe.kind === 'location') return { locationStatus: 'blocked', cameraStatus: locationOnly ? 'idle' : 'idle' };
+  if (probe.kind === 'location')
+    return { locationStatus: 'blocked', cameraStatus: locationOnly ? 'idle' : 'idle' };
   return { locationStatus: 'ready', cameraStatus: locationOnly ? 'idle' : 'blocked' };
 }
 
@@ -155,9 +169,20 @@ function StatusRow({
   );
 }
 
-function statusBadge(status: Status, busy: boolean): { variant: 'default' | 'secondary' | 'outline' | 'success' | 'warning'; label: string; icon: React.ReactNode } {
+function statusBadge(
+  status: Status,
+  busy: boolean,
+): {
+  variant: 'default' | 'secondary' | 'outline' | 'success' | 'warning';
+  label: string;
+  icon: React.ReactNode;
+} {
   if (busy && status !== 'ready') {
-    return { variant: 'secondary', label: 'Checking…', icon: <Loader2 className="size-3 animate-spin" /> };
+    return {
+      variant: 'secondary',
+      label: 'Checking…',
+      icon: <Loader2 className="size-3 animate-spin" />,
+    };
   }
   switch (status) {
     case 'ready':
@@ -176,12 +201,19 @@ function stepsFor(
   device: DeviceKind,
   locationOnly = false,
 ): { title: string; items: string[] } {
-  if (!probe || probe.kind === 'needs-prompt' || probe.kind === 'in-app' || probe.kind === 'insecure') {
+  if (
+    !probe ||
+    probe.kind === 'needs-prompt' ||
+    probe.kind === 'in-app' ||
+    probe.kind === 'insecure'
+  ) {
     return { title: '', items: [] };
   }
   if (probe.kind === 'blocked') {
     return {
-      title: locationOnly ? 'Allow location for this site' : 'Allow camera and location for this site',
+      title: locationOnly
+        ? 'Allow location for this site'
+        : 'Allow camera and location for this site',
       items: blockedSteps(device),
     };
   }
@@ -192,7 +224,10 @@ function stepsFor(
     return { title: 'Allow camera for this site', items: blockedSteps(device) };
   }
   if (probe.kind === 'location' && (probe.issue === 'services-off' || probe.issue === 'timeout')) {
-    return { title: 'Turn on phone location', items: gpsOffSteps(device, probe.issue === 'timeout') };
+    return {
+      title: 'Turn on phone location',
+      items: gpsOffSteps(device, probe.issue === 'timeout'),
+    };
   }
   if (probe.kind === 'camera' && probe.issue === 'in-use') {
     return {

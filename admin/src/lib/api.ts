@@ -11,7 +11,10 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const API_UNREACHABLE = 'Cannot reach the API. Check that it is running on port 3001.';
 const API_TIMED_OUT = 'Request timed out. Check that the API is running on port 3001.';
 
-function mergeAbortSignals(userSignal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+function mergeAbortSignals(
+  userSignal: AbortSignal | null | undefined,
+  timeoutMs: number,
+): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs);
   if (!userSignal) return timeout;
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([userSignal, timeout]);
@@ -88,7 +91,7 @@ function withProgramScopeParams(path: string): string {
         if (!params.has('courseId')) params.set('courseId', filter.courseIds[0]!);
       }
       const qs = params.toString();
-      return qs ? `${pathname}?${qs}` : pathname ?? path;
+      return qs ? `${pathname}?${qs}` : (pathname ?? path);
     }
   }
 
@@ -97,7 +100,7 @@ function withProgramScopeParams(path: string): string {
   if (!params.has('collegeId')) params.set('collegeId', scope.collegeId);
   if (!params.has('courseId')) params.set('courseId', scope.courseId);
   const qs = params.toString();
-  return qs ? `${pathname}?${qs}` : pathname ?? path;
+  return qs ? `${pathname}?${qs}` : (pathname ?? path);
 }
 
 export class ApiError extends Error {

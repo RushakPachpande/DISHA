@@ -10,7 +10,7 @@ function portInUse() {
   return new Promise((resolve) => {
     const server = net.createServer();
     server.once('error', (err) => {
-      resolve((err).code === 'EADDRINUSE');
+      resolve(err.code === 'EADDRINUSE');
     });
     server.once('listening', () => {
       server.close();
@@ -41,7 +41,9 @@ async function main() {
   }
 
   const pids = owningPidsWindows();
-  console.error(`\nPort ${port} is already in use — only one API (legacy or DISHA) can run at a time.\n`);
+  console.error(
+    `\nPort ${port} is already in use — only one API (legacy or DISHA) can run at a time.\n`,
+  );
   if (pids.length > 0) {
     console.error(`Listening process ID(s): ${pids.join(', ')}`);
     console.error(`\nTo free the port (PowerShell):\n  Stop-Process -Id ${pids[0]} -Force\n`);

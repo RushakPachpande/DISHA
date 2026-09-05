@@ -81,10 +81,7 @@ async function cloneGroups(templateIds: string[], targetCourseId: string): Promi
   return map;
 }
 
-async function cloneSpecializations(
-  templateIds: string[],
-  targetCourseId: string,
-): Promise<IdMap> {
+async function cloneSpecializations(templateIds: string[], targetCourseId: string): Promise<IdMap> {
   const map: IdMap = new Map();
   const rows = await prisma.specialization.findMany({ where: { id: { in: templateIds } } });
   for (const row of rows) {
@@ -181,11 +178,7 @@ async function cloneQuizzes(templateIds: string[], targetCourseId: string) {
   return { quizIdMap, questionIdMap, optionIdMap };
 }
 
-async function cloneActivities(
-  templateIds: string[],
-  targetCourseId: string,
-  groupIdMap: IdMap,
-) {
+async function cloneActivities(templateIds: string[], targetCourseId: string, groupIdMap: IdMap) {
   const activityIdMap: IdMap = new Map();
   const activities = await prisma.activity.findMany({
     where: { id: { in: templateIds } },
@@ -344,10 +337,7 @@ async function cloneAssessments(templateIds: string[], targetCourseId: string) {
   return { assessmentIdMap, questionIdMap };
 }
 
-async function cloneGroupActivityScores(
-  activityIdMap: IdMap,
-  groupIdMap: IdMap,
-) {
+async function cloneGroupActivityScores(activityIdMap: IdMap, groupIdMap: IdMap) {
   const templateActivityIds = [...activityIdMap.keys()];
   if (templateActivityIds.length === 0) return;
 
@@ -640,9 +630,7 @@ export async function runClonePerCollegeBackfill(): Promise<CloneBackfillResult>
     orderBy: { name: 'asc' },
   });
 
-  console.log(
-    `Colleges with students: ${colleges.map((c) => `${c.name} (${c.id})`).join(', ')}`,
-  );
+  console.log(`Colleges with students: ${colleges.map((c) => `${c.name} (${c.id})`).join(', ')}`);
 
   const [
     templateGroups,
@@ -724,10 +712,7 @@ export async function runClonePerCollegeBackfill(): Promise<CloneBackfillResult>
     courseIds.push(course.id);
 
     const groupIdMap = await cloneGroups(template.groupIds, course.id);
-    const specializationIdMap = await cloneSpecializations(
-      template.specializationIds,
-      course.id,
-    );
+    const specializationIdMap = await cloneSpecializations(template.specializationIds, course.id);
     const { quizIdMap, questionIdMap, optionIdMap } = await cloneQuizzes(
       template.quizIds,
       course.id,
@@ -806,9 +791,7 @@ export async function runClonePerCollegeBackfill(): Promise<CloneBackfillResult>
         orphanRows.map((r) => r.id),
         primaryMaps,
       );
-      console.log(
-        `\nAssigned ${orphanRows.length} orphan students → primary college PGDM`,
-      );
+      console.log(`\nAssigned ${orphanRows.length} orphan students → primary college PGDM`);
     }
   }
 

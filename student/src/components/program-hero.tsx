@@ -36,7 +36,9 @@ export function ProgramHero({
     <Card className="hero-mesh overflow-hidden border-primary/15">
       <CardContent className="relative flex flex-col gap-6 pt-6 md:pt-8">
         <div>
-          <p className="text-sm font-semibold tracking-[0.18em] text-brand-green uppercase md:text-base">{programLabel}</p>
+          <p className="text-sm font-semibold tracking-[0.18em] text-brand-green uppercase md:text-base">
+            {programLabel}
+          </p>
           <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-foreground md:text-4xl">
             {greeting}, {name}
           </h1>
@@ -51,11 +53,19 @@ export function ProgramHero({
         {showRanks ? (
           <BentoGrid className="sm:grid-cols-2">
             <BentoCell>
-              <RankStat icon={Trophy} label="Your rank" value={individualRank ? `#${individualRank}` : '—'} />
+              <RankStat
+                icon={Trophy}
+                label="Your rank"
+                value={individualRank ? `#${individualRank}` : '—'}
+              />
             </BentoCell>
             {showGroupRank ? (
               <BentoCell>
-                <RankStat icon={Users} label="Group rank" value={groupRank ? `#${groupRank}` : '—'} />
+                <RankStat
+                  icon={Users}
+                  label="Group rank"
+                  value={groupRank ? `#${groupRank}` : '—'}
+                />
               </BentoCell>
             ) : null}
           </BentoGrid>
@@ -81,7 +91,9 @@ function RankStat({
         <Icon className="size-3.5" />
         {label}
       </p>
-      <p className={cn('font-display mt-1 text-3xl font-extrabold tabular-nums text-foreground')}>{value}</p>
+      <p className={cn('font-display mt-1 text-3xl font-extrabold tabular-nums text-foreground')}>
+        {value}
+      </p>
     </div>
   );
 }

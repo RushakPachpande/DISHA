@@ -84,13 +84,21 @@ export function GroupSelectPage() {
               <Skeleton className="h-28" />
             </div>
           ) : q.isError ? (
-            <PageError message={q.error instanceof Error ? q.error.message : 'Could not load groups.'} />
+            <PageError
+              message={q.error instanceof Error ? q.error.message : 'Could not load groups.'}
+            />
           ) : groups.length === 0 ? (
-            <PageEmpty title="No groups yet" description="Please wait for an administrator to publish groups." icon={Users} />
+            <PageEmpty
+              title="No groups yet"
+              description="Please wait for an administrator to publish groups."
+              icon={Users}
+            />
           ) : (
             <>
               {allFull ? (
-                <Alert variant="destructive">All groups are currently full. Please contact the administrator.</Alert>
+                <Alert variant="destructive">
+                  All groups are currently full. Please contact the administrator.
+                </Alert>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-2">
                 {groups.map((g) => {
@@ -112,7 +120,9 @@ export function GroupSelectPage() {
                           {picking ? <Check className="text-brand-green" /> : <Users />}
                           {g.name}
                         </span>
-                        <Badge variant={g.full ? 'warning' : 'success'}>{g.full ? 'Full' : 'Available'}</Badge>
+                        <Badge variant={g.full ? 'warning' : 'success'}>
+                          {g.full ? 'Full' : 'Available'}
+                        </Badge>
                       </div>
                       <p className="text-sm text-muted-foreground">
                         {g.memberCount} / {g.capacity} members

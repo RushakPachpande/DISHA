@@ -21,7 +21,13 @@ function visibleTabs(leaderboardEnabled: boolean) {
   return ALL_TABS.filter((t) => t.to !== '/leaderboard' || leaderboardEnabled);
 }
 
-function TabLinks({ className, leaderboardEnabled }: { className?: string; leaderboardEnabled: boolean }) {
+function TabLinks({
+  className,
+  leaderboardEnabled,
+}: {
+  className?: string;
+  leaderboardEnabled: boolean;
+}) {
   return (
     <nav className={className}>
       {visibleTabs(leaderboardEnabled).map((t) => {
@@ -34,7 +40,9 @@ function TabLinks({ className, leaderboardEnabled }: { className?: string; leade
             className={({ isActive }) =>
               cn(
                 'relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150',
-                isActive ? 'bg-primary/10 text-primary dark:bg-primary/20' : 'text-muted-foreground hover:bg-accent',
+                isActive
+                  ? 'bg-primary/10 text-primary dark:bg-primary/20'
+                  : 'text-muted-foreground hover:bg-accent',
               )
             }
           >
@@ -97,7 +105,9 @@ export function StudentShell() {
               className={({ isActive }) =>
                 cn(
                   'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2.5 text-[0.65rem] font-medium transition-colors duration-150',
-                  isActive ? 'bg-primary/10 text-primary dark:bg-primary/20' : 'text-muted-foreground',
+                  isActive
+                    ? 'bg-primary/10 text-primary dark:bg-primary/20'
+                    : 'text-muted-foreground',
                 )
               }
             >

@@ -52,16 +52,7 @@ test('ALLOW_GLOBAL_CORS is effective only outside production', () => {
 
 test('ALLOW_GLOBAL_CORS allows any Origin when effective', () => {
   const tunnel = 'https://random-name.trycloudflare.com';
-  assert.equal(
-    isAllowedOrigin(tunnel, { allowGlobalCors: true, nodeEnv: 'development' }),
-    true,
-  );
-  assert.equal(
-    isAllowedOrigin(tunnel, { allowGlobalCors: true, nodeEnv: 'production' }),
-    false,
-  );
-  assert.equal(
-    isAllowedOrigin(tunnel, { allowGlobalCors: false, nodeEnv: 'development' }),
-    false,
-  );
+  assert.equal(isAllowedOrigin(tunnel, { allowGlobalCors: true, nodeEnv: 'development' }), true);
+  assert.equal(isAllowedOrigin(tunnel, { allowGlobalCors: true, nodeEnv: 'production' }), false);
+  assert.equal(isAllowedOrigin(tunnel, { allowGlobalCors: false, nodeEnv: 'development' }), false);
 });

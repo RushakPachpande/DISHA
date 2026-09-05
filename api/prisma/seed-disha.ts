@@ -9,11 +9,7 @@
 import '../src/config/load-env.js';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/lib/prisma.js';
-import {
-  seedDefaultSettings,
-  upsertInductionWindow,
-  upsertSettings,
-} from '../src/lib/settings.js';
+import { seedDefaultSettings, upsertInductionWindow, upsertSettings } from '../src/lib/settings.js';
 
 const INDUCTION_START = '2026-09-07';
 const INDUCTION_END = '2026-09-19';
@@ -105,12 +101,7 @@ async function ensureCollege(name: string) {
   return { college: existing, created: false };
 }
 
-async function ensureCourse(
-  collegeId: string,
-  collegeName: string,
-  code: string,
-  name: string,
-) {
+async function ensureCourse(collegeId: string, collegeName: string, code: string, name: string) {
   const existing = await prisma.course.findFirst({
     where: { collegeId, code },
   });

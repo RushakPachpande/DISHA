@@ -67,7 +67,11 @@ const SPECIALIZATIONS = [
   'OSCM',
 ] as const;
 
-const nameSchema = z.string().trim().min(1, 'Name is required').max(120, 'Name must be at most 120 characters');
+const nameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Name is required')
+  .max(120, 'Name must be at most 120 characters');
 const emailSchema = z
   .string()
   .trim()
@@ -221,11 +225,15 @@ async function promptAdminDetails() {
   console.log('  • PGDM specializations on IBMR + IIBR PGDM');
   console.log(`  • groups under ${PRIMARY_COLLEGE} ${PRIMARY_COURSE_CODE}`);
   console.log('  • per-course program settings');
-  console.log(`  • one draft Practice Quiz (${PRIMARY_COLLEGE} ${PRIMARY_COURSE_CODE}) with sample questions`);
+  console.log(
+    `  • one draft Practice Quiz (${PRIMARY_COLLEGE} ${PRIMARY_COURSE_CODE}) with sample questions`,
+  );
   console.log('  • one ghost/test student (excluded from reports)');
   console.log('');
 
-  const confirm = (await promptLine('Continue and wipe the database? [y/N]: ')).trim().toLowerCase();
+  const confirm = (await promptLine('Continue and wipe the database? [y/N]: '))
+    .trim()
+    .toLowerCase();
   if (confirm !== 'y' && confirm !== 'yes') {
     throw new Error('Seed cancelled');
   }
@@ -240,7 +248,11 @@ async function promptAdminDetails() {
 
   let password: string;
   for (;;) {
-    password = await promptValidated('password', () => promptHidden('Admin password: '), passwordSchema);
+    password = await promptValidated(
+      'password',
+      () => promptHidden('Admin password: '),
+      passwordSchema,
+    );
     const confirmPassword = await promptHidden('Confirm password: ');
     if (confirmPassword === password) break;
     console.error('  ✗ Passwords do not match');
@@ -344,7 +356,8 @@ async function seedCatalog(admin: { name: string; email: string; password: strin
     }
   }
 
-  if (!primaryPgdmCourseId) throw new Error(`${PRIMARY_COLLEGE} ${PRIMARY_COURSE_CODE} course was not created`);
+  if (!primaryPgdmCourseId)
+    throw new Error(`${PRIMARY_COLLEGE} ${PRIMARY_COURSE_CODE} course was not created`);
 
   const startsAt = dateAt(0, 12);
   const endsAt = dateAt(0, 15);
@@ -406,7 +419,9 @@ async function main() {
   console.log(`Groups: ${GROUP_NAMES.length} under ${PRIMARY_COLLEGE} ${PRIMARY_COURSE_CODE}`);
   console.log(`PGDM specializations: ${SPECIALIZATIONS.join(', ')}`);
   console.log(`Practice Quiz: ${quizId} (draft, ${SAMPLE_QUESTIONS.length} questions)`);
-  console.log('Ghost student seeded (excluded from reports; credentials from GHOST_STUDENT_EMAIL / GHOST_STUDENT_PASSWORD)');
+  console.log(
+    'Ghost student seeded (excluded from reports; credentials from GHOST_STUDENT_EMAIL / GHOST_STUDENT_PASSWORD)',
+  );
 }
 
 main()

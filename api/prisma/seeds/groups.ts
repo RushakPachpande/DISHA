@@ -14,7 +14,9 @@ export async function seedProductionGroups() {
     const fallbackTaken = await prisma.group.findUnique({ where: { code: group.fallbackCode } });
     const code = !codeTaken ? group.code : !fallbackTaken ? group.fallbackCode : null;
     if (!code) {
-      throw new Error(`Cannot create ${group.name}: codes ${group.code} and ${group.fallbackCode} are both taken`);
+      throw new Error(
+        `Cannot create ${group.name}: codes ${group.code} and ${group.fallbackCode} are both taken`,
+      );
     }
     await prisma.group.create({ data: { name: group.name, code, capacity, active: true } });
     created += 1;

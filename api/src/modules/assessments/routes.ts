@@ -16,7 +16,10 @@ import {
 } from '../../middleware/auth.js';
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { writeAudit } from '../../lib/audit.js';
-import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  confirmAdminPasswordSchema,
+  verifyActingAdminPassword,
+} from '../../lib/verify-admin-password.js';
 import {
   calendarYmd,
   istDisplayDateTime,
@@ -27,7 +30,6 @@ import {
 } from '../../lib/ist-date.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import {
-  assertCourseResource,
   contentWhere,
   requireProgramScope,
   resolveStudentProgramScope,
@@ -53,9 +55,19 @@ const assessmentSchema = z.object({
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
   endsAt: z.string().min(8),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  durationSeconds: z.number().int().min(30).max(4 * 60 * 60),
+  startTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
+  endTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
+  durationSeconds: z
+    .number()
+    .int()
+    .min(30)
+    .max(4 * 60 * 60),
   requireAttendance: z.boolean().optional(),
   resultVisible: z.boolean().optional(),
   allowPrevious: z.boolean().optional(),
@@ -81,9 +93,12 @@ const resetSchema = z
     studentIds: z.array(z.string().uuid()).min(1).optional(),
     all: z.literal(true).optional(),
   })
-  .refine((value) => Boolean(value.studentId) || Boolean(value.studentIds?.length) || value.all === true, {
-    message: 'Select at least one student',
-  });
+  .refine(
+    (value) => Boolean(value.studentId) || Boolean(value.studentIds?.length) || value.all === true,
+    {
+      message: 'Select at least one student',
+    },
+  );
 
 const bulkDeleteSchema = z.union([
   z.object({ all: z.literal(true) }),
@@ -148,7 +163,9 @@ function presentQuestion<T extends { dimensionKey: string }>(row: T) {
 function normalizeSetKey(setKey: string, dimensionKey: string) {
   const trimmed = setKey.trim();
   if (trimmed) {
-    const upper = trimmed.toUpperCase().startsWith('SET') ? trimmed.toUpperCase() : `SET ${trimmed.toUpperCase()}`;
+    const upper = trimmed.toUpperCase().startsWith('SET')
+      ? trimmed.toUpperCase()
+      : `SET ${trimmed.toUpperCase()}`;
     return upper.replace(/\s+/g, ' ');
   }
   const roman = SET_ROMAN[Number(dimensionKey) - 1] ?? dimensionKey;
@@ -160,14 +177,21 @@ function cellText(value: unknown): string {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return String(value).trim();
   }
-  if (typeof value === 'object' && 'text' in value && typeof (value as { text: unknown }).text === 'string') {
+  if (
+    typeof value === 'object' &&
+    'text' in value &&
+    typeof (value as { text: unknown }).text === 'string'
+  ) {
     return (value as { text: string }).text.trim();
   }
   return String(value).trim();
 }
 
 function headerKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/[\s_.]+/g, '');
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_.]+/g, '');
 }
 
 async function loadAttemptForStudent(attemptId: string, studentId: string) {
@@ -200,72 +224,82 @@ async function activeQuestions(assessmentId: string) {
 
 export const assessmentsRouter = Router();
 
-assessmentsRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const studentId = req.auth!.sub;
-    const scope = await resolveStudentProgramScope(studentId);
-    const attendanceMarkedToday = await hasTodayAttendanceMarked(studentId);
-    const rows = await prisma.assessment.findMany({
-      where: { ...contentWhere(scope), status: { in: ['published', 'closed'] } },
-      include: {
-        attempts: {
-          where: { studentId },
-          take: 1,
-          include: { responses: { select: { questionId: true, answeredYes: true } } },
+assessmentsRouter.get(
+  '/active',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const studentId = req.auth!.sub;
+      const scope = await resolveStudentProgramScope(studentId);
+      const attendanceMarkedToday = await hasTodayAttendanceMarked(studentId);
+      const rows = await prisma.assessment.findMany({
+        where: { ...contentWhere(scope), status: { in: ['published', 'closed'] } },
+        include: {
+          attempts: {
+            where: { studentId },
+            take: 1,
+            include: { responses: { select: { questionId: true, answeredYes: true } } },
+          },
+          questions: { where: { active: true }, select: { id: true } },
+          _count: { select: { questions: { where: { active: true } } } },
         },
-        questions: { where: { active: true }, select: { id: true } },
-        _count: { select: { questions: { where: { active: true } } } },
-      },
-      orderBy: { scheduledDate: 'desc' },
-    });
-    res.json({
-      attendanceMarkedToday,
-      assessments: rows
-        .filter((row) => row.status === 'published' || row.attempts[0])
-        .map((row) => ({
-          id: row.id,
-          name: row.name,
-          type: row.type,
-          ...serializeIstWindow(row),
-          durationSeconds: row.durationSeconds,
-          requireAttendance: row.requireAttendance,
-          resultVisible: row.resultVisible,
-          allowPrevious: row.allowPrevious,
-          window: assessmentWindow(row),
-          questionCount: row._count.questions,
-          attempt: row.attempts[0]
-            ? {
-                id: row.attempts[0].id,
-                status: row.attempts[0].status,
-                submittedAt: row.attempts[0].submittedAt,
-                complete:
-                  row.attempts[0].status !== 'in_progress' &&
-                  isAttemptComplete(row.questions, row.attempts[0].responses),
-              }
-            : null,
-        })),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+        orderBy: { scheduledDate: 'desc' },
+      });
+      res.json({
+        attendanceMarkedToday,
+        assessments: rows
+          .filter((row) => row.status === 'published' || row.attempts[0])
+          .map((row) => ({
+            id: row.id,
+            name: row.name,
+            type: row.type,
+            ...serializeIstWindow(row),
+            durationSeconds: row.durationSeconds,
+            requireAttendance: row.requireAttendance,
+            resultVisible: row.resultVisible,
+            allowPrevious: row.allowPrevious,
+            window: assessmentWindow(row),
+            questionCount: row._count.questions,
+            attempt: row.attempts[0]
+              ? {
+                  id: row.attempts[0].id,
+                  status: row.attempts[0].status,
+                  submittedAt: row.attempts[0].submittedAt,
+                  complete:
+                    row.attempts[0].status !== 'in_progress' &&
+                    isAttemptComplete(row.questions, row.attempts[0].responses),
+                }
+              : null,
+          })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-assessmentsRouter.get('/attempts/:attemptId', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const current = await expireAssessmentIfNeeded(req.params.attemptId);
-    if (!current) throw new AppError(404, 'Attempt not found');
-    const attempt = await loadAttemptForStudent(current.id, req.auth!.sub);
-    const questions = await activeQuestions(attempt.assessmentId);
-    const submitted = attempt.status !== 'in_progress';
-    res.json({
-      attempt: presentAssessmentAttempt(attempt, questions, {
-        includeResult: submitted && attempt.assessment.resultVisible,
-      }),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+assessmentsRouter.get(
+  '/attempts/:attemptId',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const current = await expireAssessmentIfNeeded(req.params.attemptId);
+      if (!current) throw new AppError(404, 'Attempt not found');
+      const attempt = await loadAttemptForStudent(current.id, req.auth!.sub);
+      const questions = await activeQuestions(attempt.assessmentId);
+      const submitted = attempt.status !== 'in_progress';
+      res.json({
+        attempt: presentAssessmentAttempt(attempt, questions, {
+          includeResult: submitted && attempt.assessment.resultVisible,
+        }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 assessmentsRouter.put(
   '/attempts/:attemptId/responses/:questionId',
@@ -276,7 +310,11 @@ assessmentsRouter.put(
     try {
       const attempt = await loadAttemptForStudent(req.params.attemptId, req.auth!.sub);
       const body = req.body as z.infer<typeof responseSchema>;
-      const response = await saveAssessmentResponse(attempt.id, req.params.questionId, body.answeredYes);
+      const response = await saveAssessmentResponse(
+        attempt.id,
+        req.params.questionId,
+        body.answeredYes,
+      );
       res.json({ response });
     } catch (err) {
       next(err);
@@ -295,7 +333,12 @@ assessmentsRouter.post(
       if (!current) throw new AppError(404, 'Attempt not found');
       if (current.status === 'in_progress') {
         const questions = await activeQuestions(current.assessmentId);
-        if (!isAttemptComplete(questions, (await loadAttemptForStudent(current.id, req.auth!.sub)).responses)) {
+        if (
+          !isAttemptComplete(
+            questions,
+            (await loadAttemptForStudent(current.id, req.auth!.sub)).responses,
+          )
+        ) {
           throw new AppError(400, 'Answer every statement before submitting.');
         }
         await finalizeAssessmentAttempt(current.id, false);
@@ -313,69 +356,94 @@ assessmentsRouter.post(
   },
 );
 
-assessmentsRouter.get('/', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const rows = await prisma.assessment.findMany({
-      where: contentWhere(scope),
-      include: {
-        _count: {
-          select: {
-            questions: true,
-            attempts: { where: { student: realStudentWhere } },
+assessmentsRouter.get(
+  '/',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const rows = await prisma.assessment.findMany({
+        where: contentWhere(scope),
+        include: {
+          _count: {
+            select: {
+              questions: true,
+              attempts: { where: { student: realStudentWhere } },
+            },
           },
         },
-      },
-      orderBy: { scheduledDate: 'desc' },
-    });
-    res.json({ assessments: rows.map(withIstWindow) });
-  } catch (err) {
-    next(err);
-  }
-});
+        orderBy: { scheduledDate: 'desc' },
+      });
+      res.json({ assessments: rows.map(withIstWindow) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-assessmentsRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(assessmentSchema), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const body = req.body as z.infer<typeof assessmentSchema>;
-    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
-    assertWindow(ymd, startsAt, endsAt);
-    const assessment = await prisma.assessment.create({
-      data: {
-        courseId: scope.courseId,
-        name: body.name,
-        type: body.type ?? 'enneagram',
-        scheduledDate: date,
-        startsAt,
-        endsAt,
-        durationSeconds: body.durationSeconds,
-        requireAttendance: body.requireAttendance ?? false,
-        resultVisible: body.resultVisible ?? true,
-        allowPrevious: body.allowPrevious ?? false,
-        status: body.status ?? 'draft',
-      },
-    });
-    res.status(201).json({ assessment: withIstWindow(assessment) });
-  } catch (err) {
-    next(err);
-  }
-});
+assessmentsRouter.post(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(assessmentSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const body = req.body as z.infer<typeof assessmentSchema>;
+      const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+      assertWindow(ymd, startsAt, endsAt);
+      const assessment = await prisma.assessment.create({
+        data: {
+          courseId: scope.courseId,
+          name: body.name,
+          type: body.type ?? 'enneagram',
+          scheduledDate: date,
+          startsAt,
+          endsAt,
+          durationSeconds: body.durationSeconds,
+          requireAttendance: body.requireAttendance ?? false,
+          resultVisible: body.resultVisible ?? true,
+          allowPrevious: body.allowPrevious ?? false,
+          status: body.status ?? 'draft',
+        },
+      });
+      res.status(201).json({ assessment: withIstWindow(assessment) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-assessmentsRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    await loadAssessment(req.params.id, scopeQuery(req));
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Questions');
-    sheet.addRow(['Set', 'No.', 'Statement']);
-    sheet.addRow(['SET I', 1, 'I put a lot of efforts into correcting my faults.']);
-    const buffer = await workbook.xlsx.writeBuffer();
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="assessment-questions-sample.xlsx"');
-    Readable.from(Buffer.from(buffer)).pipe(res);
-  } catch (err) {
-    next(err);
-  }
-});
+assessmentsRouter.get(
+  '/:id/questions/sample.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      await loadAssessment(req.params.id, scopeQuery(req));
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Questions');
+      sheet.addRow(['Set', 'No.', 'Statement']);
+      sheet.addRow(['SET I', 1, 'I put a lot of efforts into correcting my faults.']);
+      const buffer = await workbook.xlsx.writeBuffer();
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="assessment-questions-sample.xlsx"',
+      );
+      Readable.from(Buffer.from(buffer)).pipe(res);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 assessmentsRouter.post(
   '/:id/import',
@@ -405,7 +473,9 @@ assessmentsRouter.post(
       if (setIdx < 0 || noIdx < 0 || textIdx < 0) {
         throw new AppError(400, 'Expected columns: Set, No., Statement');
       }
-      const existing = await prisma.assessmentQuestion.count({ where: { assessmentId: assessment.id } });
+      const existing = await prisma.assessmentQuestion.count({
+        where: { assessmentId: assessment.id },
+      });
       const rows: {
         text: string;
         setKey: string;
@@ -443,97 +513,118 @@ assessmentsRouter.post(
   },
 );
 
-assessmentsRouter.get('/:id/results', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    await loadAssessment(req.params.id, scope);
-    const assessment = await prisma.assessment.findUnique({
-      where: { id: req.params.id },
-      include: {
-        questions: { where: { active: true }, orderBy: { orderIndex: 'asc' } },
-        attempts: {
-          where: { student: realStudentWhere },
-          include: {
-            student: { select: { id: true, fullName: true, email: true, group: { select: { name: true } } } },
-            responses: true,
+assessmentsRouter.get(
+  '/:id/results',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      await loadAssessment(req.params.id, scope);
+      const assessment = await prisma.assessment.findUnique({
+        where: { id: req.params.id },
+        include: {
+          questions: { where: { active: true }, orderBy: { orderIndex: 'asc' } },
+          attempts: {
+            where: { student: realStudentWhere },
+            include: {
+              student: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                  group: { select: { name: true } },
+                },
+              },
+              responses: true,
+            },
+            orderBy: { submittedAt: 'desc' },
           },
-          orderBy: { submittedAt: 'desc' },
         },
-      },
-    });
-    if (!assessment) throw new AppError(404, 'Assessment not found');
-    res.json({
-      assessment: withIstWindow({
-        id: assessment.id,
-        name: assessment.name,
-        type: assessment.type,
-        status: assessment.status,
-        scheduledDate: assessment.scheduledDate,
-        startsAt: assessment.startsAt,
-        endsAt: assessment.endsAt,
-        durationSeconds: assessment.durationSeconds,
-        requireAttendance: assessment.requireAttendance,
-        resultVisible: assessment.resultVisible,
-        allowPrevious: assessment.allowPrevious,
-        questionCount: assessment.questions.length,
-      }),
-      attempts: assessment.attempts.map((attempt) => {
-        const answeredAll = isAttemptComplete(assessment.questions, attempt.responses);
-        const complete = answeredAll && attempt.status !== 'in_progress';
-        return {
-          id: attempt.id,
-          status: attempt.status,
-          complete,
-          startedAt: attempt.startedAt,
-          submittedAt: attempt.submittedAt,
-          student: {
-            id: attempt.student.id,
-            fullName: attempt.student.fullName,
-            email: attempt.student.email,
-            groupName: attempt.student.group?.name ?? null,
-          },
-          answeredCount: attempt.responses.filter((row) => row.answeredYes != null).length,
-          result: complete ? attempt.resultJson : null,
-        };
-      }),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+      });
+      if (!assessment) throw new AppError(404, 'Assessment not found');
+      res.json({
+        assessment: withIstWindow({
+          id: assessment.id,
+          name: assessment.name,
+          type: assessment.type,
+          status: assessment.status,
+          scheduledDate: assessment.scheduledDate,
+          startsAt: assessment.startsAt,
+          endsAt: assessment.endsAt,
+          durationSeconds: assessment.durationSeconds,
+          requireAttendance: assessment.requireAttendance,
+          resultVisible: assessment.resultVisible,
+          allowPrevious: assessment.allowPrevious,
+          questionCount: assessment.questions.length,
+        }),
+        attempts: assessment.attempts.map((attempt) => {
+          const answeredAll = isAttemptComplete(assessment.questions, attempt.responses);
+          const complete = answeredAll && attempt.status !== 'in_progress';
+          return {
+            id: attempt.id,
+            status: attempt.status,
+            complete,
+            startedAt: attempt.startedAt,
+            submittedAt: attempt.submittedAt,
+            student: {
+              id: attempt.student.id,
+              fullName: attempt.student.fullName,
+              email: attempt.student.email,
+              groupName: attempt.student.group?.name ?? null,
+            },
+            answeredCount: attempt.responses.filter((row) => row.answeredYes != null).length,
+            result: complete ? attempt.resultJson : null,
+          };
+        }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-assessmentsRouter.get('/:id/attempts/:attemptId', requireAuth, requireAdminOrChairman, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    await loadAssessment(req.params.id, scope);
-    const attempt = await prisma.assessmentAttempt.findFirst({
-      where: { id: req.params.attemptId, assessmentId: req.params.id },
-      include: {
-        assessment: true,
-        responses: true,
-        student: { select: { fullName: true, email: true } },
-      },
-    });
-    if (!attempt) throw new AppError(404, 'Attempt not found');
-    const current = await expireAssessmentIfNeeded(attempt.id);
-    const fresh = current
-      ? await prisma.assessmentAttempt.findUniqueOrThrow({
-          where: { id: attempt.id },
-          include: {
-            assessment: true,
-            responses: true,
-            student: { select: { fullName: true, email: true } },
-          },
-        })
-      : attempt;
-    const questions = await activeQuestions(fresh.assessmentId);
-    res.json({
-      attempt: presentAssessmentAttempt(fresh, questions, { includeResult: fresh.status !== 'in_progress' }),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+assessmentsRouter.get(
+  '/:id/attempts/:attemptId',
+  requireAuth,
+  requireAdminOrChairman,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      await loadAssessment(req.params.id, scope);
+      const attempt = await prisma.assessmentAttempt.findFirst({
+        where: { id: req.params.attemptId, assessmentId: req.params.id },
+        include: {
+          assessment: true,
+          responses: true,
+          student: { select: { fullName: true, email: true } },
+        },
+      });
+      if (!attempt) throw new AppError(404, 'Attempt not found');
+      const current = await expireAssessmentIfNeeded(attempt.id);
+      const fresh = current
+        ? await prisma.assessmentAttempt.findUniqueOrThrow({
+            where: { id: attempt.id },
+            include: {
+              assessment: true,
+              responses: true,
+              student: { select: { fullName: true, email: true } },
+            },
+          })
+        : attempt;
+      const questions = await activeQuestions(fresh.assessmentId);
+      res.json({
+        attempt: presentAssessmentAttempt(fresh, questions, {
+          includeResult: fresh.status !== 'in_progress',
+        }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 assessmentsRouter.delete(
   '/:id/attempts/:attemptId',
@@ -583,65 +674,77 @@ assessmentsRouter.delete(
   },
 );
 
-assessmentsRouter.post('/:id/start', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
-    if (!assessment || assessment.status === 'draft') throw new AppError(404, 'Assessment not found');
-    const now = new Date();
-    if (now < assessment.startsAt) {
-      throw new AppError(
-        400,
-        `This assessment will start at ${istDisplayDateTime(assessment.startsAt)}`,
-        'NOT_STARTED',
-      );
-    }
-
-    const existing = await prisma.assessmentAttempt.findUnique({
-      where: { studentId_assessmentId: { studentId: req.auth!.sub, assessmentId: assessment.id } },
-    });
-    if (existing) {
-      const current = await expireAssessmentIfNeeded(existing.id);
-      if (current && current.status === 'in_progress') {
-        const attempt = await loadAttemptForStudent(current.id, req.auth!.sub);
-        const questions = await activeQuestions(assessment.id);
-        return res.json({
-          attempt: presentAssessmentAttempt(attempt, questions, { includeResult: false }),
-        });
+assessmentsRouter.post(
+  '/:id/start',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
+      if (!assessment || assessment.status === 'draft')
+        throw new AppError(404, 'Assessment not found');
+      const now = new Date();
+      if (now < assessment.startsAt) {
+        throw new AppError(
+          400,
+          `This assessment will start at ${istDisplayDateTime(assessment.startsAt)}`,
+          'NOT_STARTED',
+        );
       }
-      throw new AppError(409, 'You have already completed this assessment', 'ALREADY_ATTEMPTED');
-    }
 
-    if (assessment.status !== 'published' || now > assessment.endsAt) {
-      throw new AppError(400, 'This assessment has ended.', 'ENDED');
-    }
-    if (assessment.requireAttendance && !(await hasTodayAttendanceMarked(req.auth!.sub))) {
-      throw new AppError(403, "Mark today's attendance before starting the assessment.", 'ATTENDANCE_REQUIRED');
-    }
+      const existing = await prisma.assessmentAttempt.findUnique({
+        where: {
+          studentId_assessmentId: { studentId: req.auth!.sub, assessmentId: assessment.id },
+        },
+      });
+      if (existing) {
+        const current = await expireAssessmentIfNeeded(existing.id);
+        if (current && current.status === 'in_progress') {
+          const attempt = await loadAttemptForStudent(current.id, req.auth!.sub);
+          const questions = await activeQuestions(assessment.id);
+          return res.json({
+            attempt: presentAssessmentAttempt(attempt, questions, { includeResult: false }),
+          });
+        }
+        throw new AppError(409, 'You have already completed this assessment', 'ALREADY_ATTEMPTED');
+      }
 
-    const questionCount = await prisma.assessmentQuestion.count({
-      where: { assessmentId: assessment.id, active: true },
-    });
-    if (questionCount === 0) throw new AppError(400, 'This assessment has no questions yet');
+      if (assessment.status !== 'published' || now > assessment.endsAt) {
+        throw new AppError(400, 'This assessment has ended.', 'ENDED');
+      }
+      if (assessment.requireAttendance && !(await hasTodayAttendanceMarked(req.auth!.sub))) {
+        throw new AppError(
+          403,
+          "Mark today's attendance before starting the assessment.",
+          'ATTENDANCE_REQUIRED',
+        );
+      }
 
-    const startedAt = new Date();
-    const created = await prisma.assessmentAttempt.create({
-      data: {
-        studentId: req.auth!.sub,
-        assessmentId: assessment.id,
-        startedAt,
-        deadlineAt: new Date(startedAt.getTime() + assessment.durationSeconds * 1000),
-        status: 'in_progress',
-      },
-    });
-    const attempt = await loadAttemptForStudent(created.id, req.auth!.sub);
-    const questions = await activeQuestions(assessment.id);
-    res.status(201).json({
-      attempt: presentAssessmentAttempt(attempt, questions, { includeResult: false }),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+      const questionCount = await prisma.assessmentQuestion.count({
+        where: { assessmentId: assessment.id, active: true },
+      });
+      if (questionCount === 0) throw new AppError(400, 'This assessment has no questions yet');
+
+      const startedAt = new Date();
+      const created = await prisma.assessmentAttempt.create({
+        data: {
+          studentId: req.auth!.sub,
+          assessmentId: assessment.id,
+          startedAt,
+          deadlineAt: new Date(startedAt.getTime() + assessment.durationSeconds * 1000),
+          status: 'in_progress',
+        },
+      });
+      const attempt = await loadAttemptForStudent(created.id, req.auth!.sub);
+      const questions = await activeQuestions(assessment.id);
+      res.status(201).json({
+        attempt: presentAssessmentAttempt(attempt, questions, { includeResult: false }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 assessmentsRouter.post(
   '/:id/reset',
@@ -660,9 +763,7 @@ assessmentsRouter.post(
           ...(body.all
             ? {}
             : {
-                studentId: body.studentId
-                  ? body.studentId
-                  : { in: body.studentIds ?? [] },
+                studentId: body.studentId ? body.studentId : { in: body.studentIds ?? [] },
               }),
         },
         include: {
@@ -862,7 +963,9 @@ assessmentsRouter.post(
       const assessment = await loadAssessment(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof questionSchema>;
       const dimensionKey = dimensionFromQuestionNo(body.questionNo);
-      const count = await prisma.assessmentQuestion.count({ where: { assessmentId: assessment.id } });
+      const count = await prisma.assessmentQuestion.count({
+        where: { assessmentId: assessment.id },
+      });
       const question = await prisma.assessmentQuestion.create({
         data: {
           assessmentId: assessment.id,
@@ -939,16 +1042,22 @@ assessmentsRouter.post(
   },
 );
 
-assessmentsRouter.delete('/:id/questions/:questionId', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    await loadAssessment(req.params.id, scopeQuery(req));
-    const question = await prisma.assessmentQuestion.findFirst({
-      where: { id: req.params.questionId, assessmentId: req.params.id },
-    });
-    if (!question) throw new AppError(404, 'Question not found');
-    await prisma.assessmentQuestion.delete({ where: { id: question.id } });
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+assessmentsRouter.delete(
+  '/:id/questions/:questionId',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      await loadAssessment(req.params.id, scopeQuery(req));
+      const question = await prisma.assessmentQuestion.findFirst({
+        where: { id: req.params.questionId, assessmentId: req.params.id },
+      });
+      if (!question) throw new AppError(404, 'Question not found');
+      await prisma.assessmentQuestion.delete({ where: { id: question.id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

@@ -29,7 +29,11 @@ export function ProgramTargetFields({ className }: { className?: string }) {
   const pending = !scope || scope.collegeId !== collegeId || scope.courseId !== courseId;
 
   return (
-    <div className={className ?? 'grid gap-3 rounded-lg border border-dashed bg-muted/30 p-3 sm:grid-cols-2'}>
+    <div
+      className={
+        className ?? 'grid gap-3 rounded-lg border border-dashed bg-muted/30 p-3 sm:grid-cols-2'
+      }
+    >
       <div className="flex flex-col gap-1.5 sm:col-span-2">
         <p className="text-sm font-medium">Target program</p>
         <p className="text-xs text-muted-foreground">
@@ -94,15 +98,19 @@ export function ProgramTargetFields({ className }: { className?: string }) {
   );
 }
 
-export function needsProgramTarget(user: {
-  role?: string | null;
-  courseId?: string | null;
-} | null): boolean {
+export function needsProgramTarget(
+  user: {
+    role?: string | null;
+    courseId?: string | null;
+  } | null,
+): boolean {
   if (!user) return false;
   if (isSuperAdmin(user.role ?? undefined)) return true;
   return user.role === 'admin' && !user.courseId;
 }
 
-export function programTargetReady(scope: { collegeId: string; courseId: string } | null | undefined) {
+export function programTargetReady(
+  scope: { collegeId: string; courseId: string } | null | undefined,
+) {
   return Boolean(scope?.collegeId && scope?.courseId);
 }

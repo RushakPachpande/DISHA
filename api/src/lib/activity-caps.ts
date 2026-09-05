@@ -8,17 +8,11 @@ export function activityHasGroup(type: ActivityType) {
   return type === 'group' || type === 'both';
 }
 
-export function individualMax(activity: {
-  maxMarks: number;
-  maxIndividualMarks: number | null;
-}) {
+export function individualMax(activity: { maxMarks: number; maxIndividualMarks: number | null }) {
   return activity.maxIndividualMarks ?? activity.maxMarks;
 }
 
-export function groupMax(activity: {
-  maxMarks: number;
-  maxGroupMarks: number | null;
-}) {
+export function groupMax(activity: { maxMarks: number; maxGroupMarks: number | null }) {
   return activity.maxGroupMarks ?? activity.maxMarks;
 }
 

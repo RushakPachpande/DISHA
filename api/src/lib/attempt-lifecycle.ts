@@ -80,7 +80,11 @@ export async function expireIfNeeded(attemptId: string) {
   return finalizeAttempt(attempt.id, true);
 }
 
-export async function saveResponse(attemptId: string, questionId: string, selectedOptionIds: string[]) {
+export async function saveResponse(
+  attemptId: string,
+  questionId: string,
+  selectedOptionIds: string[],
+) {
   const attempt = await expireIfNeeded(attemptId);
   if (!attempt) throw new AppError(404, 'Attempt not found');
   if (attempt.status !== 'in_progress') {
@@ -125,7 +129,11 @@ export async function saveResponse(attemptId: string, questionId: string, select
   });
 }
 
-export async function buildAttemptOrders(quizId: string, questionShuffle: boolean, optionShuffle: boolean) {
+export async function buildAttemptOrders(
+  quizId: string,
+  questionShuffle: boolean,
+  optionShuffle: boolean,
+) {
   const questions = await prisma.question.findMany({
     where: { quizId, active: true },
     include: { options: true },

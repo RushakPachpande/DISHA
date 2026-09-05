@@ -213,7 +213,9 @@ export function ChairmanPage() {
       <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl bg-muted text-muted-foreground">
         <Play />
         <p className="text-sm">
-                {playback ? 'Unable to play this video.' : 'A welcome video is not available yet. Please wait and try again.'}
+          {playback
+            ? 'Unable to play this video.'
+            : 'A welcome video is not available yet. Please wait and try again.'}
         </p>
       </div>
     );
@@ -222,18 +224,31 @@ export function ChairmanPage() {
   return (
     <AuthShell player>
       <BrandMark className="md:hidden" subtitle="A welcome from the Chairman" />
-      <BrandMark className="hidden md:block" variant="hero" subtitle="A welcome from the Chairman" />
+      <BrandMark
+        className="hidden md:block"
+        variant="hero"
+        subtitle="A welcome from the Chairman"
+      />
       <Card className="mt-4 md:mt-6">
         <CardHeader>
-          <CardTitle className="font-display text-2xl">Welcome, {student?.fullName ?? 'student'}</CardTitle>
+          <CardTitle className="font-display text-2xl">
+            Welcome, {student?.fullName ?? 'student'}
+          </CardTitle>
           <CardDescription>Welcome to the DISHA Program.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {stage}
           {!canContinue ? (
-            <p className="text-center text-sm text-muted-foreground">Watch the full video to continue.</p>
+            <p className="text-center text-sm text-muted-foreground">
+              Watch the full video to continue.
+            </p>
           ) : null}
-          <Button variant="success" size="lg" onClick={() => void complete()} disabled={busy || !canContinue}>
+          <Button
+            variant="success"
+            size="lg"
+            onClick={() => void complete()}
+            disabled={busy || !canContinue}
+          >
             {busy ? <Spinner data-icon="inline-start" /> : null}
             Continue to group selection
           </Button>

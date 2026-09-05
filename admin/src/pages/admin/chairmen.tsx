@@ -12,10 +12,23 @@ import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
 
@@ -81,7 +94,8 @@ export function ChairmenPage() {
     const nextErrors: Record<string, string> = {};
     if (!name.trim()) nextErrors.name = 'Name is required.';
     if (!email.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
@@ -116,7 +130,8 @@ export function ChairmenPage() {
     const nextErrors: Record<string, string> = {};
     if (!editName.trim()) nextErrors.name = 'Name is required.';
     if (!editEmail.trim()) nextErrors.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) nextErrors.email = 'Enter a valid email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim()))
+      nextErrors.email = 'Enter a valid email address.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -215,7 +230,12 @@ export function ChairmenPage() {
                 </TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <div className="flex justify-end gap-1">
-                    <Button size="icon" variant="outline" aria-label="Edit chairman" onClick={() => openEdit(row)}>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label="Edit chairman"
+                      onClick={() => openEdit(row)}
+                    >
                       <Pencil />
                     </Button>
                     <Button
@@ -232,7 +252,11 @@ export function ChairmenPage() {
                         Deactivate
                       </Button>
                     ) : (
-                      <Button size="sm" variant="secondary" onClick={() => void setActive(row, true)}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void setActive(row, true)}
+                      >
                         <UserCog className="size-4" />
                         Activate
                       </Button>
@@ -290,7 +314,9 @@ export function ChairmenPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={!!errors.password}
                 />
-                {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
+                {errors.password ? (
+                  <p className="text-sm text-destructive">{errors.password}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="chairman-confirm">Confirm password</Label>
@@ -301,7 +327,9 @@ export function ChairmenPage() {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   aria-invalid={!!errors.confirmPassword}
                 />
-                {errors.confirmPassword ? <p className="text-sm text-destructive">{errors.confirmPassword}</p> : null}
+                {errors.confirmPassword ? (
+                  <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+                ) : null}
               </div>
               <PasswordRequirements password={password} confirmPassword={confirmPassword} />
               <label className="flex items-center gap-2 text-sm">
@@ -346,7 +374,9 @@ export function ChairmenPage() {
                   onChange={(e) => setEditName(e.target.value)}
                   aria-invalid={!!editErrors.name}
                 />
-                {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
+                {editErrors.name ? (
+                  <p className="text-sm text-destructive">{editErrors.name}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-chairman-email">Email</Label>
@@ -357,10 +387,15 @@ export function ChairmenPage() {
                   onChange={(e) => setEditEmail(e.target.value)}
                   aria-invalid={!!editErrors.email}
                 />
-                {editErrors.email ? <p className="text-sm text-destructive">{editErrors.email}</p> : null}
+                {editErrors.email ? (
+                  <p className="text-sm text-destructive">{editErrors.email}</p>
+                ) : null}
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={editActive} onCheckedChange={(checked) => setEditActive(checked === true)} />
+                <Checkbox
+                  checked={editActive}
+                  onCheckedChange={(checked) => setEditActive(checked === true)}
+                />
                 Active
               </label>
             </div>

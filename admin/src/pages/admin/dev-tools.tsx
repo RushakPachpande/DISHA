@@ -53,7 +53,8 @@ const actions: {
   {
     target: 'attendance',
     title: 'Prune attendance',
-    description: 'Deletes all attendance sessions and present/absent records. Quiz scores are kept.',
+    description:
+      'Deletes all attendance sessions and present/absent records. Quiz scores are kept.',
     confirmTitle: 'Prune attendance?',
     confirmDescription:
       'This deletes every attendance session and record. Students and quiz data are kept. Students will need to mark attendance again before starting a quiz.',
@@ -170,7 +171,10 @@ export function DevToolsPage() {
 
   return (
     <PageShell>
-      <PageHeader title="Dev Tools" description="Destructive prune actions for local testing. Hidden in production builds." />
+      <PageHeader
+        title="Dev Tools"
+        description="Destructive prune actions for local testing. Hidden in production builds."
+      />
       <Alert variant="destructive">
         <CircleAlert className="mt-0.5 size-4 shrink-0" />
         <div>
@@ -184,7 +188,10 @@ export function DevToolsPage() {
       </Alert>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {actions.map((item) => (
-          <Card key={item.target} className={item.target === 'all' ? 'sm:col-span-2 xl:col-span-2' : undefined}>
+          <Card
+            key={item.target}
+            className={item.target === 'all' ? 'sm:col-span-2 xl:col-span-2' : undefined}
+          >
             <CardHeader>
               <CardTitle>{item.title}</CardTitle>
               <CardDescription>{item.description}</CardDescription>

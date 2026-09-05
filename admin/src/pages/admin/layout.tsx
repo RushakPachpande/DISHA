@@ -50,10 +50,7 @@ import {
 import { useAuth, isAdminPortalRole, isMutatingAdminRole, isSuperAdmin } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
-import {
-  ProgramScopeGate,
-  ProgramScopeProvider,
-} from '@/lib/program-scope';
+import { ProgramScopeGate, ProgramScopeProvider } from '@/lib/program-scope';
 import { ProgramFilterProvider, ProgramFilterBar } from '@/lib/program-filter';
 import { SocketProgramFilterSync } from '@/components/socket-program-filter-sync';
 import { ScopeTransitionOverlay } from '@/components/scope-transition-overlay';
@@ -99,7 +96,15 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
       { to: '/admin/chairmen', label: 'Chairman', icon: Crown, superAdminOnly: true },
       { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       ...(import.meta.env.DEV
-        ? [{ to: '/admin/dev-tools', label: 'Dev Tools', icon: Wrench, danger: true, superAdminOnly: true }]
+        ? [
+            {
+              to: '/admin/dev-tools',
+              label: 'Dev Tools',
+              icon: Wrench,
+              danger: true,
+              superAdminOnly: true,
+            },
+          ]
         : []),
     ],
   },
@@ -224,14 +229,21 @@ export function AdminLayout() {
   if (user.role === 'chairman' && !chairmanCanAccess(loc.pathname)) {
     return <Navigate to="/admin" replace />;
   }
-  if (!isSuperAdmin(user.role) && (loc.pathname.startsWith('/admin/admins') || loc.pathname.startsWith('/admin/colleges') || loc.pathname.startsWith('/admin/chairmen'))) {
+  if (
+    !isSuperAdmin(user.role) &&
+    (loc.pathname.startsWith('/admin/admins') ||
+      loc.pathname.startsWith('/admin/colleges') ||
+      loc.pathname.startsWith('/admin/chairmen'))
+  ) {
     return <Navigate to="/admin" replace />;
   }
 
   const navGroups =
     user.role === 'chairman' ? chairmanGroups : filterNavGroups(adminGroups, user.role);
   const crumb =
-    navGroups.flatMap((g) => g.items).find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
+    navGroups
+      .flatMap((g) => g.items)
+      .find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ??
     'Admin';
 
   async function onLogout() {
@@ -257,7 +269,12 @@ export function AdminLayout() {
             <SidebarFooter className="border-t-[3px] border-t-brand-green p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <ThemeToggle showLabel variant="outline" />
-                <Button variant="outline" size="sm" className="h-9 gap-2 px-3" onClick={() => setLogoutOpen(true)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-2 px-3"
+                  onClick={() => setLogoutOpen(true)}
+                >
                   <LogOut className="size-4" />
                   Logout
                 </Button>

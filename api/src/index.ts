@@ -20,7 +20,9 @@ const server = app.listen(env.PORT, env.HOST, () => {
   }
   if (env.CORS_ALLOW_PRIVATE_NETWORK) {
     console.log('Private-network CORS: enabled for ports 5173 and 5174');
-    console.log('Mobile dev: open the student Network URL on your phone (same WiFi), not localhost');
+    console.log(
+      'Mobile dev: open the student Network URL on your phone (same WiFi), not localhost',
+    );
   }
   startAttemptSweeper();
 });

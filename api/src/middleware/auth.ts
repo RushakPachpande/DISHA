@@ -1,5 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
-import { verifyToken, JwtPayload, JwtRole, isAdminPortalRole, tryVerifyMediaToken, type MediaJwtPayload } from '../lib/jwt.js';
+import {
+  verifyToken,
+  JwtPayload,
+  JwtRole,
+  isAdminPortalRole,
+  tryVerifyMediaToken,
+  type MediaJwtPayload,
+} from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../lib/errors.js';
 import { sessionStatus, touchSessionActivity } from '../lib/auth-sessions.js';
@@ -40,7 +47,8 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
 
   if (payload.typ === 'student' && payload.role === 'mentor') {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || admin.role !== 'mentor') throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || admin.role !== 'mentor')
+      throw new AppError(401, 'Unauthorized');
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
@@ -58,7 +66,8 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
     }
   } else {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role))
+      throw new AppError(401, 'Unauthorized');
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }

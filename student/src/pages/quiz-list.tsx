@@ -53,7 +53,8 @@ export function QuizListPage() {
   const [attendanceBlock, setAttendanceBlock] = useState(false);
   const q = useQuery({
     queryKey: ['quizzes-active'],
-    queryFn: () => api<{ quizzes: QuizRow[]; attendanceMarkedToday: boolean }>('/api/quizzes/active'),
+    queryFn: () =>
+      api<{ quizzes: QuizRow[]; attendanceMarkedToday: boolean }>('/api/quizzes/active'),
   });
 
   const attendanceMarkedToday = q.data?.attendanceMarkedToday ?? false;
@@ -82,7 +83,9 @@ export function QuizListPage() {
         return;
       }
       setStarting(true);
-      const res = await api<{ attempt: { id: string } }>(`/api/attempts/start/${quiz.id}`, { method: 'POST' });
+      const res = await api<{ attempt: { id: string } }>(`/api/attempts/start/${quiz.id}`, {
+        method: 'POST',
+      });
       setPrestart(null);
       navigate(`/quiz/${res.attempt.id}`);
     } catch (err) {
@@ -106,7 +109,9 @@ export function QuizListPage() {
     );
   }
   if (q.isError) {
-    return <PageError message={q.error instanceof Error ? q.error.message : 'Could not load quizzes.'} />;
+    return (
+      <PageError message={q.error instanceof Error ? q.error.message : 'Could not load quizzes.'} />
+    );
   }
 
   const quizzes = q.data?.quizzes ?? [];
@@ -128,7 +133,11 @@ export function QuizListPage() {
         <h1 className="font-display text-2xl font-bold">Quizzes</h1>
         <p className="text-sm text-muted-foreground">Pick a challenge to start or resume.</p>
       </div>
-      <BrandBanner kicker="BrainPulses" title="Compete. Climb. Conquer." icons={[Trophy, Swords, Flame]} />
+      <BrandBanner
+        kicker="BrainPulses"
+        title="Compete. Climb. Conquer."
+        icons={[Trophy, Swords, Flame]}
+      />
 
       <div className="grid gap-4 md:grid-cols-2">
         {quizzes.map((quiz) => {
@@ -141,7 +150,15 @@ export function QuizListPage() {
           return (
             <ActionCard
               key={quiz.id}
-              icon={completed ? <CheckCircle2 /> : live || inProgress || canRetake ? <Play /> : <Clock />}
+              icon={
+                completed ? (
+                  <CheckCircle2 />
+                ) : live || inProgress || canRetake ? (
+                  <Play />
+                ) : (
+                  <Clock />
+                )
+              }
               title={quiz.name}
               description={`${quiz.questionCount} questions · ${Math.round(quiz.durationSeconds / 60)} minutes`}
               badge={
@@ -183,21 +200,35 @@ export function QuizListPage() {
                     </p>
                   )
                 ) : inProgress ? (
-                  <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => void start(quiz)}>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="success"
+                    size="lg"
+                    onClick={() => void start(quiz)}
+                  >
                     Resume
                   </Button>
                 ) : showStart ? (
-                  <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => requestStart(quiz)}>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="success"
+                    size="lg"
+                    onClick={() => requestStart(quiz)}
+                  >
                     {canRetake ? 'Retake quiz' : 'Start quiz'}
                   </Button>
                 ) : quiz.window === 'upcoming' ? (
-                  <p className="w-full text-sm text-muted-foreground">Starts at {formatQuizStart(quiz.startsAt)}</p>
+                  <p className="w-full text-sm text-muted-foreground">
+                    Starts at {formatQuizStart(quiz.startsAt)}
+                  </p>
                 ) : (
                   <p className="w-full text-sm text-muted-foreground">This quiz has ended.</p>
                 )
               }
             >
-              <p className="text-sm text-muted-foreground">{formatQuizWindow(quiz.startsAt, quiz.endsAt)}</p>
+              <p className="text-sm text-muted-foreground">
+                {formatQuizWindow(quiz.startsAt, quiz.endsAt)}
+              </p>
             </ActionCard>
           );
         })}

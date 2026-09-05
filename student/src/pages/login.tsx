@@ -112,7 +112,9 @@ export function LoginPage() {
                   required
                   autoComplete="current-password"
                 />
-                {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
+                {errors.password ? (
+                  <p className="text-sm text-destructive">{errors.password}</p>
+                ) : null}
               </Field>
             </FieldGroup>
             <Button type="submit" size="lg" disabled={busy}>

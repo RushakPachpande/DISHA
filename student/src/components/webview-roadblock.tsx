@@ -79,10 +79,14 @@ function IosInstructions({ copied, onCopy }: { copied: boolean; onCopy: () => vo
     <div className="space-y-4">
       <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
         <li>Tap the share icon in the toolbar at the bottom.</li>
-        <li>Scroll and tap <strong>Open in Safari</strong>.</li>
+        <li>
+          Scroll and tap <strong>Open in Safari</strong>.
+        </li>
         <li>Sign in again and return to Mark attendance.</li>
       </ol>
-      <p className="text-sm text-muted-foreground">If you do not see Open in Safari, copy the link and paste it into Safari.</p>
+      <p className="text-sm text-muted-foreground">
+        If you do not see Open in Safari, copy the link and paste it into Safari.
+      </p>
       <Button className="w-full" size="lg" variant="secondary" onClick={onCopy}>
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
         {copied ? 'Link copied' : 'Copy link'}
@@ -95,7 +99,8 @@ function OtherInstructions() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Open this link in a full browser such as Chrome, Safari, or Edge. In-app browsers and preview windows cannot use the camera or location.
+        Open this link in a full browser such as Chrome, Safari, or Edge. In-app browsers and
+        preview windows cannot use the camera or location.
       </p>
       <div className="flex items-center justify-center gap-4 text-muted-foreground">
         <Smartphone className="size-6" />

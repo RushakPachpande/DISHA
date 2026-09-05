@@ -21,9 +21,22 @@ function isReportTab(value: string | null): value is ReportTab {
   return value === 'students' || value === 'attendance';
 }
 
-const TAB_COPY: Record<ReportTab, { title: string; crumb: string; exportType: string; exportName: string }> = {
-  students: { title: 'Student Report', crumb: 'Reports > Student Report', exportType: 'student-report', exportName: 'student-report' },
-  attendance: { title: 'Attendance Report', crumb: 'Reports > Attendance Report', exportType: 'attendance-report', exportName: 'attendance-report' },
+const TAB_COPY: Record<
+  ReportTab,
+  { title: string; crumb: string; exportType: string; exportName: string }
+> = {
+  students: {
+    title: 'Student Report',
+    crumb: 'Reports > Student Report',
+    exportType: 'student-report',
+    exportName: 'student-report',
+  },
+  attendance: {
+    title: 'Attendance Report',
+    crumb: 'Reports > Attendance Report',
+    exportType: 'attendance-report',
+    exportName: 'attendance-report',
+  },
 };
 
 type GroupOption = { id: string; name: string };
@@ -36,8 +49,12 @@ export function ReportsPage() {
   const [timeline, setTimeline] = useState<TimelineValue>(todayRange);
   const [groupId, setGroupId] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [studentExportExtra, setStudentExportExtra] = useState<Record<string, string | undefined>>({});
-  const [attendanceExportExtra, setAttendanceExportExtra] = useState<Record<string, string | undefined>>({});
+  const [studentExportExtra, setStudentExportExtra] = useState<Record<string, string | undefined>>(
+    {},
+  );
+  const [attendanceExportExtra, setAttendanceExportExtra] = useState<
+    Record<string, string | undefined>
+  >({});
   const { filter } = useProgramFilter();
   const filterKey = programFilterQueryKey(filter);
 
@@ -64,7 +81,12 @@ export function ReportsPage() {
     };
   }
 
-  async function download(type: string, format: 'xlsx' | 'csv', filenameBase = type, extra?: Record<string, string | undefined>) {
+  async function download(
+    type: string,
+    format: 'xlsx' | 'csv',
+    filenameBase = type,
+    extra?: Record<string, string | undefined>,
+  ) {
     setExporting(true);
     try {
       await downloadReportExport(type, format, filenameBase, rangeQuery(extra));
@@ -121,7 +143,9 @@ export function ReportsPage() {
             onGroupId={setGroupId}
             groups={groups}
             exporting={exporting}
-            onExportTable={(extra) => void download('student-report', 'csv', 'student-report', extra)}
+            onExportTable={(extra) =>
+              void download('student-report', 'csv', 'student-report', extra)
+            }
             onExportExtra={onStudentExportExtra}
           />
         </TabsContent>
@@ -133,7 +157,9 @@ export function ReportsPage() {
             onGroupId={setGroupId}
             groups={groups}
             exporting={exporting}
-            onExportTable={(extra) => void download('attendance-report', 'csv', 'attendance-report', extra)}
+            onExportTable={(extra) =>
+              void download('attendance-report', 'csv', 'attendance-report', extra)
+            }
             onExportExtra={onAttendanceExportExtra}
           />
         </TabsContent>

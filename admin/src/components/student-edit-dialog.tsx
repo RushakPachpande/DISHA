@@ -6,10 +6,23 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PasswordRequirements } from '@/components/password-requirements';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError } from '@/lib/api';
@@ -86,7 +99,9 @@ export function assignmentPayload(value: string, mappings: ChairmanMapping[]) {
 function studentVideoValue(s: EditableStudent, mappings: ChairmanMapping[]) {
   if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;
   if (s.chairmanVideoUrl) {
-    const mapped = mappings.find((v) => v.sourceType === 'URL' && v.sourceUrl === s.chairmanVideoUrl);
+    const mapped = mappings.find(
+      (v) => v.sourceType === 'URL' && v.sourceUrl === s.chairmanVideoUrl,
+    );
     return mapped ? `${LINK_PREFIX}${mapped.id}` : `url:${s.chairmanVideoUrl}`;
   }
   return VIDEO_NONE;
@@ -112,14 +127,18 @@ function toEditForm(s: EditableStudent, mappings: ChairmanMapping[]): EditForm {
 
 function validateEditForm(form: EditForm) {
   const nextErrors: Record<string, string> = {};
-  if (form.fullName.trim().length < 2) nextErrors.fullName = 'Full name must be at least 2 characters.';
+  if (form.fullName.trim().length < 2)
+    nextErrors.fullName = 'Full name must be at least 2 characters.';
   if (!form.email.trim()) nextErrors.email = 'Email is required.';
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) nextErrors.email = 'Enter a valid email address.';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
+    nextErrors.email = 'Enter a valid email address.';
   if (form.collegeEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.collegeEmail.trim())) {
     nextErrors.collegeEmail = 'Enter a valid college email address.';
   }
-  if (form.phone.trim() && !/^\+?[0-9\s()-]{7,20}$/.test(form.phone.trim())) nextErrors.phone = 'Enter a valid phone number.';
-  if (form.password.trim() && form.password.trim().length < 8) nextErrors.password = 'New password must be at least 8 characters.';
+  if (form.phone.trim() && !/^\+?[0-9\s()-]{7,20}$/.test(form.phone.trim()))
+    nextErrors.phone = 'Enter a valid phone number.';
+  if (form.password.trim() && form.password.trim().length < 8)
+    nextErrors.password = 'New password must be at least 8 characters.';
   if (form.collegeId !== UNASSIGNED && form.courseId === UNASSIGNED) {
     nextErrors.courseId = 'Select a course for the chosen college.';
   }
@@ -176,7 +195,8 @@ export function StudentEditDialog({
 
   const videos = mappings.data?.videos ?? [];
   const videoFiles = files.data?.files ?? [];
-  const lookupsReady = groups.isSuccess && colleges.isSuccess && files.isSuccess && mappings.isSuccess;
+  const lookupsReady =
+    groups.isSuccess && colleges.isSuccess && files.isSuccess && mappings.isSuccess;
 
   useEffect(() => {
     if (!open || !student || !lookupsReady) {
@@ -203,7 +223,8 @@ export function StudentEditDialog({
   const activeSpecs = (specs.data?.specializations ?? []).filter((s) => s.active);
   const urlMappings = videos.filter((v) => v.sourceType === 'URL' && v.sourceUrl);
   const editVideoFiles =
-    form?.chairmanVideo.startsWith(FILE_PREFIX) && !videoFiles.includes(form.chairmanVideo.slice(FILE_PREFIX.length))
+    form?.chairmanVideo.startsWith(FILE_PREFIX) &&
+    !videoFiles.includes(form.chairmanVideo.slice(FILE_PREFIX.length))
       ? [form.chairmanVideo.slice(FILE_PREFIX.length), ...videoFiles]
       : videoFiles;
 
@@ -309,7 +330,9 @@ export function StudentEditDialog({
                     onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                     aria-invalid={!!errors.fullName}
                   />
-                  {errors.fullName ? <p className="text-sm text-destructive">{errors.fullName}</p> : null}
+                  {errors.fullName ? (
+                    <p className="text-sm text-destructive">{errors.fullName}</p>
+                  ) : null}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
@@ -321,7 +344,9 @@ export function StudentEditDialog({
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       aria-invalid={!!errors.email}
                     />
-                    {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
+                    {errors.email ? (
+                      <p className="text-sm text-destructive">{errors.email}</p>
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="edit-college-email">College email</Label>
@@ -332,7 +357,9 @@ export function StudentEditDialog({
                       onChange={(e) => setForm({ ...form, collegeEmail: e.target.value })}
                       aria-invalid={!!errors.collegeEmail}
                     />
-                    {errors.collegeEmail ? <p className="text-sm text-destructive">{errors.collegeEmail}</p> : null}
+                    {errors.collegeEmail ? (
+                      <p className="text-sm text-destructive">{errors.collegeEmail}</p>
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="edit-phone">Phone</Label>
@@ -342,7 +369,9 @@ export function StudentEditDialog({
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
                       aria-invalid={!!errors.phone}
                     />
-                    {errors.phone ? <p className="text-sm text-destructive">{errors.phone}</p> : null}
+                    {errors.phone ? (
+                      <p className="text-sm text-destructive">{errors.phone}</p>
+                    ) : null}
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -355,9 +384,10 @@ export function StudentEditDialog({
                         const nextCourse =
                           value === UNASSIGNED
                             ? UNASSIGNED
-                            : college?.courses.find((c) => c.id === form.courseId && c.active)?.id ??
+                            : (college?.courses.find((c) => c.id === form.courseId && c.active)
+                                ?.id ??
                               college?.courses.find((c) => c.active)?.id ??
-                              UNASSIGNED;
+                              UNASSIGNED);
                         setForm({
                           ...form,
                           collegeId: value,
@@ -397,7 +427,11 @@ export function StudentEditDialog({
                       disabled={form.collegeId === UNASSIGNED || activeCourses.length === 0}
                     >
                       <SelectTrigger aria-invalid={!!errors.courseId}>
-                        <SelectValue placeholder={form.collegeId === UNASSIGNED ? 'Select college first' : 'Select course'} />
+                        <SelectValue
+                          placeholder={
+                            form.collegeId === UNASSIGNED ? 'Select college first' : 'Select course'
+                          }
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
@@ -410,10 +444,12 @@ export function StudentEditDialog({
                         </SelectGroup>
                       </SelectContent>
                     </Select>
-                    {errors.courseId ? <p className="text-sm text-destructive">{errors.courseId}</p> : null}
+                    {errors.courseId ? (
+                      <p className="text-sm text-destructive">{errors.courseId}</p>
+                    ) : null}
                     <p className="text-xs text-muted-foreground">
-                      Use this to correct a wrong registration college or course. Group and specialization are cleared when
-                      the program changes.
+                      Use this to correct a wrong registration college or course. Group and
+                      specialization are cleared when the program changes.
                     </p>
                   </div>
                 </div>
@@ -425,7 +461,11 @@ export function StudentEditDialog({
                     disabled={!selectedCourseId}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={selectedCourseId ? 'Select specialization' : 'Select course first'} />
+                      <SelectValue
+                        placeholder={
+                          selectedCourseId ? 'Select specialization' : 'Select course first'
+                        }
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
@@ -447,7 +487,9 @@ export function StudentEditDialog({
                     disabled={!selectedCourseId}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={selectedCourseId ? 'Select group' : 'Select course first'} />
+                      <SelectValue
+                        placeholder={selectedCourseId ? 'Select group' : 'Select course first'}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
@@ -464,7 +506,10 @@ export function StudentEditDialog({
                 <div className="flex flex-col gap-1.5">
                   <Label>Chairman video</Label>
                   <div className="flex flex-col gap-2 sm:flex-row">
-                    <Select value={form.chairmanVideo} onValueChange={(value) => setForm({ ...form, chairmanVideo: value })}>
+                    <Select
+                      value={form.chairmanVideo}
+                      onValueChange={(value) => setForm({ ...form, chairmanVideo: value })}
+                    >
                       <SelectTrigger>
                         <SelectValue placeholder="No video" />
                       </SelectTrigger>
@@ -472,22 +517,35 @@ export function StudentEditDialog({
                         <SelectGroup>
                           <SelectItem value={VIDEO_NONE}>No video</SelectItem>
                           {editVideoFiles.map((file) => (
-                            <SelectItem key={`${FILE_PREFIX}${file}`} value={`${FILE_PREFIX}${file}`}>
+                            <SelectItem
+                              key={`${FILE_PREFIX}${file}`}
+                              value={`${FILE_PREFIX}${file}`}
+                            >
                               {file}
                             </SelectItem>
                           ))}
                           {urlMappings.map((v) => (
-                            <SelectItem key={`${LINK_PREFIX}${v.id}`} value={`${LINK_PREFIX}${v.id}`}>
+                            <SelectItem
+                              key={`${LINK_PREFIX}${v.id}`}
+                              value={`${LINK_PREFIX}${v.id}`}
+                            >
                               {v.firstNameKey} (link)
                             </SelectItem>
                           ))}
                           {form.chairmanVideo.startsWith('url:') ? (
-                            <SelectItem value={form.chairmanVideo}>{form.chairmanVideo.slice(4)}</SelectItem>
+                            <SelectItem value={form.chairmanVideo}>
+                              {form.chairmanVideo.slice(4)}
+                            </SelectItem>
                           ) : null}
                         </SelectGroup>
                       </SelectContent>
                     </Select>
-                    <Button type="button" variant="outline" disabled={!form.fullName.trim()} onClick={() => void resolveFromName()}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!form.fullName.trim()}
+                      onClick={() => void resolveFromName()}
+                    >
                       Resolve from name
                     </Button>
                   </div>
@@ -495,7 +553,9 @@ export function StudentEditDialog({
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={form.chairmanVideoViewed}
-                    onCheckedChange={(checked) => setForm({ ...form, chairmanVideoViewed: checked === true })}
+                    onCheckedChange={(checked) =>
+                      setForm({ ...form, chairmanVideoViewed: checked === true })
+                    }
                   />
                   Video marked as viewed
                 </label>
@@ -537,7 +597,9 @@ export function StudentEditDialog({
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     aria-invalid={!!errors.password}
                   />
-                  {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
+                  {errors.password ? (
+                    <p className="text-sm text-destructive">{errors.password}</p>
+                  ) : null}
                   {form.password ? <PasswordRequirements password={form.password} /> : null}
                 </div>
               </div>
@@ -560,7 +622,11 @@ export function StudentEditDialog({
                 Cancel
               </Button>
               <Button disabled={saving || !form} onClick={() => requestSave()}>
-                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                {saving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Pencil className="size-4" />
+                )}
                 {saving ? 'Saving changes…' : 'Save changes'}
               </Button>
             </div>

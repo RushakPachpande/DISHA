@@ -55,7 +55,12 @@ type Detail = {
     specialization: { name: string } | null;
     college: { name: string } | null;
     course: { name: string; code: string } | null;
-    attendanceRecords: { id: string; status: string; createdAt: string; session: { name: string } }[];
+    attendanceRecords: {
+      id: string;
+      status: string;
+      createdAt: string;
+      session: { name: string };
+    }[];
     attempts: {
       id: string;
       status: string;
@@ -158,7 +163,9 @@ export function StudentDetailPage() {
         titleAddon={
           <>
             {s.isGhost ? <Badge variant="warning">Test</Badge> : null}
-            <Badge variant={s.isActive ? 'success' : 'outline'}>{s.isActive ? 'Active' : 'Inactive'}</Badge>
+            <Badge variant={s.isActive ? 'success' : 'outline'}>
+              {s.isActive ? 'Active' : 'Inactive'}
+            </Badge>
           </>
         }
         actions={
@@ -212,21 +219,30 @@ export function StudentDetailPage() {
                       <Inbox />
                     </EmptyMedia>
                     <EmptyTitle>No attendance sessions</EmptyTitle>
-                    <EmptyDescription>Create a session to mark this student present or absent.</EmptyDescription>
+                    <EmptyDescription>
+                      Create a session to mark this student present or absent.
+                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : (
                 sessions.map((session) => {
                   const present = session.status === 'present';
                   return (
-                    <div key={session.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 last:border-0">
+                    <div
+                      key={session.id}
+                      className="flex flex-wrap items-center justify-between gap-2 border-b py-2 last:border-0"
+                    >
                       <div className="min-w-0">
                         <p className="text-sm font-medium">{session.name}</p>
-                        <p className="text-xs text-muted-foreground">{formatDisplayDate(session.date)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatDisplayDate(session.date)}
+                        </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {session.source === 'admin' ? <Badge variant="outline">Admin</Badge> : null}
-                        <Badge variant={present ? 'success' : 'outline'}>{present ? 'Present' : 'Absent'}</Badge>
+                        <Badge variant={present ? 'success' : 'outline'}>
+                          {present ? 'Present' : 'Absent'}
+                        </Badge>
                         {s.isGhost ? null : present ? (
                           <Button
                             size="sm"
@@ -289,14 +305,18 @@ export function StudentDetailPage() {
                       <Inbox />
                     </EmptyMedia>
                     <EmptyTitle>No assessments</EmptyTitle>
-                    <EmptyDescription>Attempts will appear here after this student starts an assessment.</EmptyDescription>
+                    <EmptyDescription>
+                      Attempts will appear here after this student starts an assessment.
+                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : (
                 (s.assessmentAttempts ?? []).map((row) => (
                   <div key={row.id} className="flex justify-between gap-2 text-sm">
                     <span>{row.assessment.name}</span>
-                    <span className="shrink-0 text-muted-foreground">{row.status.replace('_', ' ')}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {row.status.replace('_', ' ')}
+                    </span>
                   </div>
                 ))
               )}

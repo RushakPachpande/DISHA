@@ -20,8 +20,12 @@ export function ChairmanPlayer({
   if (youtube) {
     return (
       <div className="relative aspect-video overflow-hidden rounded-xl bg-black">
-        {!ready ? <Skeleton className="absolute inset-0 size-full rounded-none bg-muted/40" /> : null}
-        <Suspense fallback={<Skeleton className="absolute inset-0 size-full rounded-none bg-muted/40" />}>
+        {!ready ? (
+          <Skeleton className="absolute inset-0 size-full rounded-none bg-muted/40" />
+        ) : null}
+        <Suspense
+          fallback={<Skeleton className="absolute inset-0 size-full rounded-none bg-muted/40" />}
+        >
           <ReactPlayer
             src={src}
             controls

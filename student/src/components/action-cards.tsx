@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
@@ -29,7 +36,9 @@ export function ActionCard({
   accent?: keyof typeof accentBorder;
 }) {
   return (
-    <Card className={cn('lift-card hover-glow flex h-full flex-col', accentBorder[accent], className)}>
+    <Card
+      className={cn('lift-card hover-glow flex h-full flex-col', accentBorder[accent], className)}
+    >
       <CardHeader className="flex flex-row items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary/15 to-brand-green/10 text-primary">
           {icon}
@@ -42,7 +51,9 @@ export function ActionCard({
           {description ? <CardDescription>{description}</CardDescription> : null}
         </div>
       </CardHeader>
-      {children ? <CardContent className="flex flex-1 flex-col gap-3">{children}</CardContent> : null}
+      {children ? (
+        <CardContent className="flex flex-1 flex-col gap-3">{children}</CardContent>
+      ) : null}
       {footer ? (
         <>
           <Separator />

@@ -5,7 +5,15 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { queryClient } from '@/lib/query-client';
-import { GuestOnly, RequireAuth, RequireLeaderboard, RequireMentor, RequireOnboarding, RequireOnboardingStep, RequireStudent } from '@/components/guards';
+import {
+  GuestOnly,
+  RequireAuth,
+  RequireLeaderboard,
+  RequireMentor,
+  RequireOnboarding,
+  RequireOnboardingStep,
+  RequireStudent,
+} from '@/components/guards';
 import { BrandLoading } from '@/components/brand';
 import { GlobalLoadingOverlay } from '@/components/global-loading-overlay';
 import { StudentShell } from '@/components/student-shell';
@@ -85,138 +93,138 @@ export default function App() {
         <WebViewGate>
           <AuthProvider>
             <SocketProvider>
-            <BrowserRouter>
-          <Suspense fallback={<Fallback />}>
-            <Routes>
-              <Route
-                path="/login"
-                element={
-                  <GuestOnly>
-                    <LoginPage />
-                  </GuestOnly>
-                }
-              />
-              <Route
-                path="/register"
-                element={
-                  <GuestOnly>
-                    <RegisterPage />
-                  </GuestOnly>
-                }
-              />
-              <Route
-                path="/onboarding/profile"
-                element={
-                  <RequireAuth>
-                    <RequireStudent>
-                      <RequireOnboardingStep step="profile">
-                        <ProfileSetupPage />
-                      </RequireOnboardingStep>
-                    </RequireStudent>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/onboarding/chairman"
-                element={
-                  <RequireAuth>
-                    <RequireStudent>
-                      <RequireOnboardingStep step="chairman">
-                        <ChairmanPage />
-                      </RequireOnboardingStep>
-                    </RequireStudent>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/onboarding/group"
-                element={
-                  <RequireAuth>
-                    <RequireStudent>
-                      <RequireOnboardingStep step="group">
-                        <GroupSelectPage />
-                      </RequireOnboardingStep>
-                    </RequireStudent>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/change-password"
-                element={
-                  <RequireAuth>
-                    <ChangePasswordPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                element={
-                  <RequireAuth>
-                    <RequireStudent>
-                      <RequireOnboarding>
-                        <StudentShell />
-                      </RequireOnboarding>
-                    </RequireStudent>
-                  </RequireAuth>
-                }
-              >
-                <Route path="/" element={<HomePage />} />
-                <Route path="/attendance" element={<AttendancePage />} />
-                <Route path="/attendance/history" element={<AttendanceHistoryPage />} />
-                <Route path="/scores/history" element={<ScoreHistoryPage />} />
-                <Route path="/quiz" element={<QuizListPage />} />
-                <Route path="/quiz/:attemptId" element={<QuizTakePage />} />
-                <Route path="/assessment" element={<AssessmentListPage />} />
-                <Route path="/assessment/:attemptId" element={<AssessmentTakePage />} />
-                <Route path="/reflection" element={<ReflectionListPage />} />
-                <Route path="/reflection/:id" element={<ReflectionTakePage />} />
-                <Route
-                  path="/leaderboard"
-                  element={
-                    <RequireLeaderboard>
-                      <LeaderboardPage />
-                    </RequireLeaderboard>
-                  }
-                />
-                <Route path="/profile" element={<ProfilePage />} />
-              </Route>
-              <Route
-                path="/mentor/change-password"
-                element={
-                  <RequireAuth>
-                    <RequireMentor>
-                      <ChangePasswordPage />
-                    </RequireMentor>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                element={
-                  <RequireAuth>
-                    <RequireMentor>
-                      <MentorShell />
-                    </RequireMentor>
-                  </RequireAuth>
-                }
-              >
-                <Route path="/mentor" element={<MentorHomePage />} />
-                <Route path="/mentor/students" element={<MentorStudentsPage />} />
-                <Route path="/mentor/progress" element={<MentorProgressPage />} />
-                <Route
-                  path="/mentor/leaderboard"
-                  element={
-                    <RequireLeaderboard>
-                      <LeaderboardPage />
-                    </RequireLeaderboard>
-                  }
-                />
-                <Route path="/mentor/profile" element={<MentorProfilePage />} />
-              </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-            <GlobalLoadingOverlay />
-            <Toaster position="top-center" />
+              <BrowserRouter>
+                <Suspense fallback={<Fallback />}>
+                  <Routes>
+                    <Route
+                      path="/login"
+                      element={
+                        <GuestOnly>
+                          <LoginPage />
+                        </GuestOnly>
+                      }
+                    />
+                    <Route
+                      path="/register"
+                      element={
+                        <GuestOnly>
+                          <RegisterPage />
+                        </GuestOnly>
+                      }
+                    />
+                    <Route
+                      path="/onboarding/profile"
+                      element={
+                        <RequireAuth>
+                          <RequireStudent>
+                            <RequireOnboardingStep step="profile">
+                              <ProfileSetupPage />
+                            </RequireOnboardingStep>
+                          </RequireStudent>
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      path="/onboarding/chairman"
+                      element={
+                        <RequireAuth>
+                          <RequireStudent>
+                            <RequireOnboardingStep step="chairman">
+                              <ChairmanPage />
+                            </RequireOnboardingStep>
+                          </RequireStudent>
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      path="/onboarding/group"
+                      element={
+                        <RequireAuth>
+                          <RequireStudent>
+                            <RequireOnboardingStep step="group">
+                              <GroupSelectPage />
+                            </RequireOnboardingStep>
+                          </RequireStudent>
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      path="/change-password"
+                      element={
+                        <RequireAuth>
+                          <ChangePasswordPage />
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      element={
+                        <RequireAuth>
+                          <RequireStudent>
+                            <RequireOnboarding>
+                              <StudentShell />
+                            </RequireOnboarding>
+                          </RequireStudent>
+                        </RequireAuth>
+                      }
+                    >
+                      <Route path="/" element={<HomePage />} />
+                      <Route path="/attendance" element={<AttendancePage />} />
+                      <Route path="/attendance/history" element={<AttendanceHistoryPage />} />
+                      <Route path="/scores/history" element={<ScoreHistoryPage />} />
+                      <Route path="/quiz" element={<QuizListPage />} />
+                      <Route path="/quiz/:attemptId" element={<QuizTakePage />} />
+                      <Route path="/assessment" element={<AssessmentListPage />} />
+                      <Route path="/assessment/:attemptId" element={<AssessmentTakePage />} />
+                      <Route path="/reflection" element={<ReflectionListPage />} />
+                      <Route path="/reflection/:id" element={<ReflectionTakePage />} />
+                      <Route
+                        path="/leaderboard"
+                        element={
+                          <RequireLeaderboard>
+                            <LeaderboardPage />
+                          </RequireLeaderboard>
+                        }
+                      />
+                      <Route path="/profile" element={<ProfilePage />} />
+                    </Route>
+                    <Route
+                      path="/mentor/change-password"
+                      element={
+                        <RequireAuth>
+                          <RequireMentor>
+                            <ChangePasswordPage />
+                          </RequireMentor>
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      element={
+                        <RequireAuth>
+                          <RequireMentor>
+                            <MentorShell />
+                          </RequireMentor>
+                        </RequireAuth>
+                      }
+                    >
+                      <Route path="/mentor" element={<MentorHomePage />} />
+                      <Route path="/mentor/students" element={<MentorStudentsPage />} />
+                      <Route path="/mentor/progress" element={<MentorProgressPage />} />
+                      <Route
+                        path="/mentor/leaderboard"
+                        element={
+                          <RequireLeaderboard>
+                            <LeaderboardPage />
+                          </RequireLeaderboard>
+                        }
+                      />
+                      <Route path="/mentor/profile" element={<MentorProfilePage />} />
+                    </Route>
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
+              </BrowserRouter>
+              <GlobalLoadingOverlay />
+              <Toaster position="top-center" />
             </SocketProvider>
           </AuthProvider>
         </WebViewGate>

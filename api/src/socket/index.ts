@@ -63,17 +63,19 @@ async function attachRedisAdapter(server: AppServer) {
 }
 
 export async function attachSocketServer(httpServer: HttpServer): Promise<AppServer> {
-  const server = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>(
-    httpServer,
-    {
-      path: '/socket.io',
-      cors: {
-        origin: corsOriginCallback,
-        credentials: true,
-      },
-      transports: ['websocket', 'polling'],
+  const server = new Server<
+    ClientToServerEvents,
+    ServerToClientEvents,
+    InterServerEvents,
+    SocketData
+  >(httpServer, {
+    path: '/socket.io',
+    cors: {
+      origin: corsOriginCallback,
+      credentials: true,
     },
-  );
+    transports: ['websocket', 'polling'],
+  });
 
   await attachRedisAdapter(server);
   server.use(socketAuthMiddleware);

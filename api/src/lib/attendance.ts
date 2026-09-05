@@ -4,7 +4,15 @@ import { AppError } from './errors.js';
 import { getSettings } from './settings.js';
 import { haversineMeters } from './geo.js';
 import { hashToken } from './auth-sessions.js';
-import { combineIstDateTime, istDateOnly, istDayBounds, istDateTime, istDisplayDate, istHm, istYmd } from './ist-date.js';
+import {
+  combineIstDateTime,
+  istDateOnly,
+  istDayBounds,
+  istDateTime,
+  istDisplayDate,
+  istHm,
+  istYmd,
+} from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
 import { realPresentAttendanceWhere, realStudentWhere } from './real-student.js';
 import {
@@ -279,14 +287,17 @@ export async function deactivateAttendanceSession(sessionId: string) {
   return updated;
 }
 
-export function pickLiveOrLatestSession<T extends { active: boolean; startsAt: Date; endsAt: Date }>(
-  sessions: T[],
-  now = new Date(),
-) {
+export function pickLiveOrLatestSession<
+  T extends { active: boolean; startsAt: Date; endsAt: Date },
+>(sessions: T[], now = new Date()) {
   return sessions.find((s) => sessionIsLive(s, now)) ?? sessions[sessions.length - 1] ?? null;
 }
 
-export function sessionStatus(session: { active: boolean; startsAt: Date; endsAt: Date }): AdminSessionStatus {
+export function sessionStatus(session: {
+  active: boolean;
+  startsAt: Date;
+  endsAt: Date;
+}): AdminSessionStatus {
   const now = new Date();
   if (!session.active) return 'inactive';
   if (now > session.endsAt) return 'closed';
@@ -530,7 +541,13 @@ export async function studentAttendanceHistory(studentId: string) {
   const now = new Date();
   const sessions = await prisma.attendanceSession.findMany({
     where: { startsAt: { lte: now } },
-    include: { records: { where: { studentId }, select: { scannedAt: true, status: true, source: true }, take: 1 } },
+    include: {
+      records: {
+        where: { studentId },
+        select: { scannedAt: true, status: true, source: true },
+        take: 1,
+      },
+    },
     orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
   });
   return {
@@ -551,7 +568,11 @@ export async function studentAttendanceHistory(studentId: string) {
 }
 
 export function sessionExportFilename(session: { date: Date; name: string }) {
-  const slug = session.name.trim().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || 'session';
+  const slug =
+    session.name
+      .trim()
+      .replace(/[^\w]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'session';
   return `attendance-${istYmd(session.date)}-${slug}`;
 }
 
@@ -885,7 +906,11 @@ export async function hasTodayAttendanceMarked(studentId: string) {
 
 export async function assertTodayAttendanceMarked(studentId: string) {
   if (!(await hasTodayAttendanceMarked(studentId))) {
-    throw new AppError(403, "Mark today's attendance before starting the quiz.", 'ATTENDANCE_REQUIRED');
+    throw new AppError(
+      403,
+      "Mark today's attendance before starting the quiz.",
+      'ATTENDANCE_REQUIRED',
+    );
   }
 }
 

@@ -56,7 +56,8 @@ async function boardCourseIds(req: AuthedRequest): Promise<string[]> {
 async function boardCourseId(req: AuthedRequest): Promise<string> {
   const ids = await boardCourseIds(req);
   const first = ids[0];
-  if (!first) throw new AppError(400, 'collegeId and courseId are required', 'PROGRAM_SCOPE_REQUIRED');
+  if (!first)
+    throw new AppError(400, 'collegeId and courseId are required', 'PROGRAM_SCOPE_REQUIRED');
   return first;
 }
 
@@ -138,9 +139,10 @@ leaderboardsRouter.get('/daily/individual', requireAuth, async (req: AuthedReque
       });
     }
 
-    const quizId = rawQuizId && !isAllQuizzesQuery(rawQuizId)
-      ? rawQuizId
-      : await resolveDailyQuizId(courseId, rawQuizId);
+    const quizId =
+      rawQuizId && !isAllQuizzesQuery(rawQuizId)
+        ? rawQuizId
+        : await resolveDailyQuizId(courseId, rawQuizId);
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
     const quiz = await prisma.quiz.findFirst({
       where: { id: quizId, courseId: { in: courseIds } },
@@ -174,7 +176,9 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
 
     if (shouldUseAllQuizzes(rawQuizId, courseIds)) {
       const { quizzes, rows } =
-        courseIds.length > 1 ? await dailyGroupAcrossCourses(courseIds) : await dailyGroupAll(courseId);
+        courseIds.length > 1
+          ? await dailyGroupAcrossCourses(courseIds)
+          : await dailyGroupAll(courseId);
       if (quizzes.length === 0) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
       if (!isAdmin && quizzes.every((quiz) => !quiz.dailyGroupLeaderboardVisible)) {
         throw new AppError(403, 'This leaderboard is not visible yet');
@@ -192,9 +196,10 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
       });
     }
 
-    const quizId = rawQuizId && !isAllQuizzesQuery(rawQuizId)
-      ? rawQuizId
-      : await resolveDailyQuizId(courseId, rawQuizId);
+    const quizId =
+      rawQuizId && !isAllQuizzesQuery(rawQuizId)
+        ? rawQuizId
+        : await resolveDailyQuizId(courseId, rawQuizId);
     if (!quizId) return res.json({ pending: true, reason: 'no_quiz', rows: [] });
     const quiz = await prisma.quiz.findFirst({
       where: { id: quizId, courseId: { in: courseIds } },
@@ -218,35 +223,39 @@ leaderboardsRouter.get('/daily/group', requireAuth, async (req: AuthedRequest, r
   }
 });
 
-leaderboardsRouter.get('/overall/individual', requireAuth, async (req: AuthedRequest, res, next) => {
-  try {
-    const courseIds = await boardCourseIds(req);
-    const courseId = courseIds[0]!;
-    const quizId = await resolveDailyQuizId(
-      courseId,
-      typeof req.query.quizId === 'string' ? req.query.quizId : undefined,
-    );
-    const quiz = quizId
-      ? await prisma.quiz.findFirst({ where: { id: quizId, courseId: { in: courseIds } } })
-      : null;
-    await assertStudentPortalBoard(req, 'individual', 'overall');
-    const isAdmin = isAdminPortalRole(req.auth?.role);
-    if (quiz && !canSee(isAdmin, quiz.overallLeaderboardVisible)) {
-      throw new AppError(403, 'This leaderboard is not visible yet');
+leaderboardsRouter.get(
+  '/overall/individual',
+  requireAuth,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const courseIds = await boardCourseIds(req);
+      const courseId = courseIds[0]!;
+      const quizId = await resolveDailyQuizId(
+        courseId,
+        typeof req.query.quizId === 'string' ? req.query.quizId : undefined,
+      );
+      const quiz = quizId
+        ? await prisma.quiz.findFirst({ where: { id: quizId, courseId: { in: courseIds } } })
+        : null;
+      await assertStudentPortalBoard(req, 'individual', 'overall');
+      const isAdmin = isAdminPortalRole(req.auth?.role);
+      if (quiz && !canSee(isAdmin, quiz.overallLeaderboardVisible)) {
+        throw new AppError(403, 'This leaderboard is not visible yet');
+      }
+      if (courseIds.length > 1) {
+        const { individuals: rows, quizCount } = await overallAcrossCourses(courseIds);
+        return res.json({ pending: false, quizCount, rows });
+      }
+      const [{ individuals: rows }, quizCount] = await Promise.all([
+        overallBoardsToday(courseId),
+        publishedQuizCount(courseId),
+      ]);
+      res.json({ pending: false, quizCount, rows });
+    } catch (err) {
+      next(err);
     }
-    if (courseIds.length > 1) {
-      const { individuals: rows, quizCount } = await overallAcrossCourses(courseIds);
-      return res.json({ pending: false, quizCount, rows });
-    }
-    const [{ individuals: rows }, quizCount] = await Promise.all([
-      overallBoardsToday(courseId),
-      publishedQuizCount(courseId),
-    ]);
-    res.json({ pending: false, quizCount, rows });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 leaderboardsRouter.get('/overall/group', requireAuth, async (req: AuthedRequest, res, next) => {
   try {

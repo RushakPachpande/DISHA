@@ -14,7 +14,12 @@ import {
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { FilterTimeline, todayRange, timelineLabel, type TimelineValue } from '@/components/filter-timeline';
+import {
+  FilterTimeline,
+  todayRange,
+  timelineLabel,
+  type TimelineValue,
+} from '@/components/filter-timeline';
 import { DaywisePerformanceTrend } from '@/components/daywise-performance-trend';
 import { GroupPerformanceHeatmap } from '@/components/group-performance-heatmap';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
@@ -25,9 +30,23 @@ import { RankBadge } from '@/components/rank-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
@@ -58,7 +77,15 @@ type Dash = {
     activitiesCompleted: MetricTrend & { scored: number | null; eligible: number | null };
     reflectionsSubmitted: MetricTrend & { eligible: number | null };
   };
-  groupLeaderboard: { rank: number; groupId: string; groupName: string; members: number; total: number; score: number; percentage: number | null }[];
+  groupLeaderboard: {
+    rank: number;
+    groupId: string;
+    groupName: string;
+    members: number;
+    total: number;
+    score: number;
+    percentage: number | null;
+  }[];
   individualLeaderboard: {
     rank: number;
     studentId: string;
@@ -140,7 +167,10 @@ export function AdminDashboardPage() {
   const filters = (
     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
       <FilterTimeline value={timeline} onApply={setTimeline} />
-      <Select value={groupId || 'all'} onValueChange={(value) => setGroupId(value === 'all' ? '' : value)}>
+      <Select
+        value={groupId || 'all'}
+        onValueChange={(value) => setGroupId(value === 'all' ? '' : value)}
+      >
         <SelectTrigger className="sm:w-44">
           <SelectValue placeholder="All Groups" />
         </SelectTrigger>
@@ -155,7 +185,10 @@ export function AdminDashboardPage() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <Button onClick={() => void exportReport()} disabled={exporting || q.isPending || !reportsReady}>
+      <Button
+        onClick={() => void exportReport()}
+        disabled={exporting || q.isPending || !reportsReady}
+      >
         <Download />
         Export Report
       </Button>
@@ -192,182 +225,188 @@ export function AdminDashboardPage() {
 
       {q.isError && !d ? (
         <Alert variant="destructive">
-          <AlertDescription>{q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}</AlertDescription>
+          <AlertDescription>
+            {q.error instanceof Error ? q.error.message : 'Could not load dashboard.'}
+          </AlertDescription>
         </Alert>
       ) : null}
 
       {d ? (
-      <>
-      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-5">
-        <KpiCard
-          label="Total Students"
-          value={kpis?.totalStudents ?? '—'}
-          hint={d?.displayTo ? `Registered as of ${d.displayTo}` : 'Registered in program'}
-          icon={Users}
-          tone="bg-info/15 text-info"
-        />
-        <KpiCard
-          label="New Registration"
-          value={kpis?.newRegistrations ?? '—'}
-          hint={registrationHint}
-          icon={UserPlus}
-          tone="bg-primary/10 text-primary"
-        />
-        <KpiCard
-          label="Present"
-          value={displayValue(kpis?.present.value ?? null)}
-          icon={UserCheck}
-          tone="bg-brand-green/15 text-brand-green"
-          trend={kpis ? toTrend(kpis.present) : null}
-        />
-        <KpiCard
-          label="Absent"
-          value={displayValue(kpis?.absent.value ?? null)}
-          icon={UserMinus}
-          tone="bg-destructive/10 text-destructive"
-          trend={kpis ? toTrend(kpis.absent) : null}
-          invertTrend
-        />
-        <KpiCard
-          label="Attendance %"
-          value={displayValue(kpis?.attendancePct.value ?? null, '%')}
-          icon={BarChart3}
-          tone="bg-warning-muted text-warning-muted-foreground"
-          trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
-        />
-      </BentoGrid>
+        <>
+          <BentoGrid className="sm:grid-cols-2 xl:grid-cols-5">
+            <KpiCard
+              label="Total Students"
+              value={kpis?.totalStudents ?? '—'}
+              hint={d?.displayTo ? `Registered as of ${d.displayTo}` : 'Registered in program'}
+              icon={Users}
+              tone="bg-info/15 text-info"
+            />
+            <KpiCard
+              label="New Registration"
+              value={kpis?.newRegistrations ?? '—'}
+              hint={registrationHint}
+              icon={UserPlus}
+              tone="bg-primary/10 text-primary"
+            />
+            <KpiCard
+              label="Present"
+              value={displayValue(kpis?.present.value ?? null)}
+              icon={UserCheck}
+              tone="bg-brand-green/15 text-brand-green"
+              trend={kpis ? toTrend(kpis.present) : null}
+            />
+            <KpiCard
+              label="Absent"
+              value={displayValue(kpis?.absent.value ?? null)}
+              icon={UserMinus}
+              tone="bg-destructive/10 text-destructive"
+              trend={kpis ? toTrend(kpis.absent) : null}
+              invertTrend
+            />
+            <KpiCard
+              label="Attendance %"
+              value={displayValue(kpis?.attendancePct.value ?? null, '%')}
+              icon={BarChart3}
+              tone="bg-warning-muted text-warning-muted-foreground"
+              trend={kpis ? toTrend(kpis.attendancePct, '%') : null}
+            />
+          </BentoGrid>
 
-      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          label="Quiz Participation"
-          value={displayValue(quiz?.value ?? null, '%')}
-          hint={quiz?.completed == null ? undefined : `${quiz.completed} / ${quiz.total} Present`}
-          icon={HelpCircle}
-          tone="bg-primary/10 text-primary"
-        />
-        <KpiCard
-          label="Avg Quiz Score"
-          value={displayValue(kpis?.avgQuizScore.value ?? null, '%')}
-          icon={ClipboardList}
-          tone="bg-brand-green/15 text-brand-green"
-        />
-        <KpiCard
-          label="Activities Completed"
-          value={displayValue(kpis?.activitiesCompleted.value ?? null, '%')}
-          hint={
-            kpis?.activitiesCompleted.scored == null || kpis.activitiesCompleted.eligible == null
-              ? undefined
-              : `${kpis.activitiesCompleted.scored} / ${kpis.activitiesCompleted.eligible}`
-          }
-          icon={Trophy}
-          tone="bg-info/15 text-info"
-        />
-        <KpiCard
-          label="Reflections Submitted"
-          value={displayValue(kpis?.reflectionsSubmitted.value ?? null)}
-          hint={
-            kpis?.reflectionsSubmitted.value == null || kpis.reflectionsSubmitted.eligible == null
-              ? undefined
-              : `${kpis.reflectionsSubmitted.value} / ${kpis.reflectionsSubmitted.eligible}`
-          }
-          icon={PenLine}
-          tone="bg-warning-muted text-warning-muted-foreground"
-        />
-      </BentoGrid>
-      </>
+          <BentoGrid className="sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCard
+              label="Quiz Participation"
+              value={displayValue(quiz?.value ?? null, '%')}
+              hint={
+                quiz?.completed == null ? undefined : `${quiz.completed} / ${quiz.total} Present`
+              }
+              icon={HelpCircle}
+              tone="bg-primary/10 text-primary"
+            />
+            <KpiCard
+              label="Avg Quiz Score"
+              value={displayValue(kpis?.avgQuizScore.value ?? null, '%')}
+              icon={ClipboardList}
+              tone="bg-brand-green/15 text-brand-green"
+            />
+            <KpiCard
+              label="Activities Completed"
+              value={displayValue(kpis?.activitiesCompleted.value ?? null, '%')}
+              hint={
+                kpis?.activitiesCompleted.scored == null ||
+                kpis.activitiesCompleted.eligible == null
+                  ? undefined
+                  : `${kpis.activitiesCompleted.scored} / ${kpis.activitiesCompleted.eligible}`
+              }
+              icon={Trophy}
+              tone="bg-info/15 text-info"
+            />
+            <KpiCard
+              label="Reflections Submitted"
+              value={displayValue(kpis?.reflectionsSubmitted.value ?? null)}
+              hint={
+                kpis?.reflectionsSubmitted.value == null ||
+                kpis.reflectionsSubmitted.eligible == null
+                  ? undefined
+                  : `${kpis.reflectionsSubmitted.value} / ${kpis.reflectionsSubmitted.eligible}`
+              }
+              icon={PenLine}
+              tone="bg-warning-muted text-warning-muted-foreground"
+            />
+          </BentoGrid>
+        </>
       ) : null}
 
       {d ? (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <LeaderboardCard
-          title="Group Leaderboard"
-          asOf={d?.displayTo}
-          empty="No group scores yet."
-          isEmpty={(d?.groupLeaderboard ?? []).length === 0}
-          table={
-            <Table stickyFirst minWidth="min-w-[36rem]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Rank</TableHead>
-                  <TableHead align="start">Group</TableHead>
-                  <TableHead align="end">Members</TableHead>
-                  <TableHead align="end">Total</TableHead>
-                  <TableHead align="end">Score</TableHead>
-                  <TableHead align="end">Percentage</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d?.groupLeaderboard ?? []).map((row) => (
-                  <TableRow key={row.groupId}>
-                    <TableCell>
-                      <RankBadge rank={row.rank} />
-                    </TableCell>
-                    <TableCell align="start" wrap className="font-medium">
-                      {row.groupName}
-                    </TableCell>
-                    <TableCell align="end" className="tabular-nums">
-                      {row.members}
-                    </TableCell>
-                    <TableCell align="end" className="tabular-nums">
-                      {row.total}
-                    </TableCell>
-                    <TableCell align="end" className="font-medium tabular-nums">
-                      {row.score}
-                    </TableCell>
-                    <TableCell align="end" className="font-medium tabular-nums">
-                      {row.percentage == null ? '—' : `${row.percentage}%`}
-                    </TableCell>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <LeaderboardCard
+            title="Group Leaderboard"
+            asOf={d?.displayTo}
+            empty="No group scores yet."
+            isEmpty={(d?.groupLeaderboard ?? []).length === 0}
+            table={
+              <Table stickyFirst minWidth="min-w-[36rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Rank</TableHead>
+                    <TableHead align="start">Group</TableHead>
+                    <TableHead align="end">Members</TableHead>
+                    <TableHead align="end">Total</TableHead>
+                    <TableHead align="end">Score</TableHead>
+                    <TableHead align="end">Percentage</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          }
-        />
-        <LeaderboardCard
-          title="Individual Leaderboard"
-          asOf={d?.displayTo}
-          empty="No student scores yet."
-          isEmpty={(d?.individualLeaderboard ?? []).length === 0}
-          table={
-            <Table stickyFirst minWidth="min-w-[36rem]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Rank</TableHead>
-                  <TableHead align="start">Student</TableHead>
-                  <TableHead align="start">Group</TableHead>
-                  <TableHead align="end">Total</TableHead>
-                  <TableHead align="end">Score</TableHead>
-                  <TableHead align="end">Percentage</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d?.individualLeaderboard ?? []).map((row) => (
-                  <TableRow key={row.studentId}>
-                    <TableCell>
-                      <RankBadge rank={row.rank} />
-                    </TableCell>
-                    <TableCell align="start" wrap>
-                      <span className="font-medium">{row.fullName}</span>
-                    </TableCell>
-                    <TableCell align="start" wrap>
-                      {row.groupName ?? '—'}
-                    </TableCell>
-                    <TableCell align="end" className="tabular-nums">
-                      {row.total}
-                    </TableCell>
-                    <TableCell align="end" className="font-medium tabular-nums">
-                      {row.score}
-                    </TableCell>
-                    <TableCell align="end" className="font-medium tabular-nums">
-                      {row.percentage == null ? '—' : `${row.percentage}%`}
-                    </TableCell>
+                </TableHeader>
+                <TableBody>
+                  {(d?.groupLeaderboard ?? []).map((row) => (
+                    <TableRow key={row.groupId}>
+                      <TableCell>
+                        <RankBadge rank={row.rank} />
+                      </TableCell>
+                      <TableCell align="start" wrap className="font-medium">
+                        {row.groupName}
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {row.members}
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {row.total}
+                      </TableCell>
+                      <TableCell align="end" className="font-medium tabular-nums">
+                        {row.score}
+                      </TableCell>
+                      <TableCell align="end" className="font-medium tabular-nums">
+                        {row.percentage == null ? '—' : `${row.percentage}%`}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            }
+          />
+          <LeaderboardCard
+            title="Individual Leaderboard"
+            asOf={d?.displayTo}
+            empty="No student scores yet."
+            isEmpty={(d?.individualLeaderboard ?? []).length === 0}
+            table={
+              <Table stickyFirst minWidth="min-w-[36rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Rank</TableHead>
+                    <TableHead align="start">Student</TableHead>
+                    <TableHead align="start">Group</TableHead>
+                    <TableHead align="end">Total</TableHead>
+                    <TableHead align="end">Score</TableHead>
+                    <TableHead align="end">Percentage</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          }
-        />
-      </div>
+                </TableHeader>
+                <TableBody>
+                  {(d?.individualLeaderboard ?? []).map((row) => (
+                    <TableRow key={row.studentId}>
+                      <TableCell>
+                        <RankBadge rank={row.rank} />
+                      </TableCell>
+                      <TableCell align="start" wrap>
+                        <span className="font-medium">{row.fullName}</span>
+                      </TableCell>
+                      <TableCell align="start" wrap>
+                        {row.groupName ?? '—'}
+                      </TableCell>
+                      <TableCell align="end" className="tabular-nums">
+                        {row.total}
+                      </TableCell>
+                      <TableCell align="end" className="font-medium tabular-nums">
+                        {row.score}
+                      </TableCell>
+                      <TableCell align="end" className="font-medium tabular-nums">
+                        {row.percentage == null ? '—' : `${row.percentage}%`}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            }
+          />
+        </div>
       ) : null}
 
       <DaywisePerformanceTrend />

@@ -215,7 +215,10 @@ export async function revokeProgramSessionsExcept(
  * Bump JWT session versions for one course (students + course admins + mentors).
  * Does not bump `exceptAdminUserId` — caller should bump that admin separately and re-issue their token.
  */
-export async function bumpProgramSessionVersionsExcept(courseId: string, exceptAdminUserId: string) {
+export async function bumpProgramSessionVersionsExcept(
+  courseId: string,
+  exceptAdminUserId: string,
+) {
   await prisma.student.updateMany({
     where: { courseId },
     data: { sessionVersion: { increment: 1 } },

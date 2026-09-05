@@ -6,9 +6,22 @@ import {
   type PerformanceRange,
 } from '@/components/performance-range-filter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
@@ -110,9 +123,24 @@ function BreakdownDialog({
   const lines = cell
     ? [
         { key: 'quiz', label: 'Quiz', score: cell.components.quiz, weight: cell.weights.quiz },
-        { key: 'attendance', label: 'Attendance', score: cell.components.attendance, weight: cell.weights.attendance },
-        { key: 'activity', label: 'Activity', score: cell.components.activity, weight: cell.weights.activity },
-        { key: 'reflection', label: 'Reflection', score: cell.components.reflection, weight: cell.weights.reflection },
+        {
+          key: 'attendance',
+          label: 'Attendance',
+          score: cell.components.attendance,
+          weight: cell.weights.attendance,
+        },
+        {
+          key: 'activity',
+          label: 'Activity',
+          score: cell.components.activity,
+          weight: cell.weights.activity,
+        },
+        {
+          key: 'reflection',
+          label: 'Reflection',
+          score: cell.components.reflection,
+          weight: cell.weights.reflection,
+        },
       ]
     : [];
 
@@ -123,7 +151,8 @@ function BreakdownDialog({
   }
 
   function pointsLabel(line: (typeof lines)[number]) {
-    if (line.score == null) return line.key === 'activity' && cell?.activityApplicable ? 'Pending' : 'N/A';
+    if (line.score == null)
+      return line.key === 'activity' && cell?.activityApplicable ? 'Pending' : 'N/A';
     return `${contribution(line.score, line.weight).toFixed(1)} pts`;
   }
 
@@ -131,18 +160,31 @@ function BreakdownDialog({
     <Dialog open={breakdown != null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{breakdown ? `${breakdown.groupName} · ${shortDayLabel(breakdown.day.ymd)}` : 'Breakdown'}</DialogTitle>
+          <DialogTitle>
+            {breakdown
+              ? `${breakdown.groupName} · ${shortDayLabel(breakdown.day.ymd)}`
+              : 'Breakdown'}
+          </DialogTitle>
           <DialogDescription>
-            {breakdown ? (breakdown.day.activityApplicable ? 'Activity day' : 'Component scores for this day') : ''}
+            {breakdown
+              ? breakdown.day.activityApplicable
+                ? 'Activity day'
+                : 'Component scores for this day'
+              : ''}
           </DialogDescription>
         </DialogHeader>
         {cell ? (
           <div className="flex flex-col gap-2 text-sm">
             {lines.map((line) => (
-              <div key={line.key} className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2">
+              <div
+                key={line.key}
+                className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2"
+              >
                 <div>
                   <p className="font-medium">{line.label}</p>
-                  <p className="text-xs text-muted-foreground">Weight {formatWeight(line.weight)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Weight {formatWeight(line.weight)}
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className="font-medium">{scoreLabel(line)}</p>
@@ -189,7 +231,9 @@ export function GroupPerformanceHeatmap() {
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <CardTitle>Day-wise Group Performance</CardTitle>
-          <p className="text-xs text-muted-foreground">Live scores for the selected range. Newest day is on the left.</p>
+          <p className="text-xs text-muted-foreground">
+            Live scores for the selected range. Newest day is on the left.
+          </p>
         </div>
         <PerformanceRangeFilter
           value={range}
@@ -229,14 +273,20 @@ export function GroupPerformanceHeatmap() {
         ) : null}
 
         {reportsReady && !multiDayRange ? (
-          <p className="text-sm text-muted-foreground">Select at least two days to view group performance.</p>
+          <p className="text-sm text-muted-foreground">
+            Select at least two days to view group performance.
+          </p>
         ) : null}
 
         {q.isPending && !data ? <Skeleton className="h-48" /> : null}
         {q.isError && !data ? (
-          <p className="text-sm text-destructive">{q.error instanceof Error ? q.error.message : 'Could not load group performance.'}</p>
+          <p className="text-sm text-destructive">
+            {q.error instanceof Error ? q.error.message : 'Could not load group performance.'}
+          </p>
         ) : null}
-        {data && data.groups.length === 0 ? <p className="text-sm text-muted-foreground">No active groups.</p> : null}
+        {data && data.groups.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No active groups.</p>
+        ) : null}
 
         {data && data.groups.length > 0 ? (
           <Table className="min-w-max border-separate border-spacing-0">
@@ -257,7 +307,10 @@ export function GroupPerformanceHeatmap() {
                     </div>
                   </TableHead>
                 ))}
-                <TableHead align="end" className="sticky right-0 z-20 min-w-24 bg-card tabular-nums">
+                <TableHead
+                  align="end"
+                  className="sticky right-0 z-20 min-w-24 bg-card tabular-nums"
+                >
                   Overall (Avg.)
                 </TableHead>
               </TableRow>
@@ -283,7 +336,9 @@ export function GroupPerformanceHeatmap() {
                           className={cn(
                             'relative flex h-11 w-full min-w-16 items-center justify-center rounded-md text-sm font-semibold',
                             cellTone(cell.dailyScore),
-                            clickable ? 'cursor-pointer hover:ring-2 hover:ring-ring/40' : 'cursor-default',
+                            clickable
+                              ? 'cursor-pointer hover:ring-2 hover:ring-ring/40'
+                              : 'cursor-default',
                           )}
                         >
                           {cell.dailyScore == null ? '' : cell.dailyScore.toFixed(1)}
@@ -296,7 +351,10 @@ export function GroupPerformanceHeatmap() {
                       </TableCell>
                     );
                   })}
-                  <TableCell align="end" className={cn('sticky right-0 z-10 p-1 tabular-nums', 'bg-card')}>
+                  <TableCell
+                    align="end"
+                    className={cn('sticky right-0 z-10 p-1 tabular-nums', 'bg-card')}
+                  >
                     <div
                       className={cn(
                         'flex h-11 w-full min-w-20 items-center justify-center rounded-md text-sm font-semibold',

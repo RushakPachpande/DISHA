@@ -13,7 +13,11 @@ export function MetricTrend({
   const max = Math.max(...values, 1);
 
   const barColor =
-    tone === 'success' ? 'bg-brand-green' : tone === 'muted' ? 'bg-muted-foreground/40' : 'bg-primary';
+    tone === 'success'
+      ? 'bg-brand-green'
+      : tone === 'muted'
+        ? 'bg-muted-foreground/40'
+        : 'bg-primary';
 
   return (
     <div className={cn('flex h-8 items-end gap-0.5', className)} aria-hidden>

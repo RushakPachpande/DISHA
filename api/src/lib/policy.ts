@@ -25,7 +25,7 @@ export function policyFileExists(filename: string) {
 }
 
 export function sanitizePolicyFilename(original: string) {
-  const safe = path.basename(original).replace(/[^\w.\-]/g, '_');
+  const safe = path.basename(original).replace(/[^\w.-]+/g, '_');
   if (!safe.toLowerCase().endsWith('.pdf')) {
     return `${safe.replace(/\.[^.]+$/, '') || 'policy'}.pdf`;
   }

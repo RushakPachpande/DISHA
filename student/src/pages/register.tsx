@@ -14,7 +14,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -168,7 +175,8 @@ export function RegisterPage() {
   });
   const policy = useQuery({
     queryKey: ['registration-policy', courseId],
-    queryFn: () => api<PolicyInfo>(`/api/public/registration-policy?courseId=${encodeURIComponent(courseId)}`),
+    queryFn: () =>
+      api<PolicyInfo>(`/api/public/registration-policy?courseId=${encodeURIComponent(courseId)}`),
     enabled: Boolean(courseId),
   });
   const policyRequired = Boolean(policy.data?.enabled);
@@ -196,7 +204,8 @@ export function RegisterPage() {
     else if (!emailPattern.test(email.trim())) nextErrors.email = 'Enter a valid email address.';
     const normalizedPhone = phone.replace(/\D/g, '');
     if (!normalizedPhone) nextErrors.phone = 'Mobile number is required.';
-    else if (!phonePattern.test(normalizedPhone)) nextErrors.phone = 'Enter a valid 10-digit mobile number.';
+    else if (!phonePattern.test(normalizedPhone))
+      nextErrors.phone = 'Enter a valid 10-digit mobile number.';
     if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (!confirmPassword) nextErrors.confirmPassword = 'Confirm your password.';
     else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
@@ -209,7 +218,8 @@ export function RegisterPage() {
     }
     if (!emergencyName.trim()) nextErrors.emergencyName = 'Emergency contact name is required.';
     const normalizedEmergencyPhone = emergencyPhone.replace(/\D/g, '');
-    if (!normalizedEmergencyPhone) nextErrors.emergencyPhone = 'Emergency contact phone is required.';
+    if (!normalizedEmergencyPhone)
+      nextErrors.emergencyPhone = 'Emergency contact phone is required.';
     else if (!phonePattern.test(normalizedEmergencyPhone)) {
       nextErrors.emergencyPhone = 'Enter a valid 10-digit contact number.';
     }
@@ -239,7 +249,9 @@ export function RegisterPage() {
           name: emergencyName.trim(),
           phone: normalizedEmergencyPhone,
           relationship:
-            emergencyRelationship === 'other' ? emergencyRelationshipOther.trim() : emergencyRelationship,
+            emergencyRelationship === 'other'
+              ? emergencyRelationshipOther.trim()
+              : emergencyRelationship,
         },
         agreedToPolicy: policyRequired ? true : undefined,
       });
@@ -274,7 +286,9 @@ export function RegisterPage() {
                   required
                   autoComplete="given-name"
                 />
-                {errors.firstName ? <p className="text-sm text-destructive">{errors.firstName}</p> : null}
+                {errors.firstName ? (
+                  <p className="text-sm text-destructive">{errors.firstName}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.lastName) || undefined}>
                 <FieldLabel htmlFor="lastName">Last name</FieldLabel>
@@ -287,7 +301,9 @@ export function RegisterPage() {
                   required
                   autoComplete="family-name"
                 />
-                {errors.lastName ? <p className="text-sm text-destructive">{errors.lastName}</p> : null}
+                {errors.lastName ? (
+                  <p className="text-sm text-destructive">{errors.lastName}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.email) || undefined}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -338,7 +354,9 @@ export function RegisterPage() {
                   aria-invalid={Boolean(errors.password) || tooShort}
                   disabled={busy}
                 />
-                {errors.password ? <p className="text-sm text-destructive">{errors.password}</p> : null}
+                {errors.password ? (
+                  <p className="text-sm text-destructive">{errors.password}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.confirmPassword) || mismatch || undefined}>
                 <FieldLabel htmlFor="confirm">Confirm password</FieldLabel>
@@ -380,7 +398,9 @@ export function RegisterPage() {
                     Colleges are not available yet. Please try again after they have been added.
                   </p>
                 ) : null}
-                {errors.collegeId ? <p className="text-sm text-destructive">{errors.collegeId}</p> : null}
+                {errors.collegeId ? (
+                  <p className="text-sm text-destructive">{errors.collegeId}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.courseId) || undefined}>
                 <FieldLabel htmlFor="course">Course</FieldLabel>
@@ -390,7 +410,9 @@ export function RegisterPage() {
                   disabled={busy || !collegeId || courseOptions.length === 0}
                 >
                   <SelectTrigger id="course" aria-invalid={Boolean(errors.courseId)}>
-                    <SelectValue placeholder={collegeId ? 'Select course' : 'Select a college first'} />
+                    <SelectValue
+                      placeholder={collegeId ? 'Select course' : 'Select a college first'}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -407,7 +429,9 @@ export function RegisterPage() {
                     No courses are available for this college yet.
                   </p>
                 ) : null}
-                {errors.courseId ? <p className="text-sm text-destructive">{errors.courseId}</p> : null}
+                {errors.courseId ? (
+                  <p className="text-sm text-destructive">{errors.courseId}</p>
+                ) : null}
               </Field>
               <Field data-invalid={Boolean(errors.specializationId) || undefined}>
                 <FieldLabel htmlFor="spec">Specialization</FieldLabel>
@@ -417,7 +441,9 @@ export function RegisterPage() {
                   disabled={busy || !courseId}
                 >
                   <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
-                    <SelectValue placeholder={courseId ? 'Select specialization' : 'Select a course first'} />
+                    <SelectValue
+                      placeholder={courseId ? 'Select specialization' : 'Select a course first'}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -452,7 +478,9 @@ export function RegisterPage() {
                     No
                   </ToggleGroupItem>
                 </ToggleGroup>
-                {errors.medicalChoice ? <p className="text-sm text-destructive">{errors.medicalChoice}</p> : null}
+                {errors.medicalChoice ? (
+                  <p className="text-sm text-destructive">{errors.medicalChoice}</p>
+                ) : null}
               </FieldSet>
               {hasMedicalCondition === 'yes' ? (
                 <Field data-invalid={Boolean(errors.medicalCondition) || undefined}>
@@ -525,7 +553,9 @@ export function RegisterPage() {
                   </Field>
                   {emergencyRelationship === 'other' ? (
                     <Field data-invalid={Boolean(errors.emergencyRelationshipOther) || undefined}>
-                      <FieldLabel htmlFor="emergencyRelationshipOther">Specify relationship</FieldLabel>
+                      <FieldLabel htmlFor="emergencyRelationshipOther">
+                        Specify relationship
+                      </FieldLabel>
                       <Input
                         id="emergencyRelationshipOther"
                         value={emergencyRelationshipOther}
@@ -536,7 +566,9 @@ export function RegisterPage() {
                         maxLength={80}
                       />
                       {errors.emergencyRelationshipOther ? (
-                        <p className="text-sm text-destructive">{errors.emergencyRelationshipOther}</p>
+                        <p className="text-sm text-destructive">
+                          {errors.emergencyRelationshipOther}
+                        </p>
                       ) : null}
                     </Field>
                   ) : null}
@@ -582,16 +614,14 @@ export function RegisterPage() {
                       />
                     </span>
                   </label>
-                  {errors.policy ? <p className="text-sm text-destructive">{errors.policy}</p> : null}
+                  {errors.policy ? (
+                    <p className="text-sm text-destructive">{errors.policy}</p>
+                  ) : null}
                 </Field>
               ) : null}
             </FieldGroup>
             {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={busy}
-            >
+            <Button type="submit" size="lg" disabled={busy}>
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Creating…' : 'Create account'}
             </Button>

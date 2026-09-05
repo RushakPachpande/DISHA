@@ -1,6 +1,20 @@
-import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer } from 'recharts';
+import {
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  ResponsiveContainer,
+} from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 export type EnneagramTypeRef = { number: number; label: string };
 export type EnneagramReading = EnneagramTypeRef & { yesCount: number };
@@ -68,7 +82,12 @@ function BandTable({ title, rows }: { title: string; rows: EnneagramBand[] }) {
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
-                <TableRow key={row.code} className={row.code === 'P0' || row.code === 'D0' ? 'bg-primary/5 font-medium' : undefined}>
+                <TableRow
+                  key={row.code}
+                  className={
+                    row.code === 'P0' || row.code === 'D0' ? 'bg-primary/5 font-medium' : undefined
+                  }
+                >
                   <TableCell align="start" className="font-medium">
                     {row.code}
                   </TableCell>
@@ -104,7 +123,9 @@ export function EnneagramReport({
   return (
     <div className="flex flex-col gap-4">
       <div className="overflow-hidden rounded-xl border border-primary/20 bg-linear-to-br from-primary/10 via-card to-tech-navy/5 px-5 py-4 shadow-card">
-        <p className="text-xs font-semibold tracking-[0.16em] text-primary">ENNEAGRAM PERSONALITY REPORT</p>
+        <p className="text-xs font-semibold tracking-[0.16em] text-primary">
+          ENNEAGRAM PERSONALITY REPORT
+        </p>
         <h2 className="mt-1 font-display text-2xl font-bold text-foreground">{name}</h2>
         {analyzedAt ? <p className="mt-1 text-sm text-muted-foreground">{analyzedAt}</p> : null}
       </div>
@@ -126,7 +147,9 @@ export function EnneagramReport({
                 {result.readings.map((row) => (
                   <TableRow
                     key={row.number}
-                    style={{ backgroundColor: `${ENNEAGRAM_NUMBER_COLORS[row.number] ?? '#64748b'}14` }}
+                    style={{
+                      backgroundColor: `${ENNEAGRAM_NUMBER_COLORS[row.number] ?? '#64748b'}14`,
+                    }}
                   >
                     <TableCell>
                       <EnneagramNumberBadge number={row.number} />
@@ -159,9 +182,20 @@ export function EnneagramReport({
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={chartData} cx="50%" cy="50%" outerRadius="74%">
                 <PolarGrid stroke="var(--border)" />
-                <PolarAngleAxis dataKey="axis" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                <PolarRadiusAxis allowDecimals={false} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} />
-                <Radar dataKey="yesCount" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.28} />
+                <PolarAngleAxis
+                  dataKey="axis"
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                />
+                <PolarRadiusAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                />
+                <Radar
+                  dataKey="yesCount"
+                  stroke="var(--primary)"
+                  fill="var(--primary)"
+                  fillOpacity={0.28}
+                />
               </RadarChart>
             </ResponsiveContainer>
           </div>
@@ -173,11 +207,15 @@ export function EnneagramReport({
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Neutral Feature (Not covered by any of the above)</CardTitle>
+          <CardTitle className="text-base">
+            Neutral Feature (Not covered by any of the above)
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {result.neutral.length === 0 ? (
-            <p className="text-sm text-muted-foreground">None — every type is prominent or dominant.</p>
+            <p className="text-sm text-muted-foreground">
+              None — every type is prominent or dominant.
+            </p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {result.neutral.map((row) => (

@@ -1,8 +1,5 @@
 import type { DailyScoreStatus } from '../generated/prisma/client.js';
-import {
-  ensureDailyScoresForDates,
-  listReportableYmdsForCourses,
-} from './daily-score-engine.js';
+import { ensureDailyScoresForDates, listReportableYmdsForCourses } from './daily-score-engine.js';
 import { round1 } from './daily-group-score.js';
 import { normalizeCourseIds } from './dashboard-reports.js';
 import { AppError } from './errors.js';
@@ -69,7 +66,9 @@ function isSundayYmd(ymd: string) {
 }
 
 function weekdayLong(ymd: string) {
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(istDateOnly(ymd));
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(
+    istDateOnly(ymd),
+  );
 }
 
 function displayDay(ymd: string) {
@@ -89,7 +88,10 @@ function rowWeights(row: GroupRow): TrendWeights {
   };
 }
 
-function componentScore(row: GroupRow, kind: 'attendance' | 'reflection' | 'quiz' | 'activity'): number {
+function componentScore(
+  row: GroupRow,
+  kind: 'attendance' | 'reflection' | 'quiz' | 'activity',
+): number {
   if (kind === 'attendance') {
     if (!row.attendanceApplicable) return 0;
     return round1(row.attendanceScore ?? 0);
@@ -166,7 +168,8 @@ function mapSingleGroupDay(ymd: string, row: GroupRow | undefined): DaywiseTrend
 function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
   const representative = rows.find((row) => row.attendanceApplicable) ?? rows[0];
   const anyPending = rows.some((row) => row.activityApplicable && row.activityPending);
-  const allPending = rows.length > 0 && rows.every((row) => row.activityApplicable && row.activityPending);
+  const allPending =
+    rows.length > 0 && rows.every((row) => row.activityApplicable && row.activityPending);
   const activityPending = rows.some((row) => row.activityApplicable && row.activityPending);
   const reflectionPending = rows.some((row) => row.reflectionApplicable && row.reflectionPending);
 
@@ -174,9 +177,21 @@ function mapOverallDay(ymd: string, rows: GroupRow[]): DaywiseTrendDay {
     ymd,
     displayDate: displayDay(ymd),
     weekday: weekdayLong(ymd),
-    attendanceScore: weightedMean(rows, (row) => row.attendanceScore, (row) => row.attendanceApplicable),
-    reflectionScore: weightedMean(rows, (row) => row.reflectionScore, (row) => row.reflectionApplicable),
-    quizScore: weightedMean(rows, (row) => row.quizScore, (row) => row.quizApplicable),
+    attendanceScore: weightedMean(
+      rows,
+      (row) => row.attendanceScore,
+      (row) => row.attendanceApplicable,
+    ),
+    reflectionScore: weightedMean(
+      rows,
+      (row) => row.reflectionScore,
+      (row) => row.reflectionApplicable,
+    ),
+    quizScore: weightedMean(
+      rows,
+      (row) => row.quizScore,
+      (row) => row.quizApplicable,
+    ),
     activityScore: weightedMean(
       rows,
       (row) => row.activityScore,

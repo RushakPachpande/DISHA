@@ -2,12 +2,25 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { FormatExportButtons } from '@/components/format-export-menu';
-import { GroupMatrixCalcInfo, StatusBadge, formatMetric, type MetricCell, type ScoreStatus } from '@/components/group-matrix-calc-info';
+import {
+  GroupMatrixCalcInfo,
+  StatusBadge,
+  formatMetric,
+  type MetricCell,
+  type ScoreStatus,
+} from '@/components/group-matrix-calc-info';
 import { PageHeader } from '@/components/page-header';
 import { ReportsTabsNav } from '@/components/reports-tabs-nav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { downloadReportExport } from '@/lib/reports-export';
 
@@ -86,10 +99,15 @@ export function ReportsGroupDetailPage() {
                 if (!d) return;
                 setExporting(true);
                 try {
-                  await downloadReportExport('group-matrix-detail', format, `group-matrix-${d.groupCode}-${d.ymd}`, {
-                    groupId: d.groupId,
-                    date: d.ymd,
-                  });
+                  await downloadReportExport(
+                    'group-matrix-detail',
+                    format,
+                    `group-matrix-${d.groupCode}-${d.ymd}`,
+                    {
+                      groupId: d.groupId,
+                      date: d.ymd,
+                    },
+                  );
                 } finally {
                   setExporting(false);
                 }

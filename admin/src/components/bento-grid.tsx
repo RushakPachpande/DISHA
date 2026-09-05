@@ -64,7 +64,15 @@ export function BentoCell({ className, colSpan, rowSpan, children, ...props }: B
   );
 }
 
-export function BentoSection({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+export function BentoSection({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">

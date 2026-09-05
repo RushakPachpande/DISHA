@@ -10,11 +10,17 @@ import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { gradeReflectionAnswer, reviewStatusLabel } from '../../lib/reflection-grading.js';
-import { calendarYmd, istDisplayDateTime, istWindowFromInput, istYmd, serializeIstWindow, withIstWindow } from '../../lib/ist-date.js';
+import {
+  calendarYmd,
+  istDisplayDateTime,
+  istWindowFromInput,
+  istYmd,
+  serializeIstWindow,
+  withIstWindow,
+} from '../../lib/ist-date.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import { writeAudit } from '../../lib/audit.js';
 import {
-  assertCourseResource,
   contentWhere,
   requireProgramScope,
   resolveStudentProgramScope,
@@ -28,7 +34,10 @@ import {
   validateReflectionPointsRows,
   writeReflectionPointsSample,
 } from '../../lib/reflection-points-import.js';
-import { confirmAdminPasswordSchema, verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
+import {
+  confirmAdminPasswordSchema,
+  verifyActingAdminPassword,
+} from '../../lib/verify-admin-password.js';
 import { emitReflectionGraded } from '../../socket/emitter.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
@@ -41,8 +50,14 @@ const reflectionSchema = z.object({
   scheduledDate: z.string().min(8),
   startsAt: z.string().min(8),
   endsAt: z.string().min(8),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  startTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
+  endTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
   status: z.enum(['draft', 'published', 'closed']).optional(),
   evaluationEnabled: z.boolean().optional(),
   maxPoints: z.number().int().min(1).max(1000).optional(),
@@ -198,85 +213,107 @@ async function gradeNewAnswer(input: {
 
 export const reflectionsRouter = Router();
 
-reflectionsRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
-  try {
-    const studentId = req.auth!.sub;
-    const scope = await resolveStudentProgramScope(studentId);
-    const rows = await prisma.reflection.findMany({
-      where: { ...contentWhere(scope), status: { in: ['published', 'closed'] } },
-      include: {
-        questions: { select: { id: true } },
-        submissions: { where: { studentId }, take: 1, select: { id: true, submittedAt: true, completedAt: true } },
-      },
-      orderBy: { scheduledDate: 'desc' },
-    });
-    res.json({
-      reflections: rows.map((row) => {
-        const submission = row.submissions[0];
-        const completed = Boolean(submission?.completedAt);
-        return {
-          id: row.id,
-          title: row.title,
-          ...serializeIstWindow(row),
-          status: row.status,
-          window: reflectionWindow(row),
-          questionCount: row.questions.length,
-          submitted: completed,
-          completed,
-          submittedAt: submission?.submittedAt ?? null,
-          completedAt: submission?.completedAt ?? null,
-        };
-      }),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-reflectionsRouter.get('/', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const reflections = await prisma.reflection.findMany({
-      where: contentWhere(scope),
-      include: {
-        _count: {
-          select: {
-            questions: true,
-            submissions: { where: { student: realStudentWhere } },
+reflectionsRouter.get(
+  '/active',
+  requireAuth,
+  requireStudent,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const studentId = req.auth!.sub;
+      const scope = await resolveStudentProgramScope(studentId);
+      const rows = await prisma.reflection.findMany({
+        where: { ...contentWhere(scope), status: { in: ['published', 'closed'] } },
+        include: {
+          questions: { select: { id: true } },
+          submissions: {
+            where: { studentId },
+            take: 1,
+            select: { id: true, submittedAt: true, completedAt: true },
           },
         },
-      },
-      orderBy: { scheduledDate: 'desc' },
-    });
-    res.json({ reflections: reflections.map(withIstWindow) });
-  } catch (err) {
-    next(err);
-  }
-});
+        orderBy: { scheduledDate: 'desc' },
+      });
+      res.json({
+        reflections: rows.map((row) => {
+          const submission = row.submissions[0];
+          const completed = Boolean(submission?.completedAt);
+          return {
+            id: row.id,
+            title: row.title,
+            ...serializeIstWindow(row),
+            status: row.status,
+            window: reflectionWindow(row),
+            questionCount: row.questions.length,
+            submitted: completed,
+            completed,
+            submittedAt: submission?.submittedAt ?? null,
+            completedAt: submission?.completedAt ?? null,
+          };
+        }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-reflectionsRouter.post('/', requireAuth, requireAdmin, requireProgramScope(), validateBody(reflectionSchema), async (req: ScopedRequest, res, next) => {
-  try {
-    const scope = scopeQuery(req);
-    const body = req.body as z.infer<typeof reflectionSchema>;
-    const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
-    assertWindow(ymd, startsAt, endsAt);
-    const reflection = await prisma.reflection.create({
-      data: {
-        courseId: scope.courseId,
-        title: body.title,
-        scheduledDate: date,
-        startsAt,
-        endsAt,
-        status: body.status ?? 'draft',
-        evaluationEnabled: body.evaluationEnabled ?? true,
-        maxPoints: body.maxPoints ?? 100,
-      },
-    });
-    res.status(201).json({ reflection: withIstWindow(reflection) });
-  } catch (err) {
-    next(err);
-  }
-});
+reflectionsRouter.get(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const reflections = await prisma.reflection.findMany({
+        where: contentWhere(scope),
+        include: {
+          _count: {
+            select: {
+              questions: true,
+              submissions: { where: { student: realStudentWhere } },
+            },
+          },
+        },
+        orderBy: { scheduledDate: 'desc' },
+      });
+      res.json({ reflections: reflections.map(withIstWindow) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+reflectionsRouter.post(
+  '/',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(reflectionSchema),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const body = req.body as z.infer<typeof reflectionSchema>;
+      const { date, startsAt, endsAt, ymd } = istWindowFromInput(body);
+      assertWindow(ymd, startsAt, endsAt);
+      const reflection = await prisma.reflection.create({
+        data: {
+          courseId: scope.courseId,
+          title: body.title,
+          scheduledDate: date,
+          startsAt,
+          endsAt,
+          status: body.status ?? 'draft',
+          evaluationEnabled: body.evaluationEnabled ?? true,
+          maxPoints: body.maxPoints ?? 100,
+        },
+      });
+      res.status(201).json({ reflection: withIstWindow(reflection) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 reflectionsRouter.get(
   '/admin/:id/responses',
@@ -436,75 +473,87 @@ reflectionsRouter.post(
   },
 );
 
-reflectionsRouter.get('/admin/:id/export', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    await loadReflection(req.params.id, scopeQuery(req));
-    const reflection = await prisma.reflection.findUnique({
-      where: { id: req.params.id },
-      include: {
-        questions: { orderBy: { orderIndex: 'asc' } },
-        submissions: {
-          where: { student: realStudentWhere },
-          include: {
-            student: { select: { fullName: true, email: true, phone: true } },
-            answers: true,
+reflectionsRouter.get(
+  '/admin/:id/export',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      await loadReflection(req.params.id, scopeQuery(req));
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        include: {
+          questions: { orderBy: { orderIndex: 'asc' } },
+          submissions: {
+            where: { student: realStudentWhere },
+            include: {
+              student: { select: { fullName: true, email: true, phone: true } },
+              answers: true,
+            },
+            orderBy: { submittedAt: 'asc' },
           },
-          orderBy: { submittedAt: 'asc' },
         },
-      },
-    });
-    if (!reflection) throw new AppError(404, 'Reflection not found');
-    const rows = reflection.submissions.map((sub) => {
-      const answersByQuestion = Object.fromEntries(sub.answers.map((a) => [a.questionId, a]));
-      const row: Record<string, unknown> = {
-        Student: sub.student.fullName ?? '',
-        Email: sub.student.email,
-        Reflection: reflection.title,
-        Points: sub.points ?? '',
-        Phone: sub.student.phone,
-        SubmittedAt: istDisplayDateTime(sub.submittedAt),
-        CompletedAt: sub.completedAt ? istDisplayDateTime(sub.completedAt) : '',
-      };
-      reflection.questions.forEach((q, i) => {
-        const answer = answersByQuestion[q.id];
-        row[`Q${i + 1} Answer`] = answer?.text ?? '';
-        row[`Q${i + 1} Match%`] = answer?.matchScore != null ? Math.round(answer.matchScore) : '';
-        row[`Q${i + 1} Status`] = answer ? reviewStatusLabel(answer.reviewStatus) : '';
       });
-      return row;
-    });
-    await sendTabularExport(
-      res,
-      rows,
-      `reflection-${reflection.title}`,
-      String(req.query.format ?? 'xlsx'),
-    );
-  } catch (err) {
-    next(err);
-  }
-});
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const rows = reflection.submissions.map((sub) => {
+        const answersByQuestion = Object.fromEntries(sub.answers.map((a) => [a.questionId, a]));
+        const row: Record<string, unknown> = {
+          Student: sub.student.fullName ?? '',
+          Email: sub.student.email,
+          Reflection: reflection.title,
+          Points: sub.points ?? '',
+          Phone: sub.student.phone,
+          SubmittedAt: istDisplayDateTime(sub.submittedAt),
+          CompletedAt: sub.completedAt ? istDisplayDateTime(sub.completedAt) : '',
+        };
+        reflection.questions.forEach((q, i) => {
+          const answer = answersByQuestion[q.id];
+          row[`Q${i + 1} Answer`] = answer?.text ?? '';
+          row[`Q${i + 1} Match%`] = answer?.matchScore != null ? Math.round(answer.matchScore) : '';
+          row[`Q${i + 1} Status`] = answer ? reviewStatusLabel(answer.reviewStatus) : '';
+        });
+        return row;
+      });
+      await sendTabularExport(
+        res,
+        rows,
+        `reflection-${reflection.title}`,
+        String(req.query.format ?? 'xlsx'),
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-reflectionsRouter.get('/admin/:id/points/sample.xlsx', requireAuth, requireAdmin, requireProgramScope(), async (req: ScopedRequest, res, next) => {
-  try {
-    const scoped = await loadReflection(req.params.id, scopeQuery(req));
-    const reflection = await prisma.reflection.findUnique({
-      where: { id: scoped.id },
-      select: { title: true, maxPoints: true },
-    });
-    if (!reflection) throw new AppError(404, 'Reflection not found');
-    const workbook = await writeReflectionPointsSample(reflection);
-    const safe = reflection.title.replace(/[^\w.-]+/g, '_').slice(0, 40);
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader('Content-Disposition', `attachment; filename="${safe}-points-template.xlsx"`);
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    next(err);
-  }
-});
+reflectionsRouter.get(
+  '/admin/:id/points/sample.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scoped = await loadReflection(req.params.id, scopeQuery(req));
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: scoped.id },
+        select: { title: true, maxPoints: true },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const workbook = await writeReflectionPointsSample(reflection);
+      const safe = reflection.title.replace(/[^\w.-]+/g, '_').slice(0, 40);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${safe}-points-template.xlsx"`);
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 reflectionsRouter.post(
   '/admin/:id/points/import/validate',
@@ -518,7 +567,10 @@ reflectionsRouter.post(
       await loadReflection(req.params.id, scopeQuery(req));
       const parsed = await parseReflectionPointsFile(req.file);
       if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');
-      const { valid, errors, reflection } = await validateReflectionPointsRows(req.params.id, parsed);
+      const { valid, errors, reflection } = await validateReflectionPointsRows(
+        req.params.id,
+        parsed,
+      );
       res.json({
         reflection: {
           id: reflection.id,
@@ -568,7 +620,11 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     });
     if (!reflection) throw new AppError(404, 'Reflection not found');
 
-    if (req.auth?.role === 'admin' || req.auth?.role === 'super_admin' || req.auth?.role === 'chairman') {
+    if (
+      req.auth?.role === 'admin' ||
+      req.auth?.role === 'super_admin' ||
+      req.auth?.role === 'chairman'
+    ) {
       const count = await prisma.reflectionSubmission.count({
         where: { reflectionId: reflection.id, student: realStudentWhere },
       });
@@ -591,7 +647,9 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     });
     const window = reflectionWindow(reflection);
     const canViewQuestions = Boolean(submission) || window === 'live';
-    const answersByQuestion = new Map((submission?.answers ?? []).map((a) => [a.questionId, a.text]));
+    const answersByQuestion = new Map(
+      (submission?.answers ?? []).map((a) => [a.questionId, a.text]),
+    );
     const answeredQuestionIds = [...answersByQuestion.keys()];
     const completed = Boolean(submission?.completedAt);
     res.json({
@@ -637,7 +695,14 @@ reflectionsRouter.patch(
       });
       if (!existing) throw new AppError(404, 'Reflection not found');
       const body = req.body as z.infer<typeof reflectionSchema>;
-      const { startTime, endTime, scheduledDate, startsAt: startsAtRaw, endsAt: endsAtRaw, ...rest } = body;
+      const {
+        startTime,
+        endTime,
+        scheduledDate,
+        startsAt: startsAtRaw,
+        endsAt: endsAtRaw,
+        ...rest
+      } = body;
       const windowTouched =
         scheduledDate != null ||
         startsAtRaw != null ||
@@ -739,7 +804,9 @@ reflectionsRouter.post(
     try {
       const reflection = await loadReflection(req.params.id, scopeQuery(req));
       const body = req.body as z.infer<typeof questionSchema>;
-      const count = await prisma.reflectionQuestion.count({ where: { reflectionId: reflection.id } });
+      const count = await prisma.reflectionQuestion.count({
+        where: { reflectionId: reflection.id },
+      });
       const question = await prisma.reflectionQuestion.create({
         data: {
           reflectionId: reflection.id,
@@ -805,12 +872,16 @@ reflectionsRouter.delete(
 function cellText(value: ExcelJS.CellValue): string {
   if (value == null) return '';
   if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
-  if (typeof value === 'object' && 'text' in value && typeof value.text === 'string') return value.text.trim();
+  if (typeof value === 'object' && 'text' in value && typeof value.text === 'string')
+    return value.text.trim();
   return String(value).trim();
 }
 
 function headerKey(raw: string) {
-  return raw.trim().toLowerCase().replace(/[\s_]+/g, '');
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '');
 }
 
 async function parseReflectionImportFile(file: Express.Multer.File) {
@@ -851,36 +922,41 @@ async function parseReflectionImportFile(file: Express.Multer.File) {
   return rows;
 }
 
-reflectionsRouter.get('/:id/questions/sample.xlsx', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
-    if (!reflection) throw new AppError(404, 'Reflection not found');
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Questions');
-    sheet.columns = [
-      { header: 'text', key: 'text', width: 48 },
-      { header: 'expectedAnswer', key: 'expectedAnswer', width: 48 },
-    ];
-    sheet.addRow({
-      text: 'What did you learn from today\'s session?',
-      expectedAnswer: 'A specific takeaway tied to the session topic',
-    });
-    sheet.getRow(1).font = { bold: true };
-    const safeName = reflection.title.replace(/[^\w.\-]+/g, '_').slice(0, 40) || 'reflection';
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${safeName}-questions-sample.xlsx"`,
-    );
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    next(err);
-  }
-});
+reflectionsRouter.get(
+  '/:id/questions/sample.xlsx',
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    try {
+      const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Questions');
+      sheet.columns = [
+        { header: 'text', key: 'text', width: 48 },
+        { header: 'expectedAnswer', key: 'expectedAnswer', width: 48 },
+      ];
+      sheet.addRow({
+        text: "What did you learn from today's session?",
+        expectedAnswer: 'A specific takeaway tied to the session topic',
+      });
+      sheet.getRow(1).font = { bold: true };
+      const safeName = reflection.title.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'reflection';
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeName}-questions-sample.xlsx"`,
+      );
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 reflectionsRouter.post(
   '/:id/import',
@@ -946,13 +1022,16 @@ reflectionsRouter.post(
         where: { id: req.params.id },
         include: { questions: { orderBy: { orderIndex: 'asc' } } },
       });
-      if (!reflection || reflection.status === 'draft') throw new AppError(404, 'Reflection not found');
+      if (!reflection || reflection.status === 'draft')
+        throw new AppError(404, 'Reflection not found');
       assertReflectionAcceptsAnswers(reflection);
       if (reflection.questions.length === 0) {
         throw new AppError(400, 'No questions are available');
       }
 
-      const submitted = answerTextByQuestionId((req.body as z.infer<typeof submitAnswersSchema>).answers);
+      const submitted = answerTextByQuestionId(
+        (req.body as z.infer<typeof submitAnswersSchema>).answers,
+      );
       for (const question of reflection.questions) {
         if (!submitted.has(question.id)) {
           throw new AppError(400, 'Answer every question before submitting');

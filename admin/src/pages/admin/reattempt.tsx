@@ -8,7 +8,14 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import {
   Empty,
   EmptyDescription,
@@ -18,9 +25,23 @@ import {
 } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
 import { downloadReportExport } from '@/lib/reports-export';
@@ -68,7 +89,10 @@ export function ReattemptPage() {
   const qc = useQueryClient();
   const students = useQuery({
     queryKey: ['students', ''],
-    queryFn: () => api<{ students: { id: string; fullName: string | null; email: string }[] }>('/api/students?pageSize=100'),
+    queryFn: () =>
+      api<{ students: { id: string; fullName: string | null; email: string }[] }>(
+        '/api/students?pageSize=100',
+      ),
   });
   const quizzes = useQuery({
     queryKey: ['quizzes'],
@@ -89,7 +113,9 @@ export function ReattemptPage() {
         method: 'POST',
         body: JSON.stringify({ studentId, quizId, note }),
       });
-      toast.success('Re-attempt granted. Previous attempt removed; score and leaderboards updated.');
+      toast.success(
+        'Re-attempt granted. Previous attempt removed; score and leaderboards updated.',
+      );
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['quizzes'] }),
         qc.invalidateQueries({ queryKey: ['reattempt-grants'] }),
@@ -118,7 +144,8 @@ export function ReattemptPage() {
         <CardHeader>
           <CardTitle>Student and quiz</CardTitle>
           <CardDescription>
-            Choose who can re-attempt which quiz. Their old attempt is deleted immediately; rankings update when they submit again.
+            Choose who can re-attempt which quiz. Their old attempt is deleted immediately; rankings
+            update when they submit again.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -160,13 +187,21 @@ export function ReattemptPage() {
               </Field>
               <Field className="md:col-span-2">
                 <FieldLabel>Note (optional)</FieldLabel>
-                <Input placeholder="Reason for granting a re-attempt" value={note} onChange={(e) => setNote(e.target.value)} />
+                <Input
+                  placeholder="Reason for granting a re-attempt"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
               </Field>
             </div>
           </FieldGroup>
         </CardContent>
         <CardFooter>
-          <Button className="w-full sm:w-auto" disabled={!studentId || !quizId} onClick={() => setConfirmOpen(true)}>
+          <Button
+            className="w-full sm:w-auto"
+            disabled={!studentId || !quizId}
+            onClick={() => setConfirmOpen(true)}
+          >
             Grant re-attempt
           </Button>
         </CardFooter>
@@ -188,7 +223,9 @@ export function ReattemptPage() {
                 <Inbox />
               </EmptyMedia>
               <EmptyTitle>No re-attempts granted</EmptyTitle>
-              <EmptyDescription>Grants will appear here after you grant a re-attempt above.</EmptyDescription>
+              <EmptyDescription>
+                Grants will appear here after you grant a re-attempt above.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -216,10 +253,16 @@ export function ReattemptPage() {
                           {studentLabel(grant)}
                           {grant.student.isGhost ? <Badge variant="warning">Test</Badge> : null}
                         </span>
-                        <span className="text-xs text-muted-foreground break-all">{grant.student.email}</span>
+                        <span className="text-xs text-muted-foreground break-all">
+                          {grant.student.email}
+                        </span>
                       </div>
                     </TableCell>
-                    <TableCell align="start" wrap className="hidden lg:table-cell text-muted-foreground">
+                    <TableCell
+                      align="start"
+                      wrap
+                      className="hidden lg:table-cell text-muted-foreground"
+                    >
                       {grant.student.groupName ?? 'No group'}
                     </TableCell>
                     <TableCell align="start" wrap>

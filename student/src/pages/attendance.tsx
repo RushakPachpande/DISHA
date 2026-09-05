@@ -108,12 +108,21 @@ function failureFromError(err: unknown): FailureState {
         return { title: 'Attendance failed', message: err.message, canRetry: true };
     }
   }
-  if (err instanceof Error) return { title: 'Attendance failed', message: err.message, canRetry: true };
-  return { title: 'Attendance failed', message: 'Something went wrong. Please try again.', canRetry: true };
+  if (err instanceof Error)
+    return { title: 'Attendance failed', message: err.message, canRetry: true };
+  return {
+    title: 'Attendance failed',
+    message: 'Something went wrong. Please try again.',
+    canRetry: true,
+  };
 }
 
-function cameraIssueProbe(issue: ReturnType<typeof classifyCameraError>, position?: GeoPosition): HardwareProbe {
-  if (issue === 'permission-denied') return { kind: 'blocked', locationDenied: false, cameraDenied: true };
+function cameraIssueProbe(
+  issue: ReturnType<typeof classifyCameraError>,
+  position?: GeoPosition,
+): HardwareProbe {
+  if (issue === 'permission-denied')
+    return { kind: 'blocked', locationDenied: false, cameraDenied: true };
   if (issue === 'insecure') return { kind: 'insecure' };
   return { kind: 'camera', issue, position };
 }
@@ -138,8 +147,7 @@ export function AttendancePage() {
   const startCameraRef = useRef<() => Promise<void>>(async () => undefined);
 
   const canScan = ctx?.status === 'pending' && ctx.canScan;
-  const isCheckIn =
-    ctx?.markMode === 'check_in' || ctx?.session?.markMode === 'check_in';
+  const isCheckIn = ctx?.markMode === 'check_in' || ctx?.session?.markMode === 'check_in';
   const hardwareReady = probe?.kind === 'ready';
   gateOpenRef.current = Boolean(canScan && probe && probe.kind !== 'ready');
 
@@ -179,9 +187,12 @@ export function AttendancePage() {
 
   useSocketEvent(
     'invalidate',
-    useCallback((payload) => {
-      if (payload.tags.includes('attendance')) void loadContext();
-    }, [loadContext]),
+    useCallback(
+      (payload) => {
+        if (payload.tags.includes('attendance')) void loadContext();
+      },
+      [loadContext],
+    ),
   );
 
   const applyProbe = useCallback((result: HardwareProbe) => {
@@ -221,7 +232,9 @@ export function AttendancePage() {
       markingRef.current = false;
       if (
         err instanceof ApiError &&
-        (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
+        (err.code === 'DUPLICATE_ATTENDANCE' ||
+          err.code === 'WINDOW_CLOSED' ||
+          err.code === 'INACTIVE')
       ) {
         await loadContext();
         return;
@@ -285,7 +298,8 @@ export function AttendancePage() {
         markingRef.current = false;
         setFailure({
           title: 'Wrong course QR',
-          message: 'This attendance QR belongs to another course. Scan the QR shown for your course session.',
+          message:
+            'This attendance QR belongs to another course. Scan the QR shown for your course session.',
           canRetry: true,
         });
         return;
@@ -322,7 +336,9 @@ export function AttendancePage() {
         markingRef.current = false;
         if (
           err instanceof ApiError &&
-          (err.code === 'DUPLICATE_ATTENDANCE' || err.code === 'WINDOW_CLOSED' || err.code === 'INACTIVE')
+          (err.code === 'DUPLICATE_ATTENDANCE' ||
+            err.code === 'WINDOW_CLOSED' ||
+            err.code === 'INACTIVE')
         ) {
           await loadContext();
           return;
@@ -353,7 +369,8 @@ export function AttendancePage() {
           markingRef.current = false;
           setFailure({
             title: 'Invalid QR code',
-            message: 'This is not a valid attendance QR. Scan the code displayed for the current session.',
+            message:
+              'This is not a valid attendance QR. Scan the code displayed for the current session.',
             canRetry: true,
           });
           return;
@@ -532,7 +549,11 @@ export function AttendancePage() {
                     : 'Tap below to allow camera and location, then scan the QR code on the screen.'}
                 </p>
                 <Button size="lg" variant="success" onClick={() => void runSilentCheck(true)}>
-                  {isCheckIn ? <MapPin data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
+                  {isCheckIn ? (
+                    <MapPin data-icon="inline-start" />
+                  ) : (
+                    <QrCode data-icon="inline-start" />
+                  )}
                   {isCheckIn ? 'Check in' : 'Scan QR code'}
                 </Button>
               </div>
@@ -551,10 +572,20 @@ export function AttendancePage() {
           {isCheckIn && hardwareReady ? (
             <div className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
-                Stay inside the campus geofence, then check in. No QR scan is required for this session.
+                Stay inside the campus geofence, then check in. No QR scan is required for this
+                session.
               </p>
-              <Button size="lg" variant="success" disabled={validating} onClick={() => void submitCheckIn()}>
-                {validating ? <Spinner data-icon="inline-start" /> : <MapPin data-icon="inline-start" />}
+              <Button
+                size="lg"
+                variant="success"
+                disabled={validating}
+                onClick={() => void submitCheckIn()}
+              >
+                {validating ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <MapPin data-icon="inline-start" />
+                )}
                 {validating ? 'Checking in…' : 'Check in'}
               </Button>
             </div>
@@ -574,12 +605,22 @@ export function AttendancePage() {
               <div className="relative mx-auto w-full max-w-[min(70dvh,100%)] overflow-hidden rounded-xl border bg-tech-navy">
                 <div id="qr-reader" className="aspect-square w-full max-h-[70dvh]" />
               </div>
-              <Button size="lg" variant="success" disabled={scanning} onClick={() => void startCamera()}>
-                {scanning ? <Spinner data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
+              <Button
+                size="lg"
+                variant="success"
+                disabled={scanning}
+                onClick={() => void startCamera()}
+              >
+                {scanning ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <QrCode data-icon="inline-start" />
+                )}
                 {scanning ? 'Scanning…' : 'Start camera'}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Hold the phone still and fill the box with the projected QR. Move closer if it does not lock.
+                Hold the phone still and fill the box with the projected QR. Move closer if it does
+                not lock.
               </p>
             </div>
           ) : null}

@@ -1,6 +1,15 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Trash2, UserCog, UserX } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  UserCog,
+  UserX,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog, type CollegeDeleteImpact } from '@/components/delete-user-dialog';
@@ -12,10 +21,23 @@ import { TableSortSelect } from '@/components/table-sort-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
@@ -70,7 +92,10 @@ export function CollegesPage() {
   const [editCourseEndDate, setEditCourseEndDate] = useState('');
   const [editCourseError, setEditCourseError] = useState('');
   const [courseSaving, setCourseSaving] = useState(false);
-  const [deactivateCourse, setDeactivateCourse] = useState<{ college: College; course: Course } | null>(null);
+  const [deactivateCourse, setDeactivateCourse] = useState<{
+    college: College;
+    course: Course;
+  } | null>(null);
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('name');
 
   const list = useQuery({
@@ -175,7 +200,10 @@ export function CollegesPage() {
       await Promise.all(
         ids.map((id) =>
           active
-            ? api(`/api/colleges/${id}`, { method: 'PATCH', body: JSON.stringify({ active: true }) })
+            ? api(`/api/colleges/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ active: true }),
+              })
             : api(`/api/colleges/${id}`, { method: 'DELETE' }),
         ),
       );
@@ -365,7 +393,8 @@ export function CollegesPage() {
                     <TableCell align="start">
                       {course.inductionStartDate && course.inductionEndDate ? (
                         <Badge variant="secondary" className="font-normal">
-                          {formatDisplayDate(course.inductionStartDate)} – {formatDisplayDate(course.inductionEndDate)}
+                          {formatDisplayDate(course.inductionStartDate)} –{' '}
+                          {formatDisplayDate(course.inductionEndDate)}
                         </Badge>
                       ) : (
                         <span className="text-xs text-muted-foreground">Not set</span>
@@ -402,7 +431,11 @@ export function CollegesPage() {
                             Deactivate
                           </Button>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => void setCourseActive(course, true)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void setCourseActive(course, true)}
+                          >
                             Activate
                           </Button>
                         )}
@@ -426,7 +459,13 @@ export function CollegesPage() {
       />
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
-          <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
+          <Input
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={creating}
+            aria-invalid={!!createError}
+          />
           {createError ? <p className="text-sm text-destructive">{createError}</p> : null}
         </div>
         <Button disabled={creating} onClick={() => void create()}>
@@ -465,8 +504,21 @@ export function CollegesPage() {
               <TableHead className="w-10">
                 <TableSelectCheckbox selection={selection} entityLabel="colleges" />
               </TableHead>
-              <SortableHead label="Name" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-              <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+              <SortableHead
+                label="Name"
+                column="name"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+                align="start"
+              />
+              <SortableHead
+                label="Status"
+                column="status"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
               <TableHead align="end">Courses</TableHead>
               <TableHead className="w-52">Actions</TableHead>
             </TableRow>
@@ -482,7 +534,11 @@ export function CollegesPage() {
                       aria-label={expanded[s.id] ? 'Collapse courses' : 'Expand courses'}
                       onClick={() => toggleExpanded(s.id)}
                     >
-                      {expanded[s.id] ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                      {expanded[s.id] ? (
+                        <ChevronDown className="size-4" />
+                      ) : (
+                        <ChevronRight className="size-4" />
+                      )}
                     </Button>
                   </TableCell>
                   <TableCell>
@@ -496,7 +552,9 @@ export function CollegesPage() {
                     {s.name}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={s.active ? 'success' : 'outline'}>{s.active ? 'Active' : 'Inactive'}</Badge>
+                    <Badge variant={s.active ? 'success' : 'outline'}>
+                      {s.active ? 'Active' : 'Inactive'}
+                    </Badge>
                   </TableCell>
                   <TableCell align="end" className="tabular-nums">
                     {s.courses?.length ?? 0}
@@ -562,7 +620,13 @@ export function CollegesPage() {
           <fieldset disabled={saving} className="contents">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="college-name">Name</Label>
-              <Input id="college-name" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={saving} aria-invalid={!!editError} />
+              <Input
+                id="college-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                disabled={saving}
+                aria-invalid={!!editError}
+              />
               {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
             </div>
           </fieldset>
@@ -593,31 +657,61 @@ export function CollegesPage() {
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="course-name">Name</Label>
-                <Input id="course-name" value={courseName} onChange={(e) => setCourseName(e.target.value)} aria-invalid={!!courseCreateError} />
+                <Input
+                  id="course-name"
+                  value={courseName}
+                  onChange={(e) => setCourseName(e.target.value)}
+                  aria-invalid={!!courseCreateError}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="course-code">Code</Label>
-                <Input id="course-code" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} aria-invalid={!!courseCreateError} />
+                <Input
+                  id="course-code"
+                  value={courseCode}
+                  onChange={(e) => setCourseCode(e.target.value)}
+                  aria-invalid={!!courseCreateError}
+                />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="course-start">Induction start</Label>
-                  <Input id="course-start" type="date" value={courseStartDate} onChange={(e) => setCourseStartDate(e.target.value)} />
+                  <Input
+                    id="course-start"
+                    type="date"
+                    value={courseStartDate}
+                    onChange={(e) => setCourseStartDate(e.target.value)}
+                  />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="course-end">Induction end</Label>
-                  <Input id="course-end" type="date" value={courseEndDate} onChange={(e) => setCourseEndDate(e.target.value)} />
+                  <Input
+                    id="course-end"
+                    type="date"
+                    value={courseEndDate}
+                    onChange={(e) => setCourseEndDate(e.target.value)}
+                  />
                 </div>
               </div>
-              {courseCreateError ? <p className="text-sm text-destructive">{courseCreateError}</p> : null}
+              {courseCreateError ? (
+                <p className="text-sm text-destructive">{courseCreateError}</p>
+              ) : null}
             </div>
           </fieldset>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCourseCollege(null)} disabled={courseCreating}>
+            <Button
+              variant="outline"
+              onClick={() => setCourseCollege(null)}
+              disabled={courseCreating}
+            >
               Cancel
             </Button>
             <Button disabled={courseCreating} onClick={() => void createCourse()}>
-              {courseCreating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+              {courseCreating ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Plus className="size-4" />
+              )}
               {courseCreating ? 'Adding…' : 'Add course'}
             </Button>
           </DialogFooter>
@@ -639,23 +733,45 @@ export function CollegesPage() {
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-course-name">Name</Label>
-                <Input id="edit-course-name" value={editCourseName} onChange={(e) => setEditCourseName(e.target.value)} aria-invalid={!!editCourseError} />
+                <Input
+                  id="edit-course-name"
+                  value={editCourseName}
+                  onChange={(e) => setEditCourseName(e.target.value)}
+                  aria-invalid={!!editCourseError}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-course-code">Code</Label>
-                <Input id="edit-course-code" value={editCourseCode} onChange={(e) => setEditCourseCode(e.target.value)} aria-invalid={!!editCourseError} />
+                <Input
+                  id="edit-course-code"
+                  value={editCourseCode}
+                  onChange={(e) => setEditCourseCode(e.target.value)}
+                  aria-invalid={!!editCourseError}
+                />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="edit-course-start">Induction start</Label>
-                  <Input id="edit-course-start" type="date" value={editCourseStartDate} onChange={(e) => setEditCourseStartDate(e.target.value)} />
+                  <Input
+                    id="edit-course-start"
+                    type="date"
+                    value={editCourseStartDate}
+                    onChange={(e) => setEditCourseStartDate(e.target.value)}
+                  />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="edit-course-end">Induction end</Label>
-                  <Input id="edit-course-end" type="date" value={editCourseEndDate} onChange={(e) => setEditCourseEndDate(e.target.value)} />
+                  <Input
+                    id="edit-course-end"
+                    type="date"
+                    value={editCourseEndDate}
+                    onChange={(e) => setEditCourseEndDate(e.target.value)}
+                  />
                 </div>
               </div>
-              {editCourseError ? <p className="text-sm text-destructive">{editCourseError}</p> : null}
+              {editCourseError ? (
+                <p className="text-sm text-destructive">{editCourseError}</p>
+              ) : null}
             </div>
           </fieldset>
           <DialogFooter>
@@ -663,7 +779,11 @@ export function CollegesPage() {
               Cancel
             </Button>
             <Button disabled={courseSaving} onClick={() => void saveCourseEdit()}>
-              {courseSaving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+              {courseSaving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Pencil className="size-4" />
+              )}
               {courseSaving ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>

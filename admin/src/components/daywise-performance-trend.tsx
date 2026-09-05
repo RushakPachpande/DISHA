@@ -15,7 +15,14 @@ import {
   type PerformanceRange,
 } from '@/components/performance-range-filter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
@@ -58,7 +65,8 @@ type TrendPayload = {
 
 type GroupOption = { id: string; name: string };
 
-type ScoreKey = 'attendanceScore' | 'reflectionScore' | 'quizScore' | 'activityScore' | 'totalScore';
+type ScoreKey =
+  'attendanceScore' | 'reflectionScore' | 'quizScore' | 'activityScore' | 'totalScore';
 
 const SERIES: { key: ScoreKey; label: string; color: string }[] = [
   { key: 'attendanceScore', label: 'Attendance', color: 'var(--brand-green)' },
@@ -162,7 +170,9 @@ function TrendLegend({
               className="h-2 w-2 shrink-0 rounded-full transition-opacity"
               style={{ backgroundColor: series.color, opacity: hidden ? 0.35 : 1 }}
             />
-            <span className={hidden ? 'text-muted-foreground line-through' : 'text-foreground'}>{series.label}</span>
+            <span className={hidden ? 'text-muted-foreground line-through' : 'text-foreground'}>
+              {series.label}
+            </span>
           </button>
         );
       })}
@@ -184,9 +194,25 @@ function TrendTooltip({
   if (!day) return null;
 
   const lines = [
-    { key: 'attendanceScore' as const, label: 'Attendance', value: day.attendanceScore, applicable: day.attendanceApplicable },
-    { key: 'quizScore' as const, label: 'Quiz', value: day.quizScore, applicable: day.quizApplicable },
-    { key: 'reflectionScore' as const, label: 'Reflection', value: day.reflectionScore, applicable: day.reflectionApplicable, pending: day.reflectionPending },
+    {
+      key: 'attendanceScore' as const,
+      label: 'Attendance',
+      value: day.attendanceScore,
+      applicable: day.attendanceApplicable,
+    },
+    {
+      key: 'quizScore' as const,
+      label: 'Quiz',
+      value: day.quizScore,
+      applicable: day.quizApplicable,
+    },
+    {
+      key: 'reflectionScore' as const,
+      label: 'Reflection',
+      value: day.reflectionScore,
+      applicable: day.reflectionApplicable,
+      pending: day.reflectionPending,
+    },
     {
       key: 'activityScore' as const,
       label: 'Activity',
@@ -196,7 +222,8 @@ function TrendTooltip({
     },
   ];
 
-  const seriesColor = (key: ScoreKey) => SERIES.find((series) => series.key === key)?.color ?? 'var(--foreground)';
+  const seriesColor = (key: ScoreKey) =>
+    SERIES.find((series) => series.key === key)?.color ?? 'var(--foreground)';
 
   return (
     <div className="min-w-52 rounded-lg border bg-card/95 px-3 py-2.5 text-sm shadow-lg backdrop-blur-sm">
@@ -235,8 +262,9 @@ function TrendTooltip({
       <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
         <p className="mb-1 font-medium text-foreground">Weightage</p>
         <p>
-          Quiz {formatWeight(day.weights.quiz)} · Attendance {formatWeight(day.weights.attendance)} · Activity{' '}
-          {formatWeight(day.weights.activity)} · Reflection {formatWeight(day.weights.reflection)}
+          Quiz {formatWeight(day.weights.quiz)} · Attendance {formatWeight(day.weights.attendance)}{' '}
+          · Activity {formatWeight(day.weights.activity)} · Reflection{' '}
+          {formatWeight(day.weights.reflection)}
         </p>
       </div>
     </div>
@@ -299,7 +327,10 @@ export function DaywisePerformanceTrend() {
             resetRange={() => trendDefaultRange()}
             clampOnWindowChange={false}
           />
-          <Select value={groupId || 'all'} onValueChange={(value) => setGroupId(value === 'all' ? '' : value)}>
+          <Select
+            value={groupId || 'all'}
+            onValueChange={(value) => setGroupId(value === 'all' ? '' : value)}
+          >
             <SelectTrigger className="w-full sm:w-44">
               <SelectValue placeholder="All Groups" />
             </SelectTrigger>
@@ -327,7 +358,9 @@ export function DaywisePerformanceTrend() {
         {trendQuery.isPending && !data ? <Skeleton className="h-72" /> : null}
         {trendQuery.isError && !data ? (
           <p className="text-sm text-destructive">
-            {trendQuery.error instanceof ApiError ? trendQuery.error.message : 'Could not load day-wise trend.'}
+            {trendQuery.error instanceof ApiError
+              ? trendQuery.error.message
+              : 'Could not load day-wise trend.'}
           </p>
         ) : null}
         {data && chartData.length === 0 ? (
@@ -339,7 +372,12 @@ export function DaywisePerformanceTrend() {
             <div style={{ width: chartWidth, minWidth: '100%' }}>
               <ResponsiveContainer width="100%" height={300}>
                 <LineChart data={chartData} margin={{ top: 8, right: 12, left: 4, bottom: 28 }}>
-                  <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} strokeOpacity={0.6} />
+                  <CartesianGrid
+                    stroke="var(--border)"
+                    strokeDasharray="4 4"
+                    vertical={false}
+                    strokeOpacity={0.6}
+                  />
                   <XAxis
                     dataKey="ymd"
                     tickLine={false}

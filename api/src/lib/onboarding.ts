@@ -20,7 +20,11 @@ export async function onboardingState(student: Student) {
   const current = await healGroupSelectionLock(student);
   const settings = student.courseId ? await getSettings(student.courseId) : null;
   const profileComplete = Boolean(
-    current.fullName && current.specializationId && current.collegeId && current.courseId && current.phone,
+    current.fullName &&
+    current.specializationId &&
+    current.collegeId &&
+    current.courseId &&
+    current.phone,
   );
   const chairmanNeeded =
     CHAIRMAN_MODULE_ENABLED &&
@@ -54,17 +58,19 @@ export const studentPublicInclude = {
   },
 } as const;
 
-export function publicStudent(student: Student & {
-  specialization?: { id: string; name: string } | null;
-  college?: { id: string; name: string } | null;
-  course?: { id: string; name: string; code: string } | null;
-  group?: {
-    id: string;
-    name: string;
-    code: string;
-    mentor?: { name: string; email: string; role: string } | null;
-  } | null;
-}) {
+export function publicStudent(
+  student: Student & {
+    specialization?: { id: string; name: string } | null;
+    college?: { id: string; name: string } | null;
+    course?: { id: string; name: string; code: string } | null;
+    group?: {
+      id: string;
+      name: string;
+      code: string;
+      mentor?: { name: string; email: string; role: string } | null;
+    } | null;
+  },
+) {
   const mentor =
     student.group?.mentor?.role === 'mentor'
       ? { name: student.group.mentor.name, email: student.group.mentor.email }

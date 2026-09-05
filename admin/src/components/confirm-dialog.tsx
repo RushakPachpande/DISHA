@@ -33,10 +33,21 @@ type Props = {
   onConfirm: () => void | Promise<void>;
 };
 
-const tone: Record<Variant, { icon: typeof Info; wrap: string; button: 'default' | 'warning' | 'destructive' }> = {
+const tone: Record<
+  Variant,
+  { icon: typeof Info; wrap: string; button: 'default' | 'warning' | 'destructive' }
+> = {
   default: { icon: Info, wrap: 'bg-primary/10 text-primary', button: 'default' },
-  warning: { icon: TriangleAlert, wrap: 'bg-warning-muted text-warning-muted-foreground', button: 'warning' },
-  destructive: { icon: CircleAlert, wrap: 'bg-destructive/10 text-destructive', button: 'destructive' },
+  warning: {
+    icon: TriangleAlert,
+    wrap: 'bg-warning-muted text-warning-muted-foreground',
+    button: 'warning',
+  },
+  destructive: {
+    icon: CircleAlert,
+    wrap: 'bg-destructive/10 text-destructive',
+    button: 'destructive',
+  },
 };
 
 export function ConfirmDialog({
@@ -67,12 +78,20 @@ export function ConfirmDialog({
           </span>
           <AlertDialogHeader className="flex-1 pb-4">
             <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription className="text-current/80">{description}</AlertDialogDescription>
+            <AlertDialogDescription className="text-current/80">
+              {description}
+            </AlertDialogDescription>
           </AlertDialogHeader>
         </div>
-        <AlertDialogFooter className={cn('px-6 pb-6', requirePassword && 'flex-col items-stretch sm:flex-col')}>
+        <AlertDialogFooter
+          className={cn('px-6 pb-6', requirePassword && 'flex-col items-stretch sm:flex-col')}
+        >
           {requirePassword ? (
-            <form className="flex w-full flex-col gap-2" autoComplete="off" onSubmit={(e) => e.preventDefault()}>
+            <form
+              className="flex w-full flex-col gap-2"
+              autoComplete="off"
+              onSubmit={(e) => e.preventDefault()}
+            >
               <input
                 type="text"
                 tabIndex={-1}

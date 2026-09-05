@@ -9,7 +9,9 @@ export function boardAttemptWhere() {
   return {
     isAuthoritative: true,
     disqualified: false,
-    status: { in: [...LEADERBOARD_ATTEMPT_STATUSES] as ('in_progress' | 'submitted' | 'auto_submitted')[] },
+    status: {
+      in: [...LEADERBOARD_ATTEMPT_STATUSES] as ('in_progress' | 'submitted' | 'auto_submitted')[],
+    },
   };
 }
 

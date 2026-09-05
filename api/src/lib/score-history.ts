@@ -35,10 +35,18 @@ export async function buildStudentScoreHistory(
   const courseFilter = student.courseId ? { courseId: student.courseId } : {};
   const activityWhere = options.includeHiddenActivities
     ? { ...courseFilter, type: { in: ['individual' as const, 'both' as const] } }
-    : { ...courseFilter, type: { in: ['individual' as const, 'both' as const] }, visibleToStudents: true };
+    : {
+        ...courseFilter,
+        type: { in: ['individual' as const, 'both' as const] },
+        visibleToStudents: true,
+      };
   const groupActivityWhere = options.includeHiddenActivities
     ? { ...courseFilter, type: { in: ['group' as const, 'both' as const] } }
-    : { ...courseFilter, type: { in: ['group' as const, 'both' as const] }, visibleToStudents: true };
+    : {
+        ...courseFilter,
+        type: { in: ['group' as const, 'both' as const] },
+        visibleToStudents: true,
+      };
 
   const [attempts, individualScores, groupScores, reflectionSubmissions] = await Promise.all([
     prisma.quizAttempt.findMany({
@@ -155,13 +163,16 @@ export async function buildStudentScoreHistory(
     remarks: null as string | null,
   }));
 
-  const entries = [...quizEntries, ...individualEntries, ...groupEntries, ...reflectionEntries].sort(
-    (a, b) => {
-      const byDate = compareByDateAsc(a.activityDate, b.activityDate);
-      if (byDate !== 0) return byDate;
-      return new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime();
-    },
-  );
+  const entries = [
+    ...quizEntries,
+    ...individualEntries,
+    ...groupEntries,
+    ...reflectionEntries,
+  ].sort((a, b) => {
+    const byDate = compareByDateAsc(a.activityDate, b.activityDate);
+    if (byDate !== 0) return byDate;
+    return new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime();
+  });
 
   const quizPoints = quizEntries.reduce(
     (sum, e) => sum + (e.scoreHidden || e.marks == null ? 0 : e.marks),
@@ -178,7 +189,11 @@ export async function buildStudentScoreHistory(
   const reflectionPoints = reflectionEntries.reduce((sum, e) => sum + (e.marks ?? 0), 0);
 
   return {
-    student: { id: student.id, fullName: displayName(student.fullName, student.email), email: student.email },
+    student: {
+      id: student.id,
+      fullName: displayName(student.fullName, student.email),
+      email: student.email,
+    },
     summary: {
       quizPoints,
       groupQuizPoints,

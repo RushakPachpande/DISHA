@@ -61,7 +61,9 @@ export function TableFooter({ className, ...props }: ComponentProps<'tfoot'>) {
 }
 
 export function TableRow({ className, ...props }: ComponentProps<'tr'>) {
-  return <tr className={cn('border-b transition-colors hover:bg-muted/50', className)} {...props} />;
+  return (
+    <tr className={cn('border-b transition-colors hover:bg-muted/50', className)} {...props} />
+  );
 }
 
 export function TableHead({
@@ -91,7 +93,12 @@ export function TableCell({
 }: Omit<ComponentProps<'td'>, 'align'> & { align?: TableAlign; wrap?: boolean }) {
   return (
     <td
-      className={cn('p-3 align-middle max-md:px-2.5 max-md:py-2.5', alignClass[align], wrap && wrapClass, className)}
+      className={cn(
+        'p-3 align-middle max-md:px-2.5 max-md:py-2.5',
+        alignClass[align],
+        wrap && wrapClass,
+        className,
+      )}
       {...props}
     />
   );

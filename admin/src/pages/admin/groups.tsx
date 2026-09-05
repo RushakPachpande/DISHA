@@ -20,11 +20,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
 import { downloadReportExport } from '@/lib/reports-export';
@@ -107,7 +120,8 @@ export function GroupsPage() {
     const nextErrors: Record<string, string> = {};
     if (!editName.trim()) nextErrors.name = 'Group name is required.';
     if (!editCode.trim()) nextErrors.code = 'Group code is required.';
-    if (!Number.isInteger(editCapacity) || editCapacity < 1) nextErrors.capacity = 'Capacity must be a positive whole number.';
+    if (!Number.isInteger(editCapacity) || editCapacity < 1)
+      nextErrors.capacity = 'Capacity must be a positive whole number.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -196,12 +210,20 @@ export function GroupsPage() {
         title="Groups"
         description="Create groups, view members, and move students between groups. Deleting a group unassigns its students and mentor."
         actions={
-          <FormatExportButtons onExport={(format) => downloadReportExport('groups', format, 'group-roster')} />
+          <FormatExportButtons
+            onExport={(format) => downloadReportExport('groups', format, 'group-roster')}
+          />
         }
       />
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
-          <Input placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)} disabled={creating} aria-invalid={!!createError} />
+          <Input
+            placeholder="New group name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={creating}
+            aria-invalid={!!createError}
+          />
           {createError ? <p className="text-sm text-destructive">{createError}</p> : null}
         </div>
         <Button disabled={creating} onClick={() => void create()}>
@@ -214,63 +236,65 @@ export function GroupsPage() {
           const pct = g.capacity > 0 ? Math.round((g.memberCount / g.capacity) * 100) : 0;
           return (
             <BentoCell key={g.id}>
-            <Card
-              className="lift-card hover-glow h-full cursor-pointer"
-              tabIndex={0}
-              aria-label={`View members of ${g.name}`}
-              onClick={() => setMembersGroupId(g.id)}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setMembersGroupId(g.id);
-                }
-              }}
-            >
-              <CardHeader className="flex flex-row items-start justify-between gap-2">
-                <div>
-                  <CardTitle>{g.name}</CardTitle>
-                  <p className="text-xs text-muted-foreground">{g.code}</p>
-                </div>
-                <Badge variant={g.active ? 'success' : 'outline'}>{g.full ? 'Full' : g.active ? 'Open' : 'Inactive'}</Badge>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm">
-                    {g.memberCount} / {g.capacity}
+              <Card
+                className="lift-card hover-glow h-full cursor-pointer"
+                tabIndex={0}
+                aria-label={`View members of ${g.name}`}
+                onClick={() => setMembersGroupId(g.id)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setMembersGroupId(g.id);
+                  }
+                }}
+              >
+                <CardHeader className="flex flex-row items-start justify-between gap-2">
+                  <div>
+                    <CardTitle>{g.name}</CardTitle>
+                    <p className="text-xs text-muted-foreground">{g.code}</p>
+                  </div>
+                  <Badge variant={g.active ? 'success' : 'outline'}>
+                    {g.full ? 'Full' : g.active ? 'Open' : 'Inactive'}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm">
+                      {g.memberCount} / {g.capacity}
+                    </p>
+                    <StatRing value={pct} size="sm" tone={g.full ? 'warning' : 'success'} />
+                  </div>
+                  <Progress value={pct} />
+                  <p className="text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">Mentor:</span>{' '}
+                    {g.mentor?.name ?? 'Unassigned'}
                   </p>
-                  <StatRing value={pct} size="sm" tone={g.full ? 'warning' : 'success'} />
-                </div>
-                <Progress value={pct} />
-                <p className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">Mentor:</span>{' '}
-                  {g.mentor?.name ?? 'Unassigned'}
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openEdit(g);
-                    }}
-                  >
-                    <Pencil /> Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteTarget(g);
-                    }}
-                  >
-                    <Trash2 /> Delete
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(g);
+                      }}
+                    >
+                      <Pencil /> Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteTarget(g);
+                      }}
+                    >
+                      <Trash2 /> Delete
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
             </BentoCell>
           );
         })}
@@ -307,7 +331,10 @@ export function GroupsPage() {
                 const displayName = student.fullName?.trim() || student.email;
                 const busy = movingStudentId === student.id;
                 return (
-                  <li key={student.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <li
+                    key={student.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                  >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{displayName}</p>
                       {student.fullName?.trim() ? (
@@ -319,8 +346,15 @@ export function GroupsPage() {
                       disabled={busy}
                       onValueChange={(value) => void moveStudent(student.id, value)}
                     >
-                      <SelectTrigger className="w-40 shrink-0" aria-label={`Move ${displayName} to another group`}>
-                        {busy ? <Loader2 className="size-4 animate-spin" /> : <SelectValue placeholder="Move to…" />}
+                      <SelectTrigger
+                        className="w-40 shrink-0"
+                        aria-label={`Move ${displayName} to another group`}
+                      >
+                        {busy ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <SelectValue placeholder="Move to…" />
+                        )}
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
@@ -353,40 +387,62 @@ export function GroupsPage() {
             <DialogTitle>Edit group</DialogTitle>
           </DialogHeader>
           <fieldset disabled={saving} className="contents">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="group-name">Name</Label>
-              <Input id="group-name" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={saving} aria-invalid={!!editErrors.name} />
-              {editErrors.name ? <p className="text-sm text-destructive">{editErrors.name}</p> : null}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="group-name">Name</Label>
+                <Input
+                  id="group-name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  disabled={saving}
+                  aria-invalid={!!editErrors.name}
+                />
+                {editErrors.name ? (
+                  <p className="text-sm text-destructive">{editErrors.name}</p>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="group-code">Code</Label>
+                <Input
+                  id="group-code"
+                  value={editCode}
+                  onChange={(e) => setEditCode(e.target.value)}
+                  disabled={saving}
+                  aria-invalid={!!editErrors.code}
+                />
+                {editErrors.code ? (
+                  <p className="text-sm text-destructive">{editErrors.code}</p>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Mentor</Label>
+                <Input
+                  readOnly
+                  value={editTarget?.mentor?.name ?? 'Unassigned'}
+                  className="bg-muted/50"
+                />
+                <p className="text-xs text-muted-foreground">Assign mentors on the Mentors page.</p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="group-capacity">Capacity</Label>
+                <Input
+                  id="group-capacity"
+                  type="number"
+                  min={1}
+                  value={editCapacity}
+                  onChange={(e) => setEditCapacity(Number(e.target.value))}
+                  disabled={saving}
+                  aria-invalid={!!editErrors.capacity}
+                />
+                {editErrors.capacity ? (
+                  <p className="text-sm text-destructive">{editErrors.capacity}</p>
+                ) : null}
+              </div>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                Active
+                <Switch checked={editActive} onCheckedChange={setEditActive} disabled={saving} />
+              </label>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="group-code">Code</Label>
-              <Input id="group-code" value={editCode} onChange={(e) => setEditCode(e.target.value)} disabled={saving} aria-invalid={!!editErrors.code} />
-              {editErrors.code ? <p className="text-sm text-destructive">{editErrors.code}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Mentor</Label>
-              <Input readOnly value={editTarget?.mentor?.name ?? 'Unassigned'} className="bg-muted/50" />
-              <p className="text-xs text-muted-foreground">Assign mentors on the Mentors page.</p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="group-capacity">Capacity</Label>
-              <Input
-                id="group-capacity"
-                type="number"
-                min={1}
-                value={editCapacity}
-                onChange={(e) => setEditCapacity(Number(e.target.value))}
-                disabled={saving}
-                aria-invalid={!!editErrors.capacity}
-              />
-              {editErrors.capacity ? <p className="text-sm text-destructive">{editErrors.capacity}</p> : null}
-            </div>
-            <label className="flex items-center justify-between gap-3 text-sm">
-              Active
-              <Switch checked={editActive} onCheckedChange={setEditActive} disabled={saving} />
-            </label>
-          </div>
           </fieldset>
           <DialogFooter className="sm:justify-between">
             <Button
@@ -414,7 +470,11 @@ export function GroupsPage() {
                   void saveEdit();
                 }}
               >
-                {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                {saving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Pencil className="size-4" />
+                )}
                 {saving ? 'Saving changes…' : 'Save changes'}
               </Button>
             </div>

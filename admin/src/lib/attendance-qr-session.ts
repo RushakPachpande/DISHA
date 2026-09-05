@@ -92,7 +92,10 @@ function parseStored(raw: string | null): StoredAttendanceQr | null {
 /** localStorage is shared across projector popups and tabs; prefer it over per-tab sessionStorage. */
 function readFromStorage(): StoredAttendanceQr | null {
   if (typeof window === 'undefined') return null;
-  return parseStored(localStorage.getItem(STORAGE_KEY)) ?? parseStored(sessionStorage.getItem(STORAGE_KEY));
+  return (
+    parseStored(localStorage.getItem(STORAGE_KEY)) ??
+    parseStored(sessionStorage.getItem(STORAGE_KEY))
+  );
 }
 
 function writeThrough(next: StoredAttendanceQr | null) {

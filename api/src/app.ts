@@ -58,10 +58,7 @@ export async function createApp() {
   app.use(cookieParser());
   app.use(express.json({ limit: '4mb' }));
 
-  app.use(
-    '/media/questions',
-    express.static(path.resolve(env.MEDIA_DIR, 'questions')),
-  );
+  app.use('/media/questions', express.static(path.resolve(env.MEDIA_DIR, 'questions')));
   app.get('/media/chairman/:filename', requireMediaAuth, streamChairmanMediaFile);
 
   app.get('/health', (_req, res) => {

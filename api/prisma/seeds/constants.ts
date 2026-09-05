@@ -47,7 +47,12 @@ export const SAMPLE_QUESTIONS: {
   },
   {
     text: 'SWOT analysis includes which pair of internal factors?',
-    options: ['Strengths and Weaknesses', 'Opportunities and Threats', 'Price and Place', 'Vision and Mission'],
+    options: [
+      'Strengths and Weaknesses',
+      'Opportunities and Threats',
+      'Price and Place',
+      'Vision and Mission',
+    ],
     correct: 0,
   },
   {
@@ -63,12 +68,22 @@ export const SAMPLE_QUESTIONS: {
   },
   {
     text: 'GDP stands for:',
-    options: ['Gross Domestic Product', 'General Development Plan', 'Global Debt Position', 'Gross Departmental Profit'],
+    options: [
+      'Gross Domestic Product',
+      'General Development Plan',
+      'Global Debt Position',
+      'Gross Departmental Profit',
+    ],
     correct: 0,
   },
   {
     text: 'A break-even point is where:',
-    options: ['Profit is maximized', 'Total revenue equals total cost', 'Fixed cost is zero', 'Demand is infinite'],
+    options: [
+      'Profit is maximized',
+      'Total revenue equals total cost',
+      'Fixed cost is zero',
+      'Demand is infinite',
+    ],
     correct: 1,
   },
   {
@@ -84,7 +99,12 @@ export const SAMPLE_QUESTIONS: {
   },
   {
     text: 'In operations, JIT stands for:',
-    options: ['Just In Time', 'Job In Transit', 'Joint Inventory Track', 'Junior Internal Transfer'],
+    options: [
+      'Just In Time',
+      'Job In Transit',
+      'Joint Inventory Track',
+      'Junior Internal Transfer',
+    ],
     correct: 0,
   },
   {

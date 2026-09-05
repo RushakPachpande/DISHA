@@ -1,3 +1,21 @@
+## 2026-09-06 — Add ESLint + root check/verify validation scripts
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. In `admin/`: `npm ci`
+4. In `student/`: `npm ci`
+5. Rebuild frontends when deploying UI: `npm run build` in `admin/` and `student/`
+6. Restart API only if also deploying API code changes: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- DevDependencies only (ESLint toolchain). No new runtime env vars.
+- Local/CI validation: from repo root `npm run check` (typecheck + lint + format) or `npm run verify` (+ builds + api tests).
+
+---
+
 ## 2026-09-06 — Add Socket.IO real-time updates
 
 **Apps affected:** api, student, admin

@@ -1,8 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -25,7 +38,12 @@ export type AttendanceStudentHistory = {
 };
 
 function statusCopy(mark: HistoryMark) {
-  if (mark === 'P') return { label: 'Present', className: undefined as string | undefined, variant: 'success' as const };
+  if (mark === 'P')
+    return {
+      label: 'Present',
+      className: undefined as string | undefined,
+      variant: 'success' as const,
+    };
   if (mark === 'A') {
     return {
       label: 'Absent',
@@ -33,8 +51,10 @@ function statusCopy(mark: HistoryMark) {
       variant: 'outline' as const,
     };
   }
-  if (mark === 'NR') return { label: 'N/A', className: 'text-muted-foreground', variant: 'outline' as const };
-  if (mark === 'sunday') return { label: 'Sunday', className: 'text-muted-foreground', variant: 'secondary' as const };
+  if (mark === 'NR')
+    return { label: 'N/A', className: 'text-muted-foreground', variant: 'outline' as const };
+  if (mark === 'sunday')
+    return { label: 'Sunday', className: 'text-muted-foreground', variant: 'secondary' as const };
   return { label: '—', className: 'text-muted-foreground', variant: 'outline' as const };
 }
 
@@ -56,7 +76,12 @@ export function AttendanceDayHistoryDialog({
   const title = data?.name ?? fallbackName ?? 'Student';
 
   return (
-    <Dialog open={Boolean(studentId)} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open={Boolean(studentId)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="flex max-h-[min(36rem,calc(100vh-4rem))] max-w-lg flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle>{title}</DialogTitle>

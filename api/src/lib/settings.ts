@@ -89,7 +89,10 @@ export function studentLeaderboardFeatures(settings: AppSettings): StudentLeader
 }
 
 /** Normalize leaderboard toggles with two-way cascade rules. */
-export function cascadeLeaderboardSettings(patch: Partial<AppSettings>, current: AppSettings): Partial<AppSettings> {
+export function cascadeLeaderboardSettings(
+  patch: Partial<AppSettings>,
+  current: AppSettings,
+): Partial<AppSettings> {
   const next: AppSettings = { ...current, ...patch };
 
   if (patch.studentIndividualLeaderboardEnabled === false) {
@@ -150,7 +153,10 @@ export function cascadeLeaderboardSettings(patch: Partial<AppSettings>, current:
       (result as Record<string, unknown>)[key] = next[key];
     }
   }
-  for (const [key, value] of Object.entries(patch) as [keyof AppSettings, AppSettings[keyof AppSettings]][]) {
+  for (const [key, value] of Object.entries(patch) as [
+    keyof AppSettings,
+    AppSettings[keyof AppSettings],
+  ][]) {
     if (!keys.includes(key as (typeof keys)[number])) {
       (result as Record<string, unknown>)[key] = value;
     }
@@ -203,8 +209,12 @@ function mapSettingsRows(map: Record<string, unknown>): AppSettings {
     map.studentGroupLeaderboardEnabled ?? DEFAULT_SETTINGS.studentGroupLeaderboardEnabled,
   );
   return {
-    chairmanVideoEnabled: Boolean(map.chairmanVideoEnabled ?? DEFAULT_SETTINGS.chairmanVideoEnabled),
-    genericFallbackEnabled: Boolean(map.genericFallbackEnabled ?? DEFAULT_SETTINGS.genericFallbackEnabled),
+    chairmanVideoEnabled: Boolean(
+      map.chairmanVideoEnabled ?? DEFAULT_SETTINGS.chairmanVideoEnabled,
+    ),
+    genericFallbackEnabled: Boolean(
+      map.genericFallbackEnabled ?? DEFAULT_SETTINGS.genericFallbackEnabled,
+    ),
     genericVideoFilename: String(map.genericVideoFilename ?? DEFAULT_SETTINGS.genericVideoFilename),
     defaultGroupCapacity: Number(map.defaultGroupCapacity ?? DEFAULT_SETTINGS.defaultGroupCapacity),
     attendanceLocationEnabled: Boolean(
@@ -217,14 +227,16 @@ function mapSettingsRows(map: Record<string, unknown>): AppSettings {
       map.registrationPolicyEnabled ?? DEFAULT_SETTINGS.registrationPolicyEnabled,
     ),
     registrationPolicyFilename: nullableSetting(map.registrationPolicyFilename),
-    registrationPolicyLabel:
-      String(map.registrationPolicyLabel || DEFAULT_SETTINGS.registrationPolicyLabel),
+    registrationPolicyLabel: String(
+      map.registrationPolicyLabel || DEFAULT_SETTINGS.registrationPolicyLabel,
+    ),
     registrationPolicyMessage: nullableSetting(map.registrationPolicyMessage),
     registrationPolicySourceType: policySourceType(map.registrationPolicySourceType),
     registrationPolicySourceUrl: nullableSetting(map.registrationPolicySourceUrl),
     studentLeaderboardEnabled,
     studentIndividualLeaderboardEnabled: Boolean(
-      map.studentIndividualLeaderboardEnabled ?? DEFAULT_SETTINGS.studentIndividualLeaderboardEnabled,
+      map.studentIndividualLeaderboardEnabled ??
+      DEFAULT_SETTINGS.studentIndividualLeaderboardEnabled,
     ),
     studentIndividualTodayEnabled: Boolean(
       map.studentIndividualTodayEnabled ?? DEFAULT_SETTINGS.studentIndividualTodayEnabled,
@@ -239,7 +251,9 @@ function mapSettingsRows(map: Record<string, unknown>): AppSettings {
     studentGroupOverallEnabled: Boolean(
       map.studentGroupOverallEnabled ?? DEFAULT_SETTINGS.studentGroupOverallEnabled,
     ),
-    nonAdminLoginsFrozen: Boolean(map.nonAdminLoginsFrozen ?? DEFAULT_SETTINGS.nonAdminLoginsFrozen),
+    nonAdminLoginsFrozen: Boolean(
+      map.nonAdminLoginsFrozen ?? DEFAULT_SETTINGS.nonAdminLoginsFrozen,
+    ),
     multiDeviceMaster: Boolean(map.multiDeviceMaster ?? DEFAULT_SETTINGS.multiDeviceMaster),
     multiDeviceStudent: Boolean(map.multiDeviceStudent ?? DEFAULT_SETTINGS.multiDeviceStudent),
     multiDeviceMentor: Boolean(map.multiDeviceMentor ?? DEFAULT_SETTINGS.multiDeviceMentor),
@@ -266,7 +280,10 @@ export async function getSettings(courseId: string): Promise<AppSettings> {
 export async function upsertSettings(courseId: string, patch: Partial<AppSettings>) {
   const current = await getSettings(courseId);
   const normalized = cascadeLeaderboardSettings(patch, current);
-  const entries = Object.entries(normalized) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
+  const entries = Object.entries(normalized) as [
+    keyof AppSettings,
+    AppSettings[keyof AppSettings],
+  ][];
   for (const [key, value] of entries) {
     if (value === undefined) continue;
     const jsonValue = value === null ? '' : value;

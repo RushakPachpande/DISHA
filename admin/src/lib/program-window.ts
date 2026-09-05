@@ -26,7 +26,10 @@ export function useProgramWindow() {
   });
 }
 
-export function filterDateBounds(window: ProgramWindow | undefined, today = todayYmd()): DateBounds {
+export function filterDateBounds(
+  window: ProgramWindow | undefined,
+  today = todayYmd(),
+): DateBounds {
   if (window?.start && window?.end) {
     const maxTo = window.end < today ? window.end : today;
     const minFrom = window.start;
@@ -52,7 +55,12 @@ export function clampYmd(ymd: string, minFrom: string, maxTo: string) {
   return ymd;
 }
 
-export function clampRange(from: string, to: string, window: ProgramWindow | undefined, today = todayYmd()) {
+export function clampRange(
+  from: string,
+  to: string,
+  window: ProgramWindow | undefined,
+  today = todayYmd(),
+) {
   const bounds = filterDateBounds(window, today);
   // Program has not started yet — do not invent future dates the API will reject.
   if (!bounds.hasReportableDays) {

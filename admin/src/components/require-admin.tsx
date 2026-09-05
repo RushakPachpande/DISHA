@@ -20,7 +20,11 @@ export function RequireAdmin({
   if (!isAdminPortalRole(user.role)) return <Navigate to="/admin/login" replace />;
   if (superAdminOnly && user.role !== 'super_admin') return <Navigate to="/admin" replace />;
   if (adminOnly && !isMutatingAdminRole(user.role)) return <Navigate to="/admin" replace />;
-  if (user.mustChangePassword && !allowPasswordChange && loc.pathname !== '/admin/change-password') {
+  if (
+    user.mustChangePassword &&
+    !allowPasswordChange &&
+    loc.pathname !== '/admin/change-password'
+  ) {
     return <Navigate to="/admin/change-password" replace />;
   }
   return children;

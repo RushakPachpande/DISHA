@@ -19,13 +19,24 @@ export function StatRing({
   const dim = (radius + stroke) * 2;
 
   const strokeColor =
-    tone === 'success' ? 'stroke-brand-green' : tone === 'warning' ? 'stroke-warning' : 'stroke-primary';
+    tone === 'success'
+      ? 'stroke-brand-green'
+      : tone === 'warning'
+        ? 'stroke-warning'
+        : 'stroke-primary';
 
   return (
     <div className="flex flex-col items-center gap-1">
       <div className="relative" style={{ width: dim, height: dim }}>
         <svg className="-rotate-90" width={dim} height={dim} viewBox={`0 0 ${dim} ${dim}`}>
-          <circle cx={dim / 2} cy={dim / 2} r={radius} fill="none" strokeWidth={stroke} className="stroke-muted" />
+          <circle
+            cx={dim / 2}
+            cy={dim / 2}
+            r={radius}
+            fill="none"
+            strokeWidth={stroke}
+            className="stroke-muted"
+          />
           <circle
             cx={dim / 2}
             cy={dim / 2}

@@ -14,10 +14,7 @@ import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
 import { SortableHead } from '@/components/sortable-head';
 import { TableSortSelect } from '@/components/table-sort-select';
-import {
-  TableSelectBar,
-  TableSelectCheckbox,
-} from '@/components/table-select-bar';
+import { TableSelectBar, TableSelectCheckbox } from '@/components/table-select-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -41,7 +38,14 @@ import {
 } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
@@ -149,7 +153,14 @@ export function ActivitiesPage() {
   const { sortBy, sortDir, onSort, setSort } = useTableSort<SortKey>('date');
 
   const list = useQuery({
-    queryKey: ['activities', scope?.collegeId, scope?.courseId, debouncedQ, typeFilter, statusFilter],
+    queryKey: [
+      'activities',
+      scope?.collegeId,
+      scope?.courseId,
+      debouncedQ,
+      typeFilter,
+      statusFilter,
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (debouncedQ) params.set('q', debouncedQ);
@@ -217,7 +228,12 @@ export function ActivitiesPage() {
         type: form.type,
         maxMarks: form.maxMarks,
         maxIndividualMarks: form.type === 'group' ? null : form.maxMarks,
-        maxGroupMarks: form.type === 'individual' ? null : form.type === 'both' ? form.maxGroupMarks : form.maxMarks,
+        maxGroupMarks:
+          form.type === 'individual'
+            ? null
+            : form.type === 'both'
+              ? form.maxGroupMarks
+              : form.maxMarks,
         activityDate: form.activityDate,
         status: form.status,
         countsForLeaderboard: form.countsForLeaderboard,
@@ -335,12 +351,53 @@ export function ActivitiesPage() {
                 <TableHead className="w-10">
                   <TableSelectCheckbox selection={selection} entityLabel="activities" />
                 </TableHead>
-                <SortableHead label="Activity" column="name" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Type" column="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Max" column="maxMarks" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                <SortableHead label="Date" column="date" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="start" />
-                <SortableHead label="Scores" column="scores" sortBy={sortBy} sortDir={sortDir} onSort={onSort} align="end" />
-                <SortableHead label="Status" column="status" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+                <SortableHead
+                  label="Activity"
+                  column="name"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Type"
+                  column="type"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Max"
+                  column="maxMarks"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <SortableHead
+                  label="Date"
+                  column="date"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="start"
+                />
+                <SortableHead
+                  label="Scores"
+                  column="scores"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                  align="end"
+                />
+                <SortableHead
+                  label="Status"
+                  column="status"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={onSort}
+                />
                 <TableHead className="w-25">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -443,12 +500,16 @@ export function ActivitiesPage() {
                   </SelectContent>
                 </Select>
                 {editing && (editing.scoreCount ?? 0) > 0 ? (
-                  <p className="text-xs text-muted-foreground">Type is locked while scores exist.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Type is locked while scores exist.
+                  </p>
                 ) : null}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
-                  <Label>{form.type === 'both' ? 'Maximum individual marks' : 'Maximum marks'}</Label>
+                  <Label>
+                    {form.type === 'both' ? 'Maximum individual marks' : 'Maximum marks'}
+                  </Label>
                   <Input
                     type="number"
                     min={1}
@@ -457,7 +518,9 @@ export function ActivitiesPage() {
                     aria-invalid={Boolean(errors.maxMarks)}
                     disabled={saving}
                   />
-                  {errors.maxMarks ? <p className="text-sm text-destructive">{errors.maxMarks}</p> : null}
+                  {errors.maxMarks ? (
+                    <p className="text-sm text-destructive">{errors.maxMarks}</p>
+                  ) : null}
                 </div>
                 {form.type === 'both' ? (
                   <div className="flex flex-col gap-2">
@@ -466,11 +529,15 @@ export function ActivitiesPage() {
                       type="number"
                       min={1}
                       value={form.maxGroupMarks}
-                      onChange={(e) => setForm({ ...form, maxGroupMarks: Number(e.target.value) || 0 })}
+                      onChange={(e) =>
+                        setForm({ ...form, maxGroupMarks: Number(e.target.value) || 0 })
+                      }
                       aria-invalid={Boolean(errors.maxGroupMarks)}
                       disabled={saving}
                     />
-                    {errors.maxGroupMarks ? <p className="text-sm text-destructive">{errors.maxGroupMarks}</p> : null}
+                    {errors.maxGroupMarks ? (
+                      <p className="text-sm text-destructive">{errors.maxGroupMarks}</p>
+                    ) : null}
                   </div>
                 ) : null}
                 <div className="flex flex-col gap-2">
@@ -482,7 +549,9 @@ export function ActivitiesPage() {
                     }
                     disabled={saving}
                   />
-                  {errors.activityDate ? <p className="text-sm text-destructive">{errors.activityDate}</p> : null}
+                  {errors.activityDate ? (
+                    <p className="text-sm text-destructive">{errors.activityDate}</p>
+                  ) : null}
                 </div>
               </div>
               <div className="flex flex-col gap-2">
@@ -526,7 +595,12 @@ export function ActivitiesPage() {
               </div>
             </SheetBody>
             <SheetFooter>
-              <Button type="button" variant="outline" disabled={saving} onClick={() => setSheetOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setSheetOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>

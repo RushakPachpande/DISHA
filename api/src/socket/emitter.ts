@@ -41,15 +41,27 @@ export function emitToUser(userId: string, event: keyof ServerToClientEvents, pa
   safeEmit(userRoom(userId), event, payload);
 }
 
-export function emitToCourse(courseId: string, event: keyof ServerToClientEvents, payload: unknown) {
+export function emitToCourse(
+  courseId: string,
+  event: keyof ServerToClientEvents,
+  payload: unknown,
+) {
   safeEmit(courseRoom(courseId), event, payload);
 }
 
-export function emitToAdminCourse(courseId: string, event: keyof ServerToClientEvents, payload: unknown) {
+export function emitToAdminCourse(
+  courseId: string,
+  event: keyof ServerToClientEvents,
+  payload: unknown,
+) {
   safeEmit(adminCourseRoom(courseId), event, payload);
 }
 
-export function emitToSession(sessionId: string, event: keyof ServerToClientEvents, payload: unknown) {
+export function emitToSession(
+  sessionId: string,
+  event: keyof ServerToClientEvents,
+  payload: unknown,
+) {
   safeEmit(sessionRoom(sessionId), event, payload);
 }
 

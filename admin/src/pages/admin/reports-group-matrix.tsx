@@ -3,11 +3,24 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AdminPagination } from '@/components/admin-pagination';
 import { FormatExportButtons } from '@/components/format-export-menu';
-import { GroupMatrixCalcInfo, StatusBadge, formatMetric, type MetricCell, type ScoreStatus } from '@/components/group-matrix-calc-info';
+import {
+  GroupMatrixCalcInfo,
+  StatusBadge,
+  formatMetric,
+  type MetricCell,
+  type ScoreStatus,
+} from '@/components/group-matrix-calc-info';
 import { PageHeader } from '@/components/page-header';
 import { ReportsTabsNav } from '@/components/reports-tabs-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { downloadReportExport } from '@/lib/reports-export';
 
@@ -83,7 +96,8 @@ export function ReportsGroupMatrixPage() {
       <ReportsTabsNav value="group-matrix" />
       {d?.from && d.to ? (
         <p className="text-sm text-muted-foreground">
-          {d.from === d.to ? d.to : `${d.from} – ${d.to}`} · {d.days.length} day{d.days.length === 1 ? '' : 's'} shown
+          {d.from === d.to ? d.to : `${d.from} – ${d.to}`} · {d.days.length} day
+          {d.days.length === 1 ? '' : 's'} shown
         </p>
       ) : null}
       {q.isLoading ? <p className="text-sm text-muted-foreground">Loading group matrix…</p> : null}
@@ -98,10 +112,14 @@ export function ReportsGroupMatrixPage() {
             </CardTitle>
             <div className="flex flex-wrap gap-2 text-xs">
               {day.quizConducted ? (
-                <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">Quiz conducted</span>
+                <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">
+                  Quiz conducted
+                </span>
               ) : null}
               {day.activityConducted ? (
-                <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">Activity conducted</span>
+                <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">
+                  Activity conducted
+                </span>
               ) : null}
             </div>
           </CardHeader>
@@ -125,7 +143,9 @@ export function ReportsGroupMatrixPage() {
                   <TableRow
                     key={row.groupId}
                     className="cursor-pointer"
-                    onClick={() => navigate(`/admin/reports/group-matrix/${row.groupId}?date=${day.ymd}`)}
+                    onClick={() =>
+                      navigate(`/admin/reports/group-matrix/${row.groupId}?date=${day.ymd}`)
+                    }
                   >
                     <TableCell>{row.rank ?? '—'}</TableCell>
                     <TableCell align="start" wrap className="font-medium">

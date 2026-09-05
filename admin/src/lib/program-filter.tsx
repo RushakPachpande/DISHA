@@ -140,7 +140,10 @@ function primaryOffering(filter: ProgramFilter, colleges: CollegeOption[]): Cour
   return selected[0]!;
 }
 
-function courseNameForFilter(colleges: CollegeOption[], filter: ProgramFilter | null): string | null {
+function courseNameForFilter(
+  colleges: CollegeOption[],
+  filter: ProgramFilter | null,
+): string | null {
   if (!filter?.courseIds.length) return null;
   const groups = buildCourseGroups(colleges);
   const names = new Set<string>();
@@ -157,7 +160,10 @@ function courseNameForFilter(colleges: CollegeOption[], filter: ProgramFilter | 
   return [...names][0] ?? null;
 }
 
-function findValidFilter(colleges: CollegeOption[], candidate: ProgramFilter | null): ProgramFilter | null {
+function findValidFilter(
+  colleges: CollegeOption[],
+  candidate: ProgramFilter | null,
+): ProgramFilter | null {
   if (!candidate?.collegeIds.length || !candidate.courseIds.length) return null;
   const groups = buildCourseGroups(colleges);
   const courseName = courseNameForFilter(colleges, candidate);
@@ -242,7 +248,8 @@ function sameFilter(a: ProgramFilter | null, b: ProgramFilter | null) {
 export function ProgramFilterProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const { colleges, collegesLoading, scope, applyScope, scopeLocked, scopeTransitioning } = useProgramScope();
+  const { colleges, collegesLoading, scope, applyScope, scopeLocked, scopeTransitioning } =
+    useProgramScope();
   const initialized = useRef(false);
   const locked = isCourseScopedAdmin(user);
   const canChange = !locked && !scopeLocked;
@@ -622,19 +629,22 @@ export function ProgramFilterBar({ className }: { className?: string }) {
             !panelOpen && 'ring-1 ring-brand-green/20',
           )}
         >
-          <p
-            className="text-[13px] font-semibold leading-snug text-foreground"
-            title={filterLabel}
-          >
+          <p className="text-[13px] font-semibold leading-snug text-foreground" title={filterLabel}>
             <span className="line-clamp-2 wrap-break-word">{filterLabel}</span>
           </p>
           {primaryLabel ? (
-            <p className="mt-1 truncate text-[11px] font-medium text-brand-green" title={primaryLabel}>
+            <p
+              className="mt-1 truncate text-[11px] font-medium text-brand-green"
+              title={primaryLabel}
+            >
               {primaryLabel}
             </p>
           ) : null}
           {windowLabel ? (
-            <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground" title={windowLabel}>
+            <p
+              className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground"
+              title={windowLabel}
+            >
               {windowLabel}
             </p>
           ) : null}

@@ -37,7 +37,8 @@ type Attempt = {
 };
 
 function questionStatusLabel(question: Question) {
-  if (question.selectedOptionIds.length === 0) return { label: 'Unanswered', variant: 'secondary' as const };
+  if (question.selectedOptionIds.length === 0)
+    return { label: 'Unanswered', variant: 'secondary' as const };
   if (question.isCorrect === true) return { label: 'Correct', variant: 'success' as const };
   if (question.isCorrect === false) return { label: 'Incorrect', variant: 'warning' as const };
   return { label: 'Answered', variant: 'default' as const };
@@ -303,7 +304,14 @@ export function QuizTakePage() {
             <>
               <div className="relative size-28">
                 <svg viewBox="0 0 88 88" className="size-28 -rotate-90">
-                  <circle cx="44" cy="44" r={radius} fill="none" className="stroke-muted" strokeWidth="8" />
+                  <circle
+                    cx="44"
+                    cy="44"
+                    r={radius}
+                    fill="none"
+                    className="stroke-muted"
+                    strokeWidth="8"
+                  />
                   <circle
                     cx="44"
                     cy="44"
@@ -326,8 +334,8 @@ export function QuizTakePage() {
             </>
           ) : (
             <p className="text-sm">
-              Your attempt has been recorded. Rankings update as soon as you submit — refresh the leaderboard to see
-              your place.
+              Your attempt has been recorded. Rankings update as soon as you submit — refresh the
+              leaderboard to see your place.
             </p>
           )}
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
@@ -340,7 +348,11 @@ export function QuizTakePage() {
               Back to Home
             </Button>
             {features.leaderboardEnabled ? (
-              <Button size="lg" variant={attempt.answersVisible ? 'outline' : 'default'} onClick={() => navigate('/leaderboard')}>
+              <Button
+                size="lg"
+                variant={attempt.answersVisible ? 'outline' : 'default'}
+                onClick={() => navigate('/leaderboard')}
+              >
                 View leaderboard
               </Button>
             ) : null}
@@ -377,7 +389,11 @@ export function QuizTakePage() {
               })}
             </div>
             <div className="flex justify-between gap-2">
-              <Button variant="outline" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+              <Button
+                variant="outline"
+                disabled={index === 0}
+                onClick={() => setIndex((i) => i - 1)}
+              >
                 Previous
               </Button>
               {index < attempt.questions.length - 1 ? (

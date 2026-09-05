@@ -2,7 +2,13 @@ import type { Socket } from 'socket.io';
 import { prisma } from '../lib/prisma.js';
 import { verifyToken, isAdminPortalRole, type JwtPayload } from '../lib/jwt.js';
 import { sessionStatus } from '../lib/auth-sessions.js';
-import type { ClientToServerEvents, InterServerEvents, ServerToClientEvents, SocketData, SocketUser } from './types.js';
+import type {
+  ClientToServerEvents,
+  InterServerEvents,
+  ServerToClientEvents,
+  SocketData,
+  SocketUser,
+} from './types.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 

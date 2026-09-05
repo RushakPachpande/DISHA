@@ -38,14 +38,44 @@ const CATALOG = [
 ] as const;
 
 const FIRST_NAMES = [
-  'Aarav', 'Vivaan', 'Aditya', 'Vihaan', 'Arjun', 'Sai', 'Reyansh', 'Ayaan',
-  'Krishna', 'Ishaan', 'Ananya', 'Aadhya', 'Diya', 'Saanvi', 'Kiara', 'Myra',
-  'Pari', 'Anika', 'Navya', 'Riya',
+  'Aarav',
+  'Vivaan',
+  'Aditya',
+  'Vihaan',
+  'Arjun',
+  'Sai',
+  'Reyansh',
+  'Ayaan',
+  'Krishna',
+  'Ishaan',
+  'Ananya',
+  'Aadhya',
+  'Diya',
+  'Saanvi',
+  'Kiara',
+  'Myra',
+  'Pari',
+  'Anika',
+  'Navya',
+  'Riya',
 ] as const;
 
 const LAST_NAMES = [
-  'Sharma', 'Patel', 'Singh', 'Kumar', 'Gupta', 'Mehta', 'Joshi', 'Nair',
-  'Reddy', 'Iyer', 'Desai', 'Khan', 'Chopra', 'Malhotra', 'Banerjee',
+  'Sharma',
+  'Patel',
+  'Singh',
+  'Kumar',
+  'Gupta',
+  'Mehta',
+  'Joshi',
+  'Nair',
+  'Reddy',
+  'Iyer',
+  'Desai',
+  'Khan',
+  'Chopra',
+  'Malhotra',
+  'Banerjee',
 ] as const;
 
 function assertDishaTarget() {
@@ -63,7 +93,10 @@ function assertDishaTarget() {
 }
 
 function collegeSlug(name: string) {
-  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
 }
 
 function dummyEmailPrefix(collegeName: string, courseCode: string) {
@@ -423,7 +456,10 @@ async function ensureContentCloned(
       }),
     ]);
     const specializationIds = (
-      await prisma.specialization.findMany({ where: { courseId: targetCourseId }, select: { id: true } })
+      await prisma.specialization.findMany({
+        where: { courseId: targetCourseId },
+        select: { id: true },
+      })
     ).map((r) => r.id);
 
     return {
@@ -530,7 +566,13 @@ async function createDummyStudents(input: {
 
 async function fillQuizAttempts(
   students: { id: string }[],
-  quizzes: { id: string; questions: { id: string; marks: number }[]; durationSeconds: number; startsAt: Date; endsAt: Date }[],
+  quizzes: {
+    id: string;
+    questions: { id: string; marks: number }[];
+    durationSeconds: number;
+    startsAt: Date;
+    endsAt: Date;
+  }[],
 ) {
   let created = 0;
   for (const quiz of quizzes) {
@@ -801,7 +843,7 @@ async function main() {
 
   const source = await loadSourcePgdm();
   const passwordHash = await bcrypt.hash(STUDENT_PASSWORD, 10);
-  let phoneBase = 91_000_000_000 + (crypto.randomInt(1, 8) * 1_000_000);
+  let phoneBase = 91_000_000_000 + crypto.randomInt(1, 8) * 1_000_000;
 
   let seeded = 0;
   let skipped = 0;

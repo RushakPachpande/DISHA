@@ -64,11 +64,7 @@ export function collectAllowedOrigins(input: {
   adminAppUrl: string;
   lanIps: string[];
 }): string[] {
-  const mentioned = [
-    ...parseOriginList(input.corsOrigin),
-    input.studentAppUrl,
-    input.adminAppUrl,
-  ];
+  const mentioned = [...parseOriginList(input.corsOrigin), input.studentAppUrl, input.adminAppUrl];
   const allowed = new Set<string>();
   for (const raw of mentioned) {
     for (const origin of expandOriginVariants(raw, input.lanIps)) allowed.add(origin);

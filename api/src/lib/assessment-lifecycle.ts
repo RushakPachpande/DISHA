@@ -105,7 +105,11 @@ export function parseStoredResult(value: Prisma.JsonValue | null): AssessmentRes
   return value as unknown as AssessmentResult;
 }
 
-export async function saveAssessmentResponse(attemptId: string, questionId: string, answeredYes: boolean) {
+export async function saveAssessmentResponse(
+  attemptId: string,
+  questionId: string,
+  answeredYes: boolean,
+) {
   const attempt = await expireAssessmentIfNeeded(attemptId);
   if (!attempt) throw new AppError(404, 'Attempt not found');
   if (attempt.status !== 'in_progress') {

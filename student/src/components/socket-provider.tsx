@@ -37,7 +37,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       applySocketInvalidation(payload);
     };
     const onKick = (payload: SessionKickPayload) => {
-      toast.error(payload.reason === 'password_changed' ? 'Password changed. Please sign in again.' : 'Session ended.');
+      toast.error(
+        payload.reason === 'password_changed'
+          ? 'Password changed. Please sign in again.'
+          : 'Session ended.',
+      );
       void logout();
     };
     const onNotification = (payload: NotificationNewPayload) => {
