@@ -1,3 +1,19 @@
+## 2026-09-06 — Remove react-player from chairman video to optimize student build chunks
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build` then re-serve student `dist/`
+
+### Notes
+- Chairman video module is archived; the video player now uses a lightweight YouTube iframe instead of `react-player`
+- Removed `react-player` dependency from `student/package.json` (and its heavy transitive deps `dash.js`, `hls.js`, etc.)
+- Student build no longer produces oversized video-player chunks; largest chunks are back under the Vite warning limit
+- Chairman page code is preserved for future re-enablement
+
+---
+
 ## 2026-09-06 — Dependency audit fixes and full formatting pass
 
 **Apps affected:** api, admin, student
