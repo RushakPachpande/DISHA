@@ -15,7 +15,13 @@ import {
   requireStudent,
 } from '../../middleware/auth.js';
 import { loadPortalActor } from '../../lib/portal-actor.js';
-import { onboardingState, publicStudent, studentPublicInclude } from '../../lib/onboarding.js';
+import {
+  courseHasSpecializations,
+  isStudentProfileComplete,
+  onboardingState,
+  publicStudent,
+  studentPublicInclude,
+} from '../../lib/onboarding.js';
 import {
   assertSpecializationForCourse,
   resolveBulkProgramAssignment,
@@ -63,7 +69,7 @@ const profileSchema = z
     firstName: z.string().trim().min(1).max(80).optional(),
     lastName: z.string().trim().min(1).max(80).optional(),
     fullName: z.string().trim().min(2).max(120).optional(),
-    specializationId: z.string().uuid(),
+    specializationId: z.string().uuid().optional(),
     collegeId: z.string().uuid(),
   })
   .refine((v) => Boolean((v.firstName && v.lastName) || v.fullName), {
@@ -227,7 +233,13 @@ studentsRouter.put(
       if (collegeId !== existing.collegeId) {
         throw new AppError(400, 'College does not match your program');
       }
-      await assertSpecializationForCourse(specializationId, existing.courseId);
+      const specsRequired = await courseHasSpecializations(existing.courseId);
+      if (specsRequired) {
+        if (!specializationId) throw new AppError(400, 'Select a valid specialization');
+        await assertSpecializationForCourse(specializationId, existing.courseId);
+      } else if (specializationId) {
+        throw new AppError(400, 'Select a valid specialization');
+      }
 
       const givenName = firstName?.trim() ?? '';
       const familyName = lastName?.trim() ?? '';
@@ -242,7 +254,7 @@ studentsRouter.put(
           ...(givenName ? { firstName: givenName } : {}),
           ...(familyName ? { lastName: familyName } : {}),
           fullName,
-          specializationId,
+          ...(specializationId ? { specializationId } : {}),
           collegeId: existing.collegeId,
           ...chairmanAssignment(resolved),
         },
@@ -524,7 +536,7 @@ studentsRouter.post(
       const { groupId } = req.body as z.infer<typeof groupSchema>;
       const student = await prisma.student.findUnique({ where: { id: req.auth!.sub } });
       if (!student) throw new AppError(404, 'Student not found');
-      if (!student.fullName || !student.specializationId || !student.collegeId) {
+      if (!(await isStudentProfileComplete(student))) {
         throw new AppError(400, 'Complete your profile first', 'PROFILE_INCOMPLETE');
       }
       if (!student.courseId) throw new AppError(400, 'Student program is not configured');

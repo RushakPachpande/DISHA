@@ -1159,17 +1159,17 @@ export function LeaderboardPage() {
               if (v) setPeriod(v as Period);
             }}
             variant="outline"
-            className="flex w-full min-w-0 gap-1 rounded-xl border border-border bg-muted p-1.5 shadow-sm sm:flex-1 data-[variant=outline]:shadow-sm"
+            className="flex w-full min-w-0 gap-1 rounded-full border border-border bg-muted p-1.5 shadow-sm sm:flex-1 data-[variant=outline]:shadow-sm"
           >
             <ToggleGroupItem
               value="daily"
-              className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md"
+              className="h-9 flex-1 rounded-full border-0 shadow-none data-[spacing=0]:rounded-full data-[spacing=0]:shadow-none data-[spacing=0]:first:rounded-full data-[spacing=0]:last:rounded-full data-[state=on]:bg-card data-[state=on]:text-primary data-[state=on]:shadow-sm"
             >
               Today
             </ToggleGroupItem>
             <ToggleGroupItem
               value="overall"
-              className="h-9 flex-1 rounded-md data-[spacing=0]:rounded-md"
+              className="h-9 flex-1 rounded-full border-0 shadow-none data-[spacing=0]:rounded-full data-[spacing=0]:shadow-none data-[spacing=0]:first:rounded-full data-[spacing=0]:last:rounded-full data-[state=on]:bg-card data-[state=on]:text-primary data-[state=on]:shadow-sm"
             >
               Overall
             </ToggleGroupItem>

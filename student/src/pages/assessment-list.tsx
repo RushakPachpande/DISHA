@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { PageShell } from '@/components/page-shell';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Hexagon, Play } from 'lucide-react';
+import { CheckCircle2, Clock, Compass, Hexagon, Play, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { ActionCard } from '@/components/action-cards';
+import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +28,84 @@ type AssessmentRow = {
   questionCount: number;
   attempt: { id: string; status: string; submittedAt: string | null; complete?: boolean } | null;
 };
+
+function minutesFrom(seconds: number) {
+  return Math.round(seconds / 60);
+}
+
+function windowBadge(row: AssessmentRow) {
+  if (row.window === 'live') return { label: 'Live now', variant: 'success' as const };
+  if (row.window === 'upcoming') return { label: 'Upcoming', variant: 'default' as const };
+  return { label: 'Ended', variant: 'secondary' as const };
+}
+
+function cardAccent(row: AssessmentRow) {
+  const inProgress = row.attempt?.status === 'in_progress';
+  if (inProgress) return 'warning' as const;
+  if (row.window === 'live') return 'success' as const;
+  return 'muted' as const;
+}
+
+function AssessmentMeta({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+      <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </p>
+      <p className="mt-0.5 truncate text-sm font-medium">{value}</p>
+    </div>
+  );
+}
+
+function AssessmentFooter({
+  row,
+  onStart,
+  onResume,
+}: {
+  row: AssessmentRow;
+  onStart: (row: AssessmentRow) => void;
+  onResume: (row: AssessmentRow) => void;
+}) {
+  const inProgress = row.attempt?.status === 'in_progress';
+  const completed = Boolean(row.attempt && !inProgress);
+  const completeReport = Boolean(completed && row.attempt?.complete);
+  const live = row.window === 'live';
+  const showStart = live && !completed && !inProgress;
+
+  if (completed) {
+    return (
+      <Button className="w-full sm:w-auto" variant="outline" size="lg" onClick={() => onStart(row)}>
+        {completeReport ? 'View report' : 'Incomplete'}
+      </Button>
+    );
+  }
+  if (inProgress) {
+    return (
+      <Button
+        className="w-full sm:w-auto"
+        variant="success"
+        size="lg"
+        onClick={() => onResume(row)}
+      >
+        Resume
+      </Button>
+    );
+  }
+  if (showStart) {
+    return (
+      <Button className="w-full sm:w-auto" variant="success" size="lg" onClick={() => onStart(row)}>
+        Start
+      </Button>
+    );
+  }
+  return (
+    <p className="w-full text-sm text-muted-foreground">
+      {row.window === 'upcoming'
+        ? `Opens ${formatDisplayDateTime(row.startsAt)}`
+        : 'This assessment has ended'}
+    </p>
+  );
+}
 
 export function AssessmentListPage() {
   const navigate = useNavigate();
@@ -89,10 +168,14 @@ export function AssessmentListPage() {
 
   if (q.isPending) {
     return (
-      <div className="grid gap-4 md:grid-cols-2">
-        <Skeleton className="h-44" />
-        <Skeleton className="h-44" />
-      </div>
+      <PageShell>
+        <Skeleton className="h-16" />
+        <Skeleton className="h-14" />
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-56" />
+          <Skeleton className="h-56" />
+        </div>
+      </PageShell>
     );
   }
   if (q.isError) {
@@ -106,85 +189,74 @@ export function AssessmentListPage() {
   const rows = q.data?.assessments ?? [];
   if (rows.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 py-12 text-center">
-        <Hexagon className="size-10 text-muted-foreground" />
-        <h1 className="font-display text-2xl font-bold">No assessments yet</h1>
-        <p className="text-sm text-muted-foreground">
-          When an assessment is published, it will appear here.
-        </p>
-      </div>
+      <PageShell>
+        <BrandEmptyState
+          kicker="Self-discovery"
+          title="No assessments yet"
+          description="When a profile assessment is published, it will appear here. Answer honestly — there are no right or wrong answers."
+          icons={[Hexagon, Compass, Sparkles]}
+        />
+      </PageShell>
     );
   }
 
   return (
     <PageShell>
       <div>
-        <h1 className="font-display text-2xl font-bold">Assessments</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="font-display text-xs font-extrabold tracking-[0.16em] text-brand-green uppercase">
+          Self-discovery
+        </p>
+        <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight md:text-3xl">
+          Assessments
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Answer honestly. There are no right or wrong answers.
         </p>
       </div>
+      <BrandBanner
+        kicker="Profile insights"
+        title="Understand how you think and work."
+        icons={[Hexagon, Compass, Sparkles]}
+      />
       <div className="grid gap-4 md:grid-cols-2">
         {rows.map((row) => {
           const inProgress = row.attempt?.status === 'in_progress';
           const completed = Boolean(row.attempt && !inProgress);
-          const completeReport = Boolean(completed && row.attempt?.complete);
           const live = row.window === 'live';
-          const showStart = live && !completed && !inProgress;
+          const badge = windowBadge(row);
           return (
             <ActionCard
               key={row.id}
+              accent={cardAccent(row)}
               icon={completed ? <CheckCircle2 /> : live || inProgress ? <Play /> : <Clock />}
               title={row.name}
-              description={`${row.questionCount} statements · ${Math.round(row.durationSeconds / 60)} minutes`}
+              description={`${row.questionCount} statements · ${minutesFrom(row.durationSeconds)} minutes`}
               badge={
                 <Badge
-                  variant={live ? 'success' : row.window === 'upcoming' ? 'default' : 'secondary'}
+                  variant={badge.variant}
                   className={cn('shrink-0', live && 'live-pulse')}
                 >
-                  {live ? 'Live now' : row.window === 'upcoming' ? 'Upcoming' : 'Ended'}
+                  {badge.label}
                 </Badge>
               }
               footer={
-                completed ? (
-                  <Button
-                    className="w-full sm:w-auto"
-                    variant="outline"
-                    size="lg"
-                    onClick={() => requestStart(row)}
-                  >
-                    {completeReport ? 'View report' : 'Incomplete'}
-                  </Button>
-                ) : inProgress ? (
-                  <Button
-                    className="w-full sm:w-auto"
-                    variant="success"
-                    size="lg"
-                    onClick={() => void start(row)}
-                  >
-                    Resume
-                  </Button>
-                ) : showStart ? (
-                  <Button
-                    className="w-full sm:w-auto"
-                    variant="success"
-                    size="lg"
-                    onClick={() => requestStart(row)}
-                  >
-                    Start
-                  </Button>
-                ) : (
-                  <p className="w-full text-sm text-muted-foreground">
-                    {row.window === 'upcoming'
-                      ? `Opens ${formatDisplayDateTime(row.startsAt)}`
-                      : 'This assessment has ended'}
-                  </p>
-                )
+                <AssessmentFooter
+                  row={row}
+                  onStart={requestStart}
+                  onResume={(next) => void start(next)}
+                />
               }
             >
-              <p className="text-sm text-muted-foreground">
-                {formatDisplayQuizWindow(row.startsAt, row.endsAt)}
-              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <AssessmentMeta
+                  label="Window"
+                  value={formatDisplayQuizWindow(row.startsAt, row.endsAt)}
+                />
+                <AssessmentMeta
+                  label="Attendance"
+                  value={row.requireAttendance ? 'Required first' : 'Not required'}
+                />
+              </div>
             </ActionCard>
           );
         })}
@@ -198,7 +270,7 @@ export function AssessmentListPage() {
         title="Start this assessment?"
         description={
           prestart
-            ? `You will have ${Math.round(prestart.durationSeconds / 60)} minutes. Answers save as you go. Submit before time runs out.`
+            ? `You will have ${minutesFrom(prestart.durationSeconds)} minutes. Answers save as you go. Submit before time runs out.`
             : null
         }
         confirmLabel="Start"

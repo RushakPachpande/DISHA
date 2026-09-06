@@ -16,16 +16,26 @@ async function healGroupSelectionLock(student: Student) {
   });
 }
 
+export async function courseHasSpecializations(courseId: string | null | undefined) {
+  if (!courseId) return false;
+  const count = await prisma.specialization.count({
+    where: { courseId, active: true },
+  });
+  return count > 0;
+}
+
+export async function isStudentProfileComplete(student: Student) {
+  const specializationOk =
+    Boolean(student.specializationId) || !(await courseHasSpecializations(student.courseId));
+  return Boolean(
+    student.fullName && student.collegeId && student.courseId && student.phone && specializationOk,
+  );
+}
+
 export async function onboardingState(student: Student) {
   const current = await healGroupSelectionLock(student);
   const settings = student.courseId ? await getSettings(student.courseId) : null;
-  const profileComplete = Boolean(
-    current.fullName &&
-    current.specializationId &&
-    current.collegeId &&
-    current.courseId &&
-    current.phone,
-  );
+  const profileComplete = await isStudentProfileComplete(current);
   const chairmanNeeded =
     CHAIRMAN_MODULE_ENABLED &&
     Boolean(settings?.chairmanVideoEnabled) &&

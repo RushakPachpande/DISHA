@@ -3,6 +3,7 @@ import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarCheck, QrCode } from 'lucide-react';
 import { Link } from 'react-router';
+import { PageBack } from '@/components/page-back';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -91,6 +92,7 @@ export function AttendanceHistoryPage() {
   if (isLoading) {
     return (
       <PageShell>
+        <PageBack fallbackTo="/" />
         <Skeleton className="h-16" />
         <Skeleton className="h-40" />
         <Skeleton className="h-40" />
@@ -100,13 +102,17 @@ export function AttendanceHistoryPage() {
 
   if (error) {
     return (
-      <PageError message={error instanceof Error ? error.message : 'Could not load attendance.'} />
+      <PageShell>
+        <PageBack fallbackTo="/" />
+        <PageError message={error instanceof Error ? error.message : 'Could not load attendance.'} />
+      </PageShell>
     );
   }
 
   if (grouped.length === 0) {
     return (
       <PageShell>
+        <PageBack fallbackTo="/" />
         <div>
           <h1 className="font-display text-2xl font-bold">My attendance</h1>
           <p className="text-sm text-muted-foreground">
@@ -127,6 +133,7 @@ export function AttendanceHistoryPage() {
 
   return (
     <PageShell>
+      <PageBack fallbackTo="/" />
       <div>
         <h1 className="font-display text-2xl font-bold">My attendance</h1>
         <p className="text-sm text-muted-foreground">

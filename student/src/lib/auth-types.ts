@@ -17,7 +17,7 @@ export type AuthState = {
     password: string;
     confirmPassword: string;
     phone: string;
-    specializationId: string;
+    specializationId?: string;
     collegeId: string;
     courseId: string;
     agreedToPolicy?: boolean;

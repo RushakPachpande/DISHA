@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Html5Qrcode } from 'html5-qrcode';
 import { CheckCircle2, MapPin, QrCode, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { AttendancePermissionGate } from '@/components/attendance-permission-gate';
+import { PageBack } from '@/components/page-back';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageError } from '@/components/page-state';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -63,6 +64,27 @@ interface AttendanceQrPayload {
   startTime: string;
   endTime: string;
   courseId: string;
+}
+
+function AttendanceFrame({
+  children,
+  wide = false,
+}: {
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <div
+      className={
+        wide
+          ? 'mx-auto flex w-full max-w-3xl flex-col gap-3'
+          : 'mx-auto flex w-full max-w-lg flex-col gap-3'
+      }
+    >
+      <PageBack fallbackTo="/" />
+      {children}
+    </div>
+  );
 }
 
 function parseAttendanceQr(raw: string): AttendanceQrPayload | null {
@@ -474,22 +496,31 @@ export function AttendancePage() {
     void runSilentCheck(true);
   }
 
-  if (loadError) return <PageError message={loadError} />;
+  if (loadError) {
+    return (
+      <AttendanceFrame>
+        <PageError message={loadError} />
+      </AttendanceFrame>
+    );
+  }
   if (!ctx) {
     return (
-      <Card className="mx-auto max-w-lg">
+      <AttendanceFrame>
+      <Card>
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <Spinner className="size-8" />
           <p className="text-sm text-muted-foreground">Loading attendance…</p>
         </CardContent>
       </Card>
+      </AttendanceFrame>
     );
   }
 
   if (ctx.status === 'present') {
     const at = ctx.record?.scannedAt ? formatDisplayTime(ctx.record.scannedAt) : '';
     return (
-      <Card className="mx-auto max-w-lg">
+      <AttendanceFrame>
+      <Card>
         <CardContent className="flex flex-col items-center gap-3 pt-8 text-center">
           <CheckCircle2 className="scale-in size-14 text-brand-green" />
           <h1 className="font-display text-2xl font-bold">Attendance marked</h1>
@@ -500,12 +531,14 @@ export function AttendancePage() {
           </Button>
         </CardContent>
       </Card>
+      </AttendanceFrame>
     );
   }
 
   if (ctx.status !== 'pending' || !ctx.canScan) {
     return (
-      <Card className="mx-auto max-w-lg">
+      <AttendanceFrame>
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldAlert /> {ctx.session?.name ?? 'Attendance'}
@@ -518,23 +551,26 @@ export function AttendancePage() {
           </Button>
         </CardContent>
       </Card>
+      </AttendanceFrame>
     );
   }
 
   if (validating) {
     return (
-      <Card className="mx-auto max-w-lg">
+      <AttendanceFrame>
+      <Card>
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <Spinner className="size-8" />
           <p className="text-sm text-muted-foreground">Verifying location and attendance…</p>
         </CardContent>
       </Card>
+      </AttendanceFrame>
     );
   }
 
   return (
-    <>
-      <Card className="mx-auto w-full max-w-3xl">
+    <AttendanceFrame wide>
+      <Card className="w-full">
         <CardHeader>
           <CardTitle>Mark attendance</CardTitle>
           <CardDescription>{ctx.message}</CardDescription>
@@ -639,6 +675,6 @@ export function AttendancePage() {
         variant="warning"
         onConfirm={onFailureRetry}
       />
-    </>
+    </AttendanceFrame>
   );
 }

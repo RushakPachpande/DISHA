@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageBack } from '@/components/page-back';
 import { QuizOption, QuizProgress, QuizTimer } from '@/components/quiz-kit';
 import { optionReviewState } from '@/lib/quiz-utils';
 import { Badge } from '@/components/ui/badge';
@@ -57,6 +58,7 @@ export function QuizTakePage() {
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showReview, setShowReview] = useState(() => searchParams.get('review') === '1');
+  const [reviewFromSummary, setReviewFromSummary] = useState(false);
   const expiryLock = useRef(false);
 
   const q = useQuery({
@@ -194,12 +196,14 @@ export function QuizTakePage() {
   }
 
   function openReview() {
+    setReviewFromSummary(true);
     setShowReview(true);
     setSearchParams({ review: '1' }, { replace: true });
   }
 
   function closeReview() {
     setShowReview(false);
+    setReviewFromSummary(false);
     setSearchParams({}, { replace: true });
   }
 
@@ -221,14 +225,17 @@ export function QuizTakePage() {
     if (showReview && attempt.answersVisible) {
       return (
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
+          <PageBack fallbackTo="/quiz" />
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="font-display text-2xl font-bold">Review answers</h1>
               <p className="text-sm text-muted-foreground">{attempt.quizName}</p>
             </div>
-            <Button variant="outline" onClick={closeReview}>
-              Back to summary
-            </Button>
+            {reviewFromSummary ? (
+              <Button variant="outline" onClick={closeReview}>
+                Back to summary
+              </Button>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">

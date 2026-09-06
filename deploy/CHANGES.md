@@ -1,3 +1,114 @@
+## 2026-09-07 — Header brand mark horizontal layout
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Header BrandMark keeps ASM logo on the left and DISHA wordmark on the right at all breakpoints
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Review back and score history sections
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Review answers now has the same Back control; Back to summary only appears when opened from the quiz summary
+- Score history is grouped by quiz, individual activity, group activity, and reflection
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Student nested-page back buttons
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Attendance history, score history, and mark-attendance now have a Back control
+- Back uses in-app history when available, otherwise Home
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Student profile and assessments layout
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Profile and Assessments pages use the existing induction visual system (hero mesh, banners, empty states)
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Bolder DISHA wordmark
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Green DISHA BrandMark (and home hero label) uses Plus Jakarta Sans extrabold
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Optional specialization on student registration
+
+**Apps affected:** api, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Registration and profile setup hide Specialization when the selected course has no active specializations
+- Register / profile complete no longer require a specialization in that case
+- No new Prisma migration or environment variables are required
+
+---
+
+## 2026-09-07 — Slim default student columns
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Students table now defaults to Name, Email, College email, Phone, Status, Registered, and Actions
+- Other columns remain available from Columns → Configure Columns
+- No new Prisma migration or environment variables are required
+
+---
+
 ## 2026-09-06 — Speed up super-admin program switching
 
 **Apps affected:** api, admin

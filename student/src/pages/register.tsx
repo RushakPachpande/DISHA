@@ -179,6 +179,9 @@ export function RegisterPage() {
       api<PolicyInfo>(`/api/public/registration-policy?courseId=${encodeURIComponent(courseId)}`),
     enabled: Boolean(courseId),
   });
+  const specializationOptions = specs.data?.specializations ?? [];
+  const specsReady = !courseId || specs.isSuccess || specs.isError;
+  const showSpecialization = Boolean(courseId) && specializationOptions.length > 0;
   const policyRequired = Boolean(policy.data?.enabled);
   const policyUrl = assetUrl(policy.data?.url);
 
@@ -211,7 +214,9 @@ export function RegisterPage() {
     else if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
     if (!collegeId) nextErrors.collegeId = 'Select your college.';
     if (!courseId) nextErrors.courseId = 'Select your course.';
-    if (!specializationId) nextErrors.specializationId = 'Select your specialization.';
+    if (showSpecialization && !specializationId) {
+      nextErrors.specializationId = 'Select your specialization.';
+    }
     if (!hasMedicalCondition) nextErrors.medicalChoice = 'Select Yes or No.';
     if (hasMedicalCondition === 'yes' && !medicalCondition.trim()) {
       nextErrors.medicalCondition = 'Describe your medical condition.';
@@ -229,6 +234,7 @@ export function RegisterPage() {
       nextErrors.emergencyRelationshipOther = 'Specify the contact relationship.';
     }
     if (policyRequired && !agreedToPolicy) nextErrors.policy = 'You must agree before registering.';
+    if (!specsReady) return;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setBusy(true);
@@ -242,7 +248,7 @@ export function RegisterPage() {
         confirmPassword,
         collegeId,
         courseId,
-        specializationId,
+        ...(showSpecialization ? { specializationId } : {}),
         hasMedicalCondition: hasMedicalCondition === 'yes',
         medicalCondition: hasMedicalCondition === 'yes' ? medicalCondition.trim() : undefined,
         emergencyContact: {
@@ -433,32 +439,32 @@ export function RegisterPage() {
                   <p className="text-sm text-destructive">{errors.courseId}</p>
                 ) : null}
               </Field>
-              <Field data-invalid={Boolean(errors.specializationId) || undefined}>
-                <FieldLabel htmlFor="spec">Specialization</FieldLabel>
-                <Select
-                  value={specializationId || undefined}
-                  onValueChange={setSpecializationId}
-                  disabled={busy || !courseId}
-                >
-                  <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
-                    <SelectValue
-                      placeholder={courseId ? 'Select specialization' : 'Select a course first'}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {(specs.data?.specializations ?? []).map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                {errors.specializationId ? (
-                  <p className="text-sm text-destructive">{errors.specializationId}</p>
-                ) : null}
-              </Field>
+              {showSpecialization ? (
+                <Field data-invalid={Boolean(errors.specializationId) || undefined}>
+                  <FieldLabel htmlFor="spec">Specialization</FieldLabel>
+                  <Select
+                    value={specializationId || undefined}
+                    onValueChange={setSpecializationId}
+                    disabled={busy}
+                  >
+                    <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
+                      <SelectValue placeholder="Select specialization" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {specializationOptions.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  {errors.specializationId ? (
+                    <p className="text-sm text-destructive">{errors.specializationId}</p>
+                  ) : null}
+                </Field>
+              ) : null}
               <FieldSet className="gap-3" data-invalid={Boolean(errors.medicalChoice) || undefined}>
                 <FieldLegend variant="label">Do you have any medical condition?</FieldLegend>
                 <ToggleGroup
@@ -621,7 +627,7 @@ export function RegisterPage() {
               ) : null}
             </FieldGroup>
             {mismatch ? <Alert variant="destructive">Passwords do not match.</Alert> : null}
-            <Button type="submit" size="lg" disabled={busy}>
+            <Button type="submit" size="lg" disabled={busy || !specsReady}>
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {busy ? 'Creating…' : 'Create account'}
             </Button>

@@ -36,7 +36,7 @@ export function ProgramHero({
     <Card className="hero-mesh overflow-hidden border-primary/15">
       <CardContent className="relative flex flex-col gap-6 pt-6 md:pt-8">
         <div>
-          <p className="text-sm font-semibold tracking-[0.18em] text-brand-green uppercase md:text-base">
+          <p className="font-display text-sm font-extrabold tracking-[0.12em] text-brand-green uppercase md:text-base">
             {programLabel}
           </p>
           <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-foreground md:text-4xl">

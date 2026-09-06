@@ -161,7 +161,15 @@ const STUDENT_COLUMNS: ColumnOption[] = [
   { id: 'actions', label: 'Actions', locked: true },
 ];
 
-const STUDENT_COLUMN_DEFAULTS = STUDENT_COLUMNS.map((column) => column.id);
+const STUDENT_COLUMN_DEFAULTS = [
+  'name',
+  'email',
+  'collegeEmail',
+  'phone',
+  'status',
+  'registered',
+  'actions',
+];
 
 const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'name', label: 'Name' },
@@ -210,7 +218,7 @@ export function StudentsPage() {
   } | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const columnConfig = useColumnConfig(
-    'disha.admin.columns.students',
+    'disha.admin.columns.students.v2',
     STUDENT_COLUMNS,
     STUDENT_COLUMN_DEFAULTS,
   );

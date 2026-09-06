@@ -46,7 +46,7 @@ const registerSchema = z
     password: z.string().min(8),
     confirmPassword: z.string().min(8),
     phone: z.string().min(10),
-    specializationId: z.string().uuid(),
+    specializationId: z.string().uuid().optional(),
     collegeId: z.string().uuid(),
     courseId: z.string().uuid(),
     agreedToPolicy: z.boolean().optional(),
@@ -172,10 +172,18 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
       throw new AppError(400, 'Enter a valid 10-digit mobile number', 'INVALID_PHONE');
     }
 
-    const spec = await prisma.specialization.findFirst({
-      where: { id: body.specializationId, active: true, courseId: body.courseId },
+    const specCount = await prisma.specialization.count({
+      where: { courseId: body.courseId, active: true },
     });
-    if (!spec) throw new AppError(400, 'Select a valid specialization');
+    const spec = body.specializationId
+      ? await prisma.specialization.findFirst({
+          where: { id: body.specializationId, active: true, courseId: body.courseId },
+        })
+      : null;
+    if (specCount > 0 && !spec) throw new AppError(400, 'Select a valid specialization');
+    if (specCount === 0 && body.specializationId) {
+      throw new AppError(400, 'Select a valid specialization');
+    }
     const college = await prisma.college.findFirst({
       where: { id: body.collegeId, active: true },
     });
@@ -207,7 +215,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
         firstName,
         lastName,
         fullName,
-        specializationId: spec.id,
+        specializationId: spec?.id ?? null,
         collegeId: college.id,
         courseId: body.courseId,
         passwordHash: await bcrypt.hash(body.password, 10),

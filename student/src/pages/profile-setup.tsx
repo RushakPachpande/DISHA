@@ -52,13 +52,17 @@ export function ProfileSetupPage() {
       ),
     enabled: Boolean(courseId),
   });
+  const specializationOptions = specs.data?.specializations ?? [];
+  const showSpecialization = Boolean(courseId) && specializationOptions.length > 0;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const nextErrors: typeof errors = {};
     if (!firstName.trim()) nextErrors.firstName = 'First name is required.';
     if (!lastName.trim()) nextErrors.lastName = 'Last name is required.';
-    if (!specializationId) nextErrors.specializationId = 'Select your specialization.';
+    if (showSpecialization && !specializationId) {
+      nextErrors.specializationId = 'Select your specialization.';
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     if (!collegeId) {
@@ -69,7 +73,12 @@ export function ProfileSetupPage() {
     try {
       await api('/api/students/me', {
         method: 'PUT',
-        body: JSON.stringify({ firstName, lastName, specializationId, collegeId }),
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          collegeId,
+          ...(showSpecialization ? { specializationId } : {}),
+        }),
       });
       await refreshMe();
       toast.success('Your profile has been completed successfully.');
@@ -141,32 +150,32 @@ export function ProfileSetupPage() {
                   <p className="text-sm text-destructive">{errors.lastName}</p>
                 ) : null}
               </Field>
-              <Field data-invalid={Boolean(errors.specializationId) || undefined}>
-                <FieldLabel htmlFor="spec">Specialization</FieldLabel>
-                <Select
-                  value={specializationId || undefined}
-                  onValueChange={setSpecializationId}
-                  disabled={busy || !courseId}
-                >
-                  <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
-                    <SelectValue
-                      placeholder={courseId ? 'Select specialization' : 'Course not configured'}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {(specs.data?.specializations ?? []).map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                {errors.specializationId ? (
-                  <p className="text-sm text-destructive">{errors.specializationId}</p>
-                ) : null}
-              </Field>
+              {showSpecialization ? (
+                <Field data-invalid={Boolean(errors.specializationId) || undefined}>
+                  <FieldLabel htmlFor="spec">Specialization</FieldLabel>
+                  <Select
+                    value={specializationId || undefined}
+                    onValueChange={setSpecializationId}
+                    disabled={busy}
+                  >
+                    <SelectTrigger id="spec" aria-invalid={Boolean(errors.specializationId)}>
+                      <SelectValue placeholder="Select specialization" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {specializationOptions.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  {errors.specializationId ? (
+                    <p className="text-sm text-destructive">{errors.specializationId}</p>
+                  ) : null}
+                </Field>
+              ) : null}
             </FieldGroup>
             <Button variant="success" size="lg" type="submit" disabled={busy}>
               {busy ? <Spinner data-icon="inline-start" /> : null}
