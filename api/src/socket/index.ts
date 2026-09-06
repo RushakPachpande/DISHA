@@ -16,25 +16,30 @@ import type {
 
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 
-const RedisCtor = (IORedis.Redis ?? IORedis.default) as unknown as new (
-  url: string,
-  options?: object,
-) => {
+type RedisClient = {
   status: string;
   connect(): Promise<unknown>;
-  duplicate(): InstanceType<typeof RedisCtor>;
+  duplicate(): RedisClient;
   quit(): Promise<unknown>;
 };
 
+const RedisCtor = (IORedis.Redis ?? IORedis.default) as unknown as new (
+  url: string,
+  options?: object,
+) => RedisClient;
+
 let io: AppServer | null = null;
+let adapterPubClient: RedisClient | null = null;
+let adapterSubClient: RedisClient | null = null;
+let closing = false;
 
 async function attachRedisAdapter(server: AppServer) {
   if (!env.REDIS_URL) {
     console.warn('[socket] REDIS_URL not set — using in-memory adapter');
     return;
   }
-  let pubClient: InstanceType<typeof RedisCtor> | null = null;
-  let subClient: InstanceType<typeof RedisCtor> | null = null;
+  let pubClient: RedisClient | null = null;
+  let subClient: RedisClient | null = null;
   try {
     pubClient = new RedisCtor(env.REDIS_URL, {
       maxRetriesPerRequest: 1,
@@ -45,6 +50,8 @@ async function attachRedisAdapter(server: AppServer) {
     subClient = pubClient.duplicate();
     await Promise.all([pubClient.connect(), subClient.connect()]);
     server.adapter(createAdapter(pubClient, subClient));
+    adapterPubClient = pubClient;
+    adapterSubClient = subClient;
     console.log('[socket] Redis adapter attached');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
@@ -59,6 +66,8 @@ async function attachRedisAdapter(server: AppServer) {
     } catch {
       // ignore
     }
+    adapterPubClient = null;
+    adapterSubClient = null;
   }
 }
 
@@ -99,6 +108,43 @@ export async function attachSocketServer(httpServer: HttpServer): Promise<AppSer
 
 export function getIo(): AppServer | null {
   return io;
+}
+
+/** Idempotent: close Socket.IO and quit Redis adapter clients. */
+export async function closeSocketServer(): Promise<void> {
+  if (closing) return;
+  closing = true;
+
+  const current = io;
+  io = null;
+  setSocketServer(null);
+
+  if (current) {
+    try {
+      await new Promise<void>((resolve) => {
+        current.close(() => resolve());
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`[socket] close failed: ${message}`);
+    }
+  }
+
+  const pub = adapterPubClient;
+  const sub = adapterSubClient;
+  adapterPubClient = null;
+  adapterSubClient = null;
+
+  for (const client of [pub, sub]) {
+    if (!client) continue;
+    try {
+      await client.quit();
+    } catch {
+      // ignore — already closed or never connected
+    }
+  }
+
+  closing = false;
 }
 
 export { getSocketServer } from './emitter.js';

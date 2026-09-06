@@ -3,6 +3,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 
+let pool: Pool | null = null;
+
 export function createPrismaClient(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -10,7 +12,7 @@ export function createPrismaClient(): PrismaClient {
   }
 
   const parsedMax = Number.parseInt(process.env.PG_POOL_MAX ?? '30', 10);
-  const pool = new Pool({
+  pool = new Pool({
     connectionString,
     max: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 30,
     idleTimeoutMillis: 30_000,
@@ -21,3 +23,20 @@ export function createPrismaClient(): PrismaClient {
 }
 
 export const prisma = createPrismaClient();
+
+/** Idempotent: disconnect Prisma and end the underlying pg Pool. */
+export async function closePrisma(): Promise<void> {
+  try {
+    await prisma.$disconnect();
+  } catch {
+    // ignore
+  }
+  const current = pool;
+  pool = null;
+  if (!current) return;
+  try {
+    await current.end();
+  } catch {
+    // ignore
+  }
+}

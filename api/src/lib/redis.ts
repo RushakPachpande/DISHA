@@ -105,3 +105,17 @@ export async function initRedis(): Promise<RedisClient | null> {
     initPromise = null;
   }
 }
+
+/** Idempotent: quit the shared Redis client used for rate limits. */
+export async function closeRedis(): Promise<void> {
+  const current = client;
+  client = null;
+  ready = false;
+  initPromise = null;
+  if (!current) return;
+  try {
+    await current.quit();
+  } catch {
+    // ignore — already closed
+  }
+}

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "predev": "node scripts/ensure-api-port-free.mjs",
-    "dev": "nodemon",
+    "dev": "node scripts/dev-control.mjs",
     "start": "NODE_ENV=production node dist/index.js",
     "build": "tsc",
     "typecheck": "tsc --noEmit",

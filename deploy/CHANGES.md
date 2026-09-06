@@ -1,3 +1,19 @@
+## 2026-09-06 — API dev terminal controls (rs / q / Ctrl+C) and graceful shutdown
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Production runtime gains graceful SIGINT/SIGTERM shutdown (HTTP, Socket.IO, Redis, Prisma) so the process exits cleanly
+- Local `npm run dev` now uses `scripts/dev-control.mjs`: type `rs` + Enter to restart, `q` + Enter or Ctrl+C to quit
+- No new env vars, migrations, or frontend rebuilds
+
+---
+
 ## 2026-09-06 — Remove react-player from chairman video to optimize student build chunks
 
 **Apps affected:** student

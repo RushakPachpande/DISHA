@@ -24,7 +24,7 @@ type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerE
 
 let ioRef: AppServer | null = null;
 
-export function setSocketServer(io: AppServer) {
+export function setSocketServer(io: AppServer | null) {
   ioRef = io;
 }
 
