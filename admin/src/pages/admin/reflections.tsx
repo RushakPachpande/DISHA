@@ -4,11 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { FilterX, Plus, Power, PowerOff, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  needsProgramTarget,
-  ProgramTargetFields,
-  programTargetReady,
-} from '@/components/program-target-fields';
+import { ProgramTargetFields } from '@/components/program-target-fields';
+import { needsProgramTarget, programTargetReady } from '@/lib/program-target-utils';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormatExportMenu } from '@/components/format-export-menu';
 import { PageHeader } from '@/components/page-header';
@@ -50,8 +47,8 @@ import {
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import { useProgramScope } from '@/lib/program-scope';
+import { useAuth } from '@/hooks/use-auth';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
 import { downloadApiBlob, exportFilenameSlug } from '@/lib/reports-export';
 import { sortRecords } from '@/lib/sort-records';

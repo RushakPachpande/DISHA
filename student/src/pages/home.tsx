@@ -11,7 +11,7 @@ import { ProgramHero } from '@/components/program-hero';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
 import { isStudentUser } from '@/lib/types';
 

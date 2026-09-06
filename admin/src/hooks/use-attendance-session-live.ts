@@ -1,11 +1,8 @@
 import { useCallback, useEffect } from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { useSocket } from '@/components/socket-provider';
+import { useSocket } from '@/hooks/use-socket';
 import type { AttendanceMarkAnnouncer } from '@/lib/attendance-mark-toasts';
-import type {
-  AttendanceMark,
-  AttendanceStatusResponse,
-} from '@/lib/attendance-qr-session';
+import type { AttendanceMark, AttendanceStatusResponse } from '@/lib/attendance-qr-session';
 import {
   isSocketConnected,
   useSocketEvent,

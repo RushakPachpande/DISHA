@@ -10,7 +10,7 @@ Every change must leave the rest of the app clean and working. Fix only what the
 ## Requirements
 
 - Do not introduce runtime crashes, broken flows, or regressions outside the requested edit.
-- Validate with CLI commands (`npm run check`, or `npm run verify` when high-risk / substantial) — see `code-quality-validation`. Do **not** require an empty Problems panel.
+- Follow `code-quality-validation`: ask before `check`/`verify` on small edits; auto-run on large multi-file / high-risk work. Do **not** require an empty Problems panel.
 - Preserve existing APIs, routes, props, and contracts unless the task explicitly changes them.
 - Prefer minimal, targeted diffs. Avoid drive-by refactors that risk unrelated breakage.
 - If a change could affect shared paths (auth, layout, API client, schema), verify callers still type-check and behave correctly.
@@ -18,7 +18,7 @@ Every change must leave the rest of the app clean and working. Fix only what the
 
 ## Checklist Before Finishing
 
-1. Run root `npm run check` (prefer `npm run verify` for substantial / high-risk work); fix CLI failures before declaring done.
+1. Per `code-quality-validation`: ask to run check/verify on small tasks; auto-run on large/high-risk ones; fix CLI failures when validation ran.
 2. Related call sites still type-check under CLI validation.
 3. Existing features not in scope still work as before.
 4. No half-migrated renames or missing exports.

@@ -25,8 +25,9 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import { adminLocationErrorMessage, requestAdminLocationFix } from '@/lib/admin-geolocation';
-import { isSuperAdmin, useAuth } from '@/lib/auth';
-import { useProgramScope } from '@/lib/program-scope';
+import { useAuth } from '@/hooks/use-auth';
+import { isSuperAdmin } from '@/lib/auth-utils';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { cn } from '@/lib/utils';
 
 type PolicySourceType = 'FILE' | 'URL';
@@ -679,7 +680,7 @@ export function SettingsPage() {
                             {loc.latitude}, {loc.longitude}
                           </p>
                         </div>
-                        <div className="flex shrink-0 gap-1">
+                        <div className="flex shrink-0 flex-row-reverse justify-end gap-1">
                           <Button
                             type="button"
                             size="icon"

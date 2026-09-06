@@ -600,7 +600,7 @@ export function ActivityDetailPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex justify-center gap-1">
+                        <div className="flex flex-row-reverse justify-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openScore(r)}>
                             {r.scored ? 'Edit' : 'Enter'}
                           </Button>
@@ -651,7 +651,7 @@ export function ActivityDetailPage() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <div className="flex justify-center gap-1">
+                          <div className="flex flex-row-reverse justify-center gap-1">
                             <Button size="sm" variant="ghost" onClick={() => openScore(r, 'group')}>
                               {r.scored ? 'Edit' : 'Enter'}
                             </Button>

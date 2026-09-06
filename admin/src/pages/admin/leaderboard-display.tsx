@@ -22,7 +22,7 @@ import type {
   LeaderboardDisplayKind,
   LeaderboardDisplayPeriod,
 } from '@/lib/leaderboard-display-window';
-import { useTheme } from '@/lib/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 import { isSocketConnected } from '@/lib/socket';
 
@@ -150,7 +150,7 @@ export function LeaderboardDisplayPage() {
   });
 
   const board = boardQuery.data;
-  const rows = board?.rows ?? [];
+  const rows = useMemo(() => board?.rows ?? [], [board?.rows]);
   const highlights = useMemo(() => {
     if (kind === 'individual') {
       return pickHighlights(rows as IndividualRow[], individualHighlight);

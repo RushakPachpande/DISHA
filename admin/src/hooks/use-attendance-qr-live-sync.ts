@@ -6,7 +6,7 @@ import {
   setStoredAttendanceQr,
   type AttendanceSessionInfo,
 } from '@/lib/attendance-qr-session';
-import { getProgramScopeSnapshot } from '@/lib/program-scope';
+import { getProgramScopeSnapshot } from '@/lib/program-scope-utils';
 
 /**
  * Keeps every admin/projector screen that already shows this session's QR in sync:

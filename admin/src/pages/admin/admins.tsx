@@ -38,7 +38,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
-import { isSuperAdmin, useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
+import { isSuperAdmin } from '@/lib/auth-utils';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
 
 type AdminRow = {

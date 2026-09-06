@@ -1,13 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
@@ -20,229 +11,50 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useAuth } from '@/hooks/use-auth';
+import { isCourseScopedAdmin } from '@/lib/auth-utils';
 import { bindProgramFilter } from '@/lib/api';
-import { isCourseScopedAdmin, useAuth } from '@/lib/auth';
 import { formatDisplayDate } from '@/lib/format-datetime';
-import { type CollegeOption, useProgramScope } from '@/lib/program-scope';
+import { useProgramScope } from '@/hooks/use-program-scope';
+import { ProgramFilterContext, useProgramFilter } from '@/hooks/use-program-filter';
+import {
+  PROGRAM_FILTER_PANEL_STORAGE_KEY,
+  type ProgramFilter,
+  type ProgramFilterState,
+} from '@/lib/program-filter-types';
+import {
+  buildCourseGroups,
+  courseNameForFilter,
+  defaultFilter,
+  filterLabelFrom,
+  filterFromOfferings,
+  findValidFilter,
+  getProgramFilterSnapshot,
+  primaryLabelFrom,
+  primaryOffering,
+  readStoredFilter,
+  sameFilter,
+  setFilterSnapshot,
+  writeStoredFilter,
+} from '@/lib/program-filter-utils';
 import { cn } from '@/lib/utils';
 
-export const PROGRAM_FILTER_STORAGE_KEY = 'disha.admin.programFilter';
-export const PROGRAM_FILTER_PANEL_STORAGE_KEY = 'disha.admin.programFilterPanelOpen';
-
-/** Multi-college under one course name; courseIds are per-college course row UUIDs. */
-export type ProgramFilter = {
-  collegeIds: string[];
-  courseIds: string[];
-};
-
-type CourseOffering = {
-  collegeId: string;
-  collegeName: string;
-  courseId: string;
-};
-
-type CourseGroup = {
-  /** Canonical display name (first offering’s name). */
-  name: string;
-  /** Lowercased trim key for grouping. */
-  key: string;
-  offerings: CourseOffering[];
-};
-
-type ProgramFilterState = {
-  filter: ProgramFilter | null;
-  filterReady: boolean;
-  canUseFilter: boolean;
-  draftCourseName: string | null;
-  draftCollegeIds: string[];
-  setDraftCourseName: (name: string) => void;
-  /** Switch course type (discards previous) and commit all colleges under it. */
-  selectCourseType: (courseName: string) => Promise<void>;
-  /** Switch to a course type (if needed) and toggle/select a college under it. */
-  selectCollegeUnderCourse: (courseName: string, collegeId: string) => Promise<void>;
-  toggleCollege: (collegeId: string) => void;
-  applyFilter: () => Promise<void>;
-  resetFilter: () => Promise<void>;
-  pending: boolean;
-  filterTransitioning: boolean;
-  filterLabel: string;
-  primaryLabel: string;
-};
-
-const ProgramFilterContext = createContext<ProgramFilterState | null>(null);
-
-let filterSnapshot: ProgramFilter | null = null;
-
-export function getProgramFilterSnapshot(): ProgramFilter | null {
-  return filterSnapshot;
-}
-
-function setFilterSnapshot(filter: ProgramFilter | null) {
-  filterSnapshot = filter;
-}
-
-function normalizeCourseName(name: string) {
-  return name.trim().toLowerCase();
-}
-
-function activeColleges(colleges: CollegeOption[]) {
-  return colleges.filter((c) => c.active);
-}
-
-function activeCoursesForCollege(college: CollegeOption) {
-  return college.courses.filter((c) => c.active);
-}
-
-export function buildCourseGroups(colleges: CollegeOption[]): CourseGroup[] {
-  const byKey = new Map<string, CourseGroup>();
-  for (const college of activeColleges(colleges)) {
-    for (const course of activeCoursesForCollege(college)) {
-      const key = normalizeCourseName(course.name);
-      if (!key) continue;
-      const existing = byKey.get(key);
-      const offering: CourseOffering = {
-        collegeId: college.id,
-        collegeName: college.name,
-        courseId: course.id,
-      };
-      if (existing) {
-        existing.offerings.push(offering);
-      } else {
-        byKey.set(key, { name: course.name.trim(), key, offerings: [offering] });
-      }
-    }
-  }
-  const groups = [...byKey.values()];
-  for (const group of groups) {
-    group.offerings.sort((a, b) => a.collegeName.localeCompare(b.collegeName));
-  }
-  groups.sort((a, b) => a.name.localeCompare(b.name));
-  return groups;
-}
-
-function filterFromOfferings(offerings: CourseOffering[]): ProgramFilter | null {
-  if (offerings.length === 0) return null;
-  const sorted = [...offerings].sort((a, b) => a.collegeName.localeCompare(b.collegeName));
-  return {
-    collegeIds: sorted.map((o) => o.collegeId),
-    courseIds: sorted.map((o) => o.courseId),
-  };
-}
-
-function primaryOffering(filter: ProgramFilter, colleges: CollegeOption[]): CourseOffering | null {
-  const groups = buildCourseGroups(colleges);
-  const offerings = groups.flatMap((g) => g.offerings);
-  const selected = offerings.filter(
-    (o) => filter.collegeIds.includes(o.collegeId) && filter.courseIds.includes(o.courseId),
-  );
-  if (selected.length === 0) return null;
-  selected.sort((a, b) => a.collegeName.localeCompare(b.collegeName));
-  return selected[0]!;
-}
-
-function courseNameForFilter(
-  colleges: CollegeOption[],
-  filter: ProgramFilter | null,
-): string | null {
-  if (!filter?.courseIds.length) return null;
-  const groups = buildCourseGroups(colleges);
-  const names = new Set<string>();
-  for (const group of groups) {
-    for (const offering of group.offerings) {
-      if (filter.courseIds.includes(offering.courseId)) names.add(group.name);
-    }
-  }
-  if (names.size === 0) return null;
-  // Prefer first group order if multiple names leaked in (migrate to one).
-  for (const group of groups) {
-    if (names.has(group.name)) return group.name;
-  }
-  return [...names][0] ?? null;
-}
-
-function findValidFilter(
-  colleges: CollegeOption[],
-  candidate: ProgramFilter | null,
-): ProgramFilter | null {
-  if (!candidate?.collegeIds.length || !candidate.courseIds.length) return null;
-  const groups = buildCourseGroups(colleges);
-  const courseName = courseNameForFilter(colleges, candidate);
-  if (!courseName) return null;
-  const group = groups.find((g) => g.name === courseName);
-  if (!group) return null;
-  const collegeSet = new Set(candidate.collegeIds);
-  const selected = group.offerings.filter((o) => collegeSet.has(o.collegeId));
-  return filterFromOfferings(selected);
-}
-
-function defaultFilter(colleges: CollegeOption[]): ProgramFilter | null {
-  const groups = buildCourseGroups(colleges);
-  const first = groups[0];
-  if (!first) return null;
-  return filterFromOfferings(first.offerings);
-}
-
-function readStoredFilter(): ProgramFilter | null {
+function readPanelOpen(): boolean {
   try {
-    const raw = localStorage.getItem(PROGRAM_FILTER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as ProgramFilter;
-    if (!Array.isArray(parsed?.collegeIds) || !Array.isArray(parsed?.courseIds)) return null;
-    if (parsed.collegeIds.length === 0 || parsed.courseIds.length === 0) return null;
-    return {
-      collegeIds: [...new Set(parsed.collegeIds)],
-      courseIds: [...new Set(parsed.courseIds)],
-    };
+    const raw = localStorage.getItem(PROGRAM_FILTER_PANEL_STORAGE_KEY);
+    if (raw === null) return true;
+    return raw === '1' || raw === 'true';
   } catch {
-    return null;
+    return true;
   }
 }
 
-function writeStoredFilter(filter: ProgramFilter | null) {
-  if (!filter?.collegeIds.length || !filter.courseIds.length) {
-    localStorage.removeItem(PROGRAM_FILTER_STORAGE_KEY);
-    return;
+function writePanelOpen(open: boolean) {
+  try {
+    localStorage.setItem(PROGRAM_FILTER_PANEL_STORAGE_KEY, open ? '1' : '0');
+  } catch {
+    /* ignore */
   }
-  localStorage.setItem(
-    PROGRAM_FILTER_STORAGE_KEY,
-    JSON.stringify({
-      collegeIds: [...filter.collegeIds],
-      courseIds: [...filter.courseIds],
-    }),
-  );
-}
-
-const bootFilter = readStoredFilter();
-setFilterSnapshot(bootFilter);
-bindProgramFilter(getProgramFilterSnapshot);
-
-function filterLabelFrom(colleges: CollegeOption[], filter: ProgramFilter | null) {
-  if (!filter?.courseIds.length) return '';
-  const courseName = courseNameForFilter(colleges, filter);
-  if (!courseName) return '';
-  const group = buildCourseGroups(colleges).find((g) => g.name === courseName);
-  const collegeNames = (group?.offerings ?? [])
-    .filter((o) => filter.collegeIds.includes(o.collegeId))
-    .map((o) => o.collegeName);
-  if (collegeNames.length === 0) return courseName;
-  if (collegeNames.length <= 2) return `${courseName} · ${collegeNames.join(', ')}`;
-  return `${courseName} · ${collegeNames.length} colleges`;
-}
-
-function primaryLabelFrom(colleges: CollegeOption[], filter: ProgramFilter | null) {
-  if (!filter || filter.collegeIds.length <= 1) return '';
-  const primary = primaryOffering(filter, colleges);
-  if (!primary) return '';
-  return `Editing: ${primary.collegeName}`;
-}
-
-function sameFilter(a: ProgramFilter | null, b: ProgramFilter | null) {
-  if (!a || !b) return a === b;
-  const ac = [...a.collegeIds].sort().join();
-  const bc = [...b.collegeIds].sort().join();
-  const aq = [...a.courseIds].sort().join();
-  const bq = [...b.courseIds].sort().join();
-  return ac === bc && aq === bq;
 }
 
 export function ProgramFilterProvider({ children }: { children: ReactNode }) {
@@ -498,36 +310,6 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
   return <ProgramFilterContext.Provider value={value}>{children}</ProgramFilterContext.Provider>;
 }
 
-export function useProgramFilter() {
-  const ctx = useContext(ProgramFilterContext);
-  if (!ctx) throw new Error('useProgramFilter must be used within ProgramFilterProvider');
-  return ctx;
-}
-
-/** Stable key for React Query when program selection changes. */
-export function programFilterQueryKey(filter: ProgramFilter | null | undefined): string {
-  if (!filter?.collegeIds.length || !filter.courseIds.length) return 'none';
-  return `${[...filter.collegeIds].sort().join(',')}|${[...filter.courseIds].sort().join(',')}`;
-}
-
-function readPanelOpen(): boolean {
-  try {
-    const raw = localStorage.getItem(PROGRAM_FILTER_PANEL_STORAGE_KEY);
-    if (raw === null) return true;
-    return raw === '1' || raw === 'true';
-  } catch {
-    return true;
-  }
-}
-
-function writePanelOpen(open: boolean) {
-  try {
-    localStorage.setItem(PROGRAM_FILTER_PANEL_STORAGE_KEY, open ? '1' : '0');
-  } catch {
-    /* ignore */
-  }
-}
-
 export function ProgramFilterBar({ className }: { className?: string }) {
   const { user } = useAuth();
   const {
@@ -543,7 +325,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
     primaryLabel,
     filter,
   } = useProgramFilter();
-  const { colleges, collegesLoading, programWindow, scopeLocked } = useProgramScope();
+  const { colleges, collegesLoading, programWindow, scopeLocked, scopeLabel } = useProgramScope();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [panelOpen, setPanelOpen] = useState(readPanelOpen);
   const locked = isCourseScopedAdmin(user) || scopeLocked;
@@ -552,7 +334,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
   useEffect(() => {
     const name = draftCourseName ?? courseNameForFilter(colleges, filter);
     if (!name) return;
-    const key = normalizeCourseName(name);
+    const key = name.trim().toLowerCase();
     setExpandedKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
   }, [colleges, draftCourseName, filter]);
 
@@ -632,12 +414,12 @@ export function ProgramFilterBar({ className }: { className?: string }) {
           <p className="text-[13px] font-semibold leading-snug text-foreground" title={filterLabel}>
             <span className="line-clamp-2 wrap-break-word">{filterLabel}</span>
           </p>
-          {primaryLabel ? (
+          {filter && filter.collegeIds.length > 1 && (scopeLabel || primaryLabel) ? (
             <p
               className="mt-1 truncate text-[11px] font-medium text-brand-green"
-              title={primaryLabel}
+              title={scopeLabel ? `Editing: ${scopeLabel}` : primaryLabel}
             >
-              {primaryLabel}
+              {scopeLabel ? `Editing: ${scopeLabel}` : primaryLabel}
             </p>
           ) : null}
           {windowLabel ? (

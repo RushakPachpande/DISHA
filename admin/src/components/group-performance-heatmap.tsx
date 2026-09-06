@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  calendarLast7Range,
-  PerformanceRangeFilter,
-  type PerformanceRange,
-} from '@/components/performance-range-filter';
+import { PerformanceRangeFilter } from '@/components/performance-range-filter';
+import type { PerformanceRange } from '@/lib/performance-range-types';
+import { calendarLast7Range } from '@/lib/performance-range-utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
@@ -24,7 +22,8 @@ import {
 } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
-import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { useProgramFilter } from '@/hooks/use-program-filter';
+import { programFilterQueryKey } from '@/lib/program-filter-utils';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { isSocketConnected } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -223,9 +222,7 @@ export function GroupPerformanceHeatmap() {
       ),
     enabled: reportsReady && multiDayRange,
     refetchInterval:
-      reportsReady && multiDayRange
-        ? () => (isSocketConnected() ? 60_000 : 30_000)
-        : false,
+      reportsReady && multiDayRange ? () => (isSocketConnected() ? 60_000 : 30_000) : false,
   });
 
   const data = q.data;

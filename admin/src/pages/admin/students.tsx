@@ -46,13 +46,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { StudentEditDialog } from '@/components/student-edit-dialog';
 import {
+  assignmentPayload,
   FILE_PREFIX,
   LINK_PREFIX,
-  StudentEditDialog,
   VIDEO_CLEAR,
-  assignmentPayload,
-} from '@/components/student-edit-dialog';
+} from '@/lib/chairman-video-utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -253,7 +253,7 @@ export function StudentsPage() {
     placeholderData: keepPreviousData,
   });
 
-  const students = list.data?.students ?? [];
+  const students = useMemo(() => list.data?.students ?? [], [list.data?.students]);
   const total = list.data?.total ?? 0;
   const pageIds = useMemo(() => students.map((s) => s.id), [students]);
   const selection = useTableSelection({

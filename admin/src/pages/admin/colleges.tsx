@@ -41,7 +41,7 @@ import {
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
-import { useProgramScope } from '@/lib/program-scope';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { sortRecords } from '@/lib/sort-records';
 
 import { formatDisplayDate } from '@/lib/format-datetime';
@@ -115,7 +115,7 @@ export function CollegesPage() {
     refreshColleges();
   }
 
-  const colleges = list.data?.colleges ?? [];
+  const colleges = useMemo(() => list.data?.colleges ?? [], [list.data?.colleges]);
   const rows = useMemo(
     () =>
       sortRecords(colleges, sortBy || 'name', sortDir, {
@@ -560,7 +560,7 @@ export function CollegesPage() {
                     {s.courses?.length ?? 0}
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
+                    <div className="flex flex-row-reverse justify-end gap-1">
                       <Button
                         size="icon"
                         variant="outline"

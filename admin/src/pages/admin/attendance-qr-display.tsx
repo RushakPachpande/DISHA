@@ -14,7 +14,8 @@ import {
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
 import { livePollMs, useAttendanceSessionLive } from '@/hooks/use-attendance-session-live';
-import { getProgramScopeSnapshot, useProgramScope } from '@/lib/program-scope';
+import { useProgramScope } from '@/hooks/use-program-scope';
+import { getProgramScopeSnapshot } from '@/lib/program-scope-utils';
 
 export function AttendanceQrDisplayPage() {
   const { id } = useParams();

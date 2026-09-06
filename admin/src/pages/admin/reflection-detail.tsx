@@ -762,7 +762,7 @@ export function ReflectionDetailPage() {
                       {(question.expectedAnswer ?? '').length > 120 ? '…' : ''}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex shrink-0 flex-row-reverse justify-end gap-1">
                     <Button
                       size="icon"
                       variant="ghost"

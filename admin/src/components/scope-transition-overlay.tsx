@@ -1,5 +1,5 @@
 import { Spinner } from '@/components/ui/spinner';
-import { useProgramScope } from '@/lib/program-scope';
+import { useProgramScope } from '@/hooks/use-program-scope';
 
 export function ScopeTransitionOverlay() {
   const { scopeTransitioning } = useProgramScope();

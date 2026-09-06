@@ -1,0 +1,58 @@
+---
+description: Icon-only Delete/Trash and anti–muscle-memory placement in tight rows
+globs: "{student,admin}/**/*.{tsx,jsx}"
+alwaysApply: false
+---
+
+# Compact Destructive Actions
+
+In tight layouts, Delete must not push content outside the card or cell. Prefer icon-only trash with an accessible name. Place Delete away from the habitual rightmost/primary slot.
+
+## When Delete is icon-only (required)
+
+- Card footers / bento cells
+- Narrow flex action rows next to another labeled button (e.g. Edit + Delete)
+- Table row action clusters that already use icon buttons
+
+Use `size="icon-sm"` beside `size="sm"` siblings (both `h-8`), or `size="icon"` / `icon-xs` where that pattern already exists. Always set `aria-label` (and optional `title`). Put `shrink-0` on the icon button.
+
+Action rows: `min-w-0`, allow `flex-wrap`, and ensure controls do not overflow the card.
+
+## Placement (anti–muscle-memory)
+
+- Compact action rows: keep non-delete controls first in the DOM; use `flex-row-reverse` (+ `justify-end` when needed) so **Delete is leftmost** and the rightmost control is a safe/primary action (Edit, Open, etc.). Tab order stays unchanged.
+- `ConfirmDialog` confirm labels matching `/\bdelete\b/i`: footer uses `flex-row-reverse justify-between` so Confirm Delete is left and Cancel is right (DOM order Cancel → Confirm unchanged).
+- `DeleteUserDialog` already places Delete left / Cancel right — leave it.
+- Do not reposition bulk `TableSelectBar` Delete or start-aligned “Delete permanently” danger footers.
+
+## When a Delete label is allowed
+
+- `TableSelectBar` / bulk selection toolbars
+- Dedicated page danger zones (“Delete permanently”)
+- Confirm dialog primary/confirm buttons
+
+## Examples
+
+```tsx
+// ❌ BAD — Delete rightmost (muscle memory) and labeled overflow
+<div className="flex gap-2">
+  <Button size="sm" variant="outline"><Pencil /> Edit</Button>
+  <Button size="sm" variant="outline" className="text-destructive">
+    <Trash2 /> Delete
+  </Button>
+</div>
+
+// ✅ GOOD — icon-only Delete, visually leftmost via flex-row-reverse
+<div className="flex min-w-0 flex-row-reverse flex-wrap items-center justify-end gap-2">
+  <Button size="sm" variant="outline"><Pencil /> Edit</Button>
+  <Button
+    size="icon-sm"
+    variant="outline"
+    className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+    aria-label={`Delete ${name}`}
+    title="Delete"
+  >
+    <Trash2 />
+  </Button>
+</div>
+```

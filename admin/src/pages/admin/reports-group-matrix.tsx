@@ -3,13 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AdminPagination } from '@/components/admin-pagination';
 import { FormatExportButtons } from '@/components/format-export-menu';
-import {
-  GroupMatrixCalcInfo,
-  StatusBadge,
-  formatMetric,
-  type MetricCell,
-  type ScoreStatus,
-} from '@/components/group-matrix-calc-info';
+import { GroupMatrixCalcInfo, StatusBadge } from '@/components/group-matrix-calc-info';
+import { formatMetric } from '@/lib/group-matrix-utils';
+import type { MetricCell, ScoreStatus } from '@/components/group-matrix-calc-info';
 import { PageHeader } from '@/components/page-header';
 import { ReportsTabsNav } from '@/components/reports-tabs-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

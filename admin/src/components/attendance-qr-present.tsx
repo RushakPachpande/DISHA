@@ -6,11 +6,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
 import type { AttendanceSessionInfo } from '@/lib/attendance-qr-session';
 
-export const QR_SCALE_MIN = 0.5;
-export const QR_SCALE_MAX = 2;
-export const QR_SCALE_STEP = 0.1;
+const QR_SCALE_MIN = 0.5;
+const QR_SCALE_MAX = 2;
+const QR_SCALE_STEP = 0.1;
 
-export function clampQrScale(value: number) {
+function clampQrScale(value: number) {
   return Math.min(QR_SCALE_MAX, Math.max(QR_SCALE_MIN, Math.round(value * 10) / 10));
 }
 

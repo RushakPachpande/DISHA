@@ -26,7 +26,7 @@ import {
 } from '@/lib/attendance-qr-session';
 import { useAttendanceQrLiveSync } from '@/hooks/use-attendance-qr-live-sync';
 import { livePollMs, useAttendanceSessionLive } from '@/hooks/use-attendance-session-live';
-import { getProgramScopeSnapshot } from '@/lib/program-scope';
+import { getProgramScopeSnapshot } from '@/lib/program-scope-utils';
 import {
   canExportSession,
   downloadSessionExport,
@@ -114,7 +114,7 @@ export function AttendanceQrPage() {
 
   useEffect(() => {
     if (session && !session.active) setPresent(false);
-  }, [session?.active]);
+  }, [session, session?.active]);
 
   async function storeIssuedQr(qrDataUrl: string, deepLink: string | null, qrGeneration: number) {
     if (!id) return;

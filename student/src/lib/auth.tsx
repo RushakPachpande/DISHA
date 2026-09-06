@@ -1,13 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   api,
@@ -24,47 +15,8 @@ import {
   type StudentFeatures,
   type StudentUser,
 } from './types';
+import { AuthContext } from '@/hooks/use-auth';
 
-type AuthState = {
-  token: string | null;
-  user: PortalUser | null;
-  onboarding: Onboarding | null;
-  features: StudentFeatures;
-  ready: boolean;
-  login: (
-    email: string,
-    password: string,
-  ) => Promise<{ user: PortalUser; onboarding: Onboarding | null }>;
-  register: (payload: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    password: string;
-    confirmPassword: string;
-    phone: string;
-    specializationId: string;
-    collegeId: string;
-    courseId: string;
-    agreedToPolicy?: boolean;
-    hasMedicalCondition: boolean;
-    medicalCondition?: string;
-    emergencyContact: { name: string; phone: string; relationship: string };
-  }) => Promise<Onboarding>;
-  changePassword: (payload: {
-    currentPassword?: string;
-    newPassword: string;
-    confirmPassword: string;
-  }) => Promise<PortalUser>;
-  logout: () => Promise<void>;
-  refreshMe: () => Promise<void>;
-  applyMe: (payload: {
-    user: PortalUser;
-    onboarding?: Onboarding | null;
-    features?: StudentFeatures;
-  }) => void;
-};
-
-const AuthContext = createContext<AuthState | null>(null);
 const STORAGE_KEY = 'induction.auth.student';
 
 function isPortalUser(user: unknown): user is PortalUser {
@@ -105,6 +57,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token: nextToken, user: nextUser }));
   }, []);
 
+  const clear = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    setOnboarding(null);
+    setFeatures(DEFAULT_STUDENT_FEATURES);
+    tokenRef.current = null;
+    sessionStorage.removeItem(STORAGE_KEY);
+    clearQueryCache();
+  }, []);
+
   useEffect(() => {
     bindAccessToken(
       () => tokenRef.current,
@@ -122,16 +84,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     );
-  }, []);
-
-  const clear = useCallback(() => {
-    setToken(null);
-    setUser(null);
-    setOnboarding(null);
-    setFeatures(DEFAULT_STUDENT_FEATURES);
-    tokenRef.current = null;
-    sessionStorage.removeItem(STORAGE_KEY);
-    clearQueryCache();
   }, []);
 
   useEffect(() => {
@@ -205,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       phone: string;
       specializationId: string;
       collegeId: string;
+      courseId: string;
       agreedToPolicy?: boolean;
       hasMedicalCondition: boolean;
       medicalCondition?: string;
@@ -316,10 +269,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
 }

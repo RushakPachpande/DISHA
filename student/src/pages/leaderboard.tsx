@@ -29,7 +29,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
 import { isSocketConnected } from '@/lib/socket';
 import {

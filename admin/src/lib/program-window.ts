@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { shiftYmd, todayYmd } from '@/lib/format-datetime';
-import { getProgramFilterSnapshot, programFilterQueryKey } from '@/lib/program-filter';
+import { getProgramFilterSnapshot, programFilterQueryKey } from '@/lib/program-filter-utils';
 
 const MAX_SPAN_DAYS = 92;
 

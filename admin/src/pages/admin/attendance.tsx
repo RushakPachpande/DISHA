@@ -4,11 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Download, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  needsProgramTarget,
-  ProgramTargetFields,
-  programTargetReady,
-} from '@/components/program-target-fields';
+import { ProgramTargetFields } from '@/components/program-target-fields';
+import { needsProgramTarget, programTargetReady } from '@/lib/program-target-utils';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';
 import { PageShell } from '@/components/page-shell';
@@ -50,8 +47,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import { useProgramScope } from '@/lib/program-scope';
+import { useAuth } from '@/hooks/use-auth';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import {
   canExportSession,
   downloadSessionExport,
@@ -377,7 +374,7 @@ export function AttendancePage() {
     }
   }
 
-  const sessions = list.data?.sessions ?? [];
+  const sessions = useMemo(() => list.data?.sessions ?? [], [list.data?.sessions]);
   const rows = useMemo(
     () =>
       sortBy
@@ -525,7 +522,7 @@ export function AttendancePage() {
                       {s.presentCount}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex gap-1">
+                      <div className="flex flex-row-reverse justify-end gap-1">
                         <Button
                           size="icon"
                           variant="ghost"

@@ -2,13 +2,9 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { FormatExportButtons } from '@/components/format-export-menu';
-import {
-  GroupMatrixCalcInfo,
-  StatusBadge,
-  formatMetric,
-  type MetricCell,
-  type ScoreStatus,
-} from '@/components/group-matrix-calc-info';
+import { GroupMatrixCalcInfo, StatusBadge } from '@/components/group-matrix-calc-info';
+import { formatMetric } from '@/lib/group-matrix-utils';
+import type { MetricCell, ScoreStatus } from '@/components/group-matrix-calc-info';
 import { PageHeader } from '@/components/page-header';
 import { ReportsTabsNav } from '@/components/reports-tabs-nav';
 import { Button } from '@/components/ui/button';

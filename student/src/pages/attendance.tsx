@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import {
   classifyCameraError,
   enableAttendanceAccess,
@@ -243,7 +243,7 @@ export function AttendancePage() {
     } finally {
       setValidating(false);
     }
-  }, [applyProbe, loadContext, user]);
+  }, [applyProbe, loadContext]);
 
   const proceedWithAction = useCallback(async () => {
     if (isCheckIn) {

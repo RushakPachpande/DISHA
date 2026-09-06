@@ -42,7 +42,7 @@ import { api } from '@/lib/api';
 import { shiftYmd, todayYmd } from '@/lib/format-datetime';
 import { sortRecords } from '@/lib/sort-records';
 import { cn } from '@/lib/utils';
-import type { TimelineValue } from '@/components/filter-timeline';
+import type { TimelineValue } from '@/lib/filter-timeline-types';
 
 type MetricTrend = {
   value: number | null;

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ClipboardList, Inbox, Pencil, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { attendanceOverrideCopy } from '@/components/attendance-marks-dialog';
+import { attendanceOverrideCopy } from '@/lib/attendance-override-copy';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { PageHeader } from '@/components/page-header';

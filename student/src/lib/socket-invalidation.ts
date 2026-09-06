@@ -11,7 +11,14 @@ const TAG_QUERY_KEYS: Record<string, string[][]> = {
     ['mentor-home'],
   ],
   leaderboards: [['lb'], ['leaderboard'], ['dashboard'], ['mentor-home']],
-  quizzes: [['quizzes'], ['quizzes-active'], ['quiz'], ['dashboard'], ['mentor-quizzes'], ['mentor-home']],
+  quizzes: [
+    ['quizzes'],
+    ['quizzes-active'],
+    ['quiz'],
+    ['dashboard'],
+    ['mentor-quizzes'],
+    ['mentor-home'],
+  ],
   attempts: [['attempt'], ['quiz'], ['assessment-attempt'], ['dashboard']],
   reflections: [
     ['reflections'],

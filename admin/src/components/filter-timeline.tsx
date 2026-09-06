@@ -6,41 +6,19 @@ import { Calendar } from '@/components/ui/calendar';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { formatDisplayDate, shiftYmd, todayYmd } from '@/lib/format-datetime';
-import { clampRange, clampYmd, filterDateBounds, useProgramWindow } from '@/lib/program-window';
+import { todayYmd } from '@/lib/format-datetime';
+import type { TimelinePreset, TimelineValue } from '@/lib/filter-timeline-types';
+import { rangeForPreset, timelineLabel } from '@/lib/filter-timeline-utils';
+import { clampRange, filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { cn } from '@/lib/utils';
 
 const MAX_SPAN_DAYS = 92;
-
-export type TimelinePreset = 'today' | 'yesterday' | 'custom';
-
-export type TimelineValue = {
-  preset: TimelinePreset;
-  from: string;
-  to: string;
-};
 
 const OPTIONS: { value: TimelinePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
   { value: 'custom', label: 'Custom' },
 ];
-
-export function todayRange(today = todayYmd()): TimelineValue {
-  return { preset: 'today', from: today, to: today };
-}
-
-function rangeForPreset(
-  preset: Exclude<TimelinePreset, 'custom'>,
-  today = todayYmd(),
-  minFrom?: string,
-  maxTo?: string,
-): TimelineValue {
-  let ymd = preset === 'yesterday' ? shiftYmd(today, -1) : today;
-  // Only clamp when the program window already has reportable days (minFrom <= maxTo).
-  if (minFrom && maxTo && minFrom <= maxTo) ymd = clampYmd(ymd, minFrom, maxTo);
-  return { preset, from: ymd, to: ymd };
-}
 
 function ymdFromPicker(day: Date) {
   const y = day.getFullYear();
@@ -57,15 +35,6 @@ function daysInclusive(from: string, to: string) {
   const start = new Date(`${from}T00:00:00.000Z`).getTime();
   const end = new Date(`${to}T00:00:00.000Z`).getTime();
   return Math.round((end - start) / 86_400_000) + 1;
-}
-
-export function timelineLabel(value: TimelineValue, displayDates = false) {
-  if (!displayDates) {
-    if (value.preset === 'today') return 'Today';
-    if (value.preset === 'yesterday') return 'Yesterday';
-  }
-  if (value.from === value.to) return formatDisplayDate(value.from);
-  return `${formatDisplayDate(value.from)} – ${formatDisplayDate(value.to)}`;
 }
 
 function customValid(

@@ -14,12 +14,9 @@ import {
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  FilterTimeline,
-  todayRange,
-  timelineLabel,
-  type TimelineValue,
-} from '@/components/filter-timeline';
+import { FilterTimeline } from '@/components/filter-timeline';
+import type { TimelineValue } from '@/lib/filter-timeline-types';
+import { timelineLabel, todayRange } from '@/lib/filter-timeline-utils';
 import { DaywisePerformanceTrend } from '@/components/daywise-performance-trend';
 import { GroupPerformanceHeatmap } from '@/components/group-performance-heatmap';
 import { KpiCard, type KpiTrend } from '@/components/kpi-card';
@@ -48,7 +45,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
-import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { useProgramFilter } from '@/hooks/use-program-filter';
+import { programFilterQueryKey } from '@/lib/program-filter-utils';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { downloadReportExport } from '@/lib/reports-export';
 import { formatDisplayDate } from '@/lib/format-datetime';

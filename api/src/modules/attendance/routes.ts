@@ -43,7 +43,11 @@ import {
   studentWhere,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
-import { emitAttendanceMarked, emitAttendanceSessionChanged, emitInvalidate } from '../../socket/emitter.js';
+import {
+  emitAttendanceMarked,
+  emitAttendanceSessionChanged,
+  emitInvalidate,
+} from '../../socket/emitter.js';
 
 const sessionSchema = z.object({
   name: z.string().trim().min(2),

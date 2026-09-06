@@ -9,11 +9,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import {
-  PerformanceRangeFilter,
-  trendDefaultRange,
-  type PerformanceRange,
-} from '@/components/performance-range-filter';
+import { PerformanceRangeFilter } from '@/components/performance-range-filter';
+import type { PerformanceRange } from '@/lib/performance-range-types';
+import { trendDefaultRange } from '@/lib/performance-range-utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Select,
@@ -26,7 +24,8 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
-import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { useProgramFilter } from '@/hooks/use-program-filter';
+import { programFilterQueryKey } from '@/lib/program-filter-utils';
 import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { isSocketConnected } from '@/lib/socket';
 

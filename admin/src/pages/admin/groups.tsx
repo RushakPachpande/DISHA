@@ -270,7 +270,7 @@ export function GroupsPage() {
                     <span className="font-medium text-foreground">Mentor:</span>{' '}
                     {g.mentor?.name ?? 'Unassigned'}
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex min-w-0 flex-row-reverse flex-wrap items-center justify-end gap-2">
                     <Button
                       size="sm"
                       variant="outline"
@@ -282,15 +282,17 @@ export function GroupsPage() {
                       <Pencil /> Edit
                     </Button>
                     <Button
-                      size="sm"
+                      size="icon-sm"
                       variant="outline"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`Delete ${g.name}`}
+                      title="Delete"
                       onClick={(e) => {
                         e.stopPropagation();
                         setDeleteTarget(g);
                       }}
                     >
-                      <Trash2 /> Delete
+                      <Trash2 />
                     </Button>
                   </div>
                 </CardContent>

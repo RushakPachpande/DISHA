@@ -37,13 +37,6 @@ const SCENARIOS = [
   },
 ] as const;
 
-export function formatMetric(cell: MetricCell) {
-  if (cell.kind === 'na') return 'N/A';
-  if (cell.kind === 'pending') return 'Pending';
-  if (cell.value == null) return '—';
-  return `${Math.round(cell.value)}%`;
-}
-
 export function StatusBadge({ status }: { status: ScoreStatus }) {
   if (status === 'good') return <Badge variant="success">Good</Badge>;
   if (status === 'caution') return <Badge variant="warning">Caution</Badge>;

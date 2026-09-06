@@ -25,7 +25,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import { onboardingPath } from '@/lib/onboarding-path';
 
@@ -160,7 +160,7 @@ export function RegisterPage() {
     queryKey: ['colleges'],
     queryFn: () => api<{ colleges: CollegeOption[] }>('/api/colleges'),
   });
-  const collegeOptions = colleges.data?.colleges ?? [];
+  const collegeOptions = useMemo(() => colleges.data?.colleges ?? [], [colleges.data?.colleges]);
   const courseOptions = useMemo(
     () => collegeOptions.find((c) => c.id === collegeId)?.courses ?? [],
     [collegeOptions, collegeId],

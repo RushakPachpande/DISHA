@@ -37,7 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { api, ApiError } from '@/lib/api';
 import {
   calendarYmd,
@@ -678,7 +678,7 @@ export function AssessmentDetailPage() {
                     </TableCell>
                     {isAdmin ? (
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <div className="flex flex-wrap justify-center gap-2">
+                        <div className="flex flex-row-reverse flex-wrap justify-center gap-2">
                           <Button
                             size="sm"
                             variant="outline"

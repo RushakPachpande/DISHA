@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
+import { SocketContext } from '@/hooks/use-socket';
 import { applySocketInvalidation } from '@/lib/socket-invalidation';
 import {
   connectSocket,
@@ -11,14 +12,6 @@ import {
   type NotificationNewPayload,
   type SessionKickPayload,
 } from '@/lib/socket';
-
-type SocketContextValue = {
-  connected: boolean;
-  subscribeSession: (sessionId: string) => void;
-  unsubscribeSession: (sessionId: string) => void;
-};
-
-const SocketContext = createContext<SocketContextValue | null>(null);
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   const { token, ready, logout } = useAuth();
@@ -96,14 +89,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       subscribeSession: subscribe,
       unsubscribeSession: unsubscribe,
     }),
-    [subscribe, unsubscribe, token],
+    [subscribe, unsubscribe],
   );
 
   return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>;
-}
-
-export function useSocket() {
-  const ctx = useContext(SocketContext);
-  if (!ctx) throw new Error('useSocket must be used within SocketProvider');
-  return ctx;
 }

@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { isStudentUser } from '@/lib/types';
 import { useQuery } from '@tanstack/react-query';
 

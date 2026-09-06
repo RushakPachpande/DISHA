@@ -1,3 +1,77 @@
+## 2026-09-06 — Dependency audit fixes and full formatting pass
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+4. In `student/`: `npm ci && npm run build` then re-serve student `dist/`
+
+### Notes
+- Updated API dependencies: `@prisma/client` and `@prisma/adapter-pg` to `^7.10.0`, `prisma` CLI to `7.10.0`
+- Added `overrides` to pin safe transitive versions: `body-parser ^1.20.6` and `qs ^6.16.0`
+- Remaining `npm audit` issues in `api/` are inside the Prisma CLI toolchain (`deepmerge-ts`, `mysql2`); fixing them requires a breaking Prisma downgrade to `6.19.3`, so they are left untouched
+- Full Prettier formatting pass across all three apps
+- Refactored shared hooks and helper functions into dedicated files (`use-*`, `*-utils.ts`) and fixed all `react-refresh/only-export-components` and `react-hooks/exhaustive-deps` warnings in `admin/` and `student/`; no functional behavior changes
+
+---
+
+## 2026-09-06 — Anti–muscle-memory Delete placement
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+
+### Notes
+- Delete confirm in `ConfirmDialog` (labels matching “delete”) renders Confirm left / Cancel right via `flex-row-reverse`
+- Compact Edit+Delete action rows put Delete leftmost the same way; `DeleteUserDialog` footer unchanged
+
+---
+
+## 2026-09-06 — Header college–course edit selector for Super Admin
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+
+### Notes
+- Header shows active edit program (`College · Course`); Super Admin can switch among sidebar-filter offerings without shrinking the multi-college filter
+- Create-form `ProgramTargetFields` options are limited to the current filter selection
+
+---
+
+## 2026-09-06 — Groups card Delete icon-only (overflow fix)
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+
+### Notes
+- Card footer Delete is icon-only with `aria-label` so Edit+Delete fit in bento cards; layout rule in `.cursor/rules/compact-destructive-actions.mdc`
+
+---
+
+## 2026-09-06 — Align Input height with default Button (h-10)
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+3. In `student/`: `npm ci && npm run build` then re-serve student `dist/`
+
+### Notes
+- Input default height is now `h-10` (matches default Button / SelectTrigger); icon Button size is `size-10` for side-by-side search rows
+
+---
+
 ## 2026-09-06 — Fill Socket.IO emit gaps across mutations
 
 **Apps affected:** api, admin, student

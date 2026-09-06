@@ -51,7 +51,8 @@ import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { openLeaderboardDisplayWindow } from '@/lib/leaderboard-display-window';
 import { groupHighlight, individualHighlight, pickHighlights } from '@/lib/leaderboard-highlights';
-import { programFilterQueryKey, useProgramFilter } from '@/lib/program-filter';
+import { useProgramFilter } from '@/hooks/use-program-filter';
+import { programFilterQueryKey } from '@/lib/program-filter-utils';
 import { cn } from '@/lib/utils';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { sortRecords } from '@/lib/sort-records';
@@ -749,7 +750,7 @@ export function LeaderboardsPage() {
 
   const boardQuery = period === 'daily' ? daily : overall;
   const board = boardQuery.data;
-  const rows = board?.rows ?? [];
+  const rows = useMemo(() => board?.rows ?? [], [board?.rows]);
 
   const groupNames = useMemo(() => {
     if (kind !== 'individual') return [];

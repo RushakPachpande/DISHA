@@ -3,14 +3,10 @@ import { PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FilterX, Search } from 'lucide-react';
 import { AdminPagination } from '@/components/admin-pagination';
-import { type TimelineValue } from '@/components/filter-timeline';
-import {
-  GroupMatrixCalcInfo,
-  StatusBadge,
-  formatMetric,
-  type MetricCell,
-  type ScoreStatus,
-} from '@/components/group-matrix-calc-info';
+import { type TimelineValue } from '@/lib/filter-timeline-types';
+import { GroupMatrixCalcInfo, StatusBadge } from '@/components/group-matrix-calc-info';
+import { formatMetric } from '@/lib/group-matrix-utils';
+import type { MetricCell, ScoreStatus } from '@/components/group-matrix-calc-info';
 import { SortableHead } from '@/components/sortable-head';
 import { StudentPerformanceHistoryDialog } from '@/components/student-performance-history-dialog';
 import { Button } from '@/components/ui/button';

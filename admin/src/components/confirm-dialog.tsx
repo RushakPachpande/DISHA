@@ -68,6 +68,7 @@ export function ConfirmDialog({
 }: Props) {
   const t = tone[variant];
   const Icon = t.icon;
+  const isDeleteConfirm = /\bdelete\b/i.test(confirmLabel);
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -113,7 +114,12 @@ export function ConfirmDialog({
               />
             </form>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div
+            className={cn(
+              'flex gap-2',
+              isDeleteConfirm ? 'w-full flex-row-reverse justify-between' : 'justify-end',
+            )}
+          >
             <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
             <AlertDialogAction
               variant={t.button}

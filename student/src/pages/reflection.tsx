@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { formatDisplayDateTime, formatDisplayQuizWindow } from '@/lib/format-datetime';
 import { hasReflectionDraft } from '@/lib/reflection-drafts';
 import { cn } from '@/lib/utils';

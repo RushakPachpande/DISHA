@@ -61,12 +61,7 @@ export function useAttendanceMarkToasts(
   }, []);
 
   const announceMark = useCallback(
-    (input: {
-      recordId: string;
-      studentName: string;
-      sessionName?: string;
-      toast?: boolean;
-    }) => {
+    (input: { recordId: string; studentName: string; sessionName?: string; toast?: boolean }) => {
       if (seenIds.current.has(input.recordId)) return false;
       seenIds.current.add(input.recordId);
       baselined.current = true;

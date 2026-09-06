@@ -1,91 +1,21 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { GraduationCap } from 'lucide-react';
 import { BrandLoading } from '@/components/brand';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { bindProgramScope, api } from '@/lib/api';
-import { isCourseScopedAdmin, useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
+import { isCourseScopedAdmin } from '@/lib/auth-utils';
 import { formatDisplayDate } from '@/lib/format-datetime';
-
-export const PROGRAM_SCOPE_STORAGE_KEY = 'disha.admin.programScope';
-
-export type ProgramScope = {
-  collegeId: string;
-  courseId: string;
-};
-
-export type CourseOption = {
-  id: string;
-  name: string;
-  code: string;
-  active: boolean;
-};
-
-export type CollegeOption = {
-  id: string;
-  name: string;
-  active: boolean;
-  courses: CourseOption[];
-};
-
-type StoredScope = ProgramScope;
-
-type ProgramWindow = { start: string | null; end: string | null };
-
-let scopeSnapshot: ProgramScope | null = null;
-
-export function getProgramScopeSnapshot(): ProgramScope | null {
-  return scopeSnapshot;
-}
-
-function readStoredScope(): StoredScope | null {
-  try {
-    const raw = localStorage.getItem(PROGRAM_SCOPE_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredScope;
-    if (!parsed?.collegeId || !parsed?.courseId) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredScope(scope: ProgramScope | null) {
-  if (!scope) {
-    localStorage.removeItem(PROGRAM_SCOPE_STORAGE_KEY);
-    return;
-  }
-  localStorage.setItem(PROGRAM_SCOPE_STORAGE_KEY, JSON.stringify(scope));
-}
-
-function setScopeSnapshot(scope: ProgramScope | null) {
-  scopeSnapshot = scope;
-}
-
-const bootScope = readStoredScope();
-setScopeSnapshot(bootScope);
-bindProgramScope(getProgramScopeSnapshot);
-
-function findValidScope(
-  colleges: CollegeOption[],
-  candidate: ProgramScope | null,
-): ProgramScope | null {
-  if (!candidate) return null;
-  const college = colleges.find((c) => c.id === candidate.collegeId && c.active);
-  if (!college) return null;
-  const course = college.courses.find((c) => c.id === candidate.courseId && c.active);
-  if (!course) return null;
-  return { collegeId: college.id, courseId: course.id };
-}
+import { ProgramScopeContext, useProgramScope } from '@/hooks/use-program-scope';
+import {
+  findValidScope,
+  getProgramScopeSnapshot,
+  readStoredScope,
+  setScopeSnapshot,
+  writeStoredScope,
+} from '@/lib/program-scope-utils';
+import type { CollegeOption, ProgramScope, ProgramWindow } from '@/lib/program-scope-types';
 
 type ProgramScopeState = {
   colleges: CollegeOption[];
@@ -106,16 +36,21 @@ type ProgramScopeState = {
   refreshColleges: () => void;
 };
 
-const ProgramScopeContext = createContext<ProgramScopeState | null>(null);
+const bootScope = readStoredScope();
+setScopeSnapshot(bootScope);
+bindProgramScope(getProgramScopeSnapshot);
 
 export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const initialized = useRef(false);
-  const lockedScope =
-    isCourseScopedAdmin(user) && user?.collegeId && user.courseId
-      ? { collegeId: user.collegeId, courseId: user.courseId }
-      : null;
+  const lockedScope = useMemo(
+    () =>
+      isCourseScopedAdmin(user) && user?.collegeId && user.courseId
+        ? { collegeId: user.collegeId, courseId: user.courseId }
+        : null,
+    [user],
+  );
   const scopeLocked = Boolean(lockedScope);
   const [draftCollegeId, setDraftCollegeId] = useState('');
   const [draftCourseId, setDraftCourseId] = useState('');
@@ -136,7 +71,10 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     staleTime: 30_000,
   });
 
-  const colleges = collegesQuery.data?.colleges ?? [];
+  const colleges = useMemo(
+    () => collegesQuery.data?.colleges ?? [],
+    [collegesQuery.data?.colleges],
+  );
 
   const programWindowQuery = useQuery({
     queryKey: ['program-window', scope?.courseId],
@@ -156,7 +94,7 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     writeStoredScope(lockedScope);
     setDraftCollegeId(lockedScope.collegeId);
     setDraftCourseId(lockedScope.courseId);
-  }, [lockedScope?.collegeId, lockedScope?.courseId]);
+  }, [lockedScope]);
 
   useEffect(() => {
     if (lockedScope) return;
@@ -284,12 +222,6 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   );
 
   return <ProgramScopeContext.Provider value={value}>{children}</ProgramScopeContext.Provider>;
-}
-
-export function useProgramScope() {
-  const ctx = useContext(ProgramScopeContext);
-  if (!ctx) throw new Error('useProgramScope must be used within ProgramScopeProvider');
-  return ctx;
 }
 
 export function ProgramScopeGate({ children }: { children: ReactNode }) {

@@ -63,7 +63,7 @@ export function SpecializationsPage() {
     queryFn: () => api<{ specializations: Spec[] }>('/api/specializations/all'),
   });
 
-  const specs = list.data?.specializations ?? [];
+  const specs = useMemo(() => list.data?.specializations ?? [], [list.data?.specializations]);
   const rows = useMemo(
     () =>
       sortRecords(specs, sortBy || 'name', sortDir, {
@@ -292,7 +292,7 @@ export function SpecializationsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <div className="flex gap-1">
+                  <div className="flex flex-row-reverse justify-end gap-1">
                     <Button
                       size="icon"
                       variant="outline"

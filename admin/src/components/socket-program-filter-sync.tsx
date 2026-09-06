@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useProgramFilter } from '@/lib/program-filter';
+import { useProgramFilter } from '@/hooks/use-program-filter';
 import { subscribeProgramFilter, unsubscribeProgramFilter } from '@/lib/socket';
 
 /** Keeps Socket.IO course rooms in sync with the admin program filter. */

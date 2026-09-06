@@ -8,7 +8,7 @@ import { PasswordRequirements } from '@/components/password-requirements';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { isMentorUser } from '@/lib/types';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';

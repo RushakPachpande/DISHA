@@ -50,19 +50,16 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import {
-  needsProgramTarget,
-  ProgramTargetFields,
-  programTargetReady,
-} from '@/components/program-target-fields';
+import { useAuth } from '@/hooks/use-auth';
+import { ProgramTargetFields } from '@/components/program-target-fields';
+import { needsProgramTarget, programTargetReady } from '@/lib/program-target-utils';
 import {
   canExportQuiz,
   downloadQuizExport,
   EXPORT_DISABLED_HINT,
   quizExportFilename,
 } from '@/lib/quiz-export';
-import { useProgramScope } from '@/lib/program-scope';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import {
   calendarYmd,
   combineIstIso,

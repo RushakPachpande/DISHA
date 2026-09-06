@@ -62,7 +62,7 @@ export function ScoreHistoryPage() {
     queryFn: () => api<HistoryResponse>('/api/students/me/history'),
   });
 
-  const entries = q.data?.entries ?? [];
+  const entries = useMemo(() => q.data?.entries ?? [], [q.data?.entries]);
   const summary = q.data?.summary;
 
   const grouped = useMemo(() => {

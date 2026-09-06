@@ -26,11 +26,14 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError } from '@/lib/api';
+import {
+  assignmentPayload,
+  FILE_PREFIX,
+  LINK_PREFIX,
+  type ChairmanMapping,
+  VIDEO_NONE,
+} from '@/lib/chairman-video-utils';
 
-export const FILE_PREFIX = 'file:';
-export const LINK_PREFIX = 'link:';
-export const VIDEO_NONE = '__none__';
-export const VIDEO_CLEAR = '__clear__';
 const UNASSIGNED = '__unassigned__';
 
 export type EditableStudent = {
@@ -48,14 +51,6 @@ export type EditableStudent = {
   chairmanVideoUrl: string | null;
   chairmanVideoViewed: boolean;
   medicalCondition: string | null;
-};
-
-export type ChairmanMapping = {
-  id: string;
-  firstNameKey: string;
-  sourceType: 'FILE' | 'URL';
-  filename: string | null;
-  sourceUrl: string | null;
 };
 
 type Group = { id: string; name: string; active: boolean; courseId: string | null };
@@ -78,23 +73,6 @@ type EditForm = {
   isActive: boolean;
   password: string;
 };
-
-export function assignmentPayload(value: string, mappings: ChairmanMapping[]) {
-  if (value === VIDEO_NONE || value === VIDEO_CLEAR) {
-    return { chairmanVideoFilename: null, chairmanVideoUrl: null };
-  }
-  if (value.startsWith(FILE_PREFIX)) {
-    return { chairmanVideoFilename: value.slice(FILE_PREFIX.length), chairmanVideoUrl: null };
-  }
-  if (value.startsWith(LINK_PREFIX)) {
-    const mapped = mappings.find((v) => v.id === value.slice(LINK_PREFIX.length));
-    return { chairmanVideoFilename: null, chairmanVideoUrl: mapped?.sourceUrl ?? null };
-  }
-  if (value.startsWith('url:')) {
-    return { chairmanVideoFilename: null, chairmanVideoUrl: value.slice(4) };
-  }
-  return { chairmanVideoFilename: value, chairmanVideoUrl: null };
-}
 
 function studentVideoValue(s: EditableStudent, mappings: ChairmanMapping[]) {
   if (s.chairmanVideoFilename) return `${FILE_PREFIX}${s.chairmanVideoFilename}`;

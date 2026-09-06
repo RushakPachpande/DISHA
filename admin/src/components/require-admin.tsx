@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router';
-import { isAdminPortalRole, isMutatingAdminRole, useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
+import { isAdminPortalRole, isMutatingAdminRole } from '@/lib/auth-utils';
 import { BrandLoading } from '@/components/brand';
 
 export function RequireAdmin({

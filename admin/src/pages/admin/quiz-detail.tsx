@@ -1085,7 +1085,7 @@ export function QuizDetailPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-center gap-1">
+                      <div className="flex flex-row-reverse justify-center gap-1">
                         <Button
                           size="icon"
                           variant="ghost"

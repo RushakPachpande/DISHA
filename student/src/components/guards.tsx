@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { BrandLoading } from '@/components/brand';
-import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
 import { onboardingPath } from '@/lib/onboarding-path';
 import { isMentorUser, isStudentUser, type Onboarding } from '@/lib/types';
 

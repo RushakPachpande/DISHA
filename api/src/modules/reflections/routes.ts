@@ -803,7 +803,11 @@ reflectionsRouter.patch(
       });
       emitInvalidate(
         { courseId: reflection.courseId },
-        { tags: ['reflections', 'dashboard'], courseId: reflection.courseId!, ids: [reflection.id] },
+        {
+          tags: ['reflections', 'dashboard'],
+          courseId: reflection.courseId!,
+          ids: [reflection.id],
+        },
       );
       res.json({ reflection: withIstWindow(reflection) });
     } catch (err) {

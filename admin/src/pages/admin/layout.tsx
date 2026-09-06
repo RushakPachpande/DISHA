@@ -47,8 +47,10 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { useAuth, isAdminPortalRole, isMutatingAdminRole, isSuperAdmin } from '@/lib/auth';
+import { useAuth } from '@/hooks/use-auth';
+import { isAdminPortalRole, isMutatingAdminRole, isSuperAdmin } from '@/lib/auth-utils';
 import { cn } from '@/lib/utils';
+import { HeaderEditScope } from '@/components/header-edit-scope';
 import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
 import { ProgramScopeGate, ProgramScopeProvider } from '@/lib/program-scope';
 import { ProgramFilterProvider, ProgramFilterBar } from '@/lib/program-filter';
@@ -285,14 +287,16 @@ export function AdminLayout() {
             <header className="flex min-h-14 min-w-0 items-center gap-2 border-b-[3px] border-b-brand-green bg-card px-4 py-2">
               <SidebarTrigger />
               <Separator orientation="vertical" className="hidden h-4 sm:block" />
-              <Breadcrumb className="min-w-0 flex-1">
+              <Breadcrumb className="min-w-0">
                 <BreadcrumbList>
                   <BreadcrumbItem>
                     <BreadcrumbPage className="truncate">{crumb}</BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
-              <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="min-w-0 flex-1" />
+              {!scopeExemptPath(loc.pathname) ? <HeaderEditScope /> : null}
+              <div className="flex shrink-0 items-center gap-2">
                 {isMutatingAdminRole(user.role) ? <LiveAttendanceQrChip /> : null}
                 <div className="md:hidden">
                   <ThemeToggle />

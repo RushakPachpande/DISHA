@@ -287,7 +287,7 @@ export function ChairmanPage() {
   });
 
   const videoFiles = files.data?.files ?? [];
-  const videos = mappings.data?.videos ?? [];
+  const videos = useMemo(() => mappings.data?.videos ?? [], [mappings.data?.videos]);
   const mappingRows = useMemo(() => {
     const needle = mappingSearch.toLowerCase();
     const filtered = needle
@@ -313,7 +313,7 @@ export function ChairmanPage() {
     pageIds: mappingIds,
     filterKey: mappingSearch,
   });
-  const rows = students.data?.students ?? [];
+  const rows = useMemo(() => students.data?.students ?? [], [students.data?.students]);
   const total = students.data?.total ?? 0;
   const pageIds = useMemo(() => rows.map((s) => s.id), [rows]);
   const studentSelection = useTableSelection({
@@ -969,7 +969,7 @@ export function ChairmanPage() {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <div className="flex justify-end gap-1">
+                          <div className="flex flex-row-reverse justify-end gap-1">
                             <Button
                               size="icon"
                               variant="outline"

@@ -17,6 +17,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import type { AbsentStudent, AttendanceMark } from '@/lib/attendance-qr-session';
+import { attendanceOverrideCopy } from '@/lib/attendance-override-copy';
 import { formatDisplayTime } from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
@@ -101,17 +102,6 @@ function SourceTrail({
     return <span className="tabular-nums text-muted-foreground">{formatMarkTime(scannedAt)}</span>;
   }
   return null;
-}
-
-export function attendanceOverrideCopy(
-  next: 'present' | 'absent',
-  name: string,
-  sessionName: string,
-) {
-  if (next === 'present') {
-    return `${name} will be marked present for ${sessionName}. They can start today's quiz if attendance is required. They cannot scan this QR again — only an administrator can change this mark.`;
-  }
-  return `${name} will be marked absent for ${sessionName}. They cannot scan this QR again. Existing quiz attempts and scores stay. They cannot start a new quiz today unless they have another present session.`;
 }
 
 function buildRoster(marks: AttendanceMark[], absent: AbsentStudent[]): RosterRow[] {
