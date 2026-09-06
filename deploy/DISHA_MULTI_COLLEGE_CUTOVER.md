@@ -1,5 +1,7 @@
 # DISHA Multi-College Cutover Runbook
 
+> **Superseded for production cutover.** Use [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) to go live and [`LEGACY_ROLLBACK.md`](./LEGACY_ROLLBACK.md) to return to `hosting`. This file is kept for historical / alternate detail only. Production import now **preserves** copied passwords by default (not `Test@1234`).
+
 Manual procedure for migrating production from the single-program PGDM database to the multi-college DISHA schema with **dual-college PGDM clone** (IBMR + IIBR). **Execute only during a planned maintenance window.**
 
 Legacy stack stays on its existing ports. DISHA uses **Postgres 5435**, **Redis 6380**, **CloudBeaver 8979** (same as local). Do **not** change legacy docker-compose.
@@ -61,14 +63,14 @@ Preferred (mirrors local): use the import orchestrator against a dump file with 
    DISHA_IMPORT_OK=1 npm run prisma:seed:catalog
    ```
 
-Verification must show:
+**Verification must show:**
 
 - Colleges **IBMR** and **IIBR** (and any others from dump) active
 - Course **PGDM** under each college that has students
 - Quizzes / attendance sessions / activities / reflections present on **both** IBMR/PGDM and IIBR/PGDM
 - No student with `course.college_id <> student.college_id`
 - `superadmin@disha.internal` exists as `super_admin`
-- Students can log in with `Test@1234` (if you ran post-import password reset on this environment)
+- Students can log in with **legacy passwords** (unless you intentionally ran the student password reset flag on a non-prod environment)
 
 **Do not** use `BACKFILL_FORCE_ASM_PGDM` for production cutover.  
 **Do not** run `prisma:seed:dummy` on production.
@@ -113,6 +115,6 @@ After cutover, `seed:catalog` layers IBMR/IPS MBA/MCA with empty program content
 
 | Account | Password after cutover |
 |---------|------------------------|
-| Students | `Test@1234` (if post-import ran) |
+| Students | Unchanged from dump (default); `Test@1234` only if post-import reset flag used |
 | Legacy admins / mentors / chairman | Unchanged from dump |
 | `superadmin@disha.internal` | `SuperAdmin@123` |

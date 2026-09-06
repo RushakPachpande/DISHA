@@ -1,5 +1,6 @@
 name: Deploy Admin Portal to Azure SWA
 
+# Legacy / hosting frontends. For DISHA use azure-swa-admin-disha.yml (ref: disha).
 on:
   workflow_dispatch:
 
@@ -11,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: hosting
           submodules: true
           lfs: false
 

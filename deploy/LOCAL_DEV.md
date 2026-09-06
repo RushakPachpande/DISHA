@@ -55,7 +55,7 @@ First login: `cbadmin` / value from root `.env` (`CLOUDBEAVER_ADMIN_PASSWORD`, d
 
 ## Import legacy → DISHA (read-only legacy)
 
-Copies data from running **induction-postgres (5433)** into DISHA (**5435**) via `pg_dump --data-only` (legacy is never written), **clones PGDM content onto each college** (IBMR + IIBR), resets **student** passwords to `Test@1234`, and ensures `superadmin@disha.internal` (`SuperAdmin@123`). Legacy admin/mentor/chairman passwords and roles are unchanged.
+Copies data from running **induction-postgres (5433)** into DISHA (**5435**) via `pg_dump --data-only` (legacy is never written), **clones PGDM content onto each college** (IBMR + IIBR), **preserves** copied passwords by default, and ensures `superadmin@disha.internal` (`SuperAdmin@123`). Legacy admin/mentor/chairman passwords and roles are unchanged.
 
 **Prerequisites:** both Docker stacks running and healthy (`induction-postgres` on 5433 + `disha-induction-postgres` on 5435). Ensure legacy already holds the rows you want (manual dump load if needed — not automated by this script).
 
@@ -65,20 +65,26 @@ npm run db:import-prod -- --dry-run
 
 # Full import (wipes DISHA data only — never writes legacy)
 npm run db:import-prod
+
+# Local rehearsal only — reset students to Test@1234 (forbidden on production cutover)
+# npm run db:import-prod -- --reset-student-passwords
 ```
 
 Optional flags:
 
 - `--skip-catalog` — skip additive IBMR/IPS MBA/MCA seed
 - `--force-asm` — emergency sandbox: remap everyone to ASM → PGDM (not the default cutover path)
+- `--reset-student-passwords` — local only: set every student password to `Test@1234`
 
 **After import**
 
-- Students: `Test@1234`
+- Students: **legacy passwords** (or `Test@1234` if `--reset-student-passwords`)
 - Admins / mentors / chairman: **legacy passwords and roles**
 - `superadmin@disha.internal`: `SuperAdmin@123` (`super_admin`)
 - Admin UI scope: **PGDM → IBMR** and/or **IIBR** (course-first filter)
 - Optional DEV only: `cd api && npm run prisma:seed:dummy`
+
+Production cutover: [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) / rollback: [`LEGACY_ROLLBACK.md`](./LEGACY_ROLLBACK.md)
 
 ## Commands
 

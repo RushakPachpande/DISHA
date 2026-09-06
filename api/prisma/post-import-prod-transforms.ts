@@ -1,10 +1,12 @@
 /**
  * Post-import transforms for a legacy → DISHA load.
- * - Reset every student password to Test@1234
+ * - Default: preserve all copied student/admin/mentor/chairman passwords
  * - Upsert superadmin@disha.internal / SuperAdmin@123 (role super_admin)
- * - Do not change legacy admin/mentor/chairman passwords or roles
+ * - Optional (local rehearsal only): --reset-student-passwords or
+ *   DISHA_RESET_STUDENT_PASSWORDS=1 → set every student password to Test@1234
  *
  * Usage (from api/): npm run prisma:post-import-prod
+ *         npm run prisma:post-import-prod -- --reset-student-passwords
  * Guards: DISHA DATABASE_URL only; NODE_ENV=production requires DISHA_IMPORT_OK=1.
  */
 import '../src/config/load-env.js';
@@ -15,6 +17,11 @@ const STUDENT_PASSWORD = 'Test@1234';
 const SUPERADMIN_EMAIL = 'superadmin@disha.internal';
 const SUPERADMIN_PASSWORD = 'SuperAdmin@123';
 const SUPERADMIN_NAME = 'DISHA Super Admin';
+
+function shouldResetStudentPasswords(): boolean {
+  if (process.argv.includes('--reset-student-passwords')) return true;
+  return process.env.DISHA_RESET_STUDENT_PASSWORDS === '1';
+}
 
 function assertDishaTarget() {
   const url = process.env.DATABASE_URL ?? '';
@@ -66,16 +73,28 @@ async function ensureSuperAdmin() {
   console.log(`Updated ${SUPERADMIN_EMAIL} (super_admin, password refreshed)`);
 }
 
-async function main() {
-  assertDishaTarget();
-
-  console.log('=== Post-import DISHA transforms ===\n');
-
+async function resetStudentPasswords() {
   const passwordHash = await bcrypt.hash(STUDENT_PASSWORD, 10);
   const studentResult = await prisma.student.updateMany({
     data: { passwordHash },
   });
   console.log(`Students password reset to "${STUDENT_PASSWORD}": ${studentResult.count}`);
+}
+
+async function main() {
+  assertDishaTarget();
+
+  console.log('=== Post-import DISHA transforms ===\n');
+
+  const resetStudents = shouldResetStudentPasswords();
+  if (resetStudents) {
+    console.log(
+      'DISHA_RESET_STUDENT_PASSWORDS / --reset-student-passwords: resetting student passwords',
+    );
+    await resetStudentPasswords();
+  } else {
+    console.log('Students: passwords preserved from legacy copy');
+  }
   console.log('Legacy admins / mentors / chairman: passwords and roles unchanged');
 
   await ensureSuperAdmin();

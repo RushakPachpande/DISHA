@@ -1,3 +1,21 @@
+## 2026-09-07 — DISHA production cutover docs, password-preserving import, SWA workflows
+
+**Apps affected:** api | student | admin
+
+### Steps
+1. Pull `disha` on VPS at `/var/www/html/PGDM2026`: `git pull`
+2. Follow [`deploy/DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) for stack, import, pm2, nginx, CloudBeaver, and SWA
+3. For rollback to legacy: follow [`deploy/LEGACY_ROLLBACK.md`](./LEGACY_ROLLBACK.md); dispatch hosting-pinned SWA workflows
+4. DISHA go-live frontends: run Actions **Deploy Admin/Student Portal to Azure SWA (DISHA)** (`ref: disha`)
+5. Legacy frontends: existing Admin/Student SWA workflows now pin `ref: hosting`
+
+### Notes
+- `prisma:post-import-prod` / `db:import-prod` preserve copied passwords by default; optional `--reset-student-passwords` is local-only
+- Do not use `--force-asm`, `--reset-student-passwords`, or `prisma:seed:dummy` on production cutover
+- No new env var names required; use existing `.env.prod.example` templates
+
+---
+
 ## 2026-09-07 — Dark theme soft dusk sibling revamp
 
 **Apps affected:** admin | student

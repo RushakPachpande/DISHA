@@ -1,5 +1,7 @@
 # Fresh DISHA setup on VPS (beside running legacy)
 
+> **Superseded for production cutover.** Use [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) to go live and [`LEGACY_ROLLBACK.md`](./LEGACY_ROLLBACK.md) to return to `hosting`. This file is kept for historical / alternate detail only. Production import now **preserves** copied passwords by default (not `Test@1234`).
+
 Use this when:
 
 - Legacy induction is **already running** on the hosting branch / legacy ports (do not stop or recreate it).
@@ -27,7 +29,7 @@ Legacy stays read-only for this procedure (dump / data-only copy only). DISHA us
 | Legacy | Untouched, still serving on legacy ports |
 | DISHA DB | Legacy rows + PGDM cloned under **IBMR** and **IIBR** |
 | Catalog | IBMR/IPS MBA/MCA courses, groups, settings, campus presets (`seed:catalog`) |
-| Students | Password `Test@1234` (all students) |
+| Students | Passwords preserved from legacy (default import) |
 | Legacy admins / mentors / chairman | Same passwords and roles as in the dump |
 | New login | `superadmin@disha.internal` / `SuperAdmin@123` (`super_admin`) |
 | Admin filter | **PGDM → IBMR** and **PGDM → IIBR** both show full program data |
@@ -164,7 +166,7 @@ This will:
 2. Truncate DISHA data tables (keeps `_prisma_migrations`)
 3. `pg_dump --data-only` from **live** `induction-postgres` (read-only) → load into DISHA
 4. `BACKFILL_CLONE_PER_COLLEGE=1` (PGDM under IBMR + IIBR with full content clone)
-5. Students → `Test@1234`; upsert `superadmin@disha.internal`
+5. Students → passwords **preserved**; upsert `superadmin@disha.internal`
 6. `prisma:seed:catalog` (IBMR/IPS MBA/MCA)
 
 ```bash
@@ -227,7 +229,7 @@ Smoke test:
 1. Login `superadmin@disha.internal` / `SuperAdmin@123`
 2. Program filter: **PGDM → IBMR** and **PGDM → IIBR** — students, quizzes, attendance, reports
 3. One legacy admin login (legacy password)
-4. One student login (`Test@1234`)
+4. One student login (legacy password)
 
 ---
 
@@ -384,7 +386,7 @@ Never run hosting-branch compose `down` from the wrong directory.
 
 ### 13. Students cannot log in with old passwords
 
-**Expected:** Post-import sets every student password to `Test@1234`. Admins keep legacy passwords.
+**Expected:** Default post-import **preserves** student passwords. Admins keep legacy passwords. If `--reset-student-passwords` was used (local only), students are `Test@1234`.
 
 ### 14. CloudBeaver not reachable
 

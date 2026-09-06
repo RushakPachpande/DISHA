@@ -9,6 +9,10 @@
  *   npm run db:import-prod -- --dry-run
  *   npm run db:import-prod -- --skip-catalog
  *   npm run db:import-prod -- --force-asm
+ *   npm run db:import-prod -- --reset-student-passwords   # local rehearsal only
+ *
+ * Default preserves all copied passwords; only upserts superadmin@disha.internal.
+ * Do not use --force-asm or --reset-student-passwords on production cutover.
  *
  * Does not modify docker-compose. Does not DROP or restore the legacy database.
  * Loading a .sql dump into local induction-postgres (if needed) is manual operator work.
@@ -44,6 +48,8 @@ const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const skipCatalog = args.includes('--skip-catalog');
 const forceAsm = args.includes('--force-asm');
+const resetStudentPasswords =
+  args.includes('--reset-student-passwords') || process.env.DISHA_RESET_STUDENT_PASSWORDS === '1';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -254,7 +260,19 @@ function runBackfill() {
 }
 
 function runPostTransforms() {
-  log('transform', 'Students → Test@1234; ensure superadmin@disha.internal…');
+  if (resetStudentPasswords) {
+    log(
+      'transform',
+      'Students → Test@1234 (local flag); ensure superadmin@disha.internal…',
+    );
+    run('npm run prisma:post-import-prod --prefix api -- --reset-student-passwords', {
+      label: 'post-import-prod',
+      env: { DISHA_RESET_STUDENT_PASSWORDS: '1' },
+    });
+    return;
+  }
+
+  log('transform', 'Preserve passwords; ensure superadmin@disha.internal…');
   run('npm run prisma:post-import-prod --prefix api', { label: 'post-import-prod' });
 }
 
@@ -341,7 +359,11 @@ function main() {
   console.log('\n=== Import complete ===');
   console.log('Legacy induction-postgres: not modified');
   console.log('Start API: cd api && npm run dev');
-  console.log('Students: Test@1234');
+  if (resetStudentPasswords) {
+    console.log('Students: Test@1234 (--reset-student-passwords; not for production)');
+  } else {
+    console.log('Students: passwords preserved from legacy copy');
+  }
   console.log('Admins / mentors / chairman: legacy passwords (roles unchanged)');
   console.log(`${SUPERADMIN_EMAIL}: SuperAdmin@123 (super_admin)`);
   if (forceAsm) {
