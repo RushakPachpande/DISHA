@@ -1,5 +1,5 @@
 ---
-description: After every codebase edit, document any manual VPS deployment steps in deploy/CHANGES.md
+description: After codebase edits with VPS impact, add a newest-first entry at the TOP of deploy/CHANGES.md
 alwaysApply: true
 ---
 
@@ -7,7 +7,19 @@ alwaysApply: true
 
 After completing any edit or update to the codebase, assess whether the change requires **manual steps on the VPS** (environment variables, migrations, service restarts, config changes, etc.).
 
-If it does, **append an entry** to `deploy/CHANGES.md`.
+If it does, **add a new entry at the top** of `deploy/CHANGES.md` (newest first — reverse chronological).
+
+## Placement (critical)
+
+- Insert the new `## YYYY-MM-DD — …` block **above all existing entries**.
+- Do **not** append at the end of the file.
+- Keep a `---` separator between the new entry and the previous top entry (match existing style).
+- If the file does not exist, create it with the new entry as the only content.
+
+```text
+❌ BAD — open CHANGES.md and paste at the bottom
+✅ GOOD — insert the new section at line 1 (before the current newest entry)
+```
 
 ## When to Add an Entry
 
@@ -26,8 +38,6 @@ If the change is **purely cosmetic or docs-only with no runtime impact**, skip t
 
 ## Entry Format
 
-Append to `deploy/CHANGES.md` using this structure:
-
 ```markdown
 ## YYYY-MM-DD — <short description of the change>
 
@@ -40,32 +50,8 @@ Append to `deploy/CHANGES.md` using this structure:
 
 ### Notes
 - Any warnings, ordering constraints, or rollback hints (omit section if none)
-```
-
-## Examples
-
-```markdown
-## 2026-08-17 — Add emergency contact fields to Student
-
-**Apps affected:** api, student
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Run migration: `npx prisma migrate deploy`
-4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-5. In `student/`: `npm ci && npm run build`
-6. Re-serve student build (copy `dist/` to nginx root or reload)
 
 ---
-
-## 2026-08-17 — New SMTP_HOST env variable added
-
-**Apps affected:** api
-
-### Steps
-1. Add `SMTP_HOST=<value>` to `/etc/pgdm/api/.env` on the VPS
-2. Restart API service: `pm2 restart api`
 ```
 
 ## Rules
@@ -73,4 +59,4 @@ Append to `deploy/CHANGES.md` using this structure:
 - Keep steps **short and actionable** — exact commands preferred over prose.
 - List steps in **execution order** (pull → install → migrate → build → restart).
 - Do **not** include secrets or real values — reference variable names only.
-- Create `deploy/CHANGES.md` if it does not exist yet.
+- Newest entry must remain the **first** heading in the file after you save.

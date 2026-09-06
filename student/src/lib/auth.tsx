@@ -229,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    if (import.meta.env.DEV) return;
     const onFocus = () => {
       if (!tokenRef.current) return;
       void refreshMe().catch(() => {

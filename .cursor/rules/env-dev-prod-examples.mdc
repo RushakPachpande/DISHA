@@ -42,7 +42,7 @@ Real files (`.env.dev`, `.env.prod`, `.env`) are gitignored. Never write real se
 2. Dev-only → `.env.dev.example` only. Prod-only → `.env.prod.example` only.
 3. Do **not** recreate a combined `.env.example`.
 4. Prefer short comments above each optional block explaining when to set it.
-5. After env template changes that affect VPS, append `deploy/CHANGES.md` if runtime deploy steps change.
+5. After env template changes that affect VPS, add a newest-first entry at the **top** of `deploy/CHANGES.md` if runtime deploy steps change (see `vps-deploy-change-log`).
 
 ```text
 # ❌ BAD — recreate .env.example or put DEV_PRUNE_PASSWORD in .env.prod.example

@@ -1,3 +1,84 @@
+## 2026-09-06 — Speed up super-admin program switching
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Program changes now issue one coordinated query refresh instead of duplicate request waves
+- Dashboard daily-score refreshes deduplicate concurrent work and cap date processing at two workers
+- No new Prisma migration or environment variables are required
+
+---
+
+## 2026-09-06 — Invert sidebar program chevron
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- The collapsed program panel shows a down arrow; the expanded panel shows an up arrow
+
+---
+
+## 2026-09-06 — Stabilize header program picker
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- The header program picker now uses a non-modal popover, preserving the page scrollbar while open
+- The menu matches the trigger width and aligns to its right edge
+
+---
+
+## 2026-09-06 — Student program isolation (course-college scoping)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Students only see and act on content for their assigned `courseId` (e.g. MBA_PREMIUM-IBMR vs MBA_PREMIUM-IPS)
+- Attendance history, dashboard today quiz/assessment, and score history are course-filtered
+- Quiz/assessment/reflection start and detail routes reject cross-course IDs with 404
+- Group selection and profile completion cannot leave the student's program
+- No new Prisma migration or env vars; student/admin frontend rebuild not required
+
+---
+
+## 2026-09-06 — Restore borderless ghost buttons
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Ghost buttons no longer use outline borders; selected admin row actions use explicit outlines and chairman status actions align to 40px icon controls
+
+---
+
 ## 2026-09-06 — Outline marked row actions and solid destructive deletes
 
 **Apps affected:** admin
@@ -898,6 +979,53 @@
 
 ---
 
+## 2026-09-02 — Phase 4 API program scope enforcement
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Admin API calls now require `collegeId` and `courseId` query params on scoped routes (settings, reports, content CRUD, attendance, etc.)
+- Student registration requires `courseId`; public `/colleges` and registration-policy endpoints updated
+- No new Prisma migration or env vars
+
+---
+
+## 2026-09-02 — Admin multi-course program scope UI
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Admins must select college + course in the header before scoped pages load; scope is stored in browser `localStorage` key `disha.admin.programScope`
+- Chairman video nav/settings removed from admin UI; courses CRUD added under Colleges
+- No new API env vars or migrations
+
+---
+
+## 2026-09-02 — Thread courseId / ProgramScope through report and leaderboard libs
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Route handlers must pass `ProgramScope` / `courseId` into updated lib functions (admin reports, leaderboards, daily score refresh)
+- No new Prisma migration or environment variables
+
+---
+
 ## 2026-09-02 — Fix daily score transaction timeout on reports
 
 **Apps affected:** api
@@ -963,6 +1091,25 @@
 
 ---
 
+## 2026-09-01 — Multi-course schema (DISHA Phases 1–5 API foundation)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. On new/cutover DB only: `npx tsx prisma/backfill-multi-course.ts`
+5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Adds `courses`, `course_program_settings`, and nullable `course_id` FKs on students, groups, content, specializations, attendance
+- Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
+- Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
+- Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
+
+---
+
 ## 2026-09-01 — Delete assessment attempt from admin results
 
 **Apps affected:** api, admin
@@ -973,6 +1120,38 @@
 3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
 4. In `admin/`: `npm ci && npm run build`
 5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
+## 2026-08-29 — Quiz answer review and reflection points scoring
+
+**Apps affected:** api, student, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Run migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `student/`: `npm ci && npm run build`
+6. In `admin/`: `npm ci && npm run build`
+7. Re-serve student and admin builds (copy each `dist/` to nginx root or reload)
+
+### Notes
+- Reflection submissions with no assigned points stay **pending** in daily scores until admin grades via the Responses table or Import points
+- Enable **Show answers after submit** on each quiz for students to review submitted vs correct answers
+- After deploy, trigger a daily score refresh if needed by re-saving reflection points or restarting API after migration
+
+---
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- No API restart, dependencies, environment variables, or Prisma migration
 
 ---
 
@@ -1207,7 +1386,6 @@ Superseded by **Unified daily performance scoring** entry above.
 - Local dev keeps `allowedHosts: true`, LAN `host`, proxy to `127.0.0.1:3001`, Windows-safe proxy agent; student keeps mkcert + wss HMR for `serve` only
 
 ---
-
 
 ## 2026-08-26 — Group Attendance Summary visual polish
 
@@ -2242,6 +2420,34 @@ Superseded by **Unified daily performance scoring** entry above.
 
 ---
 
+## 2026-08-20 — Assign unique sequential leaderboard ranks
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new environment variables, dependencies, Prisma migration, or frontend rebuild
+- Leaderboards recalculate as sequential ranks on the next request
+
+---
+
+## 2026-08-20 — Break leaderboard score ties by submission time
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- No new environment variables, dependencies, or Prisma migration
+- Existing quiz submission timestamps apply automatically when leaderboards are next requested
+
+---
+
 ## 2026-08-20 — Disable autofill on admin delete password dialogs
 
 **Apps affected:** admin
@@ -2638,261 +2844,3 @@ Superseded by **Unified daily performance scoring** entry above.
 - Mentors sign in on the same admin login page; role comes from the account
 - Migration seeds one Daily Mentor Dashboard field: “Daily group observation”
 - After migrate, existing activities keep `maxMarks`; split caps are backfilled from type (`individual` / `group`)
-
----
-
-## 2026-08-20 — Break leaderboard score ties by submission time
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- No new environment variables, dependencies, or Prisma migration
-- Existing quiz submission timestamps apply automatically when leaderboards are next requested
-
----
-
-## 2026-08-29 — Quiz answer review and reflection points scoring
-
-**Apps affected:** api, student, admin
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Run migration: `npx prisma migrate deploy`
-4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-5. In `student/`: `npm ci && npm run build`
-6. In `admin/`: `npm ci && npm run build`
-7. Re-serve student and admin builds (copy each `dist/` to nginx root or reload)
-
-### Notes
-- Reflection submissions with no assigned points stay **pending** in daily scores until admin grades via the Responses table or Import points
-- Enable **Show answers after submit** on each quiz for students to review submitted vs correct answers
-- After deploy, trigger a daily score refresh if needed by re-saving reflection points or restarting API after migration
-
----
-
-**Apps affected:** student
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `student/`: `npm run build`
-3. Re-serve student build (copy `dist/` to nginx root or reload)
-
-### Notes
-- No API restart, dependencies, environment variables, or Prisma migration
-
----
-
-## 2026-08-20 — Assign unique sequential leaderboard ranks
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- No new environment variables, dependencies, Prisma migration, or frontend rebuild
-- Leaderboards recalculate as sequential ranks on the next request
-
----
-
-## 2026-09-02 — Thread courseId / ProgramScope through report and leaderboard libs
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Route handlers must pass `ProgramScope` / `courseId` into updated lib functions (admin reports, leaderboards, daily score refresh)
-- No new Prisma migration or environment variables
-
----
-
-## 2026-09-02 — Admin multi-course program scope UI
-
-**Apps affected:** admin
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `admin/`: `npm ci && npm run build`
-3. Re-serve admin build (copy `dist/` to nginx root or reload)
-
-### Notes
-- Admins must select college + course in the header before scoped pages load; scope is stored in browser `localStorage` key `disha.admin.programScope`
-- Chairman video nav/settings removed from admin UI; courses CRUD added under Colleges
-- No new API env vars or migrations
-
----
-
-## 2026-09-02 — Phase 4 API program scope enforcement
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Admin API calls now require `collegeId` and `courseId` query params on scoped routes (settings, reports, content CRUD, attendance, etc.)
-- Student registration requires `courseId`; public `/colleges` and registration-policy endpoints updated
-- No new Prisma migration or env vars
-
----
-
-## 2026-09-01 — Multi-course schema (DISHA Phases 1–5 API foundation)
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Run migration: `npx prisma migrate deploy`
-4. On new/cutover DB only: `npx tsx prisma/backfill-multi-course.ts`
-5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Adds `courses`, `course_program_settings`, and nullable `course_id` FKs on students, groups, content, specializations, attendance
-- Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
-- Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
-- Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
-
----
-
-## 2026-09-02 — Admin multi-course program scope UI
-
-**Apps affected:** admin
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `admin/`: `npm ci && npm run build`
-3. Re-serve admin build (copy `dist/` to nginx root or reload)
-
-### Notes
-- Admins must select college + course in the header before scoped pages load; scope is stored in browser `localStorage` key `disha.admin.programScope`
-- Chairman video nav/settings removed from admin UI; courses CRUD added under Colleges
-- No new API env vars or migrations
-
----
-
-## 2026-09-02 — Phase 4 API program scope enforcement
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Admin API calls now require `collegeId` and `courseId` query params on scoped routes (settings, reports, content CRUD, attendance, etc.)
-- Student registration requires `courseId`; public `/colleges` and registration-policy endpoints updated
-- No new Prisma migration or env vars
-
----
-
-## 2026-09-01 — Multi-course schema (DISHA Phases 1–5 API foundation)
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Run migration: `npx prisma migrate deploy`
-4. On new/cutover DB only: `npx tsx prisma/backfill-multi-course.ts`
-5. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Adds `courses`, `course_program_settings`, and nullable `course_id` FKs on students, groups, content, specializations, attendance
-- Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
-- Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
-- Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
-
----
-
-## 2026-09-06 — Restore borderless ghost buttons
-
-**Apps affected:** admin, student
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `admin/`: `npm ci && npm run build`
-3. Re-serve admin build (copy `dist/` to nginx root or reload)
-4. In `student/`: `npm ci && npm run build`
-5. Re-serve student build (copy `dist/` to nginx root or reload)
-
-### Notes
-- Ghost buttons no longer use outline borders; selected admin row actions use explicit outlines and chairman status actions align to 40px icon controls
-
----
-
-## 2026-09-06 — Student program isolation (course-college scoping)
-
-**Apps affected:** api
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-
-### Notes
-- Students only see and act on content for their assigned `courseId` (e.g. MBA_PREMIUM-IBMR vs MBA_PREMIUM-IPS)
-- Attendance history, dashboard today quiz/assessment, and score history are course-filtered
-- Quiz/assessment/reflection start and detail routes reject cross-course IDs with 404
-- Group selection and profile completion cannot leave the student's program
-- No new Prisma migration or env vars; student/admin frontend rebuild not required
-
----
-
-## 2026-09-06 — Stabilize header program picker
-
-**Apps affected:** admin
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `admin/`: `npm ci && npm run build`
-3. Re-serve admin build (copy `dist/` to nginx root or reload)
-
-### Notes
-- The header program picker now uses a non-modal popover, preserving the page scrollbar while open
-- The menu matches the trigger width and aligns to its right edge
-
----
-
-## 2026-09-06 — Invert sidebar program chevron
-
-**Apps affected:** admin
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `admin/`: `npm ci && npm run build`
-3. Re-serve admin build (copy `dist/` to nginx root or reload)
-
-### Notes
-- The collapsed program panel shows a down arrow; the expanded panel shows an up arrow
-
----
-
-## 2026-09-06 — Speed up super-admin program switching
-
-**Apps affected:** api, admin
-
-### Steps
-1. Pull latest code on VPS: `git pull`
-2. In `api/`: `npm ci`
-3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
-4. In `admin/`: `npm ci && npm run build`
-5. Re-serve admin build (copy `dist/` to nginx root or reload)
-
-### Notes
-- Program changes now issue one coordinated query refresh instead of duplicate request waves
-- Dashboard daily-score refreshes deduplicate concurrent work and cap date processing at two workers
-- No new Prisma migration or environment variables are required
