@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Columns3,
   Download,
@@ -74,6 +74,7 @@ import {
 } from '@/components/ui/table';
 import { useColumnConfig, type ColumnOption } from '@/hooks/use-column-config';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { FormatExportButtons } from '@/components/format-export-menu';
@@ -177,6 +178,7 @@ const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
 export function StudentsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
   const [groupFilter, setGroupFilter] = useState('all');
@@ -219,11 +221,11 @@ export function StudentsPage() {
   }, [searchQ, groupFilter, sortBy, sortDir]);
 
   const groups = useQuery({
-    queryKey: ['groups-all'],
+    queryKey: ['groups-all', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ groups: Group[] }>('/api/groups/all'),
   });
   const specs = useQuery({
-    queryKey: ['specs-all'],
+    queryKey: ['specs-all', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ specializations: Spec[] }>('/api/specializations/all'),
   });
   const colleges = useQuery({
@@ -239,7 +241,17 @@ export function StudentsPage() {
     queryFn: () => api<{ videos: Mapping[] }>('/api/chairman/videos'),
   });
   const list = useQuery({
-    queryKey: ['students', searchQ, groupFilter, page, pageSize, sortBy, sortDir],
+    queryKey: [
+      'students',
+      scope?.collegeId,
+      scope?.courseId,
+      searchQ,
+      groupFilter,
+      page,
+      pageSize,
+      sortBy,
+      sortDir,
+    ],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (searchQ) params.set('q', searchQ);
@@ -250,7 +262,12 @@ export function StudentsPage() {
       }
       return api<{ students: Student[]; total: number }>(`/api/students?${params}`);
     },
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) => {
+      const previousKey = previousQuery?.queryKey;
+      return previousKey?.[1] === scope?.collegeId && previousKey?.[2] === scope?.courseId
+        ? previousData
+        : undefined;
+    },
   });
 
   const students = useMemo(() => list.data?.students ?? [], [list.data?.students]);

@@ -25,3 +25,8 @@ export const queryClient = new QueryClient({
 export function clearQueryCache() {
   queryClient.clear();
 }
+
+export async function invalidateAfterProgramChange(client: QueryClient) {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  await client.invalidateQueries({ refetchType: 'active' }, { cancelRefetch: false });
+}

@@ -42,6 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { api, ApiError } from '@/lib/api';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format-datetime';
 import { downloadReportExport } from '@/lib/reports-export';
@@ -87,19 +88,20 @@ function GrantDateTime({ value }: { value: string | null }) {
 
 export function ReattemptPage() {
   const qc = useQueryClient();
+  const { scope } = useProgramScope();
   const students = useQuery({
-    queryKey: ['students', ''],
+    queryKey: ['students', scope?.collegeId, scope?.courseId, 'reattempt'],
     queryFn: () =>
       api<{ students: { id: string; fullName: string | null; email: string }[] }>(
         '/api/students?pageSize=100',
       ),
   });
   const quizzes = useQuery({
-    queryKey: ['quizzes'],
+    queryKey: ['quizzes', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ quizzes: { id: string; name: string }[] }>('/api/quizzes'),
   });
   const grantsQuery = useQuery({
-    queryKey: ['reattempt-grants'],
+    queryKey: ['reattempt-grants', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ grants: Grant[] }>('/api/attempts/reattempts'),
   });
   const [studentId, setStudentId] = useState('');

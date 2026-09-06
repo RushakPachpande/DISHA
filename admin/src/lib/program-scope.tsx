@@ -6,8 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { bindProgramScope, api } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
 import { isCourseScopedAdmin } from '@/lib/auth-utils';
-import { formatDisplayDate } from '@/lib/format-datetime';
 import { ProgramScopeContext, useProgramScope } from '@/hooks/use-program-scope';
+import { invalidateAfterProgramChange } from '@/lib/query-client';
 import {
   findValidScope,
   getProgramScopeSnapshot,
@@ -15,7 +15,7 @@ import {
   setScopeSnapshot,
   writeStoredScope,
 } from '@/lib/program-scope-utils';
-import type { CollegeOption, ProgramScope, ProgramWindow } from '@/lib/program-scope-types';
+import type { CollegeOption, ProgramScope } from '@/lib/program-scope-types';
 
 type ProgramScopeState = {
   colleges: CollegeOption[];
@@ -25,14 +25,15 @@ type ProgramScopeState = {
   scopeReady: boolean;
   scopeTransitioning: boolean;
   scopeLocked: boolean;
-  programWindow: ProgramWindow | undefined;
-  programWindowLabel: string;
   collegeId: string;
   courseId: string;
   scopeLabel: string;
   setCollegeId: (collegeId: string) => void;
   setCourseId: (courseId: string) => void;
-  applyScope: (override?: { collegeId: string; courseId: string }) => Promise<void>;
+  applyScope: (
+    override?: { collegeId: string; courseId: string },
+    options?: { invalidate?: boolean; showTransition?: boolean },
+  ) => Promise<boolean>;
   refreshColleges: () => void;
 };
 
@@ -75,13 +76,6 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     () => collegesQuery.data?.colleges ?? [],
     [collegesQuery.data?.colleges],
   );
-
-  const programWindowQuery = useQuery({
-    queryKey: ['program-window', scope?.courseId],
-    queryFn: () => api<ProgramWindow>('/api/reports/program-window'),
-    enabled: Boolean(scope?.courseId),
-    staleTime: 60_000,
-  });
 
   useEffect(() => {
     bindProgramScope(getProgramScopeSnapshot);
@@ -136,8 +130,11 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   }, [scope]);
 
   const applyScope = useCallback(
-    async (override?: { collegeId: string; courseId: string }) => {
-      if (scopeLocked) return;
+    async (
+      override?: { collegeId: string; courseId: string },
+      options?: { invalidate?: boolean; showTransition?: boolean },
+    ) => {
+      if (scopeLocked) return false;
       const collegeId = override?.collegeId ?? draftCollegeId;
       const courseId = override?.courseId ?? draftCourseId;
       if (override) {
@@ -145,18 +142,26 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
         setDraftCourseId(courseId);
       }
       const next = findValidScope(colleges, { collegeId, courseId });
-      if (!next) return;
-      setScopeTransitioning(true);
+      if (!next) return false;
+      if (scope?.collegeId === next.collegeId && scope.courseId === next.courseId) {
+        return false;
+      }
+      const invalidate = options?.invalidate ?? true;
+      const showTransition = options?.showTransition ?? true;
+      if (showTransition) setScopeTransitioning(true);
       try {
         setScope(next);
         setScopeSnapshot(next);
         writeStoredScope(next);
-        await qc.invalidateQueries({ refetchType: 'active' });
+        if (invalidate) {
+          await invalidateAfterProgramChange(qc);
+        }
+        return true;
       } finally {
-        setScopeTransitioning(false);
+        if (showTransition) setScopeTransitioning(false);
       }
     },
-    [colleges, draftCollegeId, draftCourseId, qc, scopeLocked],
+    [colleges, draftCollegeId, draftCourseId, qc, scope, scopeLocked],
   );
 
   const setCollegeId = useCallback(
@@ -178,12 +183,6 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
     return `${college.name} · ${course.name}`;
   }, [colleges, scope]);
 
-  const programWindowLabel = useMemo(() => {
-    const window = programWindowQuery.data;
-    if (!window?.start || !window?.end) return 'Dates not set';
-    return `${formatDisplayDate(window.start)} – ${formatDisplayDate(window.end)}`;
-  }, [programWindowQuery.data]);
-
   const value = useMemo<ProgramScopeState>(
     () => ({
       colleges,
@@ -193,8 +192,6 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
       scopeReady: Boolean(scope),
       scopeTransitioning,
       scopeLocked,
-      programWindow: programWindowQuery.data,
-      programWindowLabel,
       collegeId: draftCollegeId,
       courseId: draftCourseId,
       scopeLabel,
@@ -211,8 +208,6 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
       scope,
       scopeTransitioning,
       scopeLocked,
-      programWindowQuery.data,
-      programWindowLabel,
       draftCollegeId,
       draftCourseId,
       scopeLabel,

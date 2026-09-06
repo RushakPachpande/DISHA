@@ -2878,3 +2878,21 @@ Superseded by **Unified daily performance scoring** entry above.
 
 ### Notes
 - The collapsed program panel shows a down arrow; the expanded panel shows an up arrow
+
+---
+
+## 2026-09-06 — Speed up super-admin program switching
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Program changes now issue one coordinated query refresh instead of duplicate request waves
+- Dashboard daily-score refreshes deduplicate concurrent work and cap date processing at two workers
+- No new Prisma migration or environment variables are required

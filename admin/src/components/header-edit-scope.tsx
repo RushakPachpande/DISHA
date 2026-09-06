@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, GraduationCap, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAuth } from '@/hooks/use-auth';
 import { isCourseScopedAdmin, isSuperAdmin } from '@/lib/auth-utils';

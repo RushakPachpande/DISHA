@@ -1,5 +1,5 @@
 ﻿import { prisma } from './prisma.js';
-import { ensureDailyScoresForDates } from './daily-score-engine.js';
+import { ensureGroupDailyScoresForDates } from './daily-score-engine.js';
 import { ymdFromDate } from './daily-group-score.js';
 import {
   filterDateBounds,
@@ -153,7 +153,7 @@ export async function loadGroupDailyPerformance(
   const days = heatmapDayList(from, to);
   const ymds = days.map((day) => day.ymd);
   if (ymds.length > 0) {
-    await Promise.all(courseIds.map((courseId) => ensureDailyScoresForDates(ymds, courseId)));
+    await Promise.all(courseIds.map((courseId) => ensureGroupDailyScoresForDates(ymds, courseId)));
   }
 
   const bounds = inclusiveDbBounds(from, to);

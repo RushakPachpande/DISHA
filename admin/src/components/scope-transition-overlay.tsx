@@ -1,9 +1,9 @@
 import { Spinner } from '@/components/ui/spinner';
-import { useProgramScope } from '@/hooks/use-program-scope';
+import { useProgramFilter } from '@/hooks/use-program-filter';
 
 export function ScopeTransitionOverlay() {
-  const { scopeTransitioning } = useProgramScope();
-  if (!scopeTransitioning) return null;
+  const { filterTransitioning } = useProgramFilter();
+  if (!filterTransitioning) return null;
 
   return (
     <div

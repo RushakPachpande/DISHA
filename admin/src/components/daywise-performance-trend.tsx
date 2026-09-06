@@ -282,7 +282,7 @@ export function DaywisePerformanceTrend() {
   const reportsReady = windowQ.isSuccess && bounds.hasReportableDays;
 
   const groupsQuery = useQuery({
-    queryKey: ['dashboard-trend-groups', filterKey],
+    queryKey: ['dashboard-groups', filterKey],
     queryFn: () => api<{ groups: GroupOption[] }>('/api/groups/'),
     enabled: Boolean(filter?.courseIds.length),
   });

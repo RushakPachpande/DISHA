@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/table';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useAuth } from '@/hooks/use-auth';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { api, ApiError } from '@/lib/api';
 import { combineIstIso, formatDisplayDateTimeRange, todayYmd } from '@/lib/format-datetime';
 
@@ -117,12 +118,13 @@ function statusBadge(status: Assessment['status']) {
 export function AssessmentsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { scope } = useProgramScope();
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
   const list = useQuery({
-    queryKey: ['assessments'],
+    queryKey: ['assessments', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ assessments: Assessment[] }>('/api/assessments'),
   });
   const [open, setOpen] = useState(false);

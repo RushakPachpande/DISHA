@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useProgramScope } from '@/hooks/use-program-scope';
 import { api, ApiError } from '@/lib/api';
 import { downloadReportExport } from '@/lib/reports-export';
 
@@ -70,6 +71,7 @@ type Group = {
 
 export function GroupsPage() {
   const qc = useQueryClient();
+  const { scope } = useProgramScope();
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [editTarget, setEditTarget] = useState<Group | null>(null);
@@ -88,7 +90,7 @@ export function GroupsPage() {
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
   const list = useQuery({
-    queryKey: ['groups-all'],
+    queryKey: ['groups-all', scope?.collegeId, scope?.courseId],
     queryFn: () => api<{ groups: Group[] }>('/api/groups/all'),
   });
 

@@ -17,6 +17,8 @@ import { bindProgramFilter } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { useProgramScope } from '@/hooks/use-program-scope';
 import { ProgramFilterContext, useProgramFilter } from '@/hooks/use-program-filter';
+import { useProgramWindow } from '@/lib/program-window';
+import { invalidateAfterProgramChange } from '@/lib/query-client';
 import {
   PROGRAM_FILTER_PANEL_STORAGE_KEY,
   type ProgramFilter,
@@ -93,22 +95,41 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
   const commitFilter = useCallback(
     async (next: ProgramFilter | null) => {
       if (!next) return;
+      const primary = primaryOffering(next, colleges);
+      const filterChanged = !sameFilter(next, filter);
+      const scopeMatchesPrimary =
+        Boolean(primary) &&
+        scope?.collegeId === primary?.collegeId &&
+        scope?.courseId === primary?.courseId;
+
+      if (!filterChanged && scopeMatchesPrimary) {
+        syncDraftFromFilter(next);
+        return;
+      }
+
       setFilterTransitioning(true);
       try {
-        setFilter(next);
-        setFilterSnapshot(next);
-        writeStoredFilter(next);
-        syncDraftFromFilter(next);
-        const primary = primaryOffering(next, colleges);
-        if (primary) {
-          await applyScope({ collegeId: primary.collegeId, courseId: primary.courseId });
+        if (filterChanged) {
+          setFilter(next);
+          setFilterSnapshot(next);
+          writeStoredFilter(next);
         }
-        await qc.invalidateQueries({ refetchType: 'active' });
+        syncDraftFromFilter(next);
+        let scopeChanged = false;
+        if (primary) {
+          scopeChanged = await applyScope(
+            { collegeId: primary.collegeId, courseId: primary.courseId },
+            { invalidate: false, showTransition: false },
+          );
+        }
+        if (filterChanged || scopeChanged) {
+          await invalidateAfterProgramChange(qc);
+        }
       } finally {
         setFilterTransitioning(false);
       }
     },
-    [applyScope, colleges, qc, syncDraftFromFilter],
+    [applyScope, colleges, filter, qc, scope, syncDraftFromFilter],
   );
 
   useEffect(() => {
@@ -325,7 +346,8 @@ export function ProgramFilterBar({ className }: { className?: string }) {
     primaryLabel,
     filter,
   } = useProgramFilter();
-  const { colleges, collegesLoading, programWindow, scopeLocked, scopeLabel } = useProgramScope();
+  const { colleges, collegesLoading, scopeLocked, scopeLabel } = useProgramScope();
+  const { data: programWindow } = useProgramWindow();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [panelOpen, setPanelOpen] = useState(readPanelOpen);
   const locked = isCourseScopedAdmin(user) || scopeLocked;

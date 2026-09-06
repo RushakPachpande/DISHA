@@ -1,6 +1,9 @@
 import type { DailyScoreStatus } from '../generated/prisma/client.js';
-import { ensureDailyScoresForDates, listReportableYmdsForCourses } from './daily-score-engine.js';
-import { round1 } from './daily-group-score.js';
+import {
+  ensureGroupDailyScoresForDates,
+  listReportableYmdsForCourses,
+} from './daily-score-engine.js';
+import { round1, ymdFromDate } from './daily-group-score.js';
 import { normalizeCourseIds } from './dashboard-reports.js';
 import { AppError } from './errors.js';
 import { parseHeatmapRange } from './group-daily-performance.js';
@@ -255,19 +258,25 @@ export async function loadDaywisePerformanceTrend(
   );
   const ymds = reportableDaysInRange(range.from, range.to, allReportable);
   if (ymds.length > 0) {
-    await Promise.all(scopedCourseIds.map((courseId) => ensureDailyScoresForDates(ymds, courseId)));
+    await Promise.all(
+      scopedCourseIds.map((courseId) => ensureGroupDailyScoresForDates(ymds, courseId)),
+    );
   }
 
-  const days: DaywiseTrendDay[] = [];
-  for (const ymd of ymds) {
-    const rows = await prisma.groupDailyPerformance.findMany({
-      where: {
-        date: istDateOnly(ymd),
-        group: { courseId: courseFilter },
-        ...(groupId ? { groupId } : {}),
-      },
-    });
-    const mapped: GroupRow[] = rows.map((row) => ({
+  const persistedRows =
+    ymds.length === 0
+      ? []
+      : await prisma.groupDailyPerformance.findMany({
+          where: {
+            date: { in: ymds.map(istDateOnly) },
+            group: { courseId: courseFilter },
+            ...(groupId ? { groupId } : {}),
+          },
+        });
+  const rowsByDay = new Map<string, GroupRow[]>();
+  for (const row of persistedRows) {
+    const ymd = ymdFromDate(row.date);
+    const mapped: GroupRow = {
       memberCount: row.memberCount,
       quizScore: row.quizScore,
       attendanceScore: row.attendanceScore,
@@ -285,8 +294,15 @@ export async function loadDaywisePerformanceTrend(
       attendanceApplicable: row.attendanceApplicable,
       activityPending: row.activityPending,
       reflectionPending: row.reflectionPending,
-    }));
+    };
+    const rows = rowsByDay.get(ymd);
+    if (rows) rows.push(mapped);
+    else rowsByDay.set(ymd, [mapped]);
+  }
 
+  const days: DaywiseTrendDay[] = [];
+  for (const ymd of ymds) {
+    const mapped = rowsByDay.get(ymd) ?? [];
     if (groupId) {
       days.push(mapSingleGroupDay(ymd, mapped[0]));
     } else if (mapped.length > 0) {

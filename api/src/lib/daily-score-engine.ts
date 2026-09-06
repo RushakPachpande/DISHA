@@ -420,7 +420,7 @@ async function loadDaySource(ymd: string, courseId: string) {
   };
 }
 
-export async function upsertDailyScoresForDate(ymd: string, courseId: string) {
+async function runDailyScoreUpsert(ymd: string, courseId: string, groupsOnly: boolean) {
   const src = await loadDaySource(ymd, courseId);
   const date = istDateOnly(ymd);
   const today = istYmd();
@@ -514,6 +514,8 @@ export async function upsertDailyScoresForDate(ymd: string, courseId: string) {
         update: groupData,
       }),
     );
+
+    if (groupsOnly) continue;
 
     const studentPrepared = row.members.map((member) => {
       const quizMarks = src.attemptMarks.get(member.id);
@@ -615,6 +617,32 @@ export async function upsertDailyScoresForDate(ymd: string, courseId: string) {
   }
 }
 
+const inFlightDailyScoreUpserts = new Map<string, Promise<void>>();
+
+export function upsertDailyScoresForDate(
+  ymd: string,
+  courseId: string,
+  options?: { groupsOnly?: boolean },
+) {
+  const groupsOnly = options?.groupsOnly ?? false;
+  const fullKey = `${courseId}:${ymd}:full`;
+  const key = groupsOnly ? `${courseId}:${ymd}:groups` : fullKey;
+  if (groupsOnly) {
+    const fullUpsert = inFlightDailyScoreUpserts.get(fullKey);
+    if (fullUpsert) return fullUpsert;
+  }
+  const existing = inFlightDailyScoreUpserts.get(key);
+  if (existing) return existing;
+
+  const task = runDailyScoreUpsert(ymd, courseId, groupsOnly).finally(() => {
+    if (inFlightDailyScoreUpserts.get(key) === task) {
+      inFlightDailyScoreUpserts.delete(key);
+    }
+  });
+  inFlightDailyScoreUpserts.set(key, task);
+  return task;
+}
+
 export function scheduleDailyScoreRefresh(ymd: string | Date | null | undefined, courseId: string) {
   const key =
     typeof ymd === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ymd)
@@ -684,10 +712,24 @@ export async function listReportableYmdsForCourses(untilYmd: string, courseIds: 
   return [...new Set(parts.flat())].sort((a, b) => (a < b ? 1 : -1));
 }
 
-export async function ensureDailyScoresForDates(ymds: string[], courseId: string) {
-  for (const ymd of ymds) {
-    await upsertDailyScoresForDate(ymd, courseId);
-  }
+async function ensureScoresForDates(ymds: string[], courseId: string, groupsOnly: boolean) {
+  const queue = [...new Set(ymds)];
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < queue.length) {
+      const ymd = queue[nextIndex++];
+      if (ymd) await upsertDailyScoresForDate(ymd, courseId, { groupsOnly });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(2, queue.length) }, () => worker()));
+}
+
+export function ensureDailyScoresForDates(ymds: string[], courseId: string) {
+  return ensureScoresForDates(ymds, courseId, false);
+}
+
+export function ensureGroupDailyScoresForDates(ymds: string[], courseId: string) {
+  return ensureScoresForDates(ymds, courseId, true);
 }
 
 function toGroupRow(row: PersistedGroupRow): GroupMatrixRow {
