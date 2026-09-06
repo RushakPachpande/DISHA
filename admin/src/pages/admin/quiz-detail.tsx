@@ -147,7 +147,7 @@ type Quiz = {
   overallGroupLeaderboardVisible: boolean;
   countsForGroupLeaderboard: boolean;
   questions: Question[];
-  _count: { attempts: number };
+  _count: { attempts: number; reattemptGrants: number };
 };
 
 type QuizAttemptRow = {
@@ -159,6 +159,7 @@ type QuizAttemptRow = {
   submittedAt: string | null;
   disqualified: boolean;
   disqualifiedAt: string | null;
+  disqualifiedNote: string | null;
   student: {
     id: string;
     fullName: string | null;
@@ -170,6 +171,22 @@ type QuizAttemptRow = {
 type QuizResponsesPayload = {
   quiz: { id: string; name: string; status: string; scheduledDate: string };
   attempts: QuizAttemptRow[];
+};
+
+type ReattemptMode = 'continue' | 'restart';
+
+type QuizReattemptGrant = {
+  id: string;
+  mode: string;
+  note: string | null;
+  grantedAt: string;
+  consumedAt: string | null;
+  student: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    groupName: string | null;
+  };
 };
 
 type OptionRow = { id: string; text: string; correct: boolean };
@@ -352,7 +369,12 @@ export function QuizDetailPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
-  const activeTab = searchParams.get('tab') === 'responses' ? 'responses' : 'questions';
+  const activeTab =
+    searchParams.get('tab') === 'responses'
+      ? 'responses'
+      : searchParams.get('tab') === 'reattempts'
+        ? 'reattempts'
+        : 'questions';
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
   const [responseQ, setResponseQ] = useState('');
@@ -378,12 +400,34 @@ export function QuizDetailPage() {
   const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
-  const [disqualifyTarget, setDisqualifyTarget] = useState<QuizAttemptRow | null>(null);
+  const [disqualifyTarget, setDisqualifyTarget] = useState<{
+    disqualified: boolean;
+    scope: 'one' | 'selected' | 'all';
+    attemptId?: string;
+    studentLabel?: string;
+  } | null>(null);
+  const [disqualifyNote, setDisqualifyNote] = useState('');
   const [disqualifySaving, setDisqualifySaving] = useState(false);
+  const [disqualifyConfirmOpen, setDisqualifyConfirmOpen] = useState(false);
   const [deleteQuizOpen, setDeleteQuizOpen] = useState(false);
   const [deletingQuiz, setDeletingQuiz] = useState(false);
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
   const [quizErrors, setQuizErrors] = useState<Record<string, string>>({});
+  const [reattempt, setReattempt] = useState<{
+    mode: ReattemptMode;
+    scope: 'one' | 'selected' | 'all';
+    studentId?: string;
+  } | null>(null);
+  const [reattemptNote, setReattemptNote] = useState('');
+  const [reattempting, setReattempting] = useState(false);
+  const [reattemptConfirmOpen, setReattemptConfirmOpen] = useState(false);
+  const [deleteAttemptsTarget, setDeleteAttemptsTarget] = useState<{
+    scope: 'one' | 'selected' | 'all';
+    attemptId?: string;
+    studentLabel?: string;
+  } | null>(null);
+  const [deletingAttempts, setDeletingAttempts] = useState(false);
+  const isDevAdmin = import.meta.env.DEV;
 
   useEffect(() => {
     setPage(1);
@@ -401,6 +445,11 @@ export function QuizDetailPage() {
     queryFn: () => api<QuizResponsesPayload>(`/api/quizzes/admin/${id}/responses`),
     enabled: !!id && activeTab === 'responses',
   });
+  const grantsQuery = useQuery({
+    queryKey: ['quiz-reattempts', id],
+    queryFn: () => api<{ grants: QuizReattemptGrant[] }>(`/api/quizzes/admin/${id}/reattempts`),
+    enabled: !!id && activeTab === 'reattempts',
+  });
 
   const filteredAttempts = useMemo(() => {
     const rows = responsesQuery.data?.attempts ?? [];
@@ -417,11 +466,47 @@ export function QuizDetailPage() {
     });
   }, [responsesQuery.data?.attempts, responseSearch]);
 
+  const attemptPageIds = useMemo(() => filteredAttempts.map((row) => row.id), [filteredAttempts]);
+  const allAttemptIds = useMemo(
+    () => (responsesQuery.data?.attempts ?? []).map((row) => row.id),
+    [responsesQuery.data?.attempts],
+  );
+  const attemptSelection = useTableSelection({
+    pageIds: attemptPageIds,
+    allIds: allAttemptIds,
+    filterKey: responseSearch,
+    pageKey: 'responses',
+  });
+  const selectedAttempts = useMemo(
+    () =>
+      (responsesQuery.data?.attempts ?? []).filter((row) =>
+        attemptSelection.selectedIds.has(row.id),
+      ),
+    [responsesQuery.data?.attempts, attemptSelection.selectedIds],
+  );
+  const selectedHasIncomplete = selectedAttempts.some((row) => row.status === 'in_progress');
+  const selectedHasQualified = selectedAttempts.some((row) => !row.disqualified);
+  const selectedHasDisqualified = selectedAttempts.some((row) => row.disqualified);
+  const hasReattemptGrants = (quiz?._count.reattemptGrants ?? 0) > 0;
+
+  useEffect(() => {
+    if (activeTab === 'reattempts' && quiz && !hasReattemptGrants) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('tab');
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [activeTab, quiz, hasReattemptGrants, setSearchParams]);
+
   function setActiveTab(value: string) {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (value === 'responses') next.set('tab', 'responses');
+        if (value === 'responses' || value === 'reattempts') next.set('tab', value);
         else next.delete('tab');
         return next;
       },
@@ -429,17 +514,117 @@ export function QuizDetailPage() {
     );
   }
 
-  async function onToggleDisqualify() {
+  async function confirmReattempt() {
+    if (!id || !reattempt) return;
+    const note = reattemptNote.trim();
+    if (!note) {
+      toast.error('Enter a note before confirming');
+      return;
+    }
+    setReattempting(true);
+    try {
+      const body =
+        reattempt.scope === 'all'
+          ? { mode: reattempt.mode, all: true as const, note }
+          : reattempt.scope === 'one'
+            ? {
+                mode: reattempt.mode,
+                studentId: reattempt.studentId,
+                note,
+              }
+            : {
+                mode: reattempt.mode,
+                studentIds: selectedAttempts.map((row) => row.student.id),
+                note,
+              };
+      const res = await api<{ continued: number; restarted: number; skipped: number }>(
+        `/api/quizzes/admin/${id}/reattempt`,
+        { method: 'POST', body: JSON.stringify(body) },
+      );
+      const parts = [
+        res.continued ? `${res.continued} continued` : null,
+        res.restarted ? `${res.restarted} started over` : null,
+        res.skipped ? `${res.skipped} skipped (already complete)` : null,
+      ].filter(Boolean);
+      toast.success(parts.join(' · ') || 'Re-attempt granted');
+      attemptSelection.clear();
+      setReattemptConfirmOpen(false);
+      setReattempt(null);
+      setReattemptNote('');
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['quiz-responses', id] }),
+        qc.invalidateQueries({ queryKey: ['quiz-reattempts', id] }),
+        qc.invalidateQueries({ queryKey: ['quiz', id] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Re-attempt failed');
+    } finally {
+      setReattempting(false);
+    }
+  }
+
+  function requestReattemptConfirm() {
+    if (!reattemptNote.trim()) {
+      toast.error('A note is required');
+      return;
+    }
+    setReattemptConfirmOpen(true);
+  }
+
+  async function onConfirmDisqualify() {
     if (!id || !disqualifyTarget) return;
-    const nextDisqualified = !disqualifyTarget.disqualified;
+    const note = disqualifyNote.trim();
+    if (!note) {
+      toast.error('Enter a note before confirming');
+      return;
+    }
     setDisqualifySaving(true);
     try {
-      await api(`/api/quizzes/admin/${id}/attempts/${disqualifyTarget.id}/disqualify`, {
-        method: 'PATCH',
-        body: JSON.stringify({ disqualified: nextDisqualified }),
-      });
-      toast.success(nextDisqualified ? 'Attempt disqualified' : 'Attempt re-qualified');
+      const body =
+        disqualifyTarget.scope === 'all'
+          ? {
+              disqualified: disqualifyTarget.disqualified,
+              all: true as const,
+              note,
+            }
+          : disqualifyTarget.scope === 'one'
+            ? {
+                disqualified: disqualifyTarget.disqualified,
+                attemptId: disqualifyTarget.attemptId,
+                note,
+              }
+            : {
+                disqualified: disqualifyTarget.disqualified,
+                attemptIds: selectedAttempts
+                  .filter((row) => row.disqualified !== disqualifyTarget.disqualified)
+                  .map((row) => row.id),
+                note,
+              };
+      if (
+        disqualifyTarget.scope === 'selected' &&
+        (!('attemptIds' in body) || !body.attemptIds?.length)
+      ) {
+        toast.error(
+          disqualifyTarget.disqualified
+            ? 'No selected attempts to disqualify'
+            : 'No selected attempts to re-qualify',
+        );
+        return;
+      }
+      const res = await api<{ updated: number; skipped: number }>(
+        `/api/quizzes/admin/${id}/disqualify`,
+        { method: 'POST', body: JSON.stringify(body) },
+      );
+      const action = disqualifyTarget.disqualified ? 'Disqualified' : 'Re-qualified';
+      const parts = [
+        res.updated ? `${res.updated} ${action.toLowerCase()}` : null,
+        res.skipped ? `${res.skipped} skipped` : null,
+      ].filter(Boolean);
+      toast.success(parts.join(' · ') || action);
+      attemptSelection.clear();
+      setDisqualifyConfirmOpen(false);
       setDisqualifyTarget(null);
+      setDisqualifyNote('');
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['quiz-responses', id] }),
         qc.invalidateQueries({ queryKey: ['quiz', id] }),
@@ -449,6 +634,57 @@ export function QuizDetailPage() {
       toast.error(err instanceof ApiError ? err.message : 'Could not update disqualification');
     } finally {
       setDisqualifySaving(false);
+    }
+  }
+
+  function requestDisqualifyConfirm() {
+    if (!disqualifyNote.trim()) {
+      toast.error('A note is required');
+      return;
+    }
+    setDisqualifyConfirmOpen(true);
+  }
+
+  async function onConfirmDeleteAttempts() {
+    if (!id || !deleteAttemptsTarget) return;
+    setDeletingAttempts(true);
+    try {
+      const body =
+        deleteAttemptsTarget.scope === 'all'
+          ? { all: true as const }
+          : deleteAttemptsTarget.scope === 'one'
+            ? { attemptId: deleteAttemptsTarget.attemptId }
+            : { attemptIds: [...attemptSelection.selectedIds] };
+      if (
+        deleteAttemptsTarget.scope === 'selected' &&
+        (!('attemptIds' in body) || !body.attemptIds?.length)
+      ) {
+        toast.error('No selected attempts to delete');
+        return;
+      }
+      const res = await api<{
+        deleted: { attempts: number; grants: number };
+        studentCount: number;
+      }>(`/api/quizzes/admin/${id}/attempts/delete`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      toast.success(
+        `Deleted ${res.deleted.attempts} attempt${res.deleted.attempts === 1 ? '' : 's'} for ${res.studentCount} student${res.studentCount === 1 ? '' : 's'}`,
+      );
+      attemptSelection.clear();
+      setDeleteAttemptsTarget(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['quiz-responses', id] }),
+        qc.invalidateQueries({ queryKey: ['quiz-reattempts', id] }),
+        qc.invalidateQueries({ queryKey: ['quiz', id] }),
+        qc.invalidateQueries({ queryKey: ['student'] }),
+        qc.invalidateQueries({ queryKey: ['quizzes'] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not delete attempts');
+    } finally {
+      setDeletingAttempts(false);
     }
   }
 
@@ -935,6 +1171,7 @@ export function QuizDetailPage() {
         <TabsList>
           <TabsTrigger value="questions">Questions</TabsTrigger>
           <TabsTrigger value="responses">Responses</TabsTrigger>
+          {hasReattemptGrants ? <TabsTrigger value="reattempts">Re-attempts</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="questions" className="flex flex-col gap-4">
@@ -1178,6 +1415,49 @@ export function QuizDetailPage() {
               />
             </div>
             <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                setReattemptNote('');
+                setReattempt({ mode: 'restart', scope: 'all' });
+              }}
+              disabled={(responsesQuery.data?.attempts ?? []).length === 0}
+            >
+              Re-attempt all
+            </Button>
+            <Button
+              variant="outline"
+              className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => {
+                setDisqualifyNote('');
+                setDisqualifyTarget({ disqualified: true, scope: 'all' });
+              }}
+              disabled={!(responsesQuery.data?.attempts ?? []).some((row) => !row.disqualified)}
+            >
+              Disqualify all
+            </Button>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                setDisqualifyNote('');
+                setDisqualifyTarget({ disqualified: false, scope: 'all' });
+              }}
+              disabled={!(responsesQuery.data?.attempts ?? []).some((row) => row.disqualified)}
+            >
+              Re-qualify all
+            </Button>
+            {isDevAdmin ? (
+              <Button
+                variant="outline"
+                className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => setDeleteAttemptsTarget({ scope: 'all' })}
+                disabled={(responsesQuery.data?.attempts ?? []).length === 0}
+              >
+                Delete all (dev)
+              </Button>
+            ) : null}
+            <Button
               type="button"
               variant="outline"
               size="icon"
@@ -1191,6 +1471,55 @@ export function QuizDetailPage() {
             </Button>
           </div>
 
+          <TableSelectBar selection={attemptSelection}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setReattemptNote('');
+                setReattempt({
+                  mode: selectedHasIncomplete ? 'continue' : 'restart',
+                  scope: 'selected',
+                });
+              }}
+            >
+              Re-attempt selected
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={!selectedHasQualified}
+              onClick={() => {
+                setDisqualifyNote('');
+                setDisqualifyTarget({ disqualified: true, scope: 'selected' });
+              }}
+            >
+              Disqualify selected
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!selectedHasDisqualified}
+              onClick={() => {
+                setDisqualifyNote('');
+                setDisqualifyTarget({ disqualified: false, scope: 'selected' });
+              }}
+            >
+              Re-qualify selected
+            </Button>
+            {isDevAdmin ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => setDeleteAttemptsTarget({ scope: 'selected' })}
+              >
+                Delete selected (dev)
+              </Button>
+            ) : null}
+          </TableSelectBar>
+
           {responsesQuery.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : responsesQuery.isError ? (
@@ -1200,6 +1529,9 @@ export function QuizDetailPage() {
               <Table stickyFirst minWidth="min-w-[40rem]">
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <TableSelectCheckbox selection={attemptSelection} entityLabel="attempts" />
+                    </TableHead>
                     <TableHead align="start">Student</TableHead>
                     <TableHead align="start">Group</TableHead>
                     <TableHead>Status</TableHead>
@@ -1213,7 +1545,7 @@ export function QuizDetailPage() {
                   {filteredAttempts.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={7}
+                        colSpan={8}
                         className="py-8 text-center text-sm text-muted-foreground"
                       >
                         {(responsesQuery.data?.attempts.length ?? 0) === 0
@@ -1224,6 +1556,15 @@ export function QuizDetailPage() {
                   ) : null}
                   {filteredAttempts.map((attempt) => (
                     <TableRow key={attempt.id}>
+                      <TableCell>
+                        <Checkbox
+                          checked={attemptSelection.selectedIds.has(attempt.id)}
+                          onCheckedChange={(checked) =>
+                            attemptSelection.toggleOne(attempt.id, checked === true)
+                          }
+                          aria-label={`Select ${attempt.student.fullName ?? attempt.student.email}`}
+                        />
+                      </TableCell>
                       <TableCell align="start" wrap>
                         <div className="font-medium">
                           {attempt.student.fullName || attempt.student.email}
@@ -1254,22 +1595,69 @@ export function QuizDetailPage() {
                       </TableCell>
                       <TableCell>
                         {attempt.disqualified ? (
-                          <Badge variant="warning">Disqualified</Badge>
+                          <div className="flex flex-col items-center gap-1">
+                            <Badge variant="warning">Disqualified</Badge>
+                            {attempt.disqualifiedNote?.trim() ? (
+                              <span className="max-w-[12rem] text-xs text-muted-foreground wrap-break-word">
+                                {attempt.disqualifiedNote}
+                              </span>
+                            ) : null}
+                          </div>
                         ) : null}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className={
-                            attempt.disqualified
-                              ? undefined
-                              : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
-                          }
-                          onClick={() => setDisqualifyTarget(attempt)}
-                        >
-                          {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setReattemptNote('');
+                              setReattempt({
+                                mode: attempt.status === 'in_progress' ? 'continue' : 'restart',
+                                scope: 'one',
+                                studentId: attempt.student.id,
+                              });
+                            }}
+                          >
+                            Re-attempt
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className={
+                              attempt.disqualified
+                                ? undefined
+                                : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
+                            }
+                            onClick={() => {
+                              setDisqualifyNote('');
+                              setDisqualifyTarget({
+                                disqualified: !attempt.disqualified,
+                                scope: 'one',
+                                attemptId: attempt.id,
+                                studentLabel: attempt.student.fullName || attempt.student.email,
+                              });
+                            }}
+                          >
+                            {attempt.disqualified ? 'Re-qualify' : 'Disqualify'}
+                          </Button>
+                          {isDevAdmin ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() =>
+                                setDeleteAttemptsTarget({
+                                  scope: 'one',
+                                  attemptId: attempt.id,
+                                  studentLabel: attempt.student.fullName || attempt.student.email,
+                                })
+                              }
+                            >
+                              Delete (dev)
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -1278,6 +1666,70 @@ export function QuizDetailPage() {
             </div>
           )}
         </TabsContent>
+
+        {hasReattemptGrants ? (
+          <TabsContent value="reattempts" className="flex flex-col gap-4">
+            {grantsQuery.isLoading ? (
+              <Skeleton className="h-40 w-full" />
+            ) : grantsQuery.isError ? (
+              <p className="text-sm text-destructive">Could not load re-attempts.</p>
+            ) : (
+              <div className="overflow-hidden rounded-lg border">
+                <Table stickyFirst minWidth="min-w-[36rem]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead align="start">Student</TableHead>
+                      <TableHead align="start">Group</TableHead>
+                      <TableHead>Mode</TableHead>
+                      <TableHead align="start">Note</TableHead>
+                      <TableHead align="start">Granted</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(grantsQuery.data?.grants ?? []).length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={5}
+                          className="py-8 text-center text-sm text-muted-foreground"
+                        >
+                          No re-attempts granted yet.
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                    {(grantsQuery.data?.grants ?? []).map((grant) => (
+                      <TableRow key={grant.id}>
+                        <TableCell align="start" wrap>
+                          <div className="font-medium">
+                            {grant.student.fullName || grant.student.email}
+                          </div>
+                          {grant.student.fullName ? (
+                            <div className="text-xs text-muted-foreground break-all">
+                              {grant.student.email}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell align="start" wrap>
+                          {grant.student.groupName ?? '—'}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={grant.mode === 'continue' ? 'warning' : 'secondary'}>
+                            {grant.mode === 'continue' ? 'Continue' : 'Start over'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell align="start" wrap>
+                          {grant.note?.trim() ? grant.note : '—'}
+                        </TableCell>
+                        <TableCell align="start">
+                          {formatDisplayDateTime(grant.grantedAt)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       <Sheet
@@ -1865,23 +2317,216 @@ export function QuizDetailPage() {
         onConfirm={() => void bulkSetQuestionActive(false)}
       />
 
-      <ConfirmDialog
-        open={Boolean(disqualifyTarget)}
+      <Dialog
+        open={Boolean(reattempt) && !reattemptConfirmOpen}
         onOpenChange={(open) => {
-          if (!open) setDisqualifyTarget(null);
+          if (!open && !reattempting) {
+            setReattempt(null);
+            setReattemptNote('');
+            setReattemptConfirmOpen(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Grant a re-attempt?</DialogTitle>
+            <DialogDescription>
+              Continue keeps saved answers and gives a new timer. Start over wipes answers. Complete
+              attempts can only start over.
+            </DialogDescription>
+          </DialogHeader>
+          <RadioGroup
+            value={reattempt?.mode}
+            onValueChange={(value) =>
+              setReattempt((prev) => (prev ? { ...prev, mode: value as ReattemptMode } : prev))
+            }
+            className="gap-3"
+          >
+            <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
+              <RadioGroupItem
+                value="continue"
+                disabled={
+                  reattempt?.scope === 'one'
+                    ? !filteredAttempts.find(
+                        (row) =>
+                          row.student.id === reattempt.studentId && row.status === 'in_progress',
+                      )
+                    : reattempt?.scope === 'selected'
+                      ? !selectedHasIncomplete
+                      : !(responsesQuery.data?.attempts ?? []).some(
+                          (row) => row.status === 'in_progress',
+                        )
+                }
+              />
+              <span>
+                <span className="font-medium">Continue from where they left</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  In-progress attempts only. Saved answers stay.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
+              <RadioGroupItem value="restart" />
+              <span>
+                <span className="font-medium">Start over</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  Clears answers, then a fresh timer.
+                </span>
+              </span>
+            </label>
+          </RadioGroup>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="quiz-reattempt-note">Note</Label>
+            <Textarea
+              id="quiz-reattempt-note"
+              value={reattemptNote}
+              onChange={(e) => setReattemptNote(e.target.value)}
+              maxLength={500}
+              required
+              placeholder="Reason for granting a re-attempt"
+              disabled={reattempting}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReattempt(null);
+                setReattemptNote('');
+              }}
+              disabled={reattempting}
+            >
+              Cancel
+            </Button>
+            <Button onClick={requestReattemptConfirm} disabled={reattempting}>
+              Continue
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={reattemptConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !reattempting) setReattemptConfirmOpen(false);
+        }}
+        title="Confirm re-attempt?"
+        description={
+          reattempt?.mode === 'continue'
+            ? 'This will reopen the selected attempt(s) with saved answers and a new timer. This cannot be undone from here. Continue only if you are sure.'
+            : 'This will wipe answers for the selected attempt(s) and start a fresh timer. Previous answers for this attempt will be lost. Continue only if you are sure.'
+        }
+        confirmLabel="Confirm re-attempt"
+        cancelLabel="Go back"
+        variant="warning"
+        loading={reattempting}
+        onConfirm={() => void confirmReattempt()}
+      />
+
+      <Dialog
+        open={Boolean(disqualifyTarget) && !disqualifyConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !disqualifySaving) {
+            setDisqualifyTarget(null);
+            setDisqualifyNote('');
+            setDisqualifyConfirmOpen(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {disqualifyTarget?.disqualified ? 'Disqualify attempts?' : 'Re-qualify attempts?'}
+            </DialogTitle>
+            <DialogDescription>
+              {disqualifyTarget?.disqualified
+                ? disqualifyTarget.scope === 'one'
+                  ? `${disqualifyTarget.studentLabel}'s score will be excluded from leaderboards and daily scores. The attempt is kept for audit.`
+                  : disqualifyTarget.scope === 'all'
+                    ? 'All non-disqualified scores will be excluded from leaderboards and daily scores. Attempts are kept for audit.'
+                    : 'Selected scores will be excluded from leaderboards and daily scores. Attempts are kept for audit.'
+                : disqualifyTarget?.scope === 'one'
+                  ? `${disqualifyTarget.studentLabel}'s score will count again in leaderboards and daily scores.`
+                  : disqualifyTarget?.scope === 'all'
+                    ? 'All disqualified scores will count again in leaderboards and daily scores.'
+                    : 'Selected scores will count again in leaderboards and daily scores.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="quiz-disqualify-note">Note</Label>
+            <Textarea
+              id="quiz-disqualify-note"
+              value={disqualifyNote}
+              onChange={(e) => setDisqualifyNote(e.target.value)}
+              maxLength={500}
+              required
+              placeholder={
+                disqualifyTarget?.disqualified
+                  ? 'Reason for disqualification'
+                  : 'Reason for re-qualification'
+              }
+              disabled={disqualifySaving}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDisqualifyTarget(null);
+                setDisqualifyNote('');
+              }}
+              disabled={disqualifySaving}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant={disqualifyTarget?.disqualified ? 'destructive' : 'default'}
+              onClick={requestDisqualifyConfirm}
+              disabled={disqualifySaving}
+            >
+              Continue
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={disqualifyConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !disqualifySaving) setDisqualifyConfirmOpen(false);
         }}
         title={
-          disqualifyTarget?.disqualified ? 'Re-qualify this attempt?' : 'Disqualify this attempt?'
+          disqualifyTarget?.disqualified ? 'Confirm disqualification?' : 'Confirm re-qualification?'
         }
         description={
           disqualifyTarget?.disqualified
-            ? `${disqualifyTarget.student.fullName || disqualifyTarget.student.email}'s score will count again in leaderboards and daily scores.`
-            : `${disqualifyTarget?.student.fullName || disqualifyTarget?.student.email}'s score will be excluded from leaderboards and daily scores. The attempt is kept for audit.`
+            ? 'Disqualified scores are removed from leaderboards and daily scores. This action is logged with your note. Continue only if you are sure.'
+            : 'Re-qualified scores will count again in leaderboards and daily scores. This action is logged with your note. Continue only if you are sure.'
         }
-        confirmLabel={disqualifyTarget?.disqualified ? 'Re-qualify' : 'Disqualify'}
-        variant={disqualifyTarget?.disqualified ? 'default' : 'warning'}
+        confirmLabel={disqualifyTarget?.disqualified ? 'Confirm disqualify' : 'Confirm re-qualify'}
+        cancelLabel="Go back"
+        variant={disqualifyTarget?.disqualified ? 'destructive' : 'warning'}
         loading={disqualifySaving}
-        onConfirm={() => void onToggleDisqualify()}
+        onConfirm={() => void onConfirmDisqualify()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteAttemptsTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deletingAttempts) setDeleteAttemptsTarget(null);
+        }}
+        title="Delete quiz attempts? (dev only)"
+        description={
+          deleteAttemptsTarget?.scope === 'one'
+            ? `${deleteAttemptsTarget.studentLabel}'s attempt for this quiz will be permanently removed (including answers and re-attempt grants). It will look as if they never started.`
+            : deleteAttemptsTarget?.scope === 'all'
+              ? 'All attempts for this quiz will be permanently removed (including answers and re-attempt grants). Students will look as if they never started.'
+              : 'Selected attempts will be permanently removed (including answers and re-attempt grants). Those students will look as if they never started.'
+        }
+        confirmLabel="Delete permanently"
+        variant="destructive"
+        loading={deletingAttempts}
+        onConfirm={() => void onConfirmDeleteAttempts()}
       />
     </div>
   );

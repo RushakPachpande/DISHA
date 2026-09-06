@@ -13,8 +13,8 @@ const TAG_QUERY_KEYS: Record<string, string[][]> = {
     ['reports-attendance'],
   ],
   leaderboards: [['lb'], ['leaderboards'], ['leaderboard'], ['admin-lb'], ['admin-lb-display']],
-  quizzes: [['quizzes'], ['quiz'], ['quiz-responses'], ['reattempt-grants']],
-  attempts: [['attempts'], ['quiz'], ['quiz-responses'], ['reattempt-grants']],
+  quizzes: [['quizzes'], ['quiz'], ['quiz-responses'], ['quiz-reattempts']],
+  attempts: [['attempts'], ['quiz'], ['quiz-responses'], ['quiz-reattempts']],
   reflections: [['reflections'], ['reflection'], ['reflection-responses']],
   assessments: [['assessments'], ['assessment'], ['assessment-results']],
   dashboard: [

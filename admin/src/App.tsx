@@ -107,9 +107,6 @@ const ProfilePage = lazy(() =>
 const ChangePasswordPage = lazy(() =>
   import('@/pages/admin-change-password').then((m) => ({ default: m.AdminChangePasswordPage })),
 );
-const ReattemptPage = lazy(() =>
-  import('@/pages/admin/reattempt').then((m) => ({ default: m.ReattemptPage })),
-);
 const StudentDetailPage = lazy(() =>
   import('@/pages/admin/student-detail').then((m) => ({ default: m.StudentDetailPage })),
 );
@@ -218,7 +215,6 @@ export default function App() {
                         }
                       />
                       <Route path="profile" element={<ProfilePage />} />
-                      <Route path="reattempt" element={<ReattemptPage />} />
                       {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}
                     </Route>
                     <Route path="/" element={<Navigate to="/admin" replace />} />

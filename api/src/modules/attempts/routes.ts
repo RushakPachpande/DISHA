@@ -14,8 +14,6 @@ import { assertTodayAttendanceMarked } from '../../lib/attendance.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { istDisplayDateTime } from '../../lib/ist-date.js';
 import {
-  assertCourseResource,
-  assertStudentInScope,
   contentWhere,
   requireProgramScope,
   resolveStudentProgramScope,
@@ -23,17 +21,9 @@ import {
   studentWhere,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
-import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
-import { emitInvalidate } from '../../socket/emitter.js';
 
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
-});
-
-const reattemptSchema = z.object({
-  studentId: z.string().uuid(),
-  quizId: z.string().uuid(),
-  note: z.string().max(500).optional(),
 });
 
 export const attemptsRouter = Router();
@@ -41,6 +31,7 @@ export const attemptsRouter = Router();
 function serializeReattemptGrant(g: {
   id: string;
   note: string | null;
+  mode: string;
   grantedAt: Date;
   consumedAt: Date | null;
   student: {
@@ -55,6 +46,7 @@ function serializeReattemptGrant(g: {
   return {
     id: g.id,
     note: g.note,
+    mode: g.mode,
     grantedAt: g.grantedAt.toISOString(),
     consumedAt: g.consumedAt ? g.consumedAt.toISOString() : null,
     student: {
@@ -286,63 +278,6 @@ attemptsRouter.post(
           deadlineAt: updated!.deadlineAt,
         },
       });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-attemptsRouter.post(
-  '/reattempt',
-  requireAuth,
-  requireAdmin,
-  requireProgramScope(),
-  validateBody(reattemptSchema),
-  async (req: ScopedRequest, res, next) => {
-    try {
-      const scope = scopeQuery(req);
-      const { studentId, quizId, note } = req.body as z.infer<typeof reattemptSchema>;
-      const quiz = await prisma.quiz.findFirst({ where: { id: quizId, ...contentWhere(scope) } });
-      await assertCourseResource(scope, quiz);
-      await assertStudentInScope(scope, studentId);
-      const attempts = await prisma.quizAttempt.findMany({
-        where: { studentId, quizId },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (attempts.length === 0) {
-        throw new AppError(404, 'No attempt found for this student and quiz');
-      }
-      if (attempts.some((a) => a.status === 'in_progress')) {
-        throw new AppError(409, 'Student still has an active attempt');
-      }
-      const existing = await prisma.reattemptGrant.findFirst({
-        where: { studentId, quizId, consumedAt: null },
-      });
-      if (existing) {
-        throw new AppError(
-          409,
-          'An unused re-attempt grant already exists for this student and quiz',
-        );
-      }
-
-      // Wipe attempts (+ cascaded responses) so score/leaderboards treat them as never attempted.
-      const grant = await prisma.$transaction(async (tx) => {
-        await tx.quizAttempt.deleteMany({ where: { studentId, quizId } });
-        return tx.reattemptGrant.create({
-          data: { studentId, quizId, note: note ?? null },
-        });
-      });
-      invalidateOverallIndividualCache(scope.courseId);
-      if (quiz?.scheduledDate) scheduleDailyScoreRefresh(quiz.scheduledDate, scope.courseId);
-      emitInvalidate(
-        { courseId: scope.courseId, userId: studentId },
-        {
-          tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
-          courseId: scope.courseId,
-          ids: [quizId, studentId],
-        },
-      );
-      res.json({ grant });
     } catch (err) {
       next(err);
     }

@@ -87,6 +87,7 @@ export async function quizResultsExport(quizId: string) {
         startedAt: '',
         submittedAt: '',
         disqualified: '',
+        disqualifiedNote: '',
         reattemptGrantCount,
         reattemptNotes,
       };
@@ -106,6 +107,7 @@ export async function quizResultsExport(quizId: string) {
       startedAt: istDisplayDateTime(attempt.startedAt),
       submittedAt: attempt.submittedAt ? istDisplayDateTime(attempt.submittedAt) : '',
       disqualified: attempt.disqualified ? 'yes' : 'no',
+      disqualifiedNote: attempt.disqualifiedNote ?? '',
       reattemptGrantCount,
       reattemptNotes,
     };

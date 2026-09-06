@@ -27,6 +27,7 @@ import { writeAudit } from '../../lib/audit.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { expireIfNeeded } from '../../lib/attempt-lifecycle.js';
+import { assertDevMode } from '../../lib/dev-prune.js';
 import { realStudentWhere } from '../../lib/real-student.js';
 import {
   confirmAdminPasswordSchema,
@@ -41,6 +42,7 @@ import {
 } from '../../lib/ist-date.js';
 import {
   assertCourseResource,
+  assertStudentInScope,
   contentWhere,
   contentWhereFilter,
   filterQuery,
@@ -56,7 +58,7 @@ import {
   questionsMediaDir,
   resolveQuestionImage,
 } from '../../lib/question-media.js';
-import { emitQuizChanged } from '../../socket/emitter.js';
+import { emitInvalidate, emitQuizChanged } from '../../socket/emitter.js';
 
 ensureQuestionsMediaDir();
 
@@ -453,6 +455,10 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
             status: 'closed',
             reattemptGrants: { some: { studentId, consumedAt: null } },
           },
+          {
+            status: 'closed',
+            attempts: { some: { studentId, status: 'in_progress' } },
+          },
         ],
       },
       include: {
@@ -643,6 +649,7 @@ quizzesRouter.get(
           submittedAt: attempt.submittedAt,
           disqualified: attempt.disqualified,
           disqualifiedAt: attempt.disqualifiedAt,
+          disqualifiedNote: attempt.disqualifiedNote,
           student: {
             id: attempt.student.id,
             fullName: attempt.student.fullName,
@@ -657,19 +664,371 @@ quizzesRouter.get(
   },
 );
 
-const disqualifySchema = z.object({
-  disqualified: z.boolean(),
-});
+const quizReattemptSchema = z
+  .object({
+    mode: z.enum(['continue', 'restart']),
+    note: z.string().trim().min(1).max(500),
+    studentId: z.string().uuid().optional(),
+    studentIds: z.array(z.string().uuid()).min(1).optional(),
+    all: z.literal(true).optional(),
+  })
+  .refine(
+    (value) => Boolean(value.studentId) || Boolean(value.studentIds?.length) || value.all === true,
+    {
+      message: 'Select at least one student',
+    },
+  );
+
+quizzesRouter.get(
+  '/admin/:id/reattempts',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          select: { id: true, courseId: true },
+        }),
+      );
+      const grants = await prisma.reattemptGrant.findMany({
+        where: { quizId: quiz.id, student: realStudentWhere },
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              group: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { grantedAt: 'desc' },
+      });
+      res.json({
+        grants: grants.map((g) => ({
+          id: g.id,
+          mode: g.mode,
+          note: g.note,
+          grantedAt: g.grantedAt.toISOString(),
+          consumedAt: g.consumedAt ? g.consumedAt.toISOString() : null,
+          student: {
+            id: g.student.id,
+            fullName: g.student.fullName,
+            email: g.student.email,
+            groupName: g.student.group?.name ?? null,
+          },
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+quizzesRouter.post(
+  '/admin/:id/reattempt',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(quizReattemptSchema),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const body = req.body as z.infer<typeof quizReattemptSchema>;
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          select: {
+            id: true,
+            courseId: true,
+            scheduledDate: true,
+            durationSeconds: true,
+          },
+        }),
+      );
+
+      if (!body.all) {
+        const ids = body.studentId ? [body.studentId] : (body.studentIds ?? []);
+        for (const studentId of ids) {
+          await assertStudentInScope(scope, studentId);
+        }
+      }
+
+      const attempts = await prisma.quizAttempt.findMany({
+        where: {
+          quizId: quiz.id,
+          isAuthoritative: true,
+          student: realStudentWhere,
+          ...(body.all
+            ? {}
+            : {
+                studentId: body.studentId ? body.studentId : { in: body.studentIds ?? [] },
+              }),
+        },
+      });
+      if (attempts.length === 0) throw new AppError(404, 'No matching attempts found');
+
+      const now = new Date();
+      const deadlineAt = new Date(now.getTime() + quiz.durationSeconds * 1000);
+      const note = body.note.trim();
+      let continued = 0;
+      let restarted = 0;
+      let skipped = 0;
+      const processedStudentIds: string[] = [];
+
+      await prisma.$transaction(async (tx) => {
+        for (const attempt of attempts) {
+          if (body.mode === 'continue') {
+            if (attempt.status !== 'in_progress') {
+              skipped += 1;
+              continue;
+            }
+            await tx.quizAttempt.update({
+              where: { id: attempt.id },
+              data: {
+                status: 'in_progress',
+                startedAt: now,
+                deadlineAt,
+                submittedAt: null,
+                score: 0,
+              },
+            });
+            await tx.reattemptGrant.create({
+              data: {
+                studentId: attempt.studentId,
+                quizId: quiz.id,
+                note,
+                mode: 'continue',
+                consumedAt: now,
+              },
+            });
+            continued += 1;
+            processedStudentIds.push(attempt.studentId);
+            continue;
+          }
+
+          await tx.studentResponse.deleteMany({ where: { attemptId: attempt.id } });
+          await tx.quizAttempt.update({
+            where: { id: attempt.id },
+            data: {
+              status: 'in_progress',
+              startedAt: now,
+              deadlineAt,
+              submittedAt: null,
+              score: 0,
+              disqualified: false,
+              disqualifiedAt: null,
+              disqualifiedByAdminId: null,
+              disqualifiedNote: null,
+            },
+          });
+          await tx.reattemptGrant.create({
+            data: {
+              studentId: attempt.studentId,
+              quizId: quiz.id,
+              note,
+              mode: 'restart',
+              consumedAt: now,
+            },
+          });
+          restarted += 1;
+          processedStudentIds.push(attempt.studentId);
+        }
+      });
+
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: 'admin',
+        action: 'quiz.reattempt',
+        entityType: 'Quiz',
+        entityId: quiz.id,
+        metadata: {
+          mode: body.mode,
+          all: body.all === true,
+          note,
+          continued,
+          restarted,
+          skipped,
+        },
+      });
+
+      invalidateOverallIndividualCache(scope.courseId);
+      if (quiz.scheduledDate) scheduleDailyScoreRefresh(quiz.scheduledDate, scope.courseId);
+
+      const uniqueStudentIds = [...new Set(processedStudentIds)];
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+          courseId: scope.courseId,
+          ids: [quiz.id, ...uniqueStudentIds],
+        },
+      );
+      for (const studentId of uniqueStudentIds) {
+        emitInvalidate(
+          { userId: studentId },
+          {
+            tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+            courseId: scope.courseId,
+            ids: [quiz.id],
+          },
+        );
+      }
+
+      res.json({ ok: true, continued, restarted, skipped });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+const disqualifySchema = z
+  .object({
+    disqualified: z.boolean(),
+    note: z.string().trim().min(1).max(500),
+    attemptId: z.string().uuid().optional(),
+    attemptIds: z.array(z.string().uuid()).min(1).optional(),
+    all: z.literal(true).optional(),
+  })
+  .refine(
+    (value) => Boolean(value.attemptId) || Boolean(value.attemptIds?.length) || value.all === true,
+    {
+      message: 'Select at least one attempt',
+    },
+  );
+
+quizzesRouter.post(
+  '/admin/:id/disqualify',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(disqualifySchema),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
+    try {
+      const body = req.body as z.infer<typeof disqualifySchema>;
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          select: { id: true, courseId: true, scheduledDate: true },
+        }),
+      );
+
+      const attempts = await prisma.quizAttempt.findMany({
+        where: {
+          quizId: quiz.id,
+          isAuthoritative: true,
+          student: realStudentWhere,
+          ...(body.all
+            ? {}
+            : {
+                id: body.attemptId ? body.attemptId : { in: body.attemptIds ?? [] },
+              }),
+        },
+      });
+      if (attempts.length === 0) throw new AppError(404, 'No matching attempts found');
+
+      const note = body.note.trim();
+      const now = new Date();
+      let updatedCount = 0;
+      let skipped = 0;
+      const studentIds: string[] = [];
+
+      await prisma.$transaction(async (tx) => {
+        for (const attempt of attempts) {
+          if (attempt.disqualified === body.disqualified) {
+            skipped += 1;
+            continue;
+          }
+          await tx.quizAttempt.update({
+            where: { id: attempt.id },
+            data: body.disqualified
+              ? {
+                  disqualified: true,
+                  disqualifiedAt: now,
+                  disqualifiedByAdminId: req.auth!.sub,
+                  disqualifiedNote: note,
+                }
+              : {
+                  disqualified: false,
+                  disqualifiedAt: null,
+                  disqualifiedByAdminId: null,
+                  disqualifiedNote: null,
+                },
+          });
+          updatedCount += 1;
+          studentIds.push(attempt.studentId);
+        }
+      });
+
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: req.auth!.role,
+        action: body.disqualified ? 'quiz.attempt.disqualify' : 'quiz.attempt.requalify',
+        entityType: 'Quiz',
+        entityId: quiz.id,
+        metadata: {
+          disqualified: body.disqualified,
+          note,
+          updated: updatedCount,
+          skipped,
+          all: body.all === true,
+          attemptIds: attempts.map((a) => a.id),
+        },
+      });
+
+      if (quiz.courseId) {
+        invalidateOverallIndividualCache(quiz.courseId);
+        scheduleDailyScoreRefresh(quiz.scheduledDate, quiz.courseId);
+      }
+
+      const uniqueStudentIds = [...new Set(studentIds)];
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+          courseId: scope.courseId,
+          ids: [quiz.id, ...uniqueStudentIds],
+        },
+      );
+      for (const studentId of uniqueStudentIds) {
+        emitInvalidate(
+          { userId: studentId },
+          {
+            tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+            courseId: scope.courseId,
+            ids: [quiz.id],
+          },
+        );
+      }
+
+      res.json({ ok: true, updated: updatedCount, skipped });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 quizzesRouter.patch(
   '/admin/:id/attempts/:attemptId/disqualify',
   requireAuth,
   requireAdmin,
   requireProgramScope(),
-  validateBody(disqualifySchema),
-  async (req: ScopedRequest, res, next) => {
+  validateBody(
+    z.object({
+      disqualified: z.boolean(),
+      note: z.string().trim().min(1).max(500),
+    }),
+  ),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
-      const body = req.body as z.infer<typeof disqualifySchema>;
+      const body = req.body as { disqualified: boolean; note: string };
       const scope = scopeQuery(req);
       const quiz = await assertCourseResource(
         scope,
@@ -686,6 +1045,7 @@ quizzesRouter.patch(
       });
       if (!attempt) throw new AppError(404, 'Attempt not found');
 
+      const note = body.note.trim();
       const updated = await prisma.quizAttempt.update({
         where: { id: attempt.id },
         data: body.disqualified
@@ -693,11 +1053,13 @@ quizzesRouter.patch(
               disqualified: true,
               disqualifiedAt: new Date(),
               disqualifiedByAdminId: req.auth!.sub,
+              disqualifiedNote: note,
             }
           : {
               disqualified: false,
               disqualifiedAt: null,
               disqualifiedByAdminId: null,
+              disqualifiedNote: null,
             },
         include: {
           student: {
@@ -721,6 +1083,7 @@ quizzesRouter.patch(
           quizId: quiz.id,
           studentId: updated.studentId,
           disqualified: body.disqualified,
+          note,
         },
       });
 
@@ -728,6 +1091,15 @@ quizzesRouter.patch(
         invalidateOverallIndividualCache(quiz.courseId);
         scheduleDailyScoreRefresh(quiz.scheduledDate, quiz.courseId);
       }
+
+      emitInvalidate(
+        { courseId: scope.courseId, userId: updated.studentId },
+        {
+          tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+          courseId: scope.courseId,
+          ids: [quiz.id, updated.studentId],
+        },
+      );
 
       res.json({
         attempt: {
@@ -739,6 +1111,7 @@ quizzesRouter.patch(
           submittedAt: updated.submittedAt,
           disqualified: updated.disqualified,
           disqualifiedAt: updated.disqualifiedAt,
+          disqualifiedNote: updated.disqualifiedNote,
           student: {
             id: updated.student.id,
             fullName: updated.student.fullName,
@@ -747,6 +1120,113 @@ quizzesRouter.patch(
           },
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+const deleteAttemptsSchema = z
+  .object({
+    attemptId: z.string().uuid().optional(),
+    attemptIds: z.array(z.string().uuid()).min(1).optional(),
+    all: z.literal(true).optional(),
+  })
+  .refine(
+    (value) => Boolean(value.attemptId) || Boolean(value.attemptIds?.length) || value.all === true,
+    {
+      message: 'Select at least one attempt',
+    },
+  );
+
+/** Dev-only: wipe attempts (+ grants) so the student appears never to have started. */
+quizzesRouter.post(
+  '/admin/:id/attempts/delete',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  validateBody(deleteAttemptsSchema),
+  async (req: AuthedRequest & ScopedRequest, res, next) => {
+    try {
+      assertDevMode();
+      const body = req.body as z.infer<typeof deleteAttemptsSchema>;
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          select: { id: true, courseId: true, scheduledDate: true },
+        }),
+      );
+
+      const listed = await prisma.quizAttempt.findMany({
+        where: {
+          quizId: quiz.id,
+          isAuthoritative: true,
+          student: realStudentWhere,
+          ...(body.all
+            ? {}
+            : {
+                id: body.attemptId ? body.attemptId : { in: body.attemptIds ?? [] },
+              }),
+        },
+        select: { id: true, studentId: true },
+      });
+      if (listed.length === 0) throw new AppError(404, 'No matching attempts found');
+
+      const studentIds = [...new Set(listed.map((a) => a.studentId))];
+
+      const deleted = await prisma.$transaction(async (tx) => {
+        const attemptsDeleted = await tx.quizAttempt.deleteMany({
+          where: { quizId: quiz.id, studentId: { in: studentIds } },
+        });
+        const grantsDeleted = await tx.reattemptGrant.deleteMany({
+          where: { quizId: quiz.id, studentId: { in: studentIds } },
+        });
+        return {
+          attempts: attemptsDeleted.count,
+          grants: grantsDeleted.count,
+        };
+      });
+
+      await writeAudit({
+        actorId: req.auth!.sub,
+        actorRole: req.auth!.role,
+        action: 'quiz.attempt.dev_delete',
+        entityType: 'Quiz',
+        entityId: quiz.id,
+        metadata: {
+          all: body.all === true,
+          studentIds,
+          deleted,
+        },
+      });
+
+      if (quiz.courseId) {
+        invalidateOverallIndividualCache(quiz.courseId);
+        scheduleDailyScoreRefresh(quiz.scheduledDate, quiz.courseId);
+      }
+
+      emitInvalidate(
+        { courseId: scope.courseId },
+        {
+          tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+          courseId: scope.courseId,
+          ids: [quiz.id, ...studentIds],
+        },
+      );
+      for (const studentId of studentIds) {
+        emitInvalidate(
+          { userId: studentId },
+          {
+            tags: ['attempts', 'quizzes', 'leaderboards', 'dashboard'],
+            courseId: scope.courseId,
+            ids: [quiz.id],
+          },
+        );
+      }
+
+      res.json({ ok: true, deleted, studentCount: studentIds.length });
     } catch (err) {
       next(err);
     }
@@ -771,7 +1251,7 @@ quizzesRouter.get(
               include: { options: true },
               orderBy: { orderIndex: 'asc' },
             },
-            _count: { select: { attempts: true } },
+            _count: { select: { attempts: true, reattemptGrants: true } },
           },
         }),
       );

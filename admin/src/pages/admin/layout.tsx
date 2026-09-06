@@ -9,7 +9,6 @@ import {
   LogOut,
   PenLine,
   QrCode,
-  RotateCcw,
   Settings,
   Shield,
   Target,
@@ -86,7 +85,6 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
       { to: '/admin/specializations', label: 'Specializations', icon: BookOpenCheck },
       { to: '/admin/colleges', label: 'Colleges', icon: GraduationCap, superAdminOnly: true },
       { to: '/admin/reports', label: 'Reports', icon: ClipboardList },
-      { to: '/admin/reattempt', label: 'Re-attempt', icon: RotateCcw },
     ],
   },
   {

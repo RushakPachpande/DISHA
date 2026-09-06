@@ -1,3 +1,83 @@
+## 2026-09-07 — Dev-only delete quiz attempts from Responses
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build` (dev UI only shows when Vite `DEV`; production builds omit the buttons)
+4. Re-serve admin build if deploying admin
+
+### Notes
+- `POST /api/quizzes/admin/:id/attempts/delete` is blocked when `NODE_ENV=production`
+- Wipes attempts (cascaded answers) and re-attempt grants so the student appears never to have started
+- Admin UI: Delete (dev) on row / selected / all — only when `import.meta.env.DEV`
+- No migration or environment variable changes
+
+---
+
+## 2026-09-07 — Mandatory notes and double confirm for quiz re-attempt/disqualify
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build`
+4. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Re-attempt and disqualify/re-qualify require a non-empty note (server-validated)
+- Two-step UI: options + note, then a warning confirmation before applying
+- Cancelling the second dialog returns to the first form with no changes applied
+- No migration or environment variable changes
+
+---
+
+## 2026-09-07 — Quiz disqualify notes and bulk actions
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Apply migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New column: `quiz_attempts.disqualified_note`
+- New endpoint: `POST /api/quizzes/admin/:id/disqualify` (single/selected/all + optional note)
+- Responses tab: Disqualify/Re-qualify selected and all; note shown under Flag when disqualified
+- No environment variable changes
+
+---
+
+## 2026-09-07 — Quiz re-attempt on Responses (enneagram-style)
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Apply migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+7. In `student/`: `npm ci && npm run build`
+8. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New column: `reattempt_grants.mode` (`continue` | `restart`, default `restart`)
+- Quiz detail Responses: single/bulk/all re-attempt with continue vs start over + optional note
+- New quiz detail Re-attempts tab (shown once grants exist)
+- Standalone `/admin/reattempt` page and nav item removed
+- Closed quizzes with an in-progress attempt stay visible for Resume
+- No environment variable changes
+
+---
+
 ## 2026-09-07 — Professional user-facing error messages
 
 **Apps affected:** api, admin, student

@@ -486,6 +486,7 @@ model QuizAttempt {
   disqualified          Boolean       @default(false)
   disqualifiedAt        DateTime?     @map("disqualified_at")
   disqualifiedByAdminId String?       @map("disqualified_by_admin_id")
+  disqualifiedNote      String?       @map("disqualified_note")
   reattemptOf           String?       @map("reattempt_of")
   questionOrder         String[]      @map("question_order")
   optionOrders          Json          @map("option_orders")
@@ -526,6 +527,7 @@ model ReattemptGrant {
   studentId  String    @map("student_id")
   quizId     String    @map("quiz_id")
   note       String?
+  mode       String    @default("restart")
   grantedAt  DateTime  @default(now()) @map("granted_at")
   consumedAt DateTime? @map("consumed_at")
 
