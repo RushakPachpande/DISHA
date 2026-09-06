@@ -53,7 +53,10 @@ function readQueryParamList(req: Request, key: string): string[] {
 
 function assertUuid(value: string, label: string) {
   if (!UUID_RE.test(value)) {
-    throw new AppError(400, `Invalid ${label}`);
+    throw new AppError(
+      400,
+      `Invalid ${label}. Select a valid college and course from the program filter.`,
+    );
   }
 }
 
@@ -61,14 +64,17 @@ export async function resolveProgramScopePair(
   collegeId: string,
   courseId: string,
 ): Promise<ProgramScope> {
-  assertUuid(collegeId, 'collegeId');
-  assertUuid(courseId, 'courseId');
+  assertUuid(collegeId, 'college');
+  assertUuid(courseId, 'course');
   const course = await prisma.course.findFirst({
     where: { id: courseId, collegeId, active: true },
     select: { id: true, collegeId: true },
   });
   if (!course) {
-    throw new AppError(400, 'Invalid college and course selection');
+    throw new AppError(
+      400,
+      'The selected college and course combination is invalid or inactive. Choose an active program from the filter.',
+    );
   }
   return { collegeId: course.collegeId, courseId: course.id };
 }
@@ -82,10 +88,15 @@ async function loadActorCourseScope(adminUserId: string): Promise<ProgramScope |
       course: { select: { id: true, collegeId: true, active: true } },
     },
   });
-  if (!admin) throw new AppError(401, 'Unauthorized');
+  if (!admin) {
+    throw new AppError(401, 'Admin account not found. Sign in again.');
+  }
   if (isCourseScopedAdmin({ role: admin.role, courseId: admin.courseId })) {
     if (!admin.course?.active) {
-      throw new AppError(403, 'Assigned course is inactive');
+      throw new AppError(
+        403,
+        'Your assigned course is inactive. Contact a super admin to update your assignment.',
+      );
     }
     return { collegeId: admin.course.collegeId, courseId: admin.course.id };
   }
@@ -98,10 +109,16 @@ export async function resolveAdminProgramScope(req: AuthedRequest): Promise<Prog
     const collegeId = readQueryParam(req, 'collegeId');
     const courseId = readQueryParam(req, 'courseId');
     if (collegeId && collegeId !== locked.collegeId) {
-      throw new AppError(403, 'Not allowed for this college');
+      throw new AppError(
+        403,
+        'You can only access your assigned college. Clear any other college selection and try again.',
+      );
     }
     if (courseId && courseId !== locked.courseId) {
-      throw new AppError(403, 'Not allowed for this course');
+      throw new AppError(
+        403,
+        'You can only access your assigned course. Clear any other course selection and try again.',
+      );
     }
     return locked;
   }
@@ -109,7 +126,11 @@ export async function resolveAdminProgramScope(req: AuthedRequest): Promise<Prog
   const collegeId = readQueryParam(req, 'collegeId');
   const courseId = readQueryParam(req, 'courseId');
   if (!collegeId || !courseId) {
-    throw new AppError(400, 'collegeId and courseId are required', 'PROGRAM_SCOPE_REQUIRED');
+    throw new AppError(
+      400,
+      'Select a college and course in the program filter before continuing.',
+      'PROGRAM_SCOPE_REQUIRED',
+    );
   }
   return resolveProgramScopePair(collegeId, courseId);
 }
@@ -139,7 +160,11 @@ export async function resolveAdminProgramFilter(req: AuthedRequest): Promise<Pro
   }
 
   if (collegeIds.length === 0 || courseIds.length === 0) {
-    throw new AppError(400, 'collegeIds and courseIds are required', 'PROGRAM_FILTER_REQUIRED');
+    throw new AppError(
+      400,
+      'Select at least one college and course in the program filter before continuing.',
+      'PROGRAM_FILTER_REQUIRED',
+    );
   }
 
   for (const id of collegeIds) assertUuid(id, 'collegeId');
@@ -154,7 +179,10 @@ export async function resolveAdminProgramFilter(req: AuthedRequest): Promise<Pro
     select: { id: true, collegeId: true },
   });
   if (courses.length === 0) {
-    throw new AppError(400, 'Invalid college and course filter');
+    throw new AppError(
+      400,
+      'The selected college and course filter is invalid. Choose active programs from the filter and try again.',
+    );
   }
 
   const resolvedCourseIds = [...new Set(courses.map((c) => c.id))];
@@ -172,11 +200,17 @@ export async function resolveStudentProgramScope(studentId: string): Promise<Pro
     },
   });
   if (!student?.collegeId || !student.courseId || !student.course) {
-    throw new AppError(400, 'Student program is not configured');
+    throw new AppError(
+      400,
+      'Your student profile is missing a college or course. Complete profile setup or contact an administrator.',
+    );
   }
   // Prefer the course's college binding so a mismatched Student.collegeId cannot widen access.
   if (student.course.collegeId !== student.collegeId) {
-    throw new AppError(400, 'Student program is not configured');
+    throw new AppError(
+      400,
+      'Your student profile is missing a college or course. Complete profile setup or contact an administrator.',
+    );
   }
   return { collegeId: student.course.collegeId, courseId: student.course.id };
 }
@@ -236,13 +270,22 @@ export async function assertResourceInScope(
   resource: { collegeId?: string | null; courseId?: string | null } | null,
 ) {
   if (!resource) {
-    throw new AppError(404, 'Not found');
+    throw new AppError(
+      404,
+      'This item was not found in the selected program. Confirm the program filter and try again.',
+    );
   }
   if (resource.courseId && resource.courseId !== scope.courseId) {
-    throw new AppError(404, 'Not found');
+    throw new AppError(
+      404,
+      'This item was not found in the selected program. Confirm the program filter and try again.',
+    );
   }
   if (resource.collegeId && resource.collegeId !== scope.collegeId) {
-    throw new AppError(404, 'Not found');
+    throw new AppError(
+      404,
+      'This item was not found in the selected program. Confirm the program filter and try again.',
+    );
   }
 }
 
@@ -251,7 +294,10 @@ export async function assertCourseResource<T extends { courseId: string | null }
   resource: T | null,
 ): Promise<T> {
   if (!resource || resource.courseId !== scope.courseId) {
-    throw new AppError(404, 'Not found');
+    throw new AppError(
+      404,
+      'This item was not found in the selected program. Confirm the program filter and try again.',
+    );
   }
   return resource;
 }
@@ -261,7 +307,12 @@ export async function assertStudentInScope(scope: ProgramScope, studentId: strin
     where: { id: studentId, ...studentWhere(scope) },
     select: { id: true },
   });
-  if (!student) throw new AppError(404, 'Not found');
+  if (!student) {
+    throw new AppError(
+      404,
+      'Student not found in the selected program. Confirm the student belongs to this college and course.',
+    );
+  }
 }
 
 export async function assertGroupInScope(scope: ProgramScope, groupId: string) {
@@ -269,7 +320,12 @@ export async function assertGroupInScope(scope: ProgramScope, groupId: string) {
     where: { id: groupId, ...groupWhere(scope) },
     select: { id: true },
   });
-  if (!group) throw new AppError(404, 'Not found');
+  if (!group) {
+    throw new AppError(
+      404,
+      'Group not found in the selected program. Confirm the group belongs to this college and course.',
+    );
+  }
 }
 
 export function requireProgramScope() {

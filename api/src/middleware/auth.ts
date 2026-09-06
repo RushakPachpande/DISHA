@@ -26,11 +26,17 @@ function readAccessToken(req: Request, allowQueryToken: boolean) {
 
 async function authenticate(req: AuthedRequest, allowQueryToken = false) {
   const token = readAccessToken(req, allowQueryToken);
-  if (!token) throw new AppError(401, 'Unauthorized');
+  if (!token) {
+    throw new AppError(401, 'Sign in required. Your session is missing or expired.');
+  }
   const payload = verifyToken(token);
 
   if (!payload.sid) {
-    throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+    throw new AppError(
+      401,
+      'Your session is invalid. Sign out and sign in again.',
+      'SESSION_INVALID',
+    );
   }
 
   const session = await prisma.authSession.findUnique({ where: { id: payload.sid } });
@@ -47,32 +53,48 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
 
   if (payload.typ === 'student' && payload.role === 'mentor') {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || admin.role !== 'mentor')
-      throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || admin.role !== 'mentor') {
+      throw new AppError(401, 'Mentor account not found or inactive. Contact an administrator.');
+    }
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
     if (session.adminUserId !== admin.id) {
-      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+      throw new AppError(
+        401,
+        'Your session is invalid. Sign out and sign in again.',
+        'SESSION_INVALID',
+      );
     }
   } else if (payload.typ === 'student') {
     const student = await prisma.student.findUnique({ where: { id: payload.sub } });
-    if (!student || !student.isActive) throw new AppError(401, 'Unauthorized');
+    if (!student || !student.isActive) {
+      throw new AppError(401, 'Student account not found or inactive. Contact an administrator.');
+    }
     if (payload.sessionVersion != null && student.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
     if (session.studentId !== student.id) {
-      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+      throw new AppError(
+        401,
+        'Your session is invalid. Sign out and sign in again.',
+        'SESSION_INVALID',
+      );
     }
   } else {
     const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role))
-      throw new AppError(401, 'Unauthorized');
+    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
+      throw new AppError(401, 'Admin account not found or inactive. Contact a super admin.');
+    }
     if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
     if (session.adminUserId !== admin.id) {
-      throw new AppError(401, 'Unauthorized', 'SESSION_INVALID');
+      throw new AppError(
+        401,
+        'Your session is invalid. Sign out and sign in again.',
+        'SESSION_INVALID',
+      );
     }
     // Prefer live DB role so promotions (e.g. to super_admin) apply without forced re-login.
     req.auth = { ...payload, role: admin.role as JwtRole };
@@ -90,7 +112,7 @@ export async function requireAuth(req: AuthedRequest, _res: Response, next: Next
     next();
   } catch (err) {
     if (err instanceof AppError) return next(err);
-    next(new AppError(401, 'Unauthorized'));
+    next(new AppError(401, 'Sign in required. Please try again.'));
   }
 }
 
@@ -109,14 +131,19 @@ export async function requireMediaAuth(req: AuthedRequest, _res: Response, next:
     next();
   } catch (err) {
     if (err instanceof AppError) return next(err);
-    next(new AppError(401, 'Unauthorized'));
+    next(new AppError(401, 'Sign in required to access this media.'));
   }
 }
 
 export function requireRoles(...roles: JwtRole[]) {
   return (req: AuthedRequest, _res: Response, next: NextFunction) => {
     if (!req.auth || !roles.includes(req.auth.role)) {
-      return next(new AppError(403, 'Forbidden'));
+      return next(
+        new AppError(
+          403,
+          'You do not have permission for this action. Sign in with an account that has the required role.',
+        ),
+      );
     }
     next();
   };

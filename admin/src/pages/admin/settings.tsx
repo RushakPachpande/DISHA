@@ -406,7 +406,9 @@ export function SettingsPage() {
         );
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not save. Check the form and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -1016,7 +1018,11 @@ export function SettingsPage() {
                             await qc.invalidateQueries({ queryKey: ['settings'] });
                             toast.success('Policy PDF uploaded');
                           } catch (err) {
-                            toast.error(err instanceof ApiError ? err.message : 'Upload failed');
+                            toast.error(
+                              err instanceof ApiError
+                                ? err.message
+                                : 'Could not upload the file. Check the file type and size, then try again.',
+                            );
                           } finally {
                             setUploadingPolicy(false);
                           }

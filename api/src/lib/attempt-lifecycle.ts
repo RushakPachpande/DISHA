@@ -102,10 +102,16 @@ export async function saveResponse(
 
   const allowed = new Set(question.options.map((o) => o.id));
   if (selectedOptionIds.some((id) => !allowed.has(id))) {
-    throw new AppError(400, 'Invalid option selection');
+    throw new AppError(
+      400,
+      'One or more selected answers are not valid options for this question. Refresh the quiz and choose from the listed options.',
+    );
   }
   if (question.type === 'single_mcq' && selectedOptionIds.length > 1) {
-    throw new AppError(400, 'Only one option is allowed');
+    throw new AppError(
+      400,
+      'This question allows only one answer. Clear extra selections and choose a single option.',
+    );
   }
 
   const correctIds = question.options.filter((o) => o.isCorrect).map((o) => o.id);

@@ -6,6 +6,15 @@ import { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  emptyImportMessage,
+  excelOrCsvRejectedMessage,
+  fileRequiredMessage,
+  formatImportIssue,
+  missingImportColumnsMessage,
+  noWorksheetMessage,
+  summarizeImportFailure,
+} from '../../lib/user-facing-error.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
   AuthedRequest,
@@ -118,7 +127,7 @@ const importUpload = multer({
       file.mimetype === 'text/csv' ||
       file.mimetype === 'application/vnd.ms-excel';
     if (!ok) {
-      cb(new Error('Only Excel or CSV files are allowed'));
+      cb(new AppError(400, excelOrCsvRejectedMessage(file.originalname)));
       return;
     }
     cb(null, true);
@@ -501,7 +510,7 @@ assessmentsRouter.post(
   async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
       const assessment = await loadAssessment(req.params.id, scopeQuery(req));
-      if (!req.file?.buffer) throw new AppError(400, 'Upload an Excel or CSV file');
+      if (!req.file?.buffer) throw new AppError(400, fileRequiredMessage('Excel or CSV'));
       const workbook = new ExcelJS.Workbook();
       if (req.file.originalname.toLowerCase().endsWith('.csv')) {
         await workbook.csv.read(Readable.from(req.file.buffer));
@@ -509,7 +518,7 @@ assessmentsRouter.post(
         await workbook.xlsx.load(req.file.buffer as unknown as ArrayBuffer);
       }
       const sheet = workbook.worksheets[0];
-      if (!sheet) throw new AppError(400, 'The file has no worksheet');
+      if (!sheet) throw new AppError(400, noWorksheetMessage());
       const header = (sheet.getRow(1).values as unknown[])
         .slice(1)
         .map((value) => headerKey(cellText(value)));
@@ -518,7 +527,7 @@ assessmentsRouter.post(
       const noIdx = ['no', 'questionno', 'questionnumber'].map(col).find((idx) => idx >= 0) ?? -1;
       const textIdx = col('statement') >= 0 ? col('statement') : col('text');
       if (setIdx < 0 || noIdx < 0 || textIdx < 0) {
-        throw new AppError(400, 'Expected columns: Set, No., Statement');
+        throw new AppError(400, missingImportColumnsMessage(['Set', 'No.', 'Statement']));
       }
       const existing = await prisma.assessmentQuestion.count({
         where: { assessmentId: assessment.id },
@@ -530,17 +539,52 @@ assessmentsRouter.post(
         dimensionKey: string;
         orderIndex: number;
       }[] = [];
+      const issues: string[] = [];
       sheet.eachRow((row, index) => {
         if (index === 1) return;
         const values = (row.values as unknown[]).slice(1);
         const text = cellText(values[textIdx]);
-        if (!text) return;
         const setKeyRaw = cellText(values[setIdx]);
-        const questionNo = Number.parseInt(cellText(values[noIdx]), 10);
-        if (!Number.isFinite(questionNo)) {
-          throw new AppError(400, `Row ${index}: No. must be a number`);
+        const noRaw = cellText(values[noIdx]);
+        if (!text && !setKeyRaw && !noRaw) return;
+        if (!text) {
+          issues.push(
+            formatImportIssue({
+              sheetRow: index,
+              column: 'Statement',
+              problem: 'statement text is missing',
+              expected: 'Enter the full statement text for this row',
+            }),
+          );
+          return;
         }
-        const dimensionKey = dimensionFromQuestionNo(questionNo);
+        const questionNo = Number.parseInt(noRaw, 10);
+        if (!Number.isFinite(questionNo)) {
+          issues.push(
+            formatImportIssue({
+              sheetRow: index,
+              column: 'No.',
+              value: noRaw,
+              problem: 'must be a whole number from 1 to 9',
+              expected: 'Use 1–9 (dimension number for this statement)',
+              example: '3',
+            }),
+          );
+          return;
+        }
+        if (questionNo < 1 || questionNo > 9) {
+          issues.push(
+            formatImportIssue({
+              sheetRow: index,
+              column: 'No.',
+              value: String(questionNo),
+              problem: 'is outside the allowed range',
+              expected: 'No. must be an integer from 1 to 9',
+            }),
+          );
+          return;
+        }
+        const dimensionKey = String(questionNo);
         rows.push({
           text,
           setKey: normalizeSetKey(setKeyRaw, dimensionKey),
@@ -549,7 +593,12 @@ assessmentsRouter.post(
           orderIndex: existing + rows.length,
         });
       });
-      if (rows.length === 0) throw new AppError(400, 'No questions found in the file');
+      if (issues.length > 0) {
+        throw new AppError(400, summarizeImportFailure(issues.length), 'IMPORT_VALIDATION_FAILED', {
+          issues,
+        });
+      }
+      if (rows.length === 0) throw new AppError(400, emptyImportMessage('statements'));
       await prisma.assessmentQuestion.createMany({
         data: rows.map((row) => ({ ...row, assessmentId: assessment.id })),
       });

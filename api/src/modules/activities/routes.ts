@@ -6,6 +6,12 @@ import { z } from 'zod';
 import { ActivityStatus, ActivityType, Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  excelOrCsvRejectedMessage,
+  fileRequiredMessage,
+  formatImportIssue,
+  noWorksheetMessage,
+} from '../../lib/user-facing-error.js';
 import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
@@ -123,7 +129,7 @@ const importUpload = multer({
       cb(null, true);
       return;
     }
-    cb(new Error('Only Excel or CSV files are allowed'));
+    cb(new AppError(400, excelOrCsvRejectedMessage(file.originalname)));
   },
 });
 
@@ -790,7 +796,7 @@ async function parseScoreImportFile(
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   }
   const sheet = workbook.worksheets[0];
-  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+  if (!sheet) throw new AppError(400, noWorksheetMessage());
 
   const headers: string[] = [];
   sheet.getRow(1).eachCell((cell, col) => {
@@ -855,7 +861,17 @@ async function validateImportRows(
     for (const p of parsed) {
       if (dupRows.has(p.row)) continue;
       if (!p.identifier) {
-        errors.push({ row: p.row, identifier: '', message: 'Student email is required' });
+        errors.push({
+          row: p.row,
+          identifier: '',
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Email',
+            problem: 'student email is missing',
+            expected: 'Enter the student’s login email',
+            example: 'student@example.com',
+          }),
+        });
         continue;
       }
       const student = byEmail.get(p.identifier);
@@ -863,20 +879,42 @@ async function validateImportRows(
         errors.push({
           row: p.row,
           identifier: p.identifier,
-          message: 'Student not found or inactive',
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Email',
+            value: p.identifier,
+            problem: 'no active student matches this email in the current program',
+            expected: 'Use the exact registration email from Students',
+          }),
         });
         continue;
       }
       const marks = parseMarksValue(p.marksRaw);
       if (marks == null || Number.isNaN(marks)) {
-        errors.push({ row: p.row, identifier: p.identifier, message: 'Marks must be numeric' });
+        errors.push({
+          row: p.row,
+          identifier: p.identifier,
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Marks',
+            value: String(p.marksRaw ?? ''),
+            problem: 'must be a number',
+            expected: `A whole number from 0 to ${activity.maxMarks}`,
+          }),
+        });
         continue;
       }
       if (!Number.isInteger(marks) || marks < 0) {
         errors.push({
           row: p.row,
           identifier: p.identifier,
-          message: 'Marks must be a non-negative integer',
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Marks',
+            value: String(marks),
+            problem: 'must be a non-negative whole number',
+            expected: `An integer from 0 to ${activity.maxMarks}`,
+          }),
         });
         continue;
       }
@@ -884,7 +922,13 @@ async function validateImportRows(
         errors.push({
           row: p.row,
           identifier: p.identifier,
-          message: `Exceeds maximum ${activity.maxMarks}`,
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Marks',
+            value: String(marks),
+            problem: `exceeds the activity maximum of ${activity.maxMarks}`,
+            expected: `Enter a value from 0 to ${activity.maxMarks}`,
+          }),
         });
         continue;
       }
@@ -907,7 +951,16 @@ async function validateImportRows(
     for (const p of parsed) {
       if (dupRows.has(p.row)) continue;
       if (!p.identifier) {
-        errors.push({ row: p.row, identifier: '', message: 'Group code is required' });
+        errors.push({
+          row: p.row,
+          identifier: '',
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Group code',
+            problem: 'group code is missing',
+            expected: 'Enter the group code exactly as in Groups',
+          }),
+        });
         continue;
       }
       const group = byCode.get(p.identifier);
@@ -915,20 +968,42 @@ async function validateImportRows(
         errors.push({
           row: p.row,
           identifier: p.identifier,
-          message: 'Group not found or inactive',
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Group code',
+            value: p.identifier,
+            problem: 'no active group matches this code in the current program',
+            expected: 'Use an existing group code from Groups',
+          }),
         });
         continue;
       }
       const marks = parseMarksValue(p.marksRaw);
       if (marks == null || Number.isNaN(marks)) {
-        errors.push({ row: p.row, identifier: p.identifier, message: 'Marks must be numeric' });
+        errors.push({
+          row: p.row,
+          identifier: p.identifier,
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Marks',
+            value: String(p.marksRaw ?? ''),
+            problem: 'must be a number',
+            expected: `A whole number from 0 to ${activity.maxMarks}`,
+          }),
+        });
         continue;
       }
       if (!Number.isInteger(marks) || marks < 0) {
         errors.push({
           row: p.row,
           identifier: p.identifier,
-          message: 'Marks must be a non-negative integer',
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Marks',
+            value: String(marks),
+            problem: 'must be a non-negative whole number',
+            expected: `An integer from 0 to ${activity.maxMarks}`,
+          }),
         });
         continue;
       }
@@ -936,7 +1011,13 @@ async function validateImportRows(
         errors.push({
           row: p.row,
           identifier: p.identifier,
-          message: `Exceeds maximum ${activity.maxMarks}`,
+          message: formatImportIssue({
+            sheetRow: p.row,
+            column: 'Marks',
+            value: String(marks),
+            problem: `exceeds the activity maximum of ${activity.maxMarks}`,
+            expected: `Enter a value from 0 to ${activity.maxMarks}`,
+          }),
         });
         continue;
       }
@@ -1052,7 +1133,7 @@ activitiesRouter.post(
   importUpload.single('file'),
   async (req: ScopedRequest, res, next) => {
     try {
-      if (!req.file) throw new AppError(400, 'File is required');
+      if (!req.file) throw new AppError(400, fileRequiredMessage('Excel or CSV'));
       const activity = await loadActivity(req.params.id, scopeQuery(req));
       const parsed = await parseScoreImportFile(req.file, activity.type);
       if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');

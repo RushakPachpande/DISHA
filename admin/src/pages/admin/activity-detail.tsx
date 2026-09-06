@@ -242,7 +242,9 @@ export function ActivityDetailPage() {
       await qc.invalidateQueries({ queryKey: ['activity', id] });
       await qc.invalidateQueries({ queryKey: ['activities'] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -312,7 +314,9 @@ export function ActivityDetailPage() {
       await qc.invalidateQueries({ queryKey: ['activities'] });
       navigate('/admin/activities');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeletingActivity(false);
     }
@@ -852,11 +856,13 @@ export function ActivityDetailPage() {
                 </span>
               </p>
               {importPreview.errors.length > 0 ? (
-                <div className="max-h-40 overflow-auto rounded-md border p-2">
+                <div className="max-h-40 space-y-2 overflow-auto rounded-md border p-2 text-sm">
                   {importPreview.errors.map((e) => (
-                    <p key={`${e.row}-${e.message}`} className="text-destructive">
-                      Row {e.row}
-                      {e.identifier ? ` (${e.identifier})` : ''}: {e.message}
+                    <p
+                      key={`${e.row}-${e.identifier}-${e.message.slice(0, 24)}`}
+                      className="min-w-0 break-words text-destructive"
+                    >
+                      {e.message}
                     </p>
                   ))}
                 </div>

@@ -4,6 +4,7 @@ import { prisma } from './prisma.js';
 import { getSettings } from './settings.js';
 import { env } from '../config/env.js';
 import { AppError } from './errors.js';
+import { formatImportIssue } from './user-facing-error.js';
 import { realStudentWhere } from './real-student.js';
 import {
   assertChairmanVideoUrl,
@@ -110,11 +111,17 @@ export function findChairmanFileIgnoreCase(filename: string): string | null {
 export function assertChairmanFilename(filename: string) {
   const safe = path.basename(filename.trim());
   if (!safe || safe === '.' || safe === '..') {
-    throw new AppError(400, 'Invalid video filename');
+    throw new AppError(
+      400,
+      'Invalid video filename. Use the exact name of a file already uploaded under Chairman videos (for example video.mp4).',
+    );
   }
   const onDisk = findChairmanFileIgnoreCase(safe);
   if (!onDisk) {
-    throw new AppError(400, 'Video file not found');
+    throw new AppError(
+      400,
+      `Video file “${safe}” was not found in Chairman uploads. Upload the file first, or choose a filename from the uploaded list.`,
+    );
   }
   return onDisk;
 }
@@ -139,7 +146,10 @@ export function resolveImportedMediaFilename(raw: string) {
   const normalized = raw.trim().replace(/\\/g, '/');
   const base = path.basename(normalized);
   if (!base || base === '.' || base === '..') {
-    throw new AppError(400, 'Invalid video filename');
+    throw new AppError(
+      400,
+      'Invalid video filename. Use the exact name of a file already uploaded under Chairman videos (for example video.mp4).',
+    );
   }
   const wanted = base.toLowerCase().endsWith('.mp4') ? base : `${base}.mp4`;
   const files = listChairmanVideoFiles();
@@ -147,7 +157,10 @@ export function resolveImportedMediaFilename(raw: string) {
     files.find((name) => name === wanted) ??
     files.find((name) => name.toLowerCase() === wanted.toLowerCase());
   if (!match) {
-    throw new AppError(400, `Video file not found in media folder: ${wanted}`);
+    throw new AppError(
+      400,
+      `Video file “${wanted}” was not found in Chairman uploads. Upload the file first, or pick a filename from the uploaded list.`,
+    );
   }
   return match;
 }
@@ -495,15 +508,33 @@ export async function importChairmanMappings(opts: {
     const video = row.video.trim();
     if (!firstName && !video) continue;
     if (!video) {
-      issues.push(`Row ${row.rowNumber}: enter a video filename or link`);
+      issues.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'Video',
+          problem: 'filename or link is missing',
+          expected: 'Enter an uploaded video filename or an https video URL',
+        }),
+      );
       continue;
     }
     const key = importFirstNameKey(firstName, video);
     if (!key) {
       issues.push(
         firstName
-          ? `Row ${row.rowNumber}: invalid first name`
-          : `Row ${row.rowNumber}: enter a first name (required for links)`,
+          ? formatImportIssue({
+              sheetRow: row.rowNumber,
+              column: 'First name',
+              value: firstName,
+              problem: 'could not be normalized into a valid mapping key',
+              expected: 'Use letters only (student given name), without punctuation',
+            })
+          : formatImportIssue({
+              sheetRow: row.rowNumber,
+              column: 'First name',
+              problem: 'first name is required when the video is a link',
+              expected: 'Enter the student’s given/first name for URL mappings',
+            }),
       );
       continue;
     }
@@ -511,7 +542,15 @@ export async function importChairmanMappings(opts: {
       byKey.set(key, parseImportVideo(video));
     } catch (err) {
       const message = err instanceof AppError ? err.message : 'invalid video';
-      issues.push(`Row ${row.rowNumber}: ${message}`);
+      issues.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'Video',
+          value: video,
+          problem: message,
+          expected: 'Use a file already uploaded under Chairman videos, or a valid https URL',
+        }),
+      );
     }
   }
 

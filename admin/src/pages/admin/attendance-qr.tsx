@@ -230,7 +230,9 @@ export function AttendanceQrPage() {
       setDeleteOpen(false);
       void navigate('/admin/attendance');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }

@@ -128,7 +128,7 @@ function failureFromError(err: unknown): FailureState {
     return { title: 'Attendance failed', message: err.message, canRetry: true };
   return {
     title: 'Attendance failed',
-    message: 'Something went wrong. Please try again.',
+    message: 'Attendance could not be completed. Check your connection and try again.',
     canRetry: true,
   };
 }

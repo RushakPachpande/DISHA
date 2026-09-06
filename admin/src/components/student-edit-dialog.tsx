@@ -239,7 +239,9 @@ export function StudentEditDialog({
       setResetConfirmOpen(false);
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSaving(false);
     }

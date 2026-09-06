@@ -169,7 +169,11 @@ export function AssessmentsPage() {
       setForm(emptyForm());
     } catch (err) {
       toast.error(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Could not save. Check the form and try again.',
       );
     } finally {
       setSaving(false);
@@ -192,7 +196,9 @@ export function AssessmentsPage() {
       await qc.invalidateQueries({ queryKey: ['assessments'] });
       setStatusConfirm(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setStatusSaving(false);
     }

@@ -207,7 +207,11 @@ export function QuizTakePage() {
       setSubmitOpen(false);
       toast.success('Quiz completed');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Submit failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not submit. Check your answers and try again.',
+      );
     } finally {
       setSubmitting(false);
     }

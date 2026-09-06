@@ -141,7 +141,9 @@ export function StudentDetailPage() {
       await qc.invalidateQueries({ queryKey: ['students'] });
       navigate('/admin/students');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }

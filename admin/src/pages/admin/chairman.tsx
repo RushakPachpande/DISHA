@@ -366,7 +366,11 @@ export function ChairmanPage() {
       }
       toast.success(`Uploaded ${result.filename}`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Upload failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not upload the file. Check the file type and size, then try again.',
+      );
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -391,7 +395,9 @@ export function ChairmanPage() {
       await qc.invalidateQueries({ queryKey: ['chairman-videos'] });
       toast.success('Mapping saved');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not save. Check the form and try again.',
+      );
     } finally {
       setCreating(false);
     }
@@ -415,7 +421,9 @@ export function ChairmanPage() {
       toast.success('Mapping updated');
       setEditTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -430,7 +438,9 @@ export function ChairmanPage() {
       await qc.invalidateQueries({ queryKey: ['chairman-videos'] });
       toast.success(video.active ? 'Mapping deactivated' : 'Mapping activated');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -442,7 +452,9 @@ export function ChairmanPage() {
       toast.success('Mapping deleted');
       setDeleteTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     }
   }
 
@@ -457,7 +469,9 @@ export function ChairmanPage() {
       mappingSelection.clear();
       setBulkDeleteOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setBulkDeleting(false);
     }
@@ -537,7 +551,7 @@ export function ChairmanPage() {
             ? 'Import complete'
             : kind === 'warning'
               ? 'Imported with issues'
-              : 'Import failed',
+              : 'Could not import the file. Check the format and try again.',
         summary: `Created ${result.created} mapping${result.created === 1 ? '' : 's'}, updated ${result.updated}, assigned ${result.studentsUpdated} student${result.studentsUpdated === 1 ? '' : 's'}.`,
         issues: result.issues,
         created: result.created,
@@ -552,7 +566,7 @@ export function ChairmanPage() {
     } catch (err) {
       setImportResult({
         kind: 'error',
-        title: 'Import failed',
+        title: 'Could not import the file. Check the format and try again.',
         summary: err instanceof ApiError ? err.message : 'Could not import mappings',
         issues: [],
       });
@@ -572,7 +586,9 @@ export function ChairmanPage() {
       await qc.invalidateQueries({ queryKey: ['students'] });
       toast.success('Video assigned');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setRowSavingId(null);
     }
@@ -650,7 +666,9 @@ export function ChairmanPage() {
       mappingSelection.clear();
       setBulkSourceOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setBulkSourceSaving(false);
     }
@@ -675,7 +693,9 @@ export function ChairmanPage() {
       );
       mappingSelection.clear();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -1631,7 +1651,7 @@ export function ChairmanPage() {
                     {importResult.issues.map((issue, index) => (
                       <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
                         <span className="text-muted-foreground">{index + 1}.</span>
-                        <span>{issue}</span>
+                        <span className="min-w-0 break-words">{issue}</span>
                       </li>
                     ))}
                   </ul>

@@ -345,7 +345,9 @@ export function AttendancePage() {
       toast.success('Attendance session deleted');
       setDeleteTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -368,7 +370,9 @@ export function AttendancePage() {
       selection.clear();
       setBulkDeleteOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }

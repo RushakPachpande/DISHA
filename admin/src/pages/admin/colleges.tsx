@@ -170,7 +170,9 @@ export function CollegesPage() {
       toast.success('College updated');
       setEditTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -190,7 +192,9 @@ export function CollegesPage() {
       toast.success(active ? 'College activated' : 'College deactivated');
       setDeactivateTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -216,7 +220,9 @@ export function CollegesPage() {
       selection.clear();
       setBulkDeactivateOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -232,7 +238,9 @@ export function CollegesPage() {
       toast.success('College deleted permanently');
       setDeleteTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -255,7 +263,9 @@ export function CollegesPage() {
       selection.clear();
       setBulkDeleteOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -323,7 +333,9 @@ export function CollegesPage() {
       toast.success('Course updated');
       setEditCourse(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setCourseSaving(false);
     }
@@ -343,7 +355,9 @@ export function CollegesPage() {
       toast.success(active ? 'Course activated' : 'Course deactivated');
       setDeactivateCourse(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 

@@ -4,6 +4,7 @@ import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import { normalizeEmail } from './normalize.js';
 import { realActiveStudentWhere } from './real-student.js';
+import { formatImportIssue, noWorksheetMessage } from './user-facing-error.js';
 
 export type ParsedPointsRow = {
   row: number;
@@ -60,7 +61,13 @@ function detectDuplicateEmails(rows: { row: number; email: string }[]): PointsIm
       errors.push({
         row: row.row,
         email: row.email,
-        message: `Duplicate email (also on row ${prev})`,
+        message: formatImportIssue({
+          sheetRow: row.row,
+          column: 'Email',
+          value: row.email,
+          problem: `appears more than once in this file (also on row ${prev})`,
+          expected: 'Each student email only once per upload',
+        }),
       });
     } else {
       seen.set(row.email, row.row);
@@ -81,7 +88,7 @@ export async function parseReflectionPointsFile(
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   }
   const sheet = workbook.worksheets[0];
-  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+  if (!sheet) throw new AppError(400, noWorksheetMessage());
 
   const headers: string[] = [];
   sheet.getRow(1).eachCell((cell, col) => {
@@ -131,7 +138,8 @@ export async function validateReflectionPointsRows(
     where: { id: reflectionId },
     select: { id: true, title: true, maxPoints: true },
   });
-  if (!reflection) throw new AppError(404, 'Reflection not found');
+  if (!reflection)
+    throw new AppError(404, 'Reflection not found. Open a valid reflection and try again.');
 
   const errors: PointsImportErrorRow[] = detectDuplicateEmails(
     parsed.map((p) => ({ row: p.row, email: p.email })),
@@ -160,20 +168,46 @@ export async function validateReflectionPointsRows(
   for (const p of parsed) {
     if (dupRows.has(p.row)) continue;
     if (!p.email) {
-      errors.push({ row: p.row, email: '', message: 'Student email is required' });
+      errors.push({
+        row: p.row,
+        email: '',
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Email',
+          problem: 'student email is missing',
+          expected: 'Enter the student’s login email',
+          example: 'student@example.com',
+        }),
+      });
       continue;
     }
     if (p.reflectionTitle && p.reflectionTitle !== reflection.title) {
       errors.push({
         row: p.row,
         email: p.email,
-        message: `Reflection title must match "${reflection.title}"`,
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Reflection',
+          value: p.reflectionTitle,
+          problem: `does not match this reflection (“${reflection.title}”)`,
+          expected: `Use “${reflection.title}” or leave the Reflection column blank`,
+        }),
       });
       continue;
     }
     const student = byEmail.get(p.email);
     if (!student) {
-      errors.push({ row: p.row, email: p.email, message: 'Student not found or inactive' });
+      errors.push({
+        row: p.row,
+        email: p.email,
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Email',
+          value: p.email,
+          problem: 'no active student matches this email',
+          expected: 'Use the exact registration email from Students',
+        }),
+      });
       continue;
     }
     const submission = submissionByStudentId.get(student.id);
@@ -181,24 +215,56 @@ export async function validateReflectionPointsRows(
       errors.push({
         row: p.row,
         email: p.email,
-        message: 'Student has not completed this reflection',
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Email',
+          value: p.email,
+          problem: 'this student has not completed this reflection yet',
+          expected: 'Only award points after the student has submitted',
+        }),
       });
       continue;
     }
     const points = parsePointsValue(p.pointsRaw);
     if (points == null || Number.isNaN(points)) {
-      errors.push({ row: p.row, email: p.email, message: 'Points must be numeric' });
+      errors.push({
+        row: p.row,
+        email: p.email,
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Points',
+          value: String(p.pointsRaw ?? ''),
+          problem: 'must be a number',
+          expected: `A whole number from 0 to ${reflection.maxPoints}`,
+        }),
+      });
       continue;
     }
     if (!Number.isInteger(points) || points < 0) {
-      errors.push({ row: p.row, email: p.email, message: 'Points must be a non-negative integer' });
+      errors.push({
+        row: p.row,
+        email: p.email,
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Points',
+          value: String(points),
+          problem: 'must be a non-negative whole number',
+          expected: `An integer from 0 to ${reflection.maxPoints}`,
+        }),
+      });
       continue;
     }
     if (points > reflection.maxPoints) {
       errors.push({
         row: p.row,
         email: p.email,
-        message: `Exceeds maximum ${reflection.maxPoints}`,
+        message: formatImportIssue({
+          sheetRow: p.row,
+          column: 'Points',
+          value: String(points),
+          problem: `exceeds the reflection maximum of ${reflection.maxPoints}`,
+          expected: `Enter a value from 0 to ${reflection.maxPoints}`,
+        }),
       });
       continue;
     }

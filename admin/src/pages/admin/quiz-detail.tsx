@@ -547,7 +547,11 @@ export function QuizDetailPage() {
       });
       return res.path;
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Upload failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not upload the file. Check the file type and size, then try again.',
+      );
       return null;
     } finally {
       setUploading(false);
@@ -605,7 +609,9 @@ export function QuizDetailPage() {
       setDeleteTarget(null);
       await invalidate();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -633,7 +639,9 @@ export function QuizDetailPage() {
       setBulkActiveOpen(false);
       setBulkInactiveOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -662,7 +670,7 @@ export function QuizDetailPage() {
             ? 'Import complete'
             : kind === 'warning'
               ? 'Imported with issues'
-              : 'Import failed',
+              : 'Could not import the file. Check the format and try again.',
         summary:
           res.created === 0
             ? skipped > 0
@@ -678,7 +686,7 @@ export function QuizDetailPage() {
     } catch (err) {
       setImportResult({
         kind: 'error',
-        title: 'Import failed',
+        title: 'Could not import the file. Check the format and try again.',
         summary: err instanceof ApiError ? err.message : 'Could not import questions',
         issues: [],
       });
@@ -768,7 +776,11 @@ export function QuizDetailPage() {
       setQuizOpen(false);
     } catch (err) {
       toast.error(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed',
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Could not save. Check the form and try again.',
       );
     } finally {
       setQuizSaving(false);
@@ -787,7 +799,9 @@ export function QuizDetailPage() {
       toast.success(statusConfirm === 'publish' ? 'Quiz published' : 'Quiz closed');
       setStatusConfirm(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setStatusSaving(false);
     }
@@ -818,7 +832,9 @@ export function QuizDetailPage() {
       await qc.invalidateQueries({ queryKey: ['quizzes'] });
       navigate('/admin/quizzes');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeletingQuiz(false);
     }
@@ -1766,7 +1782,7 @@ export function QuizDetailPage() {
                     {importResult.issues.map((issue, index) => (
                       <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
                         <span className="text-muted-foreground">{index + 1}.</span>
-                        <span>{issue}</span>
+                        <span className="min-w-0 break-words">{issue}</span>
                       </li>
                     ))}
                   </ul>

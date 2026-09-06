@@ -5,6 +5,13 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  emptyImportMessage,
+  excelOrCsvRejectedMessage,
+  formatImportIssue,
+  imageUploadRejectedMessage,
+  noWorksheetMessage,
+} from '../../lib/user-facing-error.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
   AuthedRequest,
@@ -62,7 +69,7 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!file.mimetype.startsWith('image/')) {
-      cb(new Error('Only image uploads are allowed'));
+      cb(new AppError(400, imageUploadRejectedMessage(file.originalname)));
       return;
     }
     cb(null, true);
@@ -81,7 +88,7 @@ const importUpload = multer({
       file.mimetype === 'text/csv' ||
       file.mimetype === 'application/vnd.ms-excel';
     if (!ok) {
-      cb(new Error('Only Excel or CSV files are allowed'));
+      cb(new AppError(400, excelOrCsvRejectedMessage(file.originalname)));
       return;
     }
     cb(null, true);
@@ -150,8 +157,33 @@ const importRowSchema = z.object({
 });
 
 type ImportRow = z.infer<typeof importRowSchema>;
+type ParsedImportRow = ImportRow & { sheetRow: number };
 
 type ImportTargetQuiz = { id: string; name: string };
+
+const IMPORT_COLUMN_LABELS: Record<string, string> = {
+  text: 'text / Question',
+  type: 'type',
+  quiz: 'quiz',
+  image: 'image',
+  optionA: 'OptionA',
+  optionB: 'OptionB',
+  optionC: 'OptionC',
+  optionD: 'OptionD',
+  correct: 'Correct',
+};
+
+function zodImportIssueMessage(sheetRow: number, err: z.ZodError): string {
+  const issue = err.issues[0];
+  const key = issue?.path?.[0] != null ? String(issue.path[0]) : undefined;
+  const column = key ? (IMPORT_COLUMN_LABELS[key] ?? key) : undefined;
+  return formatImportIssue({
+    sheetRow,
+    column,
+    problem: issue?.message ?? 'This row is invalid',
+    expected: 'Fill required columns using Sample Excel as a guide',
+  });
+}
 
 function cellText(value: unknown): string {
   if (value == null) return '';
@@ -207,7 +239,7 @@ function normalizeQuestionImagePath(raw: string | null | undefined): string | nu
   return null;
 }
 
-async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> {
+async function parseImportFile(file: Express.Multer.File): Promise<ParsedImportRow[]> {
   const workbook = new ExcelJS.Workbook();
   const name = file.originalname.toLowerCase();
   const buffer = Buffer.from(file.buffer);
@@ -217,7 +249,7 @@ async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> 
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   }
   const sheet = workbook.worksheets[0];
-  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+  if (!sheet) throw new AppError(400, noWorksheetMessage());
 
   const headers: string[] = [];
   sheet.getRow(1).eachCell((cell, col) => {
@@ -243,7 +275,7 @@ async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> 
     answer: 'correct',
   };
 
-  const rows: ImportRow[] = [];
+  const rows: ParsedImportRow[] = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const raw: Record<string, string> = {};
@@ -263,22 +295,25 @@ async function parseImportFile(file: Express.Multer.File): Promise<ImportRow[]> 
       optionC: raw.optionC || null,
       optionD: raw.optionD || null,
       correct: raw.correct ?? '',
+      sheetRow: rowNumber,
     });
   });
   return rows;
 }
 
-async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
+async function importQuestionRows(quiz: ImportTargetQuiz, rows: ParsedImportRow[]) {
   const issues: string[] = [];
   let created = 0;
   let skippedWrongQuiz = 0;
   let order = await prisma.question.count({ where: { quizId: quiz.id } });
   const letters = ['A', 'B', 'C', 'D'] as const;
 
-  for (const [i, raw] of rows.entries()) {
-    const parsed = importRowSchema.safeParse(raw);
+  for (const raw of rows) {
+    const sheetRow = raw.sheetRow;
+    const { sheetRow: _sheetRow, ...rowFields } = raw;
+    const parsed = importRowSchema.safeParse(rowFields);
     if (!parsed.success) {
-      issues.push(`Row ${i + 1}: ${parsed.error.issues[0]?.message ?? 'invalid row'}`);
+      issues.push(zodImportIssueMessage(sheetRow, parsed.error));
       continue;
     }
     const row = parsed.data;
@@ -286,7 +321,13 @@ async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
     if (!quizMatch.ok) {
       skippedWrongQuiz += 1;
       issues.push(
-        `Row ${i + 1}: quiz "${quizMatch.label}" does not match this quiz ("${quiz.name}"); skipped — import only on the matching quiz`,
+        formatImportIssue({
+          sheetRow,
+          column: 'quiz',
+          value: quizMatch.label,
+          problem: `does not match this quiz (“${quiz.name}”); this row was skipped`,
+          expected: `Leave quiz blank, or set it to “${quiz.name}” (or this quiz’s id), then import only on the matching quiz`,
+        }),
       );
       continue;
     }
@@ -294,7 +335,15 @@ async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
       .map((s) => (s ?? '').trim())
       .filter(Boolean);
     if (opts.length < 2) {
-      issues.push(`Row ${i + 1}: add at least two options`);
+      issues.push(
+        formatImportIssue({
+          sheetRow,
+          column: 'OptionA–OptionD',
+          problem: 'fewer than two options are filled',
+          expected: 'Provide at least two option texts (e.g. OptionA and OptionB)',
+          example: 'OptionA=Red, OptionB=Blue',
+        }),
+      );
       continue;
     }
     const correctLetters = row.correct
@@ -308,13 +357,30 @@ async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
       orderIndex: idx,
     }));
     if (!options.some((o) => o.isCorrect)) {
-      issues.push(`Row ${i + 1}: mark at least one correct option (e.g. A or A,C)`);
+      issues.push(
+        formatImportIssue({
+          sheetRow,
+          column: 'Correct',
+          value: row.correct,
+          problem: 'no valid correct option letter matches the filled options',
+          expected: 'Use letters that match filled options (A–D)',
+          example: 'A or A,C for multi-select',
+        }),
+      );
       continue;
     }
     const type = row.type ?? (correctLetters.length > 1 ? 'multiple_mcq' : 'single_mcq');
     const resolved = resolveQuestionImage(row.image);
     if (resolved.issue) {
-      issues.push(`Row ${i + 1}: ${resolved.issue} (question text kept; image skipped)`);
+      issues.push(
+        formatImportIssue({
+          sheetRow,
+          column: 'image',
+          value: row.image ?? undefined,
+          problem: `${resolved.issue} (question text was kept; image was skipped)`,
+          expected: 'Use a valid uploaded image filename or https URL, or leave image blank',
+        }),
+      );
     }
     try {
       await prisma.question.create({
@@ -329,7 +395,15 @@ async function importQuestionRows(quiz: ImportTargetQuiz, rows: ImportRow[]) {
       });
       created += 1;
     } catch {
-      issues.push(`Row ${i + 1}: could not save question`);
+      issues.push(
+        formatImportIssue({
+          sheetRow,
+          column: 'text',
+          value: row.text,
+          problem: 'could not save this question (database error)',
+          expected: 'Fix any unusual characters, then try importing this row again',
+        }),
+      );
     }
   }
 
@@ -1125,18 +1199,21 @@ quizzesRouter.post(
         await prisma.quiz.findFirst({ where: { id: req.params.id, ...contentWhere(scope) } }),
       );
 
-      let rows: ImportRow[];
+      let rows: ParsedImportRow[];
       if (req.file) {
         rows = await parseImportFile(req.file);
       } else {
         const parsed = z.array(importRowSchema).safeParse(req.body.questions ?? req.body);
         if (!parsed.success) {
-          throw new AppError(400, 'Provide a file or a questions array');
+          throw new AppError(
+            400,
+            'Provide an Excel/CSV file upload or a questions array in the request body. Download Sample Excel for the spreadsheet format.',
+          );
         }
-        rows = parsed.data;
+        rows = parsed.data.map((row, index) => ({ ...row, sheetRow: index + 1 }));
       }
       if (rows.length === 0) {
-        throw new AppError(400, 'No questions found in the import');
+        throw new AppError(400, emptyImportMessage('questions'));
       }
       const result = await importQuestionRows({ id: quiz!.id, name: quiz!.name }, rows);
       res.json(result);

@@ -256,7 +256,9 @@ export function ActivitiesPage() {
       setSheetOpen(false);
       await qc.invalidateQueries({ queryKey: ['activities'] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not save. Check the form and try again.',
+      );
     } finally {
       setSaving(false);
     }

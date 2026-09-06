@@ -1,12 +1,19 @@
 import { ActivityType } from '../generated/prisma/client.js';
 import { AppError } from './errors.js';
+import { formatImportIssue } from './user-facing-error.js';
 
 export function assertMarksInRange(marks: number, maxMarks: number) {
   if (!Number.isInteger(marks) || marks < 0) {
-    throw new AppError(400, 'Marks must be a non-negative integer');
+    throw new AppError(
+      400,
+      'Marks must be a non-negative whole number (0, 1, 2, …). Remove decimals and try again.',
+    );
   }
   if (marks > maxMarks) {
-    throw new AppError(400, `Marks cannot exceed maximum (${maxMarks})`);
+    throw new AppError(
+      400,
+      `Marks cannot exceed the activity maximum of ${maxMarks}. Enter a value from 0 to ${maxMarks}.`,
+    );
   }
 }
 
@@ -19,8 +26,8 @@ export function assertScoreTypeMatch(activityType: ActivityType, expected: 'indi
     throw new AppError(
       400,
       expected === 'individual'
-        ? 'Individual scores can only be set on individual or combined activities'
-        : 'Group scores can only be set on group or combined activities',
+        ? 'Individual scores can only be set on individual or combined activities. Open the matching activity type, or change the activity type in settings.'
+        : 'Group scores can only be set on group or combined activities. Open the matching activity type, or change the activity type in settings.',
     );
   }
 }
@@ -66,11 +73,18 @@ export function detectDuplicateIdentifiers(
   const errors: ImportErrorRow[] = [];
   for (const [identifier, rowNums] of counts) {
     if (rowNums.length < 2) continue;
+    const others = rowNums.join(', ');
     for (const row of rowNums) {
       errors.push({
         row,
         identifier,
-        message: `Duplicate ${label} in uploaded file`,
+        message: formatImportIssue({
+          sheetRow: row,
+          column: label === 'student' ? 'Email' : 'Group code',
+          value: identifier,
+          problem: `appears more than once in this file (also on row${rowNums.length > 2 ? 's' : ''} ${others})`,
+          expected: `Each ${label} only once per upload`,
+        }),
       });
     }
   }

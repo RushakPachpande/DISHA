@@ -154,7 +154,11 @@ export function AssessmentTakePage() {
       setSubmitOpen(false);
       toast.success('Assessment submitted');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Submit failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not submit. Check your answers and try again.',
+      );
     } finally {
       setSubmitting(false);
     }

@@ -264,7 +264,11 @@ export function RegisterPage() {
       toast.success('Your account has been created successfully.');
       navigate(onboardingPath(onboarding.nextStep));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Registration failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not create your account. Check the form and try again.',
+      );
     } finally {
       setBusy(false);
     }

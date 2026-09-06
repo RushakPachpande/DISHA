@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import multer from 'multer';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { excelOrCsvRejectedMessage } from '../../lib/user-facing-error.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
   AuthedRequest,
@@ -104,7 +105,7 @@ const importUpload = multer({
       file.mimetype === 'text/csv' ||
       file.mimetype === 'application/vnd.ms-excel';
     if (!ok) {
-      cb(new Error('Only Excel or CSV files are allowed'));
+      cb(new AppError(400, excelOrCsvRejectedMessage(file.originalname)));
       return;
     }
     cb(null, true);

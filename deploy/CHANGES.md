@@ -1,3 +1,20 @@
+## 2026-09-07 — Professional user-facing error messages
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` (if deps unchanged, skip) then restart API: `pm2 restart api` (or `systemctl restart pgdm-api`)
+3. In `admin/`: `npm ci && npm run build` then re-serve admin `dist/`
+4. In `student/`: `npm ci && npm run build` then re-serve student `dist/`
+
+### Notes
+- No migration or environment variable changes
+- Spreadsheet imports return clearer sheet-row/column guidance; assessment import collects all row issues (still imports nothing until the file is valid)
+- Wrong file types now return HTTP 400 with actionable text (no longer a generic 500)
+
+---
+
 ## 2026-09-07 — Assessment add-question row layout
 
 **Apps affected:** admin

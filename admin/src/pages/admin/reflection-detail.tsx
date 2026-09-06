@@ -245,7 +245,9 @@ export function ReflectionDetailPage() {
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
       toast.success('Reflection updated');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not save. Check the form and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -314,7 +316,7 @@ export function ReflectionDetailPage() {
             ? 'Import complete'
             : kind === 'warning'
               ? 'Imported with issues'
-              : 'Import failed',
+              : 'Could not import the file. Check the format and try again.',
         summary:
           res.created === 0
             ? 'No questions were created for this reflection.'
@@ -325,7 +327,7 @@ export function ReflectionDetailPage() {
     } catch (err) {
       setImportResult({
         kind: 'error',
-        title: 'Import failed',
+        title: 'Could not import the file. Check the format and try again.',
         summary: err instanceof ApiError ? err.message : 'Could not import questions',
         issues: [],
       });
@@ -415,7 +417,9 @@ export function ReflectionDetailPage() {
       setDeleteId(null);
       await qc.invalidateQueries({ queryKey: ['reflection', id] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     }
   }
 
@@ -432,7 +436,9 @@ export function ReflectionDetailPage() {
       await qc.invalidateQueries({ queryKey: ['reflections'] });
       navigate('/admin/reflections');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -508,7 +514,11 @@ export function ReflectionDetailPage() {
       setPointsImportPreview(null);
       await qc.invalidateQueries({ queryKey: ['reflection-responses', id] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Import failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not import the file. Check the format and try again.',
+      );
     } finally {
       setCommittingPoints(false);
     }
@@ -1107,10 +1117,13 @@ export function ReflectionDetailPage() {
                 </span>
               </p>
               {pointsImportPreview.errors.length > 0 ? (
-                <ul className="max-h-40 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
+                <ul className="max-h-40 list-none space-y-2 overflow-auto rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
                   {pointsImportPreview.errors.map((e) => (
-                    <li key={`${e.row}-${e.email}`}>
-                      Row {e.row}: {e.email || '—'} — {e.message}
+                    <li
+                      key={`${e.row}-${e.email}-${e.message.slice(0, 24)}`}
+                      className="min-w-0 break-words"
+                    >
+                      {e.message}
                     </li>
                   ))}
                 </ul>
@@ -1172,9 +1185,11 @@ export function ReflectionDetailPage() {
                 <p className="text-sm text-muted-foreground">{importResult.created} created</p>
               ) : null}
               {importResult.issues.length > 0 ? (
-                <ul className="max-h-60 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
-                  {importResult.issues.map((issue) => (
-                    <li key={issue}>{issue}</li>
+                <ul className="max-h-60 list-none space-y-2 overflow-auto rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                  {importResult.issues.map((issue, index) => (
+                    <li key={`${index}-${issue.slice(0, 32)}`} className="min-w-0 break-words">
+                      {issue}
+                    </li>
                   ))}
                 </ul>
               ) : null}

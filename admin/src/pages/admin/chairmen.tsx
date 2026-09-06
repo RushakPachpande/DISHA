@@ -148,7 +148,9 @@ export function ChairmenPage() {
       toast.success('Chairman updated');
       setEditTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -167,7 +169,9 @@ export function ChairmenPage() {
       setDeleteTarget(null);
       setEditTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -183,7 +187,9 @@ export function ChairmenPage() {
       toast.success(isActive ? 'Account activated' : 'Account deactivated');
       setStatusTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 

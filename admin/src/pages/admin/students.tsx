@@ -321,7 +321,9 @@ export function StudentsPage() {
       toast.success('Student deactivated');
       setDeactivateTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -338,7 +340,9 @@ export function StudentsPage() {
       setEditTarget(null);
       await qc.invalidateQueries({ queryKey: ['students'] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -421,7 +425,11 @@ export function StudentsPage() {
       setPendingImportFile(null);
       setImportResult(result);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Import failed');
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not import the file. Check the format and try again.',
+      );
     } finally {
       setImporting(false);
     }
@@ -797,7 +805,9 @@ export function StudentsPage() {
                                     .then(() => toast.success('Student activated'))
                                     .catch((err) =>
                                       toast.error(
-                                        err instanceof ApiError ? err.message : 'Update failed',
+                                        err instanceof ApiError
+                                          ? err.message
+                                          : 'Could not update. Refresh the page and try again.',
                                       ),
                                     )
                                 }
@@ -1157,9 +1167,11 @@ export function StudentsPage() {
                 </DialogDescription>
               </DialogHeader>
               {importResult.errors.length > 0 ? (
-                <ul className="max-h-60 list-disc overflow-auto pl-5 text-sm text-muted-foreground">
-                  {importResult.errors.map((issue) => (
-                    <li key={issue}>{issue}</li>
+                <ul className="max-h-60 list-none space-y-2 overflow-auto rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                  {importResult.errors.map((issue, index) => (
+                    <li key={`${index}-${issue.slice(0, 32)}`} className="min-w-0 break-words">
+                      {issue}
+                    </li>
                   ))}
                 </ul>
               ) : null}

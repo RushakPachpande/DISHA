@@ -5,6 +5,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { pdfUploadRejectedMessage } from '../../lib/user-facing-error.js';
 import {
   revokeAdminSessions,
   revokeProgramSessionsExcept,
@@ -55,7 +56,7 @@ const policyUpload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (file.mimetype !== 'application/pdf' && !file.originalname.toLowerCase().endsWith('.pdf')) {
-      cb(new Error('Only PDF uploads are allowed'));
+      cb(new AppError(400, pdfUploadRejectedMessage(file.originalname)));
       return;
     }
     cb(null, true);

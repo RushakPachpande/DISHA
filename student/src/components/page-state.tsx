@@ -11,7 +11,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function PageError({
-  title = 'Something went wrong',
+  title = 'Unable to load this page',
   message,
 }: {
   title?: string;

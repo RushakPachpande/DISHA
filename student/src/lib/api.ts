@@ -242,14 +242,23 @@ export async function api<T>(path: string, options: ApiRequestOptions = {}): Pro
     if (contentType.includes('application/json')) {
       const data = await res.json();
       if (!res.ok) {
-        const err = new ApiError(res.status, data.error || 'Request failed', data.code, data);
+        const err = new ApiError(
+          res.status,
+          data.error ||
+            'The server could not complete this request. Check your input and try again.',
+          data.code,
+          data,
+        );
         if (res.status === 401 && authFailureHandler && access) authFailureHandler(err);
         throw err;
       }
       return data as T;
     }
     if (!res.ok) {
-      const err = new ApiError(res.status, 'Request failed');
+      const err = new ApiError(
+        res.status,
+        'The server could not complete this request. Check your connection and try again.',
+      );
       if (res.status === 401 && authFailureHandler && access) authFailureHandler(err);
       throw err;
     }

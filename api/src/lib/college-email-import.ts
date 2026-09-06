@@ -3,6 +3,11 @@ import ExcelJS from 'exceljs';
 import { prisma } from './prisma.js';
 import { AppError } from './errors.js';
 import { normalizeEmail } from './normalize.js';
+import {
+  formatImportIssue,
+  missingImportColumnsMessage,
+  noWorksheetMessage,
+} from './user-facing-error.js';
 
 export type CollegeEmailImportMode = 'overwrite' | 'unassigned';
 
@@ -33,7 +38,7 @@ export async function parseCollegeEmailImportFile(file: Express.Multer.File): Pr
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   }
   const sheet = workbook.worksheets[0];
-  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+  if (!sheet) throw new AppError(400, noWorksheetMessage());
 
   const headers: string[] = [];
   sheet.getRow(1).eachCell((cell, col) => {
@@ -47,6 +52,12 @@ export async function parseCollegeEmailImportFile(file: Express.Multer.File): Pr
     collegeemailid: 'collegeEmail',
     college: 'collegeEmail',
   };
+
+  const hasLogin = headers.some((h) => h && alias[h] === 'email');
+  const hasCollege = headers.some((h) => h && alias[h] === 'collegeEmail');
+  if (!hasLogin || !hasCollege) {
+    throw new AppError(400, missingImportColumnsMessage(['Email', 'CollegeEmail']));
+  }
 
   const rows: ImportRow[] = [];
   sheet.eachRow((row, rowNumber) => {
@@ -78,27 +89,69 @@ export async function importCollegeEmails(input: {
     const login = normalizeEmail(row.email);
     const college = normalizeEmail(row.collegeEmail);
     if (!login || !login.includes('@')) {
-      errors.push(`Row ${row.rowNumber}: enter a valid login email`);
+      errors.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'Email',
+          value: row.email,
+          problem: 'is not a valid login email',
+          expected: 'A full email address the student uses to sign in',
+          example: 'student@example.com',
+        }),
+      );
       continue;
     }
     if (!college || !college.includes('@')) {
-      errors.push(`Row ${row.rowNumber}: enter a valid college email`);
+      errors.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'CollegeEmail',
+          value: row.collegeEmail,
+          problem: 'is not a valid college email',
+          expected: 'A full college email address',
+          example: 'name@college.edu',
+        }),
+      );
       continue;
     }
     if (seenLogin.has(login)) {
-      errors.push(`Row ${row.rowNumber}: duplicate login email in file`);
+      errors.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'Email',
+          value: login,
+          problem: 'appears more than once in this file',
+          expected: 'Each login email only once per upload',
+        }),
+      );
       continue;
     }
     seenLogin.add(login);
     if (seenCollege.has(college)) {
-      errors.push(`Row ${row.rowNumber}: duplicate college email in file`);
+      errors.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'CollegeEmail',
+          value: college,
+          problem: 'appears more than once in this file',
+          expected: 'Each college email only once per upload',
+        }),
+      );
       continue;
     }
     seenCollege.add(college);
 
     const student = await prisma.student.findUnique({ where: { email: login } });
     if (!student) {
-      errors.push(`Row ${row.rowNumber}: no student with email ${login}`);
+      errors.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'Email',
+          value: login,
+          problem: 'no active student account uses this login email',
+          expected: 'Use the student’s registration/login email exactly as in Students',
+        }),
+      );
       continue;
     }
     if (input.mode === 'unassigned' && student.collegeEmail) {
@@ -113,7 +166,15 @@ export async function importCollegeEmails(input: {
       where: { collegeEmail: college, id: { not: student.id } },
     });
     if (clash) {
-      errors.push(`Row ${row.rowNumber}: college email already used by another student`);
+      errors.push(
+        formatImportIssue({
+          sheetRow: row.rowNumber,
+          column: 'CollegeEmail',
+          value: college,
+          problem: `already assigned to another student (${clash.email})`,
+          expected: 'Choose a college email that is not already in use',
+        }),
+      );
       continue;
     }
     await prisma.student.update({

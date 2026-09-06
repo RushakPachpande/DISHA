@@ -5,6 +5,7 @@
   "scripts": {
     "typecheck": "npm run typecheck --prefix api && npm run typecheck --prefix admin && npm run typecheck --prefix student",
     "lint": "npm run lint --prefix api && npm run lint --prefix admin && npm run lint --prefix student",
+    "format": "npm run format --prefix api && npm run format --prefix admin && npm run format --prefix student",
     "format:check": "npm run format:check --prefix api && npm run format:check --prefix admin && npm run format:check --prefix student",
     "check": "npm run typecheck && npm run lint && npm run format:check",
     "verify": "npm run check && npm run build --prefix api && npm run build --prefix admin && npm run build --prefix student && npm run test --prefix api",

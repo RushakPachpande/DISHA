@@ -40,7 +40,9 @@ export function publicPortalUser(actor: PortalActor) {
 
 export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> {
   const id = req.auth?.sub;
-  if (!id) throw new AppError(401, 'Unauthorized');
+  if (!id) {
+    throw new AppError(401, 'Sign in required. Your session is missing or expired.');
+  }
   const user = await prisma.adminUser.findUnique({
     where: { id },
     select: {
@@ -58,7 +60,9 @@ export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> 
       },
     },
   });
-  if (!user || !user.isActive) throw new AppError(401, 'Unauthorized');
+  if (!user || !user.isActive) {
+    throw new AppError(401, 'Admin account not found or inactive. Sign in again.');
+  }
   return {
     id: user.id,
     email: user.email,

@@ -142,7 +142,9 @@ export function GroupsPage() {
       setEditTarget(null);
       setDeactivateTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -180,7 +182,9 @@ export function GroupsPage() {
       setDeleteTarget(null);
       setEditTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }

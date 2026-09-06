@@ -114,7 +114,9 @@ export function SpecializationsPage() {
       toast.success('Specialization updated');
       setEditTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -137,7 +139,9 @@ export function SpecializationsPage() {
       toast.success(active ? 'Specialization activated' : 'Specialization deactivated');
       setDeactivateTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -158,7 +162,9 @@ export function SpecializationsPage() {
       selection.clear();
       setBulkDeactivateOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Update failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
     }
   }
 
@@ -174,7 +180,9 @@ export function SpecializationsPage() {
       toast.success('Specialization deleted');
       setDeleteTarget(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }
@@ -197,7 +205,9 @@ export function SpecializationsPage() {
       selection.clear();
       setBulkDeleteOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeleting(false);
     }

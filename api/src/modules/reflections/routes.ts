@@ -5,6 +5,13 @@ import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  emptyImportMessage,
+  excelOrCsvRejectedMessage,
+  fileRequiredMessage,
+  formatImportIssue,
+  noWorksheetMessage,
+} from '../../lib/user-facing-error.js';
 import { scheduleDailyScoreRefresh } from '../../lib/daily-score-engine.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AuthedRequest, requireAdmin, requireAuth, requireStudent } from '../../middleware/auth.js';
@@ -112,7 +119,7 @@ const importUpload = multer({
       file.mimetype === 'text/csv' ||
       file.mimetype === 'application/vnd.ms-excel';
     if (!ok) {
-      cb(new Error('Only Excel or CSV files are allowed'));
+      cb(new AppError(400, excelOrCsvRejectedMessage(file.originalname)));
       return;
     }
     cb(null, true);
@@ -606,7 +613,7 @@ reflectionsRouter.post(
   importUpload.single('file'),
   async (req: ScopedRequest, res, next) => {
     try {
-      if (!req.file) throw new AppError(400, 'File is required');
+      if (!req.file) throw new AppError(400, fileRequiredMessage('Excel or CSV'));
       await loadReflection(req.params.id, scopeQuery(req));
       const parsed = await parseReflectionPointsFile(req.file);
       if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');
@@ -1003,7 +1010,7 @@ async function parseReflectionImportFile(file: Express.Multer.File) {
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   }
   const sheet = workbook.worksheets[0];
-  if (!sheet) throw new AppError(400, 'The file has no worksheet');
+  if (!sheet) throw new AppError(400, noWorksheetMessage());
   const headers: string[] = [];
   sheet.getRow(1).eachCell((cell, col) => {
     headers[col] = headerKey(cellText(cell.value));
@@ -1015,7 +1022,7 @@ async function parseReflectionImportFile(file: Express.Multer.File) {
     expected: 'expectedAnswer',
     answer: 'expectedAnswer',
   };
-  const rows: { text: string; expectedAnswer: string }[] = [];
+  const rows: { text: string; expectedAnswer: string; sheetRow: number }[] = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     let text = '';
@@ -1026,7 +1033,7 @@ async function parseReflectionImportFile(file: Express.Multer.File) {
       if (key === 'expectedAnswer') expectedAnswer = cellText(cell.value);
     });
     if (!text) return;
-    rows.push({ text, expectedAnswer });
+    rows.push({ text, expectedAnswer, sheetRow: rowNumber });
   });
   return rows;
 }
@@ -1118,19 +1125,31 @@ reflectionsRouter.post(
   async (req: ScopedRequest, res, next) => {
     try {
       const reflection = await loadReflection(req.params.id, scopeQuery(req));
-      if (!req.file) throw new AppError(400, 'Excel or CSV file is required');
+      if (!req.file) throw new AppError(400, fileRequiredMessage('Excel or CSV'));
       const rows = await parseReflectionImportFile(req.file);
-      if (rows.length === 0) throw new AppError(400, 'No questions found in the import');
+      if (rows.length === 0) throw new AppError(400, emptyImportMessage('questions'));
       let order = await prisma.reflectionQuestion.count({ where: { reflectionId: reflection.id } });
       let created = 0;
       const issues: string[] = [];
-      for (const [index, row] of rows.entries()) {
+      for (const row of rows) {
         const parsed = questionSchema.safeParse({
           text: row.text,
           expectedAnswer: row.expectedAnswer,
         });
         if (!parsed.success) {
-          issues.push(`Row ${index + 2}: ${parsed.error.issues[0]?.message ?? 'invalid row'}`);
+          const issue = parsed.error.issues[0];
+          const field = issue?.path?.[0] != null ? String(issue.path[0]) : undefined;
+          const column =
+            field === 'expectedAnswer' ? 'expectedAnswer' : field === 'text' ? 'text' : field;
+          issues.push(
+            formatImportIssue({
+              sheetRow: row.sheetRow,
+              column,
+              problem: issue?.message ?? 'This row is invalid',
+              expected:
+                'Provide question text; expectedAnswer is optional but recommended for grading',
+            }),
+          );
           continue;
         }
         await prisma.reflectionQuestion.create({

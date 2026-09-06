@@ -16,6 +16,7 @@ import { DatePicker, TimePicker } from '@/components/ui/date-time-picker';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -138,6 +139,13 @@ export function AssessmentDetailPage() {
   const [qForm, setQForm] = useState({ text: '', setKey: 'SET I', questionNo: 1 });
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    kind: 'success' | 'error';
+    title: string;
+    summary: string;
+    issues: string[];
+    imported?: number;
+  } | null>(null);
   const [report, setReport] = useState<{
     attemptId: string;
     name: string;
@@ -267,10 +275,32 @@ export function AssessmentDetailPage() {
         method: 'POST',
         body: fd,
       });
-      toast.success(`Imported ${res.imported} statements`);
+      setImportResult({
+        kind: 'success',
+        title: 'Import complete',
+        summary: `Added ${res.imported} statement${res.imported === 1 ? '' : 's'} to this assessment.`,
+        issues: [],
+        imported: res.imported,
+      });
       await qc.invalidateQueries({ queryKey: ['assessment', id] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Import failed');
+      const data =
+        err instanceof ApiError && err.data && typeof err.data === 'object'
+          ? (err.data as { issues?: unknown; error?: unknown })
+          : null;
+      const issues = Array.isArray(data?.issues)
+        ? data.issues.filter((item): item is string => typeof item === 'string')
+        : [];
+      setImportResult({
+        kind: 'error',
+        title: 'Could not import the file. Check the format and try again.',
+        summary:
+          err instanceof ApiError
+            ? err.message
+            : 'Could not import statements. Check the file and try again.',
+        issues,
+        imported: 0,
+      });
     } finally {
       setImporting(false);
     }
@@ -293,7 +323,9 @@ export function AssessmentDetailPage() {
       setDeleteStatements(null);
       await qc.invalidateQueries({ queryKey: ['assessment', id] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeletingStatements(false);
     }
@@ -351,7 +383,9 @@ export function AssessmentDetailPage() {
         qc.invalidateQueries({ queryKey: ['assessment', id] }),
       ]);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not delete. Refresh the page and try again.',
+      );
     } finally {
       setDeletingAttempt(false);
     }
@@ -386,7 +420,9 @@ export function AssessmentDetailPage() {
       toast.success('Settings saved');
       await qc.invalidateQueries({ queryKey: ['assessment', id] });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Save failed');
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not save. Check the form and try again.',
+      );
     } finally {
       setSavingSettings(false);
     }
@@ -480,10 +516,7 @@ export function AssessmentDetailPage() {
 
         <TabsContent value="questions" className="flex flex-col gap-4">
           {isAdmin ? (
-            <form
-              className="flex flex-col gap-3 rounded-lg border p-4"
-              onSubmit={addQuestion}
-            >
+            <form className="flex flex-col gap-3 rounded-lg border p-4" onSubmit={addQuestion}>
               <div className="flex flex-col gap-2">
                 <Label>Statement</Label>
                 <Textarea
@@ -876,6 +909,40 @@ export function AssessmentDetailPage() {
               {reattempting ? 'Granting…' : 'Grant re-attempt'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!importResult} onOpenChange={(next) => !next && setImportResult(null)}>
+        <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-lg">
+          {importResult ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{importResult.title}</DialogTitle>
+                <DialogDescription className="text-left">{importResult.summary}</DialogDescription>
+              </DialogHeader>
+              {importResult.imported != null ? (
+                <p className="text-sm text-muted-foreground">
+                  {importResult.imported} imported
+                  {importResult.issues.length
+                    ? ` · ${importResult.issues.length} issue${importResult.issues.length === 1 ? '' : 's'}`
+                    : ''}
+                </p>
+              ) : null}
+              {importResult.issues.length > 0 ? (
+                <ul className="max-h-60 list-none space-y-2 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
+                  {importResult.issues.map((issue, index) => (
+                    <li key={`${index}-${issue.slice(0, 32)}`} className="flex gap-2">
+                      <span className="shrink-0 text-muted-foreground">{index + 1}.</span>
+                      <span className="min-w-0 break-words">{issue}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <DialogFooter>
+                <Button onClick={() => setImportResult(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          ) : null}
         </DialogContent>
       </Dialog>
 
