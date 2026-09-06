@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import { PageShell } from '@/components/page-shell';
+import { PageHeader, PageShell } from '@/components/page-shell';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Compass, Hexagon, Play, Sparkles } from 'lucide-react';
+import {
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Compass,
+  Hexagon,
+  ListOrdered,
+  Play,
+  Sparkles,
+  Timer,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { ActionCard } from '@/components/action-cards';
+import { ActionCard, ActionCardStat } from '@/components/action-cards';
 import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageError } from '@/components/page-state';
@@ -12,7 +22,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
-import { formatDisplayDateTime, formatDisplayQuizWindow } from '@/lib/format-datetime';
+import {
+  formatDisplayDate,
+  formatDisplayDateTime,
+  formatDisplayTimeRange,
+} from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
 type AssessmentRow = {
@@ -44,17 +58,6 @@ function cardAccent(row: AssessmentRow) {
   if (inProgress) return 'warning' as const;
   if (row.window === 'live') return 'success' as const;
   return 'muted' as const;
-}
-
-function AssessmentMeta({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
-      <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        {label}
-      </p>
-      <p className="mt-0.5 truncate text-sm font-medium">{value}</p>
-    </div>
-  );
 }
 
 function AssessmentFooter({
@@ -202,19 +205,13 @@ export function AssessmentListPage() {
 
   return (
     <PageShell>
-      <div>
-        <p className="font-display text-xs font-extrabold tracking-[0.16em] text-brand-green uppercase">
-          Self-discovery
-        </p>
-        <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight md:text-3xl">
-          Assessments
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Answer honestly. There are no right or wrong answers.
-        </p>
-      </div>
+      <PageHeader
+        kicker="Self-discovery"
+        title="Assessments"
+        description="Answer honestly. There are no right or wrong answers."
+      />
       <BrandBanner
-        kicker="Profile insights"
+        kicker="Insight"
         title="Understand how you think and work."
         icons={[Hexagon, Compass, Sparkles]}
       />
@@ -230,7 +227,6 @@ export function AssessmentListPage() {
               accent={cardAccent(row)}
               icon={completed ? <CheckCircle2 /> : live || inProgress ? <Play /> : <Clock />}
               title={row.name}
-              description={`${row.questionCount} statements · ${minutesFrom(row.durationSeconds)} minutes`}
               badge={
                 <Badge variant={badge.variant} className={cn('shrink-0', live && 'live-pulse')}>
                   {badge.label}
@@ -245,13 +241,30 @@ export function AssessmentListPage() {
               }
             >
               <div className="grid grid-cols-2 gap-2">
-                <AssessmentMeta
-                  label="Window"
-                  value={formatDisplayQuizWindow(row.startsAt, row.endsAt)}
+                <ActionCardStat
+                  label="Statements"
+                  icon={<ListOrdered />}
+                  value={row.questionCount}
                 />
-                <AssessmentMeta
+                <ActionCardStat
+                  label="Duration"
+                  icon={<Timer />}
+                  value={`${minutesFrom(row.durationSeconds)} min`}
+                />
+                <ActionCardStat
+                  label="Date"
+                  icon={<Calendar />}
+                  value={formatDisplayDate(row.startsAt)}
+                />
+                <ActionCardStat
+                  label="Window"
+                  icon={<Clock />}
+                  value={formatDisplayTimeRange(row.startsAt, row.endsAt)}
+                />
+                <ActionCardStat
                   label="Attendance"
                   value={row.requireAttendance ? 'Required first' : 'Not required'}
+                  className="col-span-2"
                 />
               </div>
             </ActionCard>

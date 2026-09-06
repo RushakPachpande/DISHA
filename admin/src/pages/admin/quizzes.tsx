@@ -188,9 +188,6 @@ function formPayload(form: FormState) {
   if (diffMs < 5 * 60 * 1000) {
     throw new Error('Ends at must be at least 5 minutes after starts at');
   }
-  if (diffMs > 8 * 60 * 60 * 1000) {
-    throw new Error('Ends at must be within 8 hours of starts at');
-  }
   const durationSeconds = Math.round(form.durationMinutes * 60);
   if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) {
     throw new Error('Duration must be between 30 seconds and 4 hours');

@@ -1,8 +1,16 @@
 import { Link } from 'react-router';
-import { PageShell } from '@/components/page-shell';
+import { PageHeader, PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, Clock, PenLine, Sparkles } from 'lucide-react';
-import { ActionCard } from '@/components/action-cards';
+import {
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  ListOrdered,
+  PenLine,
+  Sparkles,
+} from 'lucide-react';
+import { ActionCard, ActionCardStat } from '@/components/action-cards';
 import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
 import { PageError } from '@/components/page-state';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +18,11 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
-import { formatDisplayDateTime, formatDisplayQuizWindow } from '@/lib/format-datetime';
+import {
+  formatDisplayDate,
+  formatDisplayDateTime,
+  formatDisplayTimeRange,
+} from '@/lib/format-datetime';
 import { hasReflectionDraft } from '@/lib/reflection-drafts';
 import { cn } from '@/lib/utils';
 
@@ -66,22 +78,21 @@ export function ReflectionListPage() {
 
   return (
     <PageShell>
-      <div>
-        <h1 className="font-display text-2xl font-bold">Reflection</h1>
-        <p className="text-sm text-muted-foreground">
-          Share what you learned, one question at a time.
-        </p>
-      </div>
-      <BrandBanner kicker="Reflect" title="Pause. Write. Grow." icons={REFLECTION_ICONS} />
+      <PageHeader
+        kicker="Reflect"
+        title="Reflection"
+        description="Share what you learned, one question at a time."
+      />
+      <BrandBanner kicker="Journal" title="Pause. Write. Grow." icons={REFLECTION_ICONS} />
       <div className="grid gap-4 md:grid-cols-2">
         {rows.map((row) => {
           const live = row.window === 'live';
           return (
             <ActionCard
               key={row.id}
+              accent={row.completed ? 'muted' : live ? 'success' : 'muted'}
               icon={row.completed ? <CheckCircle2 /> : live ? <PenLine /> : <Clock />}
               title={row.title}
-              description={`${row.questionCount} questions`}
               badge={
                 <Badge
                   variant={
@@ -126,9 +137,24 @@ export function ReflectionListPage() {
                 )
               }
             >
-              <p className="text-sm text-muted-foreground">
-                {formatDisplayQuizWindow(row.startsAt, row.endsAt)}
-              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <ActionCardStat
+                  label="Questions"
+                  icon={<ListOrdered />}
+                  value={row.questionCount}
+                />
+                <ActionCardStat
+                  label="Date"
+                  icon={<Calendar />}
+                  value={formatDisplayDate(row.startsAt)}
+                />
+                <ActionCardStat
+                  label="Window"
+                  icon={<Clock />}
+                  value={formatDisplayTimeRange(row.startsAt, row.endsAt)}
+                  className="col-span-2"
+                />
+              </div>
             </ActionCard>
           );
         })}

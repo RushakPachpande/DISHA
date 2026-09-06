@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PageShell } from '@/components/page-shell';
+import { PageHeader, PageShell } from '@/components/page-shell';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Flame, Swords, Trophy, Zap } from 'lucide-react';
@@ -1112,27 +1112,25 @@ export function LeaderboardPage() {
   if (!individualVisible && !groupVisible) {
     return (
       <PageShell>
-        <div>
-          <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
-          <p className="text-sm text-muted-foreground">Leaderboards are not available right now.</p>
-        </div>
+        <PageHeader
+          kicker="The arena"
+          title="Leaderboard"
+          description="Leaderboards are not available right now."
+        />
       </PageShell>
     );
   }
 
   return (
     <PageShell>
-      <div>
-        <h1 className="font-display text-3xl font-extrabold">Leaderboard</h1>
-        <p className="text-sm text-muted-foreground">
-          {user?.group?.name ? `Your group: ${user.group.name}` : ''}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Note: Marks are based on Quiz, Reflection &amp; Activity attempts and submissions.
-        </p>
-      </div>
+      <PageHeader
+        kicker="The arena"
+        title="Leaderboard"
+        description={user?.group?.name ? `Your group: ${user.group.name}` : undefined}
+        note="Note: Marks are based on Quiz, Reflection & Activity attempts and submissions."
+      />
 
-      <BrandBanner kicker="The arena" title="Compete. Climb. Conquer." icons={ARENA_ICONS} />
+      <BrandBanner kicker="Standings" title="Compete. Climb. Conquer." icons={ARENA_ICONS} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {showKindTabs ? (

@@ -860,7 +860,7 @@ export function ActivityDetailPage() {
                   {importPreview.errors.map((e) => (
                     <p
                       key={`${e.row}-${e.identifier}-${e.message.slice(0, 24)}`}
-                      className="min-w-0 break-words text-destructive"
+                      className="min-w-0 wrap-break-word text-destructive"
                     >
                       {e.message}
                     </p>

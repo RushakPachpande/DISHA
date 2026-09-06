@@ -325,9 +325,6 @@ function quizPayload(form: QuizForm) {
   if (diffMs < 5 * 60 * 1000) {
     throw new Error('Ends at must be at least 5 minutes after starts at');
   }
-  if (diffMs > 8 * 60 * 60 * 1000) {
-    throw new Error('Ends at must be within 8 hours of starts at');
-  }
   const durationSeconds = Math.round(form.durationMinutes * 60);
   if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) {
     throw new Error('Duration must be between 30 seconds and 4 hours');
@@ -1598,7 +1595,7 @@ export function QuizDetailPage() {
                           <div className="flex flex-col items-center gap-1">
                             <Badge variant="warning">Disqualified</Badge>
                             {attempt.disqualifiedNote?.trim() ? (
-                              <span className="max-w-[12rem] text-xs text-muted-foreground wrap-break-word">
+                              <span className="max-w-48 text-xs text-muted-foreground wrap-break-word">
                                 {attempt.disqualifiedNote}
                               </span>
                             ) : null}
@@ -2234,7 +2231,7 @@ export function QuizDetailPage() {
                     {importResult.issues.map((issue, index) => (
                       <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
                         <span className="text-muted-foreground">{index + 1}.</span>
-                        <span className="min-w-0 break-words">{issue}</span>
+                        <span className="min-w-0 wrap-break-word">{issue}</span>
                       </li>
                     ))}
                   </ul>

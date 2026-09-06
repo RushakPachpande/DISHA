@@ -45,13 +45,15 @@ export function BrandBanner({
   icons: readonly [LucideIcon, LucideIcon, LucideIcon];
 }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-primary/15 bg-linear-to-r from-primary/8 via-card to-brand-green/8 px-4 py-3 shadow-xs">
+    <div className="relative overflow-hidden rounded-lg border border-border/70 bg-muted/25 px-4 py-2.5">
       <div className="relative flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.65rem] font-bold tracking-[0.2em] text-primary uppercase">
+          <p className="text-[0.65rem] font-bold tracking-[0.18em] text-primary uppercase">
             {kicker}
           </p>
-          <p className="font-display text-sm font-bold sm:text-base">{title}</p>
+          <p className="font-display text-sm font-semibold text-foreground sm:text-[0.95rem]">
+            {title}
+          </p>
         </div>
         <BrandIconRow icons={icons} size="sm" />
       </div>

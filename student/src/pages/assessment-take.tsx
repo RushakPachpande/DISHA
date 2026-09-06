@@ -244,7 +244,7 @@ export function AssessmentTakePage() {
           </div>
         </CardContent>
       </Card>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex items-center justify-between gap-2">
         {allowPrevious ? (
           <Button
             variant="outline"
@@ -253,7 +253,9 @@ export function AssessmentTakePage() {
           >
             Previous
           </Button>
-        ) : null}
+        ) : (
+          <span />
+        )}
         {lastQuestion ? (
           <Button disabled={!allAnswered} onClick={() => setSubmitOpen(true)}>
             Submit

@@ -134,6 +134,7 @@ export function AssessmentsPage() {
     id: string;
     action: 'publish' | 'close';
     label: string;
+    republish?: boolean;
   } | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -191,7 +192,11 @@ export function AssessmentsPage() {
         }),
       });
       toast.success(
-        statusConfirm.action === 'publish' ? 'Assessment published' : 'Assessment closed',
+        statusConfirm.action === 'publish'
+          ? statusConfirm.republish
+            ? 'Assessment republished'
+            : 'Assessment published'
+          : 'Assessment closed',
       );
       await qc.invalidateQueries({ queryKey: ['assessments'] });
       setStatusConfirm(null);
@@ -208,16 +213,6 @@ export function AssessmentsPage() {
     if (!isAdmin) return null;
     return (
       <div className="flex flex-wrap gap-2">
-        {row.status === 'draft' ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setStatusConfirm({ id: row.id, action: 'publish', label: row.name })}
-          >
-            <Power />
-            Publish
-          </Button>
-        ) : null}
         {row.status === 'published' ? (
           <Button
             size="sm"
@@ -227,7 +222,23 @@ export function AssessmentsPage() {
             <PowerOff />
             Close
           </Button>
-        ) : null}
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              setStatusConfirm({
+                id: row.id,
+                action: 'publish',
+                label: row.name,
+                republish: row.status === 'closed',
+              })
+            }
+          >
+            <Power />
+            {row.status === 'closed' ? 'Republish' : 'Publish'}
+          </Button>
+        )}
       </div>
     );
   }
@@ -439,13 +450,27 @@ export function AssessmentsPage() {
         onOpenChange={(next) => {
           if (!next) setStatusConfirm(null);
         }}
-        title={statusConfirm?.action === 'close' ? 'Close assessment?' : 'Publish assessment?'}
+        title={
+          statusConfirm?.action === 'close'
+            ? 'Close assessment?'
+            : statusConfirm?.republish
+              ? 'Republish assessment?'
+              : 'Publish assessment?'
+        }
         description={
           statusConfirm?.action === 'close'
             ? `Students will no longer be able to start “${statusConfirm.label}”.`
-            : `Publish “${statusConfirm?.label}” so students can take it during the scheduled window.`
+            : statusConfirm?.republish
+              ? `Republish “${statusConfirm.label}” so students can take it again during the scheduled window. Update the window in settings if needed.`
+              : `Publish “${statusConfirm?.label}” so students can take it during the scheduled window.`
         }
-        confirmLabel={statusConfirm?.action === 'close' ? 'Close' : 'Publish'}
+        confirmLabel={
+          statusConfirm?.action === 'close'
+            ? 'Close'
+            : statusConfirm?.republish
+              ? 'Republish'
+              : 'Publish'
+        }
         variant={statusConfirm?.action === 'close' ? 'warning' : 'default'}
         loading={statusSaving}
         onConfirm={() => void onStatusConfirm()}

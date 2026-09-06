@@ -1,24 +1,24 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Hexagon, QrCode, Trophy, Users } from 'lucide-react';
-import { ActionCard } from '@/components/action-cards';
+import { ClipboardList, Clock, Hexagon, QrCode, Timer, Trophy, Users } from 'lucide-react';
+import { ActionCard, ActionCardStat } from '@/components/action-cards';
 import { BentoGrid, BentoCell } from '@/components/bento-grid';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageShell } from '@/components/page-shell';
 import { HomeSkeleton, PageError } from '@/components/page-state';
-import { ProgramHero } from '@/components/program-hero';
+import { inductionProgramLabel, ProgramHero } from '@/components/program-hero';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
-import { isStudentUser } from '@/lib/types';
+import { isStudentUser, type StudentUser } from '@/lib/types';
 
 type GroupMember = { id: string; fullName: string };
 
 type Dashboard = {
-  programWindow?: { start: string | null; end: string | null };
+  student?: Pick<StudentUser, 'fullName' | 'course'>;
   group: {
     id: string;
     name: string;
@@ -99,21 +99,19 @@ export function HomePage() {
     !assessmentInProgress &&
     !assessment?.attempt &&
     !d?.attendanceMarkedToday;
+  const courseName = d?.student?.course?.name ?? student?.course?.name;
+  const displayName = d?.student?.fullName ?? student?.fullName ?? 'student';
 
   return (
     <PageShell>
       <ProgramHero
-        name={student?.fullName ?? 'student'}
-        programLabel={
-          student?.course?.name ? `${student.course.name} Induction` : 'DISHA Induction'
-        }
+        name={displayName}
+        programLabel={inductionProgramLabel(courseName)}
         groupName={d?.group?.name}
         individualRank={showIndividualRank ? d?.ranks.individualRank : null}
         groupRank={showGroupRank ? d?.ranks.groupRank : null}
         showRanks={showRanks && (showIndividualRank || showGroupRank)}
         showGroupRank={showGroupRank}
-        inductionStart={d?.programWindow?.start}
-        inductionEnd={d?.programWindow?.end}
       />
 
       <BentoGrid className="md:grid-cols-2">
@@ -129,14 +127,18 @@ export function HomePage() {
               </Button>
             }
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm">Status</span>
-              <Badge
-                variant={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'outline'}
-              >
-                {att?.status ?? 'unavailable'}
-              </Badge>
-            </div>
+            <ActionCardStat
+              label="Status"
+              value={
+                <Badge
+                  variant={
+                    att?.status === 'present' ? 'success' : attPending ? 'warning' : 'outline'
+                  }
+                >
+                  {att?.status ?? 'unavailable'}
+                </Badge>
+              }
+            />
             {attPending ? (
               <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
                 <Link to="/attendance">
@@ -161,11 +163,18 @@ export function HomePage() {
           >
             {quiz ? (
               <>
-                <p className="text-sm text-muted-foreground">
-                  {formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
-                  {' · '}
-                  {Math.round(quiz.durationSeconds / 60)} min
-                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionCardStat
+                    label="Window"
+                    icon={<Clock />}
+                    value={formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
+                  />
+                  <ActionCardStat
+                    label="Duration"
+                    icon={<Timer />}
+                    value={`${Math.round(quiz.durationSeconds / 60)} min`}
+                  />
+                </div>
                 {quizNeedsAttendance ? (
                   <Button
                     className="w-full sm:w-auto"
@@ -206,11 +215,18 @@ export function HomePage() {
           title="Today's assessment"
           description={assessment.name}
         >
-          <p className="text-sm text-muted-foreground">
-            {formatDisplayTimeRange(assessment.startsAt, assessment.endsAt)}
-            {' · '}
-            {Math.round(assessment.durationSeconds / 60)} min
-          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <ActionCardStat
+              label="Window"
+              icon={<Clock />}
+              value={formatDisplayTimeRange(assessment.startsAt, assessment.endsAt)}
+            />
+            <ActionCardStat
+              label="Duration"
+              icon={<Timer />}
+              value={`${Math.round(assessment.durationSeconds / 60)} min`}
+            />
+          </div>
           {assessmentNeedsAttendance ? (
             <Button
               className="w-full sm:w-auto"
@@ -316,31 +332,39 @@ export function HomePage() {
             </Button>
           }
         >
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
-              <p className="text-xs text-muted-foreground">Quiz attempts</p>
-              <p className="font-display text-xl font-bold tabular-nums">
-                {d.performance.quizPoints}
-              </p>
-            </div>
-            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
-              <p className="text-xs text-muted-foreground">Individual activities</p>
-              <p className="font-display text-xl font-bold tabular-nums">
-                {d.performance.activityPoints}
-              </p>
-            </div>
-            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
-              <p className="text-xs text-muted-foreground">Total</p>
-              <p className="font-display text-xl font-bold tabular-nums text-brand-green">
-                {d.performance.total}
-              </p>
-            </div>
-            <div className="min-w-0 rounded-lg bg-muted/45 p-3">
-              <p className="text-xs text-muted-foreground">Overall rank</p>
-              <p className="font-display text-xl font-bold tabular-nums">
-                {d.performance.overallRank != null ? `#${d.performance.overallRank}` : '—'}
-              </p>
-            </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <ActionCardStat
+              label="Quiz attempts"
+              value={
+                <span className="font-display text-xl font-bold tabular-nums">
+                  {d.performance.quizPoints}
+                </span>
+              }
+            />
+            <ActionCardStat
+              label="Individual activities"
+              value={
+                <span className="font-display text-xl font-bold tabular-nums">
+                  {d.performance.activityPoints}
+                </span>
+              }
+            />
+            <ActionCardStat
+              label="Total"
+              value={
+                <span className="font-display text-xl font-bold tabular-nums text-brand-green">
+                  {d.performance.total}
+                </span>
+              }
+            />
+            <ActionCardStat
+              label="Overall rank"
+              value={
+                <span className="font-display text-xl font-bold tabular-nums">
+                  {d.performance.overallRank != null ? `#${d.performance.overallRank}` : '—'}
+                </span>
+              }
+            />
           </div>
           {d.performance.activities.length > 0 ? (
             <ul className="mt-2 space-y-1.5 border-t pt-3">

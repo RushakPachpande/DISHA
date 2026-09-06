@@ -1651,7 +1651,7 @@ export function ChairmanPage() {
                     {importResult.issues.map((issue, index) => (
                       <li key={`${index}-${issue.slice(0, 24)}`} className="flex gap-2">
                         <span className="text-muted-foreground">{index + 1}.</span>
-                        <span className="min-w-0 break-words">{issue}</span>
+                        <span className="min-w-0 wrap-break-word">{issue}</span>
                       </li>
                     ))}
                   </ul>

@@ -48,7 +48,6 @@ import {
 import { emitInvalidate, emitReflectionGraded } from '../../socket/emitter.js';
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
-const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
 const ANSWER_MAX = 4000;
 const EXPECTED_MAX = 4000;
 
@@ -133,9 +132,6 @@ function assertWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date
   const diff = endsAt.getTime() - startsAt.getTime();
   if (diff < MIN_WINDOW_MS) {
     throw new AppError(400, 'Ends at must be at least 5 minutes after starts at');
-  }
-  if (diff > MAX_WINDOW_MS) {
-    throw new AppError(400, 'Ends at must be within 8 hours of starts at');
   }
   const day = calendarYmd(scheduledDate);
   if (!day || istYmd(startsAt) !== day || istYmd(endsAt) !== day) {

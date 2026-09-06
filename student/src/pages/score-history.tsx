@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PageShell } from '@/components/page-shell';
+import { PageHeader, PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import type { LucideIcon } from 'lucide-react';
 import { ClipboardList, PenLine, Target, Trophy, Users } from 'lucide-react';
@@ -245,13 +245,11 @@ export function ScoreHistoryPage() {
     <PageShell>
       <PageBack fallbackTo="/" />
 
-      <div>
-        <h1 className="font-display text-2xl font-bold">Score history</h1>
-        <p className="text-sm text-muted-foreground">
-          Transparent record of quiz, activity, and reflection marks. Hidden scores stay off until
-          admins turn visibility on.
-        </p>
-      </div>
+      <PageHeader
+        kicker="Performance"
+        title="Score history"
+        description="Transparent record of quiz, activity, and reflection marks. Hidden scores stay off until admins turn visibility on."
+      />
 
       {summary ? (
         <VisibleTotals

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PageShell } from '@/components/page-shell';
+import { PageHeader, PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarCheck, QrCode } from 'lucide-react';
 import { Link } from 'react-router';
@@ -115,12 +115,11 @@ export function AttendanceHistoryPage() {
     return (
       <PageShell>
         <PageBack fallbackTo="/" />
-        <div>
-          <h1 className="font-display text-2xl font-bold">My attendance</h1>
-          <p className="text-sm text-muted-foreground">
-            Sessions that have already started, and whether you were present.
-          </p>
-        </div>
+        <PageHeader
+          kicker="Check-in"
+          title="My attendance"
+          description="Sessions that have already started, and whether you were present."
+        />
         {activeSessionId && contextQ.data?.session ? (
           <LiveSessionBanner session={contextQ.data.session} />
         ) : null}
@@ -136,12 +135,11 @@ export function AttendanceHistoryPage() {
   return (
     <PageShell>
       <PageBack fallbackTo="/" />
-      <div>
-        <h1 className="font-display text-2xl font-bold">My attendance</h1>
-        <p className="text-sm text-muted-foreground">
-          Sessions that have already started, and whether you were present.
-        </p>
-      </div>
+      <PageHeader
+        kicker="Check-in"
+        title="My attendance"
+        description="Sessions that have already started, and whether you were present."
+      />
       {activeSessionId && contextQ.data?.session ? (
         <LiveSessionBanner session={contextQ.data.session} />
       ) : null}

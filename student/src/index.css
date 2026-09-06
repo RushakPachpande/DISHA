@@ -193,53 +193,58 @@
 
 .dark {
   color-scheme: dark;
-  --background: #152433;
-  --foreground: #e8f1f8;
-  --card: #1b2c3a;
-  --card-foreground: #e8f1f8;
-  --popover: #1b2c3a;
-  --popover-foreground: #e8f1f8;
-  --primary: #3a9ad4;
-  --primary-foreground: #152433;
-  --secondary: #1e3a2a;
-  --secondary-foreground: #9fdb8a;
-  --muted: #121f2a;
-  --muted-foreground: #8aa0b5;
-  --accent: #1e3a2a;
-  --accent-foreground: #9fdb8a;
-  --destructive: #f87171;
-  --destructive-foreground: #152433;
-  --border: #2a3f4e;
-  --input: #2a3f4e;
-  --ring: #3a9ad4;
+  /*
+   * Dark sibling of light: same roles & brand solids, soft dusk chrome.
+   * Page (powder-blue) → dusk navy; cards (white) → lifted slate;
+   * sage panels stay soft (not neon); CTAs keep light brand hexes.
+   */
+  --background: #101b27;
+  --foreground: #eef5fa;
+  --card: #1c3144;
+  --card-foreground: #eef5fa;
+  --popover: #22384c;
+  --popover-foreground: #eef5fa;
+  --primary: #0e75b9;
+  --primary-foreground: #f7fbff;
+  --secondary: #1a2c22;
+  --secondary-foreground: #7eb86a;
+  --muted: #152231;
+  --muted-foreground: #93a7b8;
+  --accent: #1a2c22;
+  --accent-foreground: #7eb86a;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #2f4558;
+  --input: #2f4558;
+  --ring: #0e75b9;
   --brand-green: #66ab45;
-  --brand-green-foreground: #152433;
+  --brand-green-foreground: #ffffff;
   --scrollbar-size: 10px;
   --scrollbar-track-inset: 4px;
-  --scrollbar-track: color-mix(in srgb, var(--brand-green) 12%, #121f2a);
-  --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 70%, #a8f08c);
-  --scrollbar-thumb-hover: #7bc06a;
-  --scrollbar-thumb-active: #66ab45;
-  --warning: #f59e0b;
-  --warning-foreground: #152433;
-  --warning-muted: #3b2a0e;
-  --warning-muted-foreground: #fde68a;
-  --tech-navy: #050b14;
-  --deep-blue: #0ea5e9;
-  --deep-green: #4ade80;
-  --success: #22c55e;
-  --info: #60a5fa;
-  --medal-gold: #f5c84c;
-  --medal-gold-foreground: #1a1404;
-  --medal-silver: #94a3b8;
-  --medal-silver-foreground: #0b1220;
-  --medal-bronze: #d97706;
-  --medal-bronze-foreground: #1a0e04;
-  --shadow-card: 0 4px 20px rgba(14, 117, 185, 0.18);
-  --shadow-elevated: 0 10px 30px rgba(14, 117, 185, 0.24);
-  --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.4);
-  --gradient-brand: linear-gradient(135deg, #3a9ad4, #7bc06a);
-  --gradient-success: linear-gradient(135deg, #66ab45, #3f7f36);
+  --scrollbar-track: color-mix(in srgb, var(--brand-green) 10%, #152231);
+  --scrollbar-thumb: color-mix(in srgb, var(--brand-green) 82%, #2f8a3c);
+  --scrollbar-thumb-hover: #52c43f;
+  --scrollbar-thumb-active: #3f7f36;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
+  --warning-muted: #2a2110;
+  --warning-muted-foreground: #e8c478;
+  --tech-navy: #07111f;
+  --deep-blue: #075985;
+  --deep-green: #3f7f36;
+  --success: #16a34a;
+  --info: #2563eb;
+  --medal-gold: #e8b84a;
+  --medal-gold-foreground: #3f2e05;
+  --medal-silver: #c5d0d8;
+  --medal-silver-foreground: #1e2933;
+  --medal-bronze: #c47a3a;
+  --medal-bronze-foreground: #2a1508;
+  --shadow-card: 0 4px 24px rgba(7, 17, 31, 0.45);
+  --shadow-elevated: 0 12px 36px rgba(7, 17, 31, 0.55);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --gradient-brand: linear-gradient(135deg, #0e75b9, #66ab45);
+  --gradient-success: linear-gradient(135deg, color-mix(in srgb, #66ab45 88%, white), #3f7f36);
 }
 
 * {
@@ -348,15 +353,15 @@ body {
   background-image:
     radial-gradient(
       ellipse 90% 70% at 8% 0%,
-      color-mix(in srgb, #0e75b9 16%, transparent),
+      color-mix(in srgb, #0e75b9 9%, transparent),
       transparent 55%
     ),
     radial-gradient(
       ellipse 80% 60% at 100% 100%,
-      color-mix(in srgb, #66ab45 12%, transparent),
+      color-mix(in srgb, #66ab45 7%, transparent),
       transparent 50%
     ),
-    linear-gradient(160deg, #152433, #163024);
+    linear-gradient(160deg, #101b27, #121f1c);
 }
 
 .font-display {
@@ -369,6 +374,95 @@ body {
 
 .bg-gradient-success {
   background-image: var(--gradient-success);
+}
+
+/* List-page masthead: quiet brand plate under the green app chrome */
+.page-masthead {
+  color: var(--foreground);
+  background-color: color-mix(in srgb, var(--primary) 4%, var(--card));
+  background-image: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--primary) 9%, transparent) 0%,
+    transparent 48%,
+    color-mix(in srgb, var(--brand-green) 7%, transparent) 100%
+  );
+}
+
+.dark .page-masthead {
+  color: #eef5fa;
+  background-color: color-mix(in srgb, #101b27 88%, var(--primary));
+  background-image: linear-gradient(
+    120deg,
+    color-mix(in srgb, #0e75b9 10%, transparent) 0%,
+    transparent 50%,
+    color-mix(in srgb, #66ab45 7%, transparent) 100%
+  );
+}
+
+/* Home program hero: brand wash + soft depth (pairs with accent bar in JSX) */
+.program-hero {
+  color: var(--foreground);
+  background-color: color-mix(in srgb, var(--primary) 5%, var(--card));
+  background-image:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--primary) 10%, transparent) 0%,
+      transparent 42%,
+      color-mix(in srgb, var(--brand-green) 8%, transparent) 100%
+    ),
+    radial-gradient(
+      ellipse 70% 55% at 100% 0%,
+      color-mix(in srgb, #0e75b9 16%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 55% 50% at 0% 100%,
+      color-mix(in srgb, #66ab45 14%, transparent),
+      transparent 58%
+    );
+}
+
+.program-hero::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.28;
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--border) 55%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--border) 55%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 0%, #000 35%, transparent 100%);
+}
+
+.dark .program-hero {
+  color: #eef5fa;
+  background-color: #101b27;
+  background-image:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, #0e75b9 10%, transparent) 0%,
+      transparent 45%,
+      color-mix(in srgb, #66ab45 7%, transparent) 100%
+    ),
+    radial-gradient(
+      ellipse 70% 55% at 100% 0%,
+      color-mix(in srgb, #0e75b9 12%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 55% 50% at 0% 100%,
+      color-mix(in srgb, #66ab45 10%, transparent),
+      transparent 58%
+    );
 }
 
 /* Theme-aware mesh: light wash in light mode, lifted slate in dark mode */
@@ -399,22 +493,22 @@ body {
 }
 
 .dark .hero-mesh {
-  color: #f7fbff;
-  background-color: #152433;
+  color: #eef5fa;
+  background-color: #101b27;
   background-image:
     radial-gradient(
       ellipse 80% 60% at 12% 18%,
-      color-mix(in srgb, #0e75b9 18%, transparent),
+      color-mix(in srgb, #0e75b9 12%, transparent),
       transparent 58%
     ),
     radial-gradient(
       ellipse 70% 55% at 88% 86%,
-      color-mix(in srgb, #66ab45 14%, transparent),
+      color-mix(in srgb, #66ab45 9%, transparent),
       transparent 55%
     ),
     radial-gradient(
       ellipse 50% 40% at 50% 0%,
-      color-mix(in srgb, #3a9ad4 10%, transparent),
+      color-mix(in srgb, #0e75b9 7%, transparent),
       transparent 70%
     );
 }

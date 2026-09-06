@@ -1169,7 +1169,7 @@ export function StudentsPage() {
               {importResult.errors.length > 0 ? (
                 <ul className="max-h-60 list-none space-y-2 overflow-auto rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
                   {importResult.errors.map((issue, index) => (
-                    <li key={`${index}-${issue.slice(0, 32)}`} className="min-w-0 break-words">
+                    <li key={`${index}-${issue.slice(0, 32)}`} className="min-w-0 wrap-break-word">
                       {issue}
                     </li>
                   ))}

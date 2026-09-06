@@ -1,3 +1,151 @@
+## 2026-09-07 — Dark theme soft dusk sibling revamp
+
+**Apps affected:** admin | student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. In `student/`: `npm ci && npm run build`
+4. Re-serve admin and student builds
+
+### Notes
+- Dark mode redesigned as a soft dusk sibling of light (clear surface elevation, quieter washes)
+- Brand solid fills stay light-theme hexes (primary/destructive/brand-green/warning/success); no opacity dimming on destructive
+- Outline/input surfaces use card/muted hierarchy instead of muddy `input/30`
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Home/profile rank tiles stay side-by-side on mobile
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+
+### Notes
+- Your rank / Group rank stay in two columns on mobile in program hero and profile
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Student page masthead redesign
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+
+### Notes
+- `PageHeader` is a brand masthead plate (green/blue rail + wash) shared by list pages
+- `BrandBanner` toned down as a secondary motto strip; kickers no longer duplicate the masthead
+- PageShell vertical rhythm tightened to `gap-5`
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Assessment take nav button alignment
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build
+
+### Notes
+- Previous stays left; Next/Submit stays right on assessment take (matches quiz take)
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Republish closed assessments
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build
+
+### Notes
+- Closed assessments can be republished from the list and detail pages (same pattern as quizzes/reflections)
+- Student rules unchanged: only `published` + live window allows starting
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Remove 8-hour starts/ends window limit
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` then restart API (`pm2 restart api` or equivalent)
+3. In `admin/`: `npm ci && npm run build`
+4. Re-serve admin build
+
+### Notes
+- Quizzes, assessments, and reflections no longer reject windows longer than 8 hours
+- Still requires ends at ≥ 5 minutes after starts at, and both on the scheduled date
+- No migration or environment variable changes
+
+---
+
+## 2026-09-07 — Student profile hero + page header polish
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Profile identity card matches home `program-hero` styling and course induction label
+- Removed PageShell top accent stripe
+- Shared `PageHeader` (kicker + title + description) on quizzes, reflection, assessments, leaderboard, attendance history, score history
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Student home program hero revamp
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Hero label uses the student’s course name (`{Course} Induction`, e.g. MBA Premium → MBA PREMIUM INDUCTION)
+- Induction date range removed from the home hero card
+- New `program-hero` background aligned with brand blues/greens and ActionCard accent bar
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Student action card visual revamp
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Shared `ActionCard` / `ActionCardStat` redesign: top accent, clearer hierarchy, labeled metric plates
+- Quiz, reflection, assessment, and home dashboard cards show date, time window, questions, and duration more clearly
+- No API, migration, or environment variable changes
+
+---
+
 ## 2026-09-07 — Dev-only delete quiz attempts from Responses
 
 **Apps affected:** api, admin

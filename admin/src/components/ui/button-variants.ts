@@ -8,12 +8,12 @@ export const buttonVariants = cva(
         default:
           'bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--primary)_28%,transparent)]',
         destructive:
-          'bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
+          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-border dark:bg-card/60 dark:hover:bg-muted',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost:
-          'hover:bg-accent hover:text-accent-foreground hover:translate-y-0 dark:hover:bg-accent/50',
+          'hover:bg-accent hover:text-accent-foreground hover:translate-y-0 dark:hover:bg-muted',
         warning: 'bg-warning text-warning-foreground hover:opacity-90',
         success:
           'bg-brand-green text-brand-green-foreground hover:opacity-90 hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--brand-green)_28%,transparent)]',

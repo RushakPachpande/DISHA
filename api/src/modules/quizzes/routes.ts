@@ -415,7 +415,6 @@ async function importQuestionRows(quiz: ImportTargetQuiz, rows: ParsedImportRow[
 export const quizzesRouter = Router();
 
 const MIN_WINDOW_MS = 5 * 60 * 1000;
-const MAX_WINDOW_MS = 8 * 60 * 60 * 1000;
 
 function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: Date) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
@@ -424,9 +423,6 @@ function assertQuizWindow(scheduledDate: string | Date, startsAt: Date, endsAt: 
   const diff = endsAt.getTime() - startsAt.getTime();
   if (diff < MIN_WINDOW_MS) {
     throw new AppError(400, 'Ends at must be at least 5 minutes after starts at');
-  }
-  if (diff > MAX_WINDOW_MS) {
-    throw new AppError(400, 'Ends at must be within 8 hours of starts at');
   }
   const day = calendarYmd(scheduledDate);
   if (!day || istYmd(startsAt) !== day || istYmd(endsAt) !== day) {

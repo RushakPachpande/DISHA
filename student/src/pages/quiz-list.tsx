@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import { PageShell } from '@/components/page-shell';
+import { PageHeader, PageShell } from '@/components/page-shell';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Flame, Play, Swords, Trophy } from 'lucide-react';
+import {
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Flame,
+  ListOrdered,
+  Play,
+  Swords,
+  Timer,
+  Trophy,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { ActionCard } from '@/components/action-cards';
+import { ActionCard, ActionCardStat } from '@/components/action-cards';
 import { BrandBanner, BrandEmptyState } from '@/components/brand-arena';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageError } from '@/components/page-state';
@@ -21,7 +31,11 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
-import { formatDisplayDateTime, formatDisplayQuizWindow } from '@/lib/format-datetime';
+import {
+  formatDisplayDate,
+  formatDisplayDateTime,
+  formatDisplayTimeRange,
+} from '@/lib/format-datetime';
 import { cn } from '@/lib/utils';
 
 type QuizRow = {
@@ -39,12 +53,19 @@ type QuizRow = {
   reattemptAvailable?: boolean;
 };
 
-function formatQuizWindow(startsAt: string, endsAt: string) {
-  return formatDisplayQuizWindow(startsAt, endsAt);
-}
-
 function formatQuizStart(startsAt: string) {
   return formatDisplayDateTime(startsAt).replace(' - ', ' | ');
+}
+
+function quizAccent(args: {
+  completed: boolean;
+  live: boolean;
+  inProgress: boolean;
+  canRetake: boolean;
+}) {
+  if (args.inProgress || args.canRetake) return 'warning' as const;
+  if (args.live && !args.completed) return 'success' as const;
+  return 'muted' as const;
 }
 
 export function QuizListPage() {
@@ -130,13 +151,14 @@ export function QuizListPage() {
 
   return (
     <PageShell>
-      <div>
-        <h1 className="font-display text-2xl font-bold">Quizzes</h1>
-        <p className="text-sm text-muted-foreground">Pick a challenge to start or resume.</p>
-      </div>
-      <BrandBanner
+      <PageHeader
         kicker="BrainPulses"
-        title="Compete. Climb. Conquer."
+        title="Quizzes"
+        description="Pick a challenge to start or resume."
+      />
+      <BrandBanner
+        kicker="Compete"
+        title="Climb the ranks. Own the day."
         icons={[Trophy, Swords, Flame]}
       />
 
@@ -151,6 +173,7 @@ export function QuizListPage() {
           return (
             <ActionCard
               key={quiz.id}
+              accent={quizAccent({ completed: Boolean(completed), live, inProgress, canRetake })}
               icon={
                 completed ? (
                   <CheckCircle2 />
@@ -161,7 +184,6 @@ export function QuizListPage() {
                 )
               }
               title={quiz.name}
-              description={`${quiz.questionCount} questions · ${Math.round(quiz.durationSeconds / 60)} minutes`}
               badge={
                 <Badge
                   variant={
@@ -227,9 +249,28 @@ export function QuizListPage() {
                 )
               }
             >
-              <p className="text-sm text-muted-foreground">
-                {formatQuizWindow(quiz.startsAt, quiz.endsAt)}
-              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <ActionCardStat
+                  label="Questions"
+                  icon={<ListOrdered />}
+                  value={quiz.questionCount}
+                />
+                <ActionCardStat
+                  label="Duration"
+                  icon={<Timer />}
+                  value={`${Math.round(quiz.durationSeconds / 60)} min`}
+                />
+                <ActionCardStat
+                  label="Date"
+                  icon={<Calendar />}
+                  value={formatDisplayDate(quiz.startsAt)}
+                />
+                <ActionCardStat
+                  label="Window"
+                  icon={<Clock />}
+                  value={formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
+                />
+              </div>
             </ActionCard>
           );
         })}

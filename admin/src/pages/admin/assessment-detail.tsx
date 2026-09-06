@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Download, FilterX, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Download, FilterX, Plus, Power, PowerOff, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
@@ -176,6 +176,8 @@ export function AssessmentDetailPage() {
     studentId?: string;
   } | null>(null);
   const [reattempting, setReattempting] = useState(false);
+  const [statusConfirm, setStatusConfirm] = useState<'publish' | 'close' | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
 
   useEffect(() => {
     if (!a) return;
@@ -428,6 +430,35 @@ export function AssessmentDetailPage() {
     }
   }
 
+  async function onStatusConfirm() {
+    if (!id || !statusConfirm || !a) return;
+    setStatusSaving(true);
+    try {
+      await api(`/api/assessments/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: statusConfirm === 'publish' ? 'published' : 'closed' }),
+      });
+      toast.success(
+        statusConfirm === 'publish'
+          ? a.status === 'closed'
+            ? 'Assessment republished'
+            : 'Assessment published'
+          : 'Assessment closed',
+      );
+      setStatusConfirm(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['assessment', id] }),
+        qc.invalidateQueries({ queryKey: ['assessments'] }),
+      ]);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not update. Refresh the page and try again.',
+      );
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
   if (detail.isPending || !a) return <Skeleton className="h-64" />;
 
   const questionCount = a.questions.length;
@@ -504,6 +535,23 @@ export function AssessmentDetailPage() {
           >
             {a.status}
           </Badge>
+        }
+        actions={
+          isAdmin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {a.status === 'published' ? (
+                <Button variant="outline" onClick={() => setStatusConfirm('close')}>
+                  <PowerOff className="size-4" />
+                  Close
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setStatusConfirm('publish')}>
+                  <Power className="size-4" />
+                  {a.status === 'closed' ? 'Republish' : 'Publish'}
+                </Button>
+              )}
+            </div>
+          ) : null
         }
       />
 
@@ -933,7 +981,7 @@ export function AssessmentDetailPage() {
                   {importResult.issues.map((issue, index) => (
                     <li key={`${index}-${issue.slice(0, 32)}`} className="flex gap-2">
                       <span className="shrink-0 text-muted-foreground">{index + 1}.</span>
-                      <span className="min-w-0 break-words">{issue}</span>
+                      <span className="min-w-0 wrap-break-word">{issue}</span>
                     </li>
                   ))}
                 </ul>
@@ -986,6 +1034,33 @@ export function AssessmentDetailPage() {
           toast.success('Assessment deleted');
           navigate('/admin/assessments');
         }}
+      />
+
+      <ConfirmDialog
+        open={!!statusConfirm}
+        onOpenChange={(next) => {
+          if (!next) setStatusConfirm(null);
+        }}
+        title={
+          statusConfirm === 'close'
+            ? 'Close assessment?'
+            : a.status === 'closed'
+              ? 'Republish assessment?'
+              : 'Publish assessment?'
+        }
+        description={
+          statusConfirm === 'close'
+            ? `Students will no longer be able to start “${a.name}”.`
+            : a.status === 'closed'
+              ? `Republish “${a.name}” so students can take it again during the scheduled window. Update the window in settings if needed.`
+              : `Publish “${a.name}” so students can take it during the scheduled window.`
+        }
+        confirmLabel={
+          statusConfirm === 'close' ? 'Close' : a.status === 'closed' ? 'Republish' : 'Publish'
+        }
+        variant={statusConfirm === 'close' ? 'warning' : 'default'}
+        loading={statusSaving}
+        onConfirm={() => void onStatusConfirm()}
       />
     </div>
   );
