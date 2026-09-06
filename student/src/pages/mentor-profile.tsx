@@ -81,7 +81,7 @@ export function MentorProfilePage() {
               <PasswordRequirements password={newPassword} confirmPassword={confirmPassword} />
             </Field>
           </FieldGroup>
-          <Button onClick={() => void onChangePassword()} disabled={busy}>
+          <Button size="lg" onClick={() => void onChangePassword()} disabled={busy}>
             {busy ? 'Saving…' : 'Update password'}
           </Button>
         </CardContent>

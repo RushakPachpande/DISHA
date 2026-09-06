@@ -1,12 +1,12 @@
-import { useEffect, useMemo } from 'react';
-import { GraduationCap, Lock } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronDown, GraduationCap, Lock } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAuth } from '@/hooks/use-auth';
 import { isCourseScopedAdmin, isSuperAdmin } from '@/lib/auth-utils';
 import { useProgramFilter } from '@/hooks/use-program-filter';
@@ -30,6 +30,7 @@ function parseOfferingValue(value: string): { collegeId: string; courseId: strin
  * calls applyScope only and does not shrink the filter.
  */
 export function HeaderEditScope({ className }: { className?: string }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const { user } = useAuth();
   const { filter, filterTransitioning } = useProgramFilter();
   const { colleges, scope, scopeLabel, scopeTransitioning, applyScope, scopeLocked } =
@@ -98,32 +99,58 @@ export function HeaderEditScope({ className }: { className?: string }) {
           Editing
         </p>
       </div>
-      <Select
-        value={selectValue}
-        disabled={busy}
-        onValueChange={(value) => {
-          const next = parseOfferingValue(value);
-          if (!next) return;
-          void applyScope(next);
-        }}
-      >
-        <SelectTrigger
-          aria-label="Editing program"
-          className="h-9 min-w-0 border-brand-green/40 bg-brand-green/10 px-2.5 text-xs font-medium focus:border-brand-green"
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            role="combobox"
+            aria-label="Editing program"
+            aria-expanded={pickerOpen}
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            className="h-9 min-w-0 flex-1 justify-between border-brand-green/40 bg-brand-green/10 px-2.5 text-xs font-medium hover:translate-y-0 hover:bg-brand-green/15 hover:text-foreground focus-visible:border-brand-green"
+          >
+            <GraduationCap className="shrink-0 text-brand-green" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-left">{displayLabel}</span>
+            <ChevronDown className="shrink-0 text-muted-foreground" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={4}
+          className="w-(--radix-popover-trigger-width) max-w-[min(100vw-2rem,24rem)] p-1"
         >
-          <GraduationCap className="size-3.5 shrink-0 text-brand-green" aria-hidden />
-          <SelectValue placeholder="Select program" />
-        </SelectTrigger>
-        <SelectContent align="end" className="max-w-[min(100vw-2rem,24rem)]">
-          {offerings.map((o) => (
-            <SelectItem key={o.courseId} value={offeringValue(o.collegeId, o.courseId)}>
-              <span className="truncate">
-                {o.collegeName} · {o.courseName}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          <RadioGroup
+            value={selectValue}
+            className="gap-1"
+            aria-label="Editing program"
+            onValueChange={(value) => {
+              const next = parseOfferingValue(value);
+              if (!next) return;
+              setPickerOpen(false);
+              void applyScope(next);
+            }}
+          >
+            {offerings.map((o) => {
+              const value = offeringValue(o.collegeId, o.courseId);
+              const selected = value === selectValue;
+              return (
+                <label
+                  key={o.courseId}
+                  className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"
+                >
+                  <RadioGroupItem value={value} className="sr-only" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {o.collegeName} · {o.courseName}
+                  </span>
+                  {selected ? <Check className="shrink-0" aria-hidden /> : null}
+                </label>
+              );
+            })}
+          </RadioGroup>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

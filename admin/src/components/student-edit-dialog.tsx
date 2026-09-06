@@ -585,12 +585,7 @@ export function StudentEditDialog({
           )}
           <DialogFooter className={onDelete ? 'sm:justify-between' : undefined}>
             {onDelete ? (
-              <Button
-                variant="outline"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={saving || !student}
-                onClick={onDelete}
-              >
+              <Button variant="destructive" disabled={saving || !student} onClick={onDelete}>
                 <Trash2 className="size-4" />
                 Delete permanently
               </Button>

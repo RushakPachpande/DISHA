@@ -217,14 +217,17 @@ studentsRouter.put(
         specializationId,
         collegeId,
       } = req.body as z.infer<typeof profileSchema>;
-      const spec = await prisma.specialization.findFirst({
-        where: { id: specializationId, active: true },
+
+      const existing = await prisma.student.findUnique({
+        where: { id: req.auth!.sub },
+        select: { courseId: true, collegeId: true },
       });
-      if (!spec) throw new AppError(400, 'Select a valid specialization');
-      const college = await prisma.college.findFirst({
-        where: { id: collegeId, active: true },
-      });
-      if (!college) throw new AppError(400, 'Select a valid college');
+      if (!existing) throw new AppError(404, 'Student not found');
+      if (!existing.courseId) throw new AppError(400, 'Student program is not configured');
+      if (collegeId !== existing.collegeId) {
+        throw new AppError(400, 'College does not match your program');
+      }
+      await assertSpecializationForCourse(specializationId, existing.courseId);
 
       const givenName = firstName?.trim() ?? '';
       const familyName = lastName?.trim() ?? '';
@@ -240,7 +243,7 @@ studentsRouter.put(
           ...(familyName ? { lastName: familyName } : {}),
           fullName,
           specializationId,
-          collegeId,
+          collegeId: existing.collegeId,
           ...chairmanAssignment(resolved),
         },
         include: studentPublicInclude,
@@ -275,11 +278,12 @@ studentsRouter.get(
         },
       });
       if (!student) throw new AppError(404, 'Student not found');
+      if (!student.courseId) throw new AppError(400, 'Student program is not configured');
       const assigned = await ensureStudentChairmanAssignment(student);
 
       const attendanceCtx = await studentAttendanceContext(assigned.id);
 
-      const studentTodayQuizId = await resolveStudentTodayQuizId();
+      const studentTodayQuizId = await resolveStudentTodayQuizId(student.courseId);
       const todayQuiz = studentTodayQuizId
         ? await prisma.quiz.findUnique({
             where: { id: studentTodayQuizId },
@@ -292,7 +296,7 @@ studentsRouter.get(
           })
         : null;
 
-      const studentTodayAssessmentId = await resolveStudentTodayAssessmentId();
+      const studentTodayAssessmentId = await resolveStudentTodayAssessmentId(student.courseId);
       const todayAssessment = studentTodayAssessmentId
         ? await prisma.assessment.findUnique({
             where: { id: studentTodayAssessmentId },
@@ -309,10 +313,10 @@ studentsRouter.get(
         : null;
 
       const rankQuizId = await resolveDailyQuizId(
-        student.courseId!,
+        student.courseId,
         studentTodayQuizId ?? undefined,
       );
-      const settings = await getSettings(student.courseId!);
+      const settings = await getSettings(student.courseId);
       let individualRank: number | null = null;
       let groupRank: number | null = null;
       if (rankQuizId && settings.studentLeaderboardEnabled) {
@@ -332,11 +336,12 @@ studentsRouter.get(
       }
 
       const [overallRows, visibleActivityScores] = await Promise.all([
-        overallIndividual(student.courseId!),
+        overallIndividual(student.courseId),
         prisma.individualActivityScore.findMany({
           where: {
             studentId: student.id,
             activity: {
+              courseId: student.courseId,
               type: { in: ['individual', 'both'] },
               visibleToStudents: true,
             },
@@ -363,22 +368,23 @@ studentsRouter.get(
         })),
       };
 
-      const programWindow = student.courseId
-        ? await loadProgramWindow(student.courseId)
-        : { start: null, end: null };
+      const programWindow = await loadProgramWindow(student.courseId);
+
+      const scopedGroup =
+        assigned.group && assigned.group.courseId === student.courseId ? assigned.group : null;
 
       res.json({
         student: publicStudent(assigned),
         onboarding: await onboardingState(assigned),
         programWindow,
-        group: assigned.group
+        group: scopedGroup
           ? {
-              id: assigned.group.id,
-              name: assigned.group.name,
-              code: assigned.group.code,
-              capacity: assigned.group.capacity,
-              memberCount: assigned.group.students.length,
-              members: assigned.group.students.map((member) => ({
+              id: scopedGroup.id,
+              name: scopedGroup.name,
+              code: scopedGroup.code,
+              capacity: scopedGroup.capacity,
+              memberCount: scopedGroup.students.length,
+              members: scopedGroup.students.map((member) => ({
                 id: member.id,
                 fullName: member.fullName,
               })),
@@ -521,8 +527,9 @@ studentsRouter.post(
       if (!student.fullName || !student.specializationId || !student.collegeId) {
         throw new AppError(400, 'Complete your profile first', 'PROFILE_INCOMPLETE');
       }
+      if (!student.courseId) throw new AppError(400, 'Student program is not configured');
       const assigned = await ensureStudentChairmanAssignment(student);
-      const settings = await getSettings(student.courseId!);
+      const settings = await getSettings(student.courseId);
       if (
         CHAIRMAN_MODULE_ENABLED &&
         settings.chairmanVideoEnabled &&
@@ -549,7 +556,9 @@ studentsRouter.post(
 
       await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
-        const group = await tx.group.findFirst({ where: { id: groupId, active: true } });
+        const group = await tx.group.findFirst({
+          where: { id: groupId, active: true, courseId: student.courseId },
+        });
         if (!group) throw new AppError(404, 'Group not found');
         const count = await tx.student.count({ where: { groupId, ...realStudentWhere } });
         if (count >= group.capacity) {

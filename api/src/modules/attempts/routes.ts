@@ -18,6 +18,7 @@ import {
   assertStudentInScope,
   contentWhere,
   requireProgramScope,
+  resolveStudentProgramScope,
   scopeQuery,
   studentWhere,
   type ScopedRequest,
@@ -104,7 +105,10 @@ attemptsRouter.post(
   requireStudent,
   async (req: AuthedRequest, res, next) => {
     try {
-      const quiz = await prisma.quiz.findUnique({ where: { id: req.params.quizId } });
+      const scope = await resolveStudentProgramScope(req.auth!.sub);
+      const quiz = await prisma.quiz.findFirst({
+        where: { id: req.params.quizId, ...contentWhere(scope) },
+      });
       if (!quiz || quiz.status === 'draft') throw new AppError(404, 'Quiz not found');
       const now = new Date();
       if (now < quiz.startsAt) {
@@ -192,8 +196,13 @@ attemptsRouter.post(
 
 attemptsRouter.get('/:id', requireAuth, requireStudent, async (req: AuthedRequest, res, next) => {
   try {
+    const scope = await resolveStudentProgramScope(req.auth!.sub);
     const attempt = await prisma.quizAttempt.findFirst({
-      where: { id: req.params.id, studentId: req.auth!.sub },
+      where: {
+        id: req.params.id,
+        studentId: req.auth!.sub,
+        quiz: contentWhere(scope),
+      },
     });
     if (!attempt) throw new AppError(404, 'Attempt not found');
     const current = await expireIfNeeded(attempt.id);
@@ -219,8 +228,13 @@ attemptsRouter.put(
   validateBody(responseSchema),
   async (req: AuthedRequest, res, next) => {
     try {
+      const scope = await resolveStudentProgramScope(req.auth!.sub);
       const attempt = await prisma.quizAttempt.findFirst({
-        where: { id: req.params.id, studentId: req.auth!.sub },
+        where: {
+          id: req.params.id,
+          studentId: req.auth!.sub,
+          quiz: contentWhere(scope),
+        },
       });
       if (!attempt) throw new AppError(404, 'Attempt not found');
       const { selectedOptionIds } = req.body as z.infer<typeof responseSchema>;
@@ -244,8 +258,13 @@ attemptsRouter.post(
   requireStudent,
   async (req: AuthedRequest, res, next) => {
     try {
+      const scope = await resolveStudentProgramScope(req.auth!.sub);
       const attempt = await prisma.quizAttempt.findFirst({
-        where: { id: req.params.id, studentId: req.auth!.sub },
+        where: {
+          id: req.params.id,
+          studentId: req.auth!.sub,
+          quiz: contentWhere(scope),
+        },
       });
       if (!attempt) throw new AppError(404, 'Attempt not found');
       const current = await expireIfNeeded(attempt.id);

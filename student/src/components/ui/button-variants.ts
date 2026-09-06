@@ -13,7 +13,7 @@ export const buttonVariants = cva(
           'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost:
-          'border border-input bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground hover:translate-y-0 dark:border-input dark:hover:bg-accent/50',
+          'hover:bg-accent hover:text-accent-foreground hover:translate-y-0 dark:hover:bg-accent/50',
         warning: 'bg-warning text-warning-foreground hover:opacity-90',
         success:
           'bg-brand-green text-brand-green-foreground hover:opacity-90 hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--brand-green)_28%,transparent)]',

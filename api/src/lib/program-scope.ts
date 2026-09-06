@@ -165,12 +165,29 @@ export async function resolveAdminProgramFilter(req: AuthedRequest): Promise<Pro
 export async function resolveStudentProgramScope(studentId: string): Promise<ProgramScope> {
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    select: { collegeId: true, courseId: true },
+    select: {
+      collegeId: true,
+      courseId: true,
+      course: { select: { id: true, collegeId: true } },
+    },
   });
-  if (!student?.collegeId || !student.courseId) {
+  if (!student?.collegeId || !student.courseId || !student.course) {
     throw new AppError(400, 'Student program is not configured');
   }
-  return { collegeId: student.collegeId, courseId: student.courseId };
+  // Prefer the course's college binding so a mismatched Student.collegeId cannot widen access.
+  if (student.course.collegeId !== student.collegeId) {
+    throw new AppError(400, 'Student program is not configured');
+  }
+  return { collegeId: student.course.collegeId, courseId: student.course.id };
+}
+
+/** Assert a course-bound resource belongs to the authenticated student's program. */
+export async function assertStudentOwnsCourseResource<T extends { courseId: string | null }>(
+  studentId: string,
+  resource: T | null,
+): Promise<T> {
+  const scope = await resolveStudentProgramScope(studentId);
+  return assertCourseResource(scope, resource);
 }
 
 export async function resolveMentorProgramScope(groupId: string): Promise<ProgramScope> {

@@ -456,11 +456,7 @@ export function AttendanceQrPage() {
         <p className="text-xs text-muted-foreground">
           Permanently remove this session and its attendance records. This cannot be undone.
         </p>
-        <Button
-          variant="outline"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => setDeleteOpen(true)}
-        >
+        <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
           <Trash2 data-icon="inline-start" />
           Delete session
         </Button>

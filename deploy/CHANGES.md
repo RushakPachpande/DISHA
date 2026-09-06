@@ -1,3 +1,51 @@
+## 2026-09-06 — Outline marked row actions and solid destructive deletes
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Attendance / Quizzes / Reflections row actions marked for visibility now use `outline` (including export icon triggers)
+- Attendance session Delete is last in the row action group and uses solid `destructive`
+- Admin Delete actions use solid `destructive` (red background) instead of outline/ghost danger styling
+
+---
+
+## 2026-09-06 — Unify contextual control heights across admin and student
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Adjacent controls in the same form row, filter bar, table action cluster, toolbar, or dialog footer now share one height (40px regular / 32px compact groups)
+- Admin table Activate/Deactivate and mixed icon+label action clusters use the default 40px button size to match neighboring icon buttons
+- Admin pagination page-size select is compact (`h-8`) to match Previous/Next
+- Student assessment/home CTAs and mentor password submit use a consistent 48px large CTA tier where those cards already used it
+- Admin Textarea default minimum height aligned to `min-h-16` (same floor as student); longer fields can still opt into a larger minimum at the call site
+- Intentional exceptions preserved: password-eye toggles inside inputs, time-picker popover controls, sidebar 36px groups, Tabs/ToggleGroup 36px segment tier, and matched mobile header icon pairs
+
+---
+
+## 2026-09-06 — Restore centered group performance heatmap
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+---
+
 ## 2026-09-06 — API dev terminal controls (rs / q / Ctrl+C) and graceful shutdown
 
 **Apps affected:** api
@@ -2767,3 +2815,66 @@ Superseded by **Unified daily performance scoring** entry above.
 - Admin scoped routes require `collegeId` and `courseId` query params; registration requires `courseId`
 - Attendance QR prefix is `DISHA1` with course binding — regenerate QRs after cutover
 - Run backfill after migrate on cutover DB; do not run backfill against production without explicit cutover plan
+
+---
+
+## 2026-09-06 — Restore borderless ghost buttons
+
+**Apps affected:** admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+4. In `student/`: `npm ci && npm run build`
+5. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Ghost buttons no longer use outline borders; selected admin row actions use explicit outlines and chairman status actions align to 40px icon controls
+
+---
+
+## 2026-09-06 — Student program isolation (course-college scoping)
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+
+### Notes
+- Students only see and act on content for their assigned `courseId` (e.g. MBA_PREMIUM-IBMR vs MBA_PREMIUM-IPS)
+- Attendance history, dashboard today quiz/assessment, and score history are course-filtered
+- Quiz/assessment/reflection start and detail routes reject cross-course IDs with 404
+- Group selection and profile completion cannot leave the student's program
+- No new Prisma migration or env vars; student/admin frontend rebuild not required
+
+---
+
+## 2026-09-06 — Stabilize header program picker
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- The header program picker now uses a non-modal popover, preserving the page scrollbar while open
+- The menu matches the trigger width and aligns to its right edge
+
+---
+
+## 2026-09-06 — Invert sidebar program chevron
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- The collapsed program panel shows a down arrow; the expanded panel shows an up arrow

@@ -398,7 +398,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
         <ChevronDown
           className={cn(
             'size-3.5 shrink-0 text-muted-foreground transition-transform duration-200',
-            !panelOpen && '-rotate-90',
+            panelOpen && 'rotate-180',
           )}
           aria-hidden
         />
@@ -583,7 +583,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
                 <Button
                   type="button"
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   className="h-9 min-w-0 flex-1"
                   disabled={filterTransitioning}
                   onClick={() => void resetFilter()}

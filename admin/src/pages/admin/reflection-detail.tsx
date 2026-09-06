@@ -528,11 +528,7 @@ export function ReflectionDetailPage() {
               disabled={submissions.length === 0}
               onExport={(formatType) => downloadExport(reflection.id, reflection.title, formatType)}
             />
-            <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeleteOpen(true)}
-            >
+            <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="size-4" />
               Delete permanently
             </Button>
@@ -778,7 +774,7 @@ export function ReflectionDetailPage() {
                     </Button>
                     <Button
                       size="icon"
-                      variant="ghost"
+                      variant="destructive"
                       aria-label="Delete question"
                       onClick={() => setDeleteId(question.id)}
                     >

@@ -129,7 +129,7 @@ function SessionExportButton({ session }: { session: Session }) {
   const trigger = (
     <Button
       size="icon"
-      variant="ghost"
+      variant="outline"
       disabled={!enabled || exporting}
       aria-label={`Export ${session.name}`}
     >
@@ -522,22 +522,22 @@ export function AttendancePage() {
                       {s.presentCount}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex flex-row-reverse justify-end gap-1">
+                      <div className="flex justify-end gap-1">
                         <Button
                           size="icon"
-                          variant="ghost"
+                          variant="outline"
                           aria-label={`Edit ${s.name}`}
                           onClick={() => openEdit(s)}
                         >
                           <Pencil />
                         </Button>
                         <SessionExportButton session={s} />
-                        <Button size="sm" asChild>
+                        <Button asChild>
                           <Link to={`/admin/attendance/${s.id}`}>Open session</Link>
                         </Button>
                         <Button
                           size="icon"
-                          variant="ghost"
+                          variant="destructive"
                           aria-label={`Delete ${s.name}`}
                           onClick={() => setDeleteTarget(s)}
                         >

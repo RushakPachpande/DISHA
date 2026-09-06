@@ -437,8 +437,13 @@ export function ActivitiesPage() {
                           )
                         }
                       />
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>
-                        <Pencil className="size-4" />
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Edit activity"
+                        onClick={() => openEdit(a)}
+                      >
+                        <Pencil />
                       </Button>
                     </div>
                   </TableCell>

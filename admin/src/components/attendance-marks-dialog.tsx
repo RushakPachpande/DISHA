@@ -243,8 +243,7 @@ function PresentMarksList({
                 <Button
                   type="button"
                   size="icon-xs"
-                  variant="ghost"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  variant="destructive"
                   aria-label={`Clear attendance for ${mark.studentName}`}
                   onClick={() => onDeleteMark(mark)}
                 >
@@ -353,8 +352,7 @@ function TotalList({
                     <Button
                       type="button"
                       size="icon-xs"
-                      variant="ghost"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      variant="destructive"
                       aria-label={`Clear attendance for ${row.studentName}`}
                       onClick={() => onDeleteMark(mark)}
                     >

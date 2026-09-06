@@ -230,7 +230,7 @@ function QuizExportButton({ quiz }: { quiz: Quiz }) {
   const trigger = (
     <Button
       size="icon"
-      variant="ghost"
+      variant="outline"
       disabled={!enabled || exporting}
       aria-label={`Export ${quiz.name}`}
     >
@@ -388,13 +388,13 @@ export function QuizzesPage() {
   function quizRowActions(quiz: Quiz) {
     return (
       <div className="flex justify-end gap-1">
-        <Button size="icon" variant="ghost" aria-label="Edit quiz" onClick={() => openEdit(quiz)}>
+        <Button size="icon" variant="outline" aria-label="Edit quiz" onClick={() => openEdit(quiz)}>
           <Pencil />
         </Button>
         {quiz.status === 'published' ? (
           <Button
             size="icon"
-            variant="ghost"
+            variant="outline"
             aria-label="Close quiz"
             onClick={() => setStatusConfirm({ id: quiz.id, action: 'close', label: quiz.name })}
           >
@@ -403,7 +403,7 @@ export function QuizzesPage() {
         ) : (
           <Button
             size="icon"
-            variant="ghost"
+            variant="outline"
             aria-label={quiz.status === 'closed' ? 'Republish quiz' : 'Publish quiz'}
             onClick={() => setStatusConfirm({ id: quiz.id, action: 'publish', label: quiz.name })}
           >
@@ -411,10 +411,10 @@ export function QuizzesPage() {
           </Button>
         )}
         <QuizExportButton quiz={quiz} />
-        <Button size="sm" variant="outline" asChild>
+        <Button variant="outline" asChild>
           <Link to={`/admin/quizzes/${quiz.id}?tab=responses`}>Responses</Link>
         </Button>
-        <Button size="sm" variant="outline" asChild>
+        <Button variant="outline" asChild>
           <Link to={`/admin/quizzes/${quiz.id}`}>Manage</Link>
         </Button>
       </div>

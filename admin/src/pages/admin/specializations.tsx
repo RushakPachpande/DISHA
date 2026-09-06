@@ -306,17 +306,17 @@ export function SpecializationsPage() {
                       <Pencil />
                     </Button>
                     {s.active ? (
-                      <Button size="sm" variant="outline" onClick={() => setDeactivateTarget(s)}>
+                      <Button variant="outline" onClick={() => setDeactivateTarget(s)}>
                         Deactivate
                       </Button>
                     ) : (
-                      <Button size="sm" variant="outline" onClick={() => void setActive(s, true)}>
+                      <Button variant="outline" onClick={() => void setActive(s, true)}>
                         Activate
                       </Button>
                     )}
                     <Button
                       size="icon"
-                      variant="ghost"
+                      variant="destructive"
                       aria-label={`Delete ${s.name}`}
                       onClick={() => setDeleteTarget(s)}
                     >

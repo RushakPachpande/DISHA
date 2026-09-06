@@ -68,10 +68,11 @@ export async function resolveDailyQuizId(courseId: string, explicitQuizId?: stri
   return latest?.id ?? null;
 }
 
-export async function resolveStudentTodayQuizId() {
+export async function resolveStudentTodayQuizId(courseId: string) {
   const { start, end } = istDayBounds();
   const quiz = await prisma.quiz.findFirst({
     where: {
+      courseId,
       status: 'published',
       scheduledDate: { gte: start, lt: end },
     },

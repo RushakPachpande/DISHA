@@ -432,8 +432,7 @@ export function AssessmentDetailPage() {
               Sample template
             </Button>
             <Button
-              variant="outline"
-              className="text-destructive"
+              variant="destructive"
               onClick={() => setDeleteStatements('all')}
               disabled={a.questions.length === 0}
             >
@@ -694,8 +693,7 @@ export function AssessmentDetailPage() {
                           </Button>
                           <Button
                             size="sm"
-                            variant="outline"
-                            className="text-destructive"
+                            variant="destructive"
                             onClick={() => setDeleteAttemptRow(row)}
                             aria-label={`Delete attempt for ${row.student.fullName ?? row.student.email}`}
                           >
@@ -771,12 +769,7 @@ export function AssessmentDetailPage() {
                 <Button type="submit" disabled={savingSettings}>
                   {savingSettings ? 'Saving…' : 'Save settings'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="text-destructive"
-                  onClick={() => setDeleteOpen(true)}
-                >
+                <Button type="button" variant="destructive" onClick={() => setDeleteOpen(true)}>
                   Delete
                 </Button>
               </div>

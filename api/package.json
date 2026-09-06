@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --import tsx --test src/tests/daily-group-score.test.ts src/tests/leaderboard.test.ts src/tests/attendance-report.test.ts src/tests/cors-origin.test.ts src/tests/assessment-engines/enneagram.test.ts",
+    "test": "node --import tsx --test src/tests/daily-group-score.test.ts src/tests/leaderboard.test.ts src/tests/attendance-report.test.ts src/tests/cors-origin.test.ts src/tests/assessment-engines/enneagram.test.ts src/tests/student-course-isolation.test.ts",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev && prisma generate",

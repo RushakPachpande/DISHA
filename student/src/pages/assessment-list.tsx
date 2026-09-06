@@ -150,6 +150,7 @@ export function AssessmentListPage() {
                   <Button
                     className="w-full sm:w-auto"
                     variant="outline"
+                    size="lg"
                     onClick={() => requestStart(row)}
                   >
                     {completeReport ? 'View report' : 'Incomplete'}

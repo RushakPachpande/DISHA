@@ -31,8 +31,9 @@ export async function buildStudentScoreHistory(
     select: { id: true, fullName: true, email: true, groupId: true, courseId: true },
   });
   if (!student) throw new AppError(404, 'Student not found');
+  if (!student.courseId) throw new AppError(400, 'Student program is not configured');
 
-  const courseFilter = student.courseId ? { courseId: student.courseId } : {};
+  const courseFilter = { courseId: student.courseId };
   const activityWhere = options.includeHiddenActivities
     ? { ...courseFilter, type: { in: ['individual' as const, 'both' as const] } }
     : {
@@ -266,6 +267,7 @@ export async function buildGroupScoreHistory(groupId: string) {
     },
   });
   if (!group) throw new AppError(404, 'Group not found');
+  if (!group.courseId) throw new AppError(400, 'Group program is not configured');
 
   const [members, groupScores] = await Promise.all([
     Promise.all(
@@ -277,7 +279,7 @@ export async function buildGroupScoreHistory(groupId: string) {
       where: {
         groupId,
         activity: {
-          ...(group.courseId ? { courseId: group.courseId } : {}),
+          courseId: group.courseId,
           type: { in: ['group', 'both'] },
         },
       },

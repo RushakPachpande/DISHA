@@ -150,17 +150,12 @@ export function AdminsPage() {
           </Button>
         )}
         {a.isActive ? (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={cannotDeactivate}
-            onClick={() => setStatusTarget(a)}
-          >
+          <Button variant="outline" disabled={cannotDeactivate} onClick={() => setStatusTarget(a)}>
             <UserX className="size-4" />
             Deactivate
           </Button>
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
+          <Button variant="secondary" onClick={() => void setActive(a, true)}>
             <UserCog className="size-4" />
             Activate
           </Button>
@@ -664,8 +659,7 @@ export function AdminsPage() {
           </fieldset>
           <DialogFooter className="sm:justify-between">
             <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              variant="destructive"
               disabled={saving || !editTarget || editTarget.id === user?.id || adminCount <= 1}
               onClick={() => {
                 if (editTarget) setDeleteTarget(editTarget);

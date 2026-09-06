@@ -42,7 +42,7 @@ export function AdminPagination({
               onPageSizeChange?.(Number(value));
             }}
           >
-            <SelectTrigger className="w-24">
+            <SelectTrigger className="h-8 w-24">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

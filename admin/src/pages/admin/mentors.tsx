@@ -269,7 +269,7 @@ export function MentorsPage() {
                     value={a.groupId ?? ''}
                     onValueChange={(value) => void assignGroup(a, value)}
                   >
-                    <SelectTrigger className="h-8 w-44">
+                    <SelectTrigger className="w-44">
                       <SelectValue placeholder="Assign group" />
                     </SelectTrigger>
                     <SelectContent>
@@ -309,12 +309,12 @@ export function MentorsPage() {
                       <KeyRound />
                     </Button>
                     {a.isActive ? (
-                      <Button size="sm" variant="outline" onClick={() => setStatusTarget(a)}>
+                      <Button variant="outline" onClick={() => setStatusTarget(a)}>
                         <UserX className="size-4" />
                         Deactivate
                       </Button>
                     ) : (
-                      <Button size="sm" variant="secondary" onClick={() => void setActive(a, true)}>
+                      <Button variant="secondary" onClick={() => void setActive(a, true)}>
                         <UserCog className="size-4" />
                         Activate
                       </Button>
@@ -509,8 +509,7 @@ export function MentorsPage() {
           </fieldset>
           <DialogFooter className="sm:justify-between">
             <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              variant="destructive"
               disabled={saving || !editTarget}
               onClick={() => {
                 if (editTarget) setDeleteTarget(editTarget);

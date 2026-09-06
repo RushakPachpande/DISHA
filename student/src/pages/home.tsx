@@ -124,7 +124,7 @@ export function HomePage() {
             title="Today's attendance"
             description={att?.name ?? 'No session today'}
             footer={
-              <Button className="w-full sm:w-auto" variant="outline" asChild>
+              <Button className="w-full sm:w-auto" variant="outline" size="lg" asChild>
                 <Link to="/attendance/history">View all attendance</Link>
               </Button>
             }

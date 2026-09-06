@@ -538,9 +538,17 @@ function contextStatusForSession(
 }
 
 export async function studentAttendanceHistory(studentId: string) {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { courseId: true },
+  });
+  if (!student?.courseId) {
+    return { sessions: [] };
+  }
+
   const now = new Date();
   const sessions = await prisma.attendanceSession.findMany({
-    where: { startsAt: { lte: now } },
+    where: { courseId: student.courseId, startsAt: { lte: now } },
     include: {
       records: {
         where: { studentId },

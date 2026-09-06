@@ -883,11 +883,7 @@ export function QuizDetailPage() {
                 <TooltipContent>{EXPORT_DISABLED_HINT}</TooltipContent>
               </Tooltip>
             )}
-            <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeleteQuizOpen(true)}
-            >
+            <Button variant="destructive" onClick={() => setDeleteQuizOpen(true)}>
               <Trash2 className="size-4" />
               Delete permanently
             </Button>
@@ -1096,7 +1092,7 @@ export function QuizDetailPage() {
                         </Button>
                         <Button
                           size="icon"
-                          variant="ghost"
+                          variant="destructive"
                           aria-label="Delete question"
                           onClick={() => setDeleteTarget(question)}
                         >

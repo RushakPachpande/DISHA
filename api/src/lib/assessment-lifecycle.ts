@@ -18,10 +18,11 @@ export function remainingMs(attempt: { deadlineAt: Date }, now = new Date()) {
   return Math.max(0, attempt.deadlineAt.getTime() - now.getTime());
 }
 
-export async function resolveStudentTodayAssessmentId() {
+export async function resolveStudentTodayAssessmentId(courseId: string) {
   const { start, end } = istDayBounds();
   const row = await prisma.assessment.findFirst({
     where: {
+      courseId,
       status: 'published',
       scheduledDate: { gte: start, lt: end },
     },

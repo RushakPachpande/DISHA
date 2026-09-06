@@ -684,7 +684,7 @@ export function SettingsPage() {
                           <Button
                             type="button"
                             size="icon"
-                            variant="ghost"
+                            variant="outline"
                             aria-label={`Edit ${loc.name}`}
                             onClick={() =>
                               setPresetEditor({
@@ -700,7 +700,7 @@ export function SettingsPage() {
                           <Button
                             type="button"
                             size="icon"
-                            variant="ghost"
+                            variant="destructive"
                             aria-label={`Delete ${loc.name}`}
                             onClick={() => setPresetDeleteId(loc.id)}
                           >

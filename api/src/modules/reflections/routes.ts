@@ -665,17 +665,16 @@ reflectionsRouter.post(
 
 reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const reflection = await prisma.reflection.findUnique({
-      where: { id: req.params.id },
-      include: { questions: { orderBy: { orderIndex: 'asc' } } },
-    });
-    if (!reflection) throw new AppError(404, 'Reflection not found');
-
     if (
       req.auth?.role === 'admin' ||
       req.auth?.role === 'super_admin' ||
       req.auth?.role === 'chairman'
     ) {
+      const reflection = await prisma.reflection.findUnique({
+        where: { id: req.params.id },
+        include: { questions: { orderBy: { orderIndex: 'asc' } } },
+      });
+      if (!reflection) throw new AppError(404, 'Reflection not found');
       const count = await prisma.reflectionSubmission.count({
         where: { reflectionId: reflection.id, student: realStudentWhere },
       });
@@ -689,9 +688,15 @@ reflectionsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
     }
 
     if (req.auth?.role !== 'student') throw new AppError(403, 'Forbidden');
+    const studentId = req.auth.sub;
+    const scope = await resolveStudentProgramScope(studentId);
+    const reflection = await prisma.reflection.findFirst({
+      where: { id: req.params.id, ...contentWhere(scope) },
+      include: { questions: { orderBy: { orderIndex: 'asc' } } },
+    });
+    if (!reflection) throw new AppError(404, 'Reflection not found');
     if (reflection.status === 'draft') throw new AppError(404, 'Reflection not found');
 
-    const studentId = req.auth.sub;
     const submission = await prisma.reflectionSubmission.findUnique({
       where: { reflectionId_studentId: { reflectionId: reflection.id, studentId } },
       include: { answers: true },
@@ -1122,8 +1127,9 @@ reflectionsRouter.post(
   async (req: AuthedRequest, res, next) => {
     try {
       const studentId = req.auth!.sub;
-      const reflection = await prisma.reflection.findUnique({
-        where: { id: req.params.id },
+      const scope = await resolveStudentProgramScope(studentId);
+      const reflection = await prisma.reflection.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
         include: { questions: { orderBy: { orderIndex: 'asc' } } },
       });
       if (!reflection || reflection.status === 'draft')

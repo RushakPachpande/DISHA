@@ -985,15 +985,10 @@ export function ChairmanPage() {
                             >
                               <Pencil />
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void toggleActive(v)}
-                            >
+                            <Button variant="outline" onClick={() => void toggleActive(v)}>
                               {v.active ? 'Off' : 'On'}
                             </Button>
                             <Button
-                              size="sm"
                               variant="secondary"
                               disabled={!v.sourceReady}
                               onClick={() => {
@@ -1005,7 +1000,7 @@ export function ChairmanPage() {
                             </Button>
                             <Button
                               size="icon"
-                              variant="outline"
+                              variant="destructive"
                               aria-label="Delete mapping"
                               onClick={() => setDeleteTarget(v)}
                             >

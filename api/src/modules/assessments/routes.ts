@@ -196,6 +196,7 @@ function headerKey(raw: string): string {
 }
 
 async function loadAttemptForStudent(attemptId: string, studentId: string) {
+  const scope = await resolveStudentProgramScope(studentId);
   const attempt = await prisma.assessmentAttempt.findUnique({
     where: { id: attemptId },
     include: {
@@ -205,6 +206,9 @@ async function loadAttemptForStudent(attemptId: string, studentId: string) {
     },
   });
   if (!attempt || attempt.studentId !== studentId) throw new AppError(404, 'Attempt not found');
+  if (attempt.assessment.courseId !== scope.courseId) {
+    throw new AppError(404, 'Attempt not found');
+  }
   return attempt;
 }
 
@@ -696,7 +700,10 @@ assessmentsRouter.post(
   requireStudent,
   async (req: AuthedRequest, res, next) => {
     try {
-      const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
+      const scope = await resolveStudentProgramScope(req.auth!.sub);
+      const assessment = await prisma.assessment.findFirst({
+        where: { id: req.params.id, ...contentWhere(scope) },
+      });
       if (!assessment || assessment.status === 'draft')
         throw new AppError(404, 'Assessment not found');
       const now = new Date();
@@ -873,13 +880,13 @@ assessmentsRouter.post(
 
 assessmentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const assessment = await prisma.assessment.findUnique({
-      where: { id: req.params.id },
-      include: { questions: { orderBy: { orderIndex: 'asc' } } },
-    });
-    if (!assessment) throw new AppError(404, 'Assessment not found');
     const role = req.auth?.role;
     if (role === 'admin' || role === 'super_admin' || role === 'chairman') {
+      const assessment = await prisma.assessment.findUnique({
+        where: { id: req.params.id },
+        include: { questions: { orderBy: { orderIndex: 'asc' } } },
+      });
+      if (!assessment) throw new AppError(404, 'Assessment not found');
       const attemptCount = await prisma.assessmentAttempt.count({
         where: { assessmentId: assessment.id, student: realStudentWhere },
       });
@@ -892,6 +899,12 @@ assessmentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res, next)
       });
     }
     if (role !== 'student') throw new AppError(403, 'Forbidden');
+    const scope = await resolveStudentProgramScope(req.auth!.sub);
+    const assessment = await prisma.assessment.findFirst({
+      where: { id: req.params.id, ...contentWhere(scope) },
+      include: { questions: { orderBy: { orderIndex: 'asc' } } },
+    });
+    if (!assessment) throw new AppError(404, 'Assessment not found');
     if (assessment.status === 'draft') throw new AppError(404, 'Assessment not found');
     res.json({
       assessment: {

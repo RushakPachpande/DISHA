@@ -188,7 +188,7 @@ export function ReflectionsPage() {
         {row.status === 'published' ? (
           <Button
             size="icon"
-            variant="ghost"
+            variant="outline"
             aria-label="Close reflection"
             onClick={() => setStatusConfirm({ id: row.id, action: 'close', label: row.title })}
           >
@@ -197,14 +197,14 @@ export function ReflectionsPage() {
         ) : (
           <Button
             size="icon"
-            variant="ghost"
+            variant="outline"
             aria-label={row.status === 'closed' ? 'Republish reflection' : 'Publish reflection'}
             onClick={() => setStatusConfirm({ id: row.id, action: 'publish', label: row.title })}
           >
             <Power />
           </Button>
         )}
-        <Button className="min-w-24" size="sm" variant="outline" asChild>
+        <Button className="min-w-24" variant="outline" asChild>
           <Link to={`/admin/reflections/${row.id}`}>Manage</Link>
         </Button>
         <FormatExportMenu

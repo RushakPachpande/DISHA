@@ -283,8 +283,8 @@ export function GroupsPage() {
                     </Button>
                     <Button
                       size="icon-sm"
-                      variant="outline"
-                      className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      variant="destructive"
+                      className="shrink-0"
                       aria-label={`Delete ${g.name}`}
                       title="Delete"
                       onClick={(e) => {
@@ -448,8 +448,7 @@ export function GroupsPage() {
           </fieldset>
           <DialogFooter className="sm:justify-between">
             <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              variant="destructive"
               disabled={saving || !editTarget}
               onClick={() => {
                 if (editTarget) setDeleteTarget(editTarget);

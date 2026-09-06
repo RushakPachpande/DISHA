@@ -174,11 +174,7 @@ export function StudentDetailPage() {
               <Pencil className="size-4" />
               Edit
             </Button>
-            <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeleteOpen(true)}
-            >
+            <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="size-4" />
               Delete permanently
             </Button>

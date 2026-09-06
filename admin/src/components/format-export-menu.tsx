@@ -34,7 +34,7 @@ export function FormatExportMenu({
   }
 
   const button = trigger ?? (
-    <Button size="icon" variant="ghost" disabled={disabled || exporting} aria-label={ariaLabel}>
+    <Button size="icon" variant="outline" disabled={disabled || exporting} aria-label={ariaLabel}>
       {exporting ? <Spinner /> : <Download />}
     </Button>
   );

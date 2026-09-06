@@ -247,16 +247,12 @@ export function ChairmenPage() {
                       <KeyRound />
                     </Button>
                     {row.isActive ? (
-                      <Button size="sm" variant="outline" onClick={() => setStatusTarget(row)}>
+                      <Button variant="outline" onClick={() => setStatusTarget(row)}>
                         <UserX className="size-4" />
                         Deactivate
                       </Button>
                     ) : (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void setActive(row, true)}
-                      >
+                      <Button variant="secondary" onClick={() => void setActive(row, true)}>
                         <UserCog className="size-4" />
                         Activate
                       </Button>

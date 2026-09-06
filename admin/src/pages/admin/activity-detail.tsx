@@ -449,11 +449,7 @@ export function ActivityDetailPage() {
               <Download className="size-4" />
               CSV
             </Button>
-            <Button
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeleteActivityOpen(true)}
-            >
+            <Button variant="destructive" onClick={() => setDeleteActivityOpen(true)}>
               <Trash2 className="size-4" />
               Delete permanently
             </Button>
@@ -605,7 +601,11 @@ export function ActivityDetailPage() {
                             {r.scored ? 'Edit' : 'Enter'}
                           </Button>
                           {r.scored ? (
-                            <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => setDeleteTarget(r)}
+                            >
                               <Trash2 className="size-4" />
                             </Button>
                           ) : null}
@@ -656,7 +656,11 @@ export function ActivityDetailPage() {
                               {r.scored ? 'Edit' : 'Enter'}
                             </Button>
                             {r.scored ? (
-                              <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(r)}>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => setDeleteTarget(r)}
+                              >
                                 <Trash2 className="size-4" />
                               </Button>
                             ) : null}
