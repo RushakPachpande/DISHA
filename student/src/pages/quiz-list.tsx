@@ -31,6 +31,7 @@ type QuizRow = {
   endsAt: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  allowPrevious: boolean;
   answersVisible: boolean;
   window: 'upcoming' | 'live' | 'ended';
   questionCount: number;
@@ -257,6 +258,12 @@ export function QuizListPage() {
               <li>Timer starts when you begin</li>
               <li>Closing the app does not stop the timer</li>
               <li>Your answers are saved automatically</li>
+              {prestart && !prestart.allowPrevious ? (
+                <li>
+                  Once you move to the next question, your answer is final and you cannot return to
+                  earlier questions.
+                </li>
+              ) : null}
             </ul>
           </div>
           <DialogFooter>

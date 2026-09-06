@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, FilterX, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Download, FilterX, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
@@ -422,6 +422,21 @@ export function AssessmentDetailPage() {
             </Button>
             <Button
               variant="outline"
+              disabled={a.questions.length === 0}
+              onClick={() =>
+                void downloadApiBlob(
+                  `/api/assessments/${id}/questions/export.xlsx`,
+                  `${a.name.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'assessment'}-questions.xlsx`,
+                ).catch((err) =>
+                  toast.error(err instanceof ApiError ? err.message : 'Could not export questions'),
+                )
+              }
+            >
+              <Download />
+              Export questions
+            </Button>
+            <Button
+              variant="outline"
               onClick={() =>
                 void downloadApiBlob(
                   `/api/assessments/${id}/questions/sample.xlsx`,
@@ -466,10 +481,10 @@ export function AssessmentDetailPage() {
         <TabsContent value="questions" className="flex flex-col gap-4">
           {isAdmin ? (
             <form
-              className="grid gap-3 rounded-lg border p-4 md:grid-cols-2"
+              className="flex flex-col gap-3 rounded-lg border p-4"
               onSubmit={addQuestion}
             >
-              <div className="flex flex-col gap-2 md:col-span-2">
+              <div className="flex flex-col gap-2">
                 <Label>Statement</Label>
                 <Textarea
                   value={qForm.text}
@@ -477,28 +492,32 @@ export function AssessmentDetailPage() {
                   required
                 />
               </div>
-              <div className="flex flex-col gap-2">
-                <Label>Set</Label>
-                <Input
-                  value={qForm.setKey}
-                  onChange={(e) => setQForm((p) => ({ ...p, setKey: e.target.value }))}
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>No.</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={9}
-                  value={qForm.questionNo}
-                  onChange={(e) => setQForm((p) => ({ ...p, questionNo: Number(e.target.value) }))}
-                />
-              </div>
-              <div className="flex items-end">
-                <Button type="submit" disabled={adding}>
-                  <Plus />
-                  Add
-                </Button>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <div className="flex flex-col gap-2">
+                  <Label>Set</Label>
+                  <Input
+                    value={qForm.setKey}
+                    onChange={(e) => setQForm((p) => ({ ...p, setKey: e.target.value }))}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label>No.</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={9}
+                    value={qForm.questionNo}
+                    onChange={(e) =>
+                      setQForm((p) => ({ ...p, questionNo: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+                <div className="flex items-end">
+                  <Button className="w-full md:w-auto" type="submit" disabled={adding}>
+                    <Plus />
+                    Add
+                  </Button>
+                </div>
               </div>
             </form>
           ) : null}

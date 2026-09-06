@@ -403,6 +403,7 @@ async function presentAttempt(attemptId: string, includeAnswers: boolean, includ
     maxScore: attempt.maxScore,
     scoreVisible: attempt.quiz.scoreVisible,
     answersVisible: attempt.quiz.answersVisible,
+    allowPrevious: attempt.quiz.allowPrevious,
     questions: orderedQuestions,
   };
 }

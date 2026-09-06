@@ -104,7 +104,9 @@ export function AttendanceHistoryPage() {
     return (
       <PageShell>
         <PageBack fallbackTo="/" />
-        <PageError message={error instanceof Error ? error.message : 'Could not load attendance.'} />
+        <PageError
+          message={error instanceof Error ? error.message : 'Could not load attendance.'}
+        />
       </PageShell>
     );
   }

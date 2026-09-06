@@ -66,13 +66,7 @@ interface AttendanceQrPayload {
   courseId: string;
 }
 
-function AttendanceFrame({
-  children,
-  wide = false,
-}: {
-  children: ReactNode;
-  wide?: boolean;
-}) {
+function AttendanceFrame({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
     <div
       className={
@@ -506,12 +500,12 @@ export function AttendancePage() {
   if (!ctx) {
     return (
       <AttendanceFrame>
-      <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-          <Spinner className="size-8" />
-          <p className="text-sm text-muted-foreground">Loading attendance…</p>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <Spinner className="size-8" />
+            <p className="text-sm text-muted-foreground">Loading attendance…</p>
+          </CardContent>
+        </Card>
       </AttendanceFrame>
     );
   }
@@ -520,17 +514,17 @@ export function AttendancePage() {
     const at = ctx.record?.scannedAt ? formatDisplayTime(ctx.record.scannedAt) : '';
     return (
       <AttendanceFrame>
-      <Card>
-        <CardContent className="flex flex-col items-center gap-3 pt-8 text-center">
-          <CheckCircle2 className="scale-in size-14 text-brand-green" />
-          <h1 className="font-display text-2xl font-bold">Attendance marked</h1>
-          <p className="text-sm text-muted-foreground">{ctx.message}</p>
-          {at ? <p className="text-xs text-muted-foreground">Marked at {at}</p> : null}
-          <Button variant="outline" asChild>
-            <Link to="/">Back to home</Link>
-          </Button>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 pt-8 text-center">
+            <CheckCircle2 className="scale-in size-14 text-brand-green" />
+            <h1 className="font-display text-2xl font-bold">Attendance marked</h1>
+            <p className="text-sm text-muted-foreground">{ctx.message}</p>
+            {at ? <p className="text-xs text-muted-foreground">Marked at {at}</p> : null}
+            <Button variant="outline" asChild>
+              <Link to="/">Back to home</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </AttendanceFrame>
     );
   }
@@ -538,19 +532,19 @@ export function AttendancePage() {
   if (ctx.status !== 'pending' || !ctx.canScan) {
     return (
       <AttendanceFrame>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldAlert /> {ctx.session?.name ?? 'Attendance'}
-          </CardTitle>
-          <CardDescription>{ctx.message}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" asChild>
-            <Link to="/">Back to home</Link>
-          </Button>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldAlert /> {ctx.session?.name ?? 'Attendance'}
+            </CardTitle>
+            <CardDescription>{ctx.message}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" asChild>
+              <Link to="/">Back to home</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </AttendanceFrame>
     );
   }
@@ -558,12 +552,12 @@ export function AttendancePage() {
   if (validating) {
     return (
       <AttendanceFrame>
-      <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-          <Spinner className="size-8" />
-          <p className="text-sm text-muted-foreground">Verifying location and attendance…</p>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <Spinner className="size-8" />
+            <p className="text-sm text-muted-foreground">Verifying location and attendance…</p>
+          </CardContent>
+        </Card>
       </AttendanceFrame>
     );
   }

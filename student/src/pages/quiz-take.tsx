@@ -35,6 +35,7 @@ type Attempt = {
   maxScore: number;
   scoreVisible: boolean;
   answersVisible: boolean;
+  allowPrevious: boolean;
   quizName: string;
 };
 
@@ -151,6 +152,9 @@ export function QuizTakePage() {
   }, [attempt?.status, attempt]);
 
   const question = attempt?.questions[index];
+  const allowPrevious = Boolean(attempt?.allowPrevious);
+  const currentAnswered = Boolean(question && question.selectedOptionIds.length > 0);
+  const canGoNext = allowPrevious || currentAnswered;
   const timerLabel = useMemo(() => {
     if (remainingMs == null) return '--:--';
     const s = Math.max(0, Math.floor(remainingMs / 1000));
@@ -167,13 +171,27 @@ export function QuizTakePage() {
         ? question.selectedOptionIds.filter((id) => id !== optionId)
         : [...question.selectedOptionIds, optionId]
       : [optionId];
+    const previous = attempt;
+    queryClient.setQueryData<{ attempt: Attempt }>(['attempt', attemptId], (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        attempt: {
+          ...old.attempt,
+          questions: old.attempt.questions.map((row) =>
+            row.id === question.id ? { ...row, selectedOptionIds: next } : row,
+          ),
+        },
+      };
+    });
     try {
       await api(`/api/attempts/${attempt.id}/responses/${question.id}`, {
         method: 'PUT',
         body: JSON.stringify({ selectedOptionIds: next }),
+        skipGlobalLoading: true,
       });
-      await refetch();
     } catch (err) {
+      queryClient.setQueryData(['attempt', attemptId], { attempt: previous });
       toast.error(err instanceof ApiError ? err.message : 'Could not save answer');
     }
   }
@@ -397,15 +415,21 @@ export function QuizTakePage() {
               })}
             </div>
             <div className="flex justify-between gap-2">
-              <Button
-                variant="outline"
-                disabled={index === 0}
-                onClick={() => setIndex((i) => i - 1)}
-              >
-                Previous
-              </Button>
+              {allowPrevious ? (
+                <Button
+                  variant="outline"
+                  disabled={index === 0}
+                  onClick={() => setIndex((i) => i - 1)}
+                >
+                  Previous
+                </Button>
+              ) : (
+                <span />
+              )}
               {index < attempt.questions.length - 1 ? (
-                <Button onClick={() => setIndex((i) => i + 1)}>Next</Button>
+                <Button disabled={!canGoNext} onClick={() => setIndex((i) => i + 1)}>
+                  Next
+                </Button>
               ) : (
                 <Button onClick={() => setSubmitOpen(true)}>Submit</Button>
               )}

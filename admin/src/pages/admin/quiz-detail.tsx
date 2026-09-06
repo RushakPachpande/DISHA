@@ -61,6 +61,7 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -135,6 +136,7 @@ type Quiz = {
   endTime?: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
   scoreVisible: boolean;
@@ -187,6 +189,7 @@ type QuizForm = {
   endTime: string;
   durationMinutes: number;
   requireAttendance: boolean;
+  allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
   scoreVisible: boolean;
@@ -282,6 +285,7 @@ function toQuizForm(quiz: Quiz): QuizForm {
     endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     requireAttendance: quiz.requireAttendance,
+    allowPrevious: quiz.allowPrevious,
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
     scoreVisible: quiz.scoreVisible,
@@ -320,6 +324,7 @@ function quizPayload(form: QuizForm) {
     endsAt,
     durationSeconds,
     requireAttendance: form.requireAttendance,
+    allowPrevious: form.allowPrevious,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
     scoreVisible: form.scoreVisible,
@@ -706,6 +711,25 @@ export function QuizDetailPage() {
     }
   }
 
+  async function onExportQuestions() {
+    if (!id) return;
+    if (!quiz?.questions.length) {
+      toast.error('No questions to export. Use Sample Excel for an empty template.');
+      return;
+    }
+    try {
+      const blob = await api<Blob>(`/api/quizzes/${id}/questions/export.xlsx`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${quiz.name.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'quiz'}-questions.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export questions');
+    }
+  }
+
   function openQuizEdit() {
     if (!quiz) return;
     setQuizForm(toQuizForm(quiz));
@@ -959,6 +983,14 @@ export function QuizDetailPage() {
                   <Upload className="size-4" />
                 )}
                 Import
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!quiz.questions.length}
+                onClick={() => void onExportQuestions()}
+              >
+                <Download className="size-4" />
+                Export questions
               </Button>
               <Button variant="outline" onClick={() => setSampleConfirmOpen(true)}>
                 Sample Excel
@@ -1563,6 +1595,19 @@ export function QuizDetailPage() {
                         Students must mark today's attendance before starting this quiz.
                       </span>
                     </span>
+                  </label>
+                  <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                    <span>
+                      <span className="block">Allow previous</span>
+                      <span className="text-muted-foreground">
+                        Students can go back to earlier questions.
+                      </span>
+                    </span>
+                    <Switch
+                      checked={quizForm.allowPrevious}
+                      onCheckedChange={(v) => setQuizForm({ ...quizForm, allowPrevious: v })}
+                      disabled={quizSaving}
+                    />
                   </label>
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox

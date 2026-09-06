@@ -1,3 +1,76 @@
+## 2026-09-07 — Assessment add-question row layout
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Set, No., and Add stay on one row from `md` up; stacked on mobile with Add full width
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Per-quiz allow previous questions
+
+**Apps affected:** api, admin, student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Apply migration: `npx prisma migrate deploy`
+4. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+5. In `admin/`: `npm ci && npm run build`
+6. Re-serve admin build (copy `dist/` to nginx root or reload)
+7. In `student/`: `npm ci && npm run build`
+8. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New column: `quizzes.allow_previous` (default `false`)
+- Admin create/manage: Allow previous toggle; off means students cannot go back
+- Student start dialog warns when previous is disallowed; take UI hides Previous and gates Next until answered
+- No environment variable changes
+
+---
+
+## 2026-09-07 — Smooth quiz and assessment answer selection
+
+**Apps affected:** student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (copy `dist/` to nginx root or reload)
+
+### Notes
+- Selecting an answer no longer triggers the global loading overlay or a full attempt refetch
+- Selection updates optimistically in React Query cache; failed saves roll back
+- Same fix applied to assessment take flow
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-07 — Export question banks (quiz, reflection, assessment)
+
+**Apps affected:** api, admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. Restart API service: `pm2 restart api` (or `systemctl restart pgdm-api`)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (copy `dist/` to nginx root or reload)
+
+### Notes
+- New endpoints: `GET /api/{quizzes|reflections|assessments}/:id/questions/export.xlsx`
+- Excel columns match each entity's Sample/Import format for cross-course re-import
+- Reflection sample/import routes now enforce program scope (same as quiz/assessment)
+- No Prisma migration or environment variable changes
+
+---
+
 ## 2026-09-07 — Header brand mark horizontal layout
 
 **Apps affected:** student

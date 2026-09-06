@@ -1035,10 +1035,10 @@ reflectionsRouter.get(
   '/:id/questions/sample.xlsx',
   requireAuth,
   requireAdmin,
-  async (req, res, next) => {
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
     try {
-      const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('Questions');
       sheet.columns = [
@@ -1067,15 +1067,57 @@ reflectionsRouter.get(
   },
 );
 
+reflectionsRouter.get(
+  '/:id/questions/export.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
+      const questions = await prisma.reflectionQuestion.findMany({
+        where: { reflectionId: reflection.id },
+        orderBy: { orderIndex: 'asc' },
+      });
+      if (questions.length === 0) {
+        throw new AppError(400, 'No questions to export. Use Sample Excel for an empty template.');
+      }
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Questions');
+      sheet.columns = [
+        { header: 'text', key: 'text', width: 48 },
+        { header: 'expectedAnswer', key: 'expectedAnswer', width: 48 },
+      ];
+      for (const question of questions) {
+        sheet.addRow({
+          text: question.text,
+          expectedAnswer: question.expectedAnswer ?? '',
+        });
+      }
+      sheet.getRow(1).font = { bold: true };
+      const safeName = reflection.title.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'reflection';
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}-questions.xlsx"`);
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 reflectionsRouter.post(
   '/:id/import',
   requireAuth,
   requireAdmin,
+  requireProgramScope(),
   importUpload.single('file'),
-  async (req, res, next) => {
+  async (req: ScopedRequest, res, next) => {
     try {
-      const reflection = await prisma.reflection.findUnique({ where: { id: req.params.id } });
-      if (!reflection) throw new AppError(404, 'Reflection not found');
+      const reflection = await loadReflection(req.params.id, scopeQuery(req));
       if (!req.file) throw new AppError(400, 'Excel or CSV file is required');
       const rows = await parseReflectionImportFile(req.file);
       if (rows.length === 0) throw new AppError(400, 'No questions found in the import');

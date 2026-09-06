@@ -15,9 +15,7 @@ export function BrandMark({ subtitle, variant = 'header', className, inverted }:
     <div
       className={cn(
         'flex min-w-0',
-        hero
-          ? 'flex-col items-center text-center'
-          : 'flex-row items-center gap-2.5 sm:gap-3',
+        hero ? 'flex-col items-center text-center' : 'flex-row items-center gap-2.5 sm:gap-3',
         className,
         // Header layout must stay logo-left / wordmark-right on every breakpoint.
         !hero && 'flex-row items-center text-left',

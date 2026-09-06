@@ -80,6 +80,7 @@ type Quiz = {
   endTime?: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
   scoreVisible: boolean;
@@ -99,6 +100,7 @@ type FormState = {
   endTime: string;
   durationMinutes: number;
   requireAttendance: boolean;
+  allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
   scoreVisible: boolean;
@@ -142,6 +144,7 @@ function emptyForm(): FormState {
     endTime: '10:15',
     durationMinutes: 15,
     requireAttendance: true,
+    allowPrevious: false,
     questionShuffle: true,
     optionShuffle: true,
     scoreVisible: false,
@@ -162,6 +165,7 @@ function toForm(quiz: Quiz): FormState {
     endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     requireAttendance: quiz.requireAttendance,
+    allowPrevious: quiz.allowPrevious,
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
     scoreVisible: quiz.scoreVisible,
@@ -200,6 +204,7 @@ function formPayload(form: FormState) {
     endsAt,
     durationSeconds,
     requireAttendance: form.requireAttendance,
+    allowPrevious: form.allowPrevious,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
     scoreVisible: form.scoreVisible,
@@ -795,6 +800,13 @@ export function QuizzesPage() {
                       description="Students must mark today's attendance before starting this quiz."
                       checked={form.requireAttendance}
                       onCheckedChange={(v) => setForm({ ...form, requireAttendance: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
+                      label="Allow previous"
+                      description="Students can go back to earlier questions."
+                      checked={form.allowPrevious}
+                      onCheckedChange={(v) => setForm({ ...form, allowPrevious: v })}
                       disabled={saving}
                     />
                     <SwitchRow

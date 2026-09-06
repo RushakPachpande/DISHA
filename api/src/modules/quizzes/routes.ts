@@ -107,6 +107,7 @@ const quizSchema = z.object({
     .min(30)
     .max(4 * 60 * 60),
   requireAttendance: z.boolean().optional(),
+  allowPrevious: z.boolean().optional(),
   questionShuffle: z.boolean().optional(),
   optionShuffle: z.boolean().optional(),
   scoreVisible: z.boolean().optional(),
@@ -401,6 +402,7 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
         ...serializeIstWindow(q),
         durationSeconds: q.durationSeconds,
         requireAttendance: q.requireAttendance,
+        allowPrevious: q.allowPrevious,
         window: quizWindow(q),
         questionCount: q._count.questions,
         scoreVisible: q.scoreVisible,
@@ -455,6 +457,7 @@ quizzesRouter.post(
           endsAt,
           durationSeconds: body.durationSeconds,
           requireAttendance: body.requireAttendance ?? true,
+          allowPrevious: body.allowPrevious ?? false,
           questionShuffle: body.questionShuffle ?? true,
           optionShuffle: body.optionShuffle ?? true,
           scoreVisible: body.scoreVisible ?? false,
@@ -1030,6 +1033,76 @@ quizzesRouter.get(
         'Content-Disposition',
         `attachment; filename="${safeName}-questions-sample.xlsx"`,
       );
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+quizzesRouter.get(
+  '/:id/questions/export.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          include: {
+            questions: {
+              orderBy: { orderIndex: 'asc' },
+              include: { options: { orderBy: { orderIndex: 'asc' } } },
+            },
+          },
+        }),
+      );
+      if (quiz.questions.length === 0) {
+        throw new AppError(400, 'No questions to export. Use Sample Excel for an empty template.');
+      }
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Questions');
+      sheet.columns = [
+        { header: 'quiz', key: 'quiz', width: 28 },
+        { header: 'text', key: 'text', width: 48 },
+        { header: 'type', key: 'type', width: 16 },
+        { header: 'image', key: 'image', width: 28 },
+        { header: 'optionA', key: 'optionA', width: 28 },
+        { header: 'optionB', key: 'optionB', width: 28 },
+        { header: 'optionC', key: 'optionC', width: 28 },
+        { header: 'optionD', key: 'optionD', width: 28 },
+        { header: 'correct', key: 'correct', width: 12 },
+      ];
+      const letters = ['A', 'B', 'C', 'D'] as const;
+      for (const question of quiz.questions) {
+        const opts = question.options.slice(0, 4);
+        const correct = opts
+          .map((option, index) => (option.isCorrect ? letters[index] : null))
+          .filter((letter): letter is (typeof letters)[number] => Boolean(letter))
+          .join(',');
+        sheet.addRow({
+          quiz: quiz.name,
+          text: question.text,
+          type: question.type,
+          image: question.imagePath ?? '',
+          optionA: opts[0]?.text ?? '',
+          optionB: opts[1]?.text ?? '',
+          optionC: opts[2]?.text ?? '',
+          optionD: opts[3]?.text ?? '',
+          correct,
+        });
+      }
+      sheet.getRow(1).font = { bold: true };
+      const safeName = quiz.name.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'quiz';
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}-questions.xlsx"`);
       await workbook.xlsx.write(res);
       res.end();
     } catch (err) {

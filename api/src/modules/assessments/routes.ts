@@ -454,6 +454,44 @@ assessmentsRouter.get(
   },
 );
 
+assessmentsRouter.get(
+  '/:id/questions/export.xlsx',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const assessment = await loadAssessment(req.params.id, scopeQuery(req));
+      const questions = await prisma.assessmentQuestion.findMany({
+        where: { assessmentId: assessment.id },
+        orderBy: { orderIndex: 'asc' },
+      });
+      if (questions.length === 0) {
+        throw new AppError(
+          400,
+          'No questions to export. Use Sample template for an empty template.',
+        );
+      }
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Questions');
+      sheet.addRow(['Set', 'No.', 'Statement']);
+      for (const question of questions) {
+        sheet.addRow([question.setKey, question.questionNo, question.text]);
+      }
+      const buffer = await workbook.xlsx.writeBuffer();
+      const safeName = assessment.name.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'assessment';
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}-questions.xlsx"`);
+      Readable.from(Buffer.from(buffer)).pipe(res);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 assessmentsRouter.post(
   '/:id/import',
   requireAuth,

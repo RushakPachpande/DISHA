@@ -122,9 +122,7 @@ function TotalTile({
     <div
       className={cn(
         'lift-card hover-glow min-w-0 rounded-xl border px-3 py-3 backdrop-blur-sm',
-        emphasis
-          ? 'border-brand-green/35 bg-brand-green/10'
-          : 'bg-card/80',
+        emphasis ? 'border-brand-green/35 bg-brand-green/10' : 'bg-card/80',
       )}
     >
       <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">

@@ -349,6 +349,25 @@ export function ReflectionDetailPage() {
     }
   }
 
+  async function onExportQuestions() {
+    if (!id) return;
+    if (!reflection?.questions.length) {
+      toast.error('No questions to export. Use Sample Excel for an empty template.');
+      return;
+    }
+    try {
+      const blob = await api<Blob>(`/api/reflections/${id}/questions/export.xlsx`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${reflection.title.replace(/[^\w.-]+/g, '_').slice(0, 40) || 'reflection'}-questions.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not export questions');
+    }
+  }
+
   async function reviewAnswer(answerId: string, decision: 'approved' | 'rejected') {
     if (!id) return;
     setReviewingId(answerId);
@@ -672,6 +691,15 @@ export function ReflectionDetailPage() {
                 <Upload className="size-4" />
               )}
               Import
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!questions.length}
+              onClick={() => void onExportQuestions()}
+            >
+              <Download className="size-4" />
+              Export questions
             </Button>
             <Button type="button" variant="outline" onClick={() => void onSampleDownload()}>
               <Download className="size-4" />

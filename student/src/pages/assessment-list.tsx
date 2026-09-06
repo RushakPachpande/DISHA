@@ -232,10 +232,7 @@ export function AssessmentListPage() {
               title={row.name}
               description={`${row.questionCount} statements · ${minutesFrom(row.durationSeconds)} minutes`}
               badge={
-                <Badge
-                  variant={badge.variant}
-                  className={cn('shrink-0', live && 'live-pulse')}
-                >
+                <Badge variant={badge.variant} className={cn('shrink-0', live && 'live-pulse')}>
                   {badge.label}
                 </Badge>
               }

@@ -118,13 +118,27 @@ export function AssessmentTakePage() {
 
   async function answer(answeredYes: boolean) {
     if (!attempt || !question || attempt.status !== 'in_progress') return;
+    const previous = attempt;
+    queryClient.setQueryData<{ attempt: Attempt }>(['assessment-attempt', attemptId], (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        attempt: {
+          ...old.attempt,
+          questions: old.attempt.questions.map((row) =>
+            row.id === question.id ? { ...row, answeredYes } : row,
+          ),
+        },
+      };
+    });
     try {
       await api(`/api/assessments/attempts/${attempt.id}/responses/${question.id}`, {
         method: 'PUT',
         body: JSON.stringify({ answeredYes }),
+        skipGlobalLoading: true,
       });
-      await refetch();
     } catch (err) {
+      queryClient.setQueryData(['assessment-attempt', attemptId], { attempt: previous });
       toast.error(err instanceof ApiError ? err.message : 'Could not save answer');
     }
   }

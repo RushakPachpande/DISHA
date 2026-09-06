@@ -82,9 +82,7 @@ function IdentityPlate({
   showIndividual: boolean;
   showGroup: boolean;
 }) {
-  const program = student?.course?.name
-    ? `${student.course.name} Induction`
-    : 'DISHA Induction';
+  const program = student?.course?.name ? `${student.course.name} Induction` : 'DISHA Induction';
   const showRanks = showIndividual || showGroup;
 
   return (
@@ -135,13 +133,7 @@ function IdentityPlate({
   );
 }
 
-function AttendancePanel({
-  pending,
-  rows,
-}: {
-  pending: boolean;
-  rows: AttendanceRow[];
-}) {
+function AttendancePanel({ pending, rows }: { pending: boolean; rows: AttendanceRow[] }) {
   return (
     <Card className="lift-card hover-glow flex h-full flex-col">
       <CardHeader>
@@ -217,7 +209,10 @@ function ScorePanel({
         {pending ? (
           <Skeleton className="h-28" />
         ) : empty ? (
-          <PageEmpty title="No scores yet" description="Quiz and activity marks will appear here." />
+          <PageEmpty
+            title="No scores yet"
+            description="Quiz and activity marks will appear here."
+          />
         ) : (
           <>
             <div className="flex flex-col gap-2">

@@ -2,13 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 
-export function PageBack({
-  fallbackTo,
-  label = 'Back',
-}: {
-  fallbackTo: string;
-  label?: string;
-}) {
+export function PageBack({ fallbackTo, label = 'Back' }: { fallbackTo: string; label?: string }) {
   const navigate = useNavigate();
 
   function goBack() {
