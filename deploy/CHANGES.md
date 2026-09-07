@@ -1,3 +1,21 @@
+## 2026-09-07 — Course-admin ProgramFilter infinite-loop hotfix
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest `disha` (or merge this fix)
+2. Rebuild and redeploy admin SWA: Actions **Deploy DISHA Admin Portal to Azure SWA** (`azure-swa-admin-disha.yml`, `ref: disha`)
+3. Hard-refresh the admin portal after deploy
+
+### Notes
+- Fixes React max update depth / minified #185 on course-admin login (locked filter effect was recreating filter state every render)
+- Hardens locked program scope updates (stable id deps + skip setScope when unchanged)
+- Heatmap skips fetch until range is inside program window bounds (avoids group-performance 400 race); PerformanceRangeFilter still clamps last-7
+- Socket program-filter sync uses a stable courseIds key
+- No API, migration, or environment variable changes
+
+---
+
 ## 2026-09-07 — DISHA production cutover docs, password-preserving import, SWA workflows
 
 **Apps affected:** api | student | admin

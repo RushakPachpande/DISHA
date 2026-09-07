@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PerformanceRangeFilter } from '@/components/performance-range-filter';
 import type { PerformanceRange } from '@/lib/performance-range-types';
@@ -24,7 +24,7 @@ import { api } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { useProgramFilter } from '@/hooks/use-program-filter';
 import { programFilterQueryKey } from '@/lib/program-filter-utils';
-import { filterDateBounds, useProgramWindow } from '@/lib/program-window';
+import { clampRange, filterDateBounds, useProgramWindow } from '@/lib/program-window';
 import { isSocketConnected } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 
@@ -213,6 +213,14 @@ export function GroupPerformanceHeatmap() {
   const reportsReady = windowQ.isSuccess && bounds.hasReportableDays;
   const multiDayRange = range.from !== range.to;
 
+  // PerformanceRangeFilter clamps last7 when the window arrives; do not fetch
+  // until the active range is inside program bounds (avoids a 400 race).
+  const rangeInBounds = useMemo(() => {
+    if (!windowQ.data || !range.from || !range.to) return true;
+    const clamped = clampRange(range.from, range.to, windowQ.data);
+    return clamped.from === range.from && clamped.to === range.to;
+  }, [windowQ.data, range.from, range.to]);
+
   const q = useQuery({
     queryKey: ['dashboard-group-performance', filterKey, range.from, range.to],
     queryFn: () =>
@@ -220,9 +228,11 @@ export function GroupPerformanceHeatmap() {
         `/api/reports/dashboard/group-performance?from=${range.from}&to=${range.to}`,
         { skipGlobalLoading: true },
       ),
-    enabled: reportsReady && multiDayRange,
+    enabled: reportsReady && multiDayRange && rangeInBounds,
     refetchInterval:
-      reportsReady && multiDayRange ? () => (isSocketConnected() ? 60_000 : 30_000) : false,
+      reportsReady && multiDayRange && rangeInBounds
+        ? () => (isSocketConnected() ? 60_000 : 30_000)
+        : false,
   });
 
   const data = q.data;

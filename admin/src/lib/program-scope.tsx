@@ -45,13 +45,10 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const initialized = useRef(false);
-  const lockedScope = useMemo(
-    () =>
-      isCourseScopedAdmin(user) && user?.collegeId && user.courseId
-        ? { collegeId: user.collegeId, courseId: user.courseId }
-        : null,
-    [user],
-  );
+  const lockedScope = useMemo(() => {
+    if (!isCourseScopedAdmin(user) || !user?.collegeId || !user.courseId) return null;
+    return { collegeId: user.collegeId, courseId: user.courseId };
+  }, [user?.collegeId, user?.courseId, user?.role]);
   const scopeLocked = Boolean(lockedScope);
   const [draftCollegeId, setDraftCollegeId] = useState('');
   const [draftCourseId, setDraftCourseId] = useState('');
@@ -83,12 +80,16 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!lockedScope) return;
-    setScope(lockedScope);
-    setScopeSnapshot(lockedScope);
-    writeStoredScope(lockedScope);
+    const same =
+      scope?.collegeId === lockedScope.collegeId && scope?.courseId === lockedScope.courseId;
+    if (!same) {
+      setScope(lockedScope);
+      setScopeSnapshot(lockedScope);
+      writeStoredScope(lockedScope);
+    }
     setDraftCollegeId(lockedScope.collegeId);
     setDraftCourseId(lockedScope.courseId);
-  }, [lockedScope]);
+  }, [lockedScope, scope?.collegeId, scope?.courseId]);
 
   useEffect(() => {
     if (lockedScope) return;

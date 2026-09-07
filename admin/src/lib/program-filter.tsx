@@ -87,7 +87,11 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
     (next: ProgramFilter | null) => {
       const name = courseNameForFilter(colleges, next);
       setDraftCourseNameState(name);
-      setDraftCollegeIds(next ? [...next.collegeIds] : []);
+      const ids = next ? [...next.collegeIds] : [];
+      setDraftCollegeIds((prev) => {
+        if (prev.length === ids.length && prev.every((id, i) => id === ids[i])) return prev;
+        return ids;
+      });
     },
     [colleges],
   );
@@ -138,10 +142,14 @@ export function ProgramFilterProvider({ children }: { children: ReactNode }) {
         collegeIds: [user.collegeId],
         courseIds: [user.courseId],
       };
-      setFilter(forced);
-      setFilterSnapshot(forced);
-      writeStoredFilter(forced);
-      syncDraftFromFilter(forced);
+      if (!sameFilter(forced, filter)) {
+        setFilter(forced);
+        setFilterSnapshot(forced);
+        writeStoredFilter(forced);
+        syncDraftFromFilter(forced);
+      } else if (draftCourseName == null) {
+        syncDraftFromFilter(forced);
+      }
       return;
     }
     if (collegesLoading) return;
@@ -353,12 +361,18 @@ export function ProgramFilterBar({ className }: { className?: string }) {
   const locked = isCourseScopedAdmin(user) || scopeLocked;
   const groups = useMemo(() => buildCourseGroups(colleges), [colleges]);
 
+  const expandCourseKey = (
+    draftCourseName ?? courseNameForFilter(colleges, filter) ?? ''
+  )
+    .trim()
+    .toLowerCase();
+
   useEffect(() => {
-    const name = draftCourseName ?? courseNameForFilter(colleges, filter);
-    if (!name) return;
-    const key = name.trim().toLowerCase();
-    setExpandedKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
-  }, [colleges, draftCourseName, filter]);
+    if (!expandCourseKey) return;
+    setExpandedKeys((prev) =>
+      prev[expandCourseKey] ? prev : { ...prev, [expandCourseKey]: true },
+    );
+  }, [expandCourseKey]);
 
   function togglePanel() {
     setPanelOpen((prev) => {

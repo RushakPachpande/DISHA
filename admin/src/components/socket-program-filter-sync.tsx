@@ -6,9 +6,10 @@ import { subscribeProgramFilter, unsubscribeProgramFilter } from '@/lib/socket';
 export function SocketProgramFilterSync() {
   const { filter } = useProgramFilter();
   const prevCourseIds = useRef<string[]>([]);
+  const courseIdsKey = (filter?.courseIds ?? []).slice().sort().join(',');
 
   useEffect(() => {
-    const courseIds = filter?.courseIds ?? [];
+    const courseIds = courseIdsKey ? courseIdsKey.split(',') : [];
     const prev = prevCourseIds.current;
     if (prev.length) unsubscribeProgramFilter(prev);
     if (courseIds.length) subscribeProgramFilter(courseIds);
@@ -16,7 +17,7 @@ export function SocketProgramFilterSync() {
     return () => {
       if (courseIds.length) unsubscribeProgramFilter(courseIds);
     };
-  }, [filter?.courseIds]);
+  }, [courseIdsKey]);
 
   return null;
 }

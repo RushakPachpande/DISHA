@@ -51,9 +51,17 @@ export function PerformanceRangeFilter({
     const next = clampRange(value.from, value.to, windowQ.data);
     if (!next.hasReportableDays) return;
     if (next.from !== value.from || next.to !== value.to) {
-      onApply({ ...value, from: next.from, to: next.to });
+      onApply({ preset: 'last7', from: next.from, to: next.to });
     }
-  }, [clampOnWindowChange, windowQ.isSuccess, windowQ.data, value, onApply]);
+  }, [
+    clampOnWindowChange,
+    windowQ.isSuccess,
+    windowQ.data,
+    value.preset,
+    value.from,
+    value.to,
+    onApply,
+  ]);
 
   useEffect(() => {
     if (open) setDraft(value);
