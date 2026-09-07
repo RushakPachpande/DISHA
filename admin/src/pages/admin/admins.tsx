@@ -66,6 +66,8 @@ type CollegeOption = {
   courses: { id: string; name: string; code: string; active: boolean }[];
 };
 
+type CreateRole = 'chairman' | 'admin' | 'super_admin';
+
 function formatWhen(value: string | null) {
   if (!value) return 'Never';
   return formatDisplayDateTime(value);
@@ -80,7 +82,7 @@ export function AdminsPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mustChangePassword, setMustChangePassword] = useState(true);
-  const [createRole, setCreateRole] = useState<'admin' | 'super_admin' | 'hod'>('admin');
+  const [createRole, setCreateRole] = useState<CreateRole>('admin');
   const [createCollegeId, setCreateCollegeId] = useState('');
   const [createCourseId, setCreateCourseId] = useState('');
   const [editCourseId, setEditCourseId] = useState('');
@@ -112,12 +114,15 @@ export function AdminsPage() {
     colleges.find((c) => c.id === createCollegeId)?.courses.filter((c) => c.active) ?? [];
 
   const rows = (list.data?.admins ?? []).filter(
-    (a) => a.role === 'admin' || a.role === 'super_admin' || a.role === 'hod',
+    (a) => a.role === 'admin' || a.role === 'super_admin' || a.role === 'chairman',
   );
+  const chairmen = useMemo(() => rows.filter((a) => a.role === 'chairman'), [rows]);
   const courseAdmins = useMemo(() => rows.filter((a) => a.role === 'admin'), [rows]);
-  const hodAdmins = useMemo(() => rows.filter((a) => a.role === 'hod'), [rows]);
   const superAdmins = useMemo(() => rows.filter((a) => a.role === 'super_admin'), [rows]);
-  const adminCount = rows.length;
+  const elevatedCount = useMemo(
+    () => rows.filter((a) => a.role === 'admin' || a.role === 'super_admin').length,
+    [rows],
+  );
   const activeAdminCount = useMemo(
     () =>
       (list.data?.admins ?? []).filter(
@@ -127,20 +132,22 @@ export function AdminsPage() {
   );
 
   function programLabel(a: AdminRow) {
-    if (a.role === 'super_admin') return 'All programs';
+    if (a.role === 'super_admin' || a.role === 'chairman') return 'All programs';
     if (a.collegeName && a.courseName) return `${a.collegeName} · ${a.courseName}`;
     return 'Unassigned';
   }
 
   function roleBadgeLabel(role: AdminRow['role']) {
     if (role === 'super_admin') return 'Super admin';
-    if (role === 'hod') return 'HOD';
+    if (role === 'chairman') return 'Chairman';
     return 'Course admin';
   }
 
   function renderAdminActions(a: AdminRow) {
     const isSelf = a.id === user?.id;
-    const cannotDeactivate = isSelf || (a.isActive && activeAdminCount <= 1);
+    const cannotDeactivate =
+      isSelf ||
+      ((a.role === 'admin' || a.role === 'super_admin') && a.isActive && activeAdminCount <= 1);
     return (
       <div className="flex justify-end gap-1">
         <Button size="icon" variant="outline" aria-label="Edit admin" onClick={() => openEdit(a)}>
@@ -171,7 +178,7 @@ export function AdminsPage() {
     );
   }
 
-  function renderAdminTable(sectionRows: AdminRow[]) {
+  function renderAdminTable(sectionRows: AdminRow[], options?: { hideProgram?: boolean }) {
     if (sectionRows.length === 0) {
       return (
         <p className="px-4 py-6 text-sm text-muted-foreground">No accounts in this section.</p>
@@ -184,7 +191,7 @@ export function AdminsPage() {
             <TableHead align="start">Name</TableHead>
             <TableHead align="start">Email</TableHead>
             <TableHead>Role</TableHead>
-            <TableHead align="start">College / Course</TableHead>
+            {options?.hideProgram ? null : <TableHead align="start">College / Course</TableHead>}
             <TableHead>Status</TableHead>
             <TableHead align="start">Last login</TableHead>
             <TableHead className="w-48">Actions</TableHead>
@@ -207,9 +214,11 @@ export function AdminsPage() {
                     {roleBadgeLabel(a.role)}
                   </Badge>
                 </TableCell>
-                <TableCell align="start" wrap className="text-muted-foreground">
-                  {programLabel(a)}
-                </TableCell>
+                {options?.hideProgram ? null : (
+                  <TableCell align="start" wrap className="text-muted-foreground">
+                    {programLabel(a)}
+                  </TableCell>
+                )}
                 <TableCell>
                   <Badge variant={a.isActive ? 'success' : 'outline'}>
                     {a.isActive ? 'Active' : 'Inactive'}
@@ -258,7 +267,7 @@ export function AdminsPage() {
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
-    if ((createRole === 'admin' || createRole === 'hod') && !createCourseId)
+    if (createRole === 'admin' && !createCourseId)
       nextErrors.courseId = 'Assign a college and course.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -272,7 +281,7 @@ export function AdminsPage() {
           password,
           confirmPassword,
           role: createRole,
-          ...(createRole === 'admin' || createRole === 'hod' ? { courseId: createCourseId } : {}),
+          ...(createRole === 'admin' ? { courseId: createCourseId } : {}),
           mustChangePassword,
         }),
       });
@@ -280,8 +289,8 @@ export function AdminsPage() {
       toast.success(
         createRole === 'super_admin'
           ? 'Super admin created'
-          : createRole === 'hod'
-            ? 'HOD created'
+          : createRole === 'chairman'
+            ? 'Chairman created'
             : 'Admin created',
       );
       resetCreateForm();
@@ -300,8 +309,7 @@ export function AdminsPage() {
     if (!editEmail.trim()) nextErrors.email = 'Email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim()))
       nextErrors.email = 'Enter a valid email address.';
-    if ((editTarget.role === 'admin' || editTarget.role === 'hod') && !editCourseId)
-      nextErrors.courseId = 'Course is required.';
+    if (editTarget.role === 'admin' && !editCourseId) nextErrors.courseId = 'Course is required.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -312,13 +320,17 @@ export function AdminsPage() {
           name: editName.trim(),
           email: editEmail.trim(),
           isActive: editActive,
-          ...(editTarget.role === 'admin' || editTarget.role === 'hod'
-            ? { courseId: editCourseId }
-            : {}),
+          ...(editTarget.role === 'admin' ? { courseId: editCourseId } : {}),
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success('Admin updated');
+      toast.success(
+        editTarget.role === 'chairman'
+          ? 'Chairman updated'
+          : editTarget.role === 'super_admin'
+            ? 'Super admin updated'
+            : 'Admin updated',
+      );
       setEditTarget(null);
     } catch (err) {
       toast.error(
@@ -329,16 +341,22 @@ export function AdminsPage() {
     }
   }
 
-  async function deleteAdmin(password: string) {
+  async function deleteAdmin(passwordValue: string) {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
       await api(`/api/admin/admins/${deleteTarget.id}`, {
         method: 'DELETE',
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password: passwordValue }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success('Admin deleted');
+      toast.success(
+        deleteTarget.role === 'chairman'
+          ? 'Chairman deleted'
+          : deleteTarget.role === 'super_admin'
+            ? 'Super admin deleted'
+            : 'Admin deleted',
+      );
       setDeleteTarget(null);
       setEditTarget(null);
     } catch (err) {
@@ -370,11 +388,16 @@ export function AdminsPage() {
     return <Navigate to="/admin" replace />;
   }
 
+  const canDeleteTarget =
+    editTarget &&
+    editTarget.id !== user?.id &&
+    (editTarget.role === 'chairman' || elevatedCount > 1);
+
   return (
     <PageShell>
       <PageHeader
         title="Administrators"
-        description="Create and manage administrator accounts."
+        description="Create and manage chairman, course admin, and super admin accounts."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" />
@@ -386,7 +409,16 @@ export function AdminsPage() {
       <div className="flex flex-col gap-6">
         <section className="overflow-hidden rounded-lg border">
           <div className="border-b bg-muted/40 px-4 py-2.5">
-            <h2 className="text-sm font-semibold">Course admins</h2>
+            <h2 className="text-sm font-semibold">Chairman</h2>
+            <p className="text-xs text-muted-foreground">
+              Portal access limited to Dashboard, Leaderboards, Assessments, and Reports.
+            </p>
+          </div>
+          {renderAdminTable(chairmen, { hideProgram: true })}
+        </section>
+        <section className="overflow-hidden rounded-lg border">
+          <div className="border-b bg-muted/40 px-4 py-2.5">
+            <h2 className="text-sm font-semibold">Admins</h2>
             <p className="text-xs text-muted-foreground">
               Locked to one college–course. Multiple admins can share the same course.
             </p>
@@ -395,19 +427,10 @@ export function AdminsPage() {
         </section>
         <section className="overflow-hidden rounded-lg border">
           <div className="border-b bg-muted/40 px-4 py-2.5">
-            <h2 className="text-sm font-semibold">Heads of Department</h2>
-            <p className="text-xs text-muted-foreground">
-              Read-only access locked to one college–course.
-            </p>
-          </div>
-          {renderAdminTable(hodAdmins)}
-        </section>
-        <section className="overflow-hidden rounded-lg border">
-          <div className="border-b bg-muted/40 px-4 py-2.5">
-            <h2 className="text-sm font-semibold">Super admins</h2>
+            <h2 className="text-sm font-semibold">Super Admin</h2>
             <p className="text-xs text-muted-foreground">Full access across all programs.</p>
           </div>
-          {renderAdminTable(superAdmins)}
+          {renderAdminTable(superAdmins, { hideProgram: true })}
         </section>
       </div>
 
@@ -483,9 +506,9 @@ export function AdminsPage() {
                 <Select
                   value={createRole}
                   onValueChange={(value) => {
-                    const role = value as 'admin' | 'super_admin' | 'hod';
+                    const role = value as CreateRole;
                     setCreateRole(role);
-                    if (role === 'super_admin') {
+                    if (role !== 'admin') {
                       setCreateCollegeId('');
                       setCreateCourseId('');
                     }
@@ -495,13 +518,13 @@ export function AdminsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="chairman">Chairman</SelectItem>
                     <SelectItem value="admin">College admin</SelectItem>
-                    <SelectItem value="hod">HOD</SelectItem>
                     <SelectItem value="super_admin">Super admin</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              {createRole === 'admin' || createRole === 'hod' ? (
+              {createRole === 'admin' ? (
                 <>
                   <div className="flex flex-col gap-1.5">
                     <Label>College</Label>
@@ -553,7 +576,9 @@ export function AdminsPage() {
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Super admins are not locked to a college or course.
+                  {createRole === 'chairman'
+                    ? 'Chairmen are not locked to a college or course.'
+                    : 'Super admins are not locked to a college or course.'}
                 </p>
               )}
               <label className="flex items-center gap-2 text-sm">
@@ -586,7 +611,13 @@ export function AdminsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit admin</DialogTitle>
+            <DialogTitle>
+              {editTarget?.role === 'chairman'
+                ? 'Edit chairman'
+                : editTarget?.role === 'super_admin'
+                  ? 'Edit super admin'
+                  : 'Edit admin'}
+            </DialogTitle>
           </DialogHeader>
           <fieldset disabled={saving} className="contents">
             <div className="flex flex-col gap-3">
@@ -632,7 +663,7 @@ export function AdminsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              {editTarget?.role === 'admin' || editTarget?.role === 'hod' ? (
+              {editTarget?.role === 'admin' ? (
                 <>
                   <div className="flex flex-col gap-1.5">
                     <Label>College</Label>
@@ -692,7 +723,7 @@ export function AdminsPage() {
           <DialogFooter className="sm:justify-between">
             <Button
               variant="destructive"
-              disabled={saving || !editTarget || editTarget.id === user?.id || adminCount <= 1}
+              disabled={saving || !canDeleteTarget}
               onClick={() => {
                 if (editTarget) setDeleteTarget(editTarget);
               }}
@@ -726,7 +757,7 @@ export function AdminsPage() {
         name={deleteTarget?.name ?? ''}
         email={deleteTarget?.email ?? ''}
         loading={deleting}
-        onConfirm={(password) => void deleteAdmin(password)}
+        onConfirm={(passwordValue) => void deleteAdmin(passwordValue)}
       />
 
       <ResetPasswordDialog
@@ -760,11 +791,17 @@ export function AdminsPage() {
         onOpenChange={(open) => {
           if (!open) setStatusTarget(null);
         }}
-        title="Deactivate admin?"
+        title={
+          statusTarget?.role === 'chairman'
+            ? 'Deactivate chairman?'
+            : statusTarget?.role === 'super_admin'
+              ? 'Deactivate super admin?'
+              : 'Deactivate admin?'
+        }
         description={
           statusTarget
             ? `${statusTarget.name} (${statusTarget.email}) will no longer be able to sign in.`
-            : 'This admin will no longer be able to sign in.'
+            : 'This account will no longer be able to sign in.'
         }
         confirmLabel="Deactivate"
         variant="destructive"

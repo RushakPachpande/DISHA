@@ -1,3 +1,22 @@
+## 2026-09-08 — Users page, Admins chairman section, mentor program scope
+
+**Apps affected:** api | admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci && npm run build` then restart the API service
+3. In `admin/`: `npm ci && npm run build`
+4. Re-serve admin build (or redeploy admin SWA)
+
+### Notes
+- Mentors nav renamed to Users (`/admin/users`); HOD management moved here from Admins
+- Chairman accounts moved into Admins (Chairman → Admins → Super Admin); `/admin/chairmen` redirects to `/admin/admins`
+- `/admin/mentors` redirects to `/admin/users`
+- Super Admin Users list respects program filter; mentor group reassignment locked to same course
+- No migration or environment variable changes
+
+---
+
 ## 2026-09-08 — Admin student detail two-column sections
 
 **Apps affected:** admin

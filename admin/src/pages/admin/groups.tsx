@@ -429,7 +429,7 @@ export function GroupsPage() {
                   value={editTarget?.mentor?.name ?? 'Unassigned'}
                   className="bg-muted/50"
                 />
-                <p className="text-xs text-muted-foreground">Assign mentors on the Mentors page.</p>
+                <p className="text-xs text-muted-foreground">Assign mentors on the Users page.</p>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="group-capacity">Capacity</Label>

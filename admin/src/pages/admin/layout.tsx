@@ -16,7 +16,6 @@ import {
   UserCircle,
   UserRound,
   Users,
-  Crown,
   Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -97,8 +96,7 @@ const adminGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin/settings', label: 'Settings', icon: Settings },
       { to: '/admin/admins', label: 'Admins', icon: Shield, superAdminOnly: true },
-      { to: '/admin/mentors', label: 'Mentors', icon: UserRound },
-      { to: '/admin/chairmen', label: 'Chairman', icon: Crown, superAdminOnly: true },
+      { to: '/admin/users', label: 'Users', icon: UserRound },
       { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       ...(import.meta.env.DEV
         ? [
@@ -150,7 +148,7 @@ const hodGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'System',
     items: [
-      { to: '/admin/mentors', label: 'Mentors', icon: UserRound },
+      { to: '/admin/users', label: 'Users', icon: UserRound },
       { to: '/admin/profile', label: 'Profile', icon: UserCircle },
     ],
   },
@@ -169,7 +167,7 @@ function hodCanAccess(pathname: string) {
     '/admin/students',
     '/admin/leaderboards',
     '/admin/reports',
-    '/admin/mentors',
+    '/admin/users',
     '/admin/profile',
   ].some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
@@ -245,8 +243,6 @@ function scopeExemptPath(pathname: string) {
     pathname.startsWith('/admin/colleges/') ||
     pathname === '/admin/admins' ||
     pathname.startsWith('/admin/admins/') ||
-    pathname === '/admin/chairmen' ||
-    pathname.startsWith('/admin/chairmen/') ||
     pathname === '/admin/profile' ||
     pathname.startsWith('/admin/profile/')
   );
@@ -272,9 +268,7 @@ export function AdminLayout() {
   }
   if (
     !isSuperAdmin(user.role) &&
-    (loc.pathname.startsWith('/admin/admins') ||
-      loc.pathname.startsWith('/admin/colleges') ||
-      loc.pathname.startsWith('/admin/chairmen'))
+    (loc.pathname.startsWith('/admin/admins') || loc.pathname.startsWith('/admin/colleges'))
   ) {
     return <Navigate to="/admin" replace />;
   }

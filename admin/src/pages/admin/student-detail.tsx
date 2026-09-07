@@ -105,13 +105,7 @@ function initialsFromName(name: string) {
   return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
 }
 
-function MetaChip({
-  icon: Icon,
-  children,
-}: {
-  icon?: typeof Building2;
-  children: ReactNode;
-}) {
+function MetaChip({ icon: Icon, children }: { icon?: typeof Building2; children: ReactNode }) {
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground">
       {Icon ? <Icon className="size-3.5 shrink-0 text-primary" aria-hidden /> : null}
@@ -209,8 +203,7 @@ function SectionCard({
       <CardContent
         className={cn(
           'flex flex-col gap-2 pt-4',
-          scroll &&
-            'max-h-80 overflow-y-auto overscroll-contain scrollbar-gutter-stable',
+          scroll && 'max-h-80 overflow-y-auto overscroll-contain scrollbar-gutter-stable',
         )}
       >
         {children}
@@ -235,10 +228,7 @@ export function StudentDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const s = q.data?.student;
-  const sessions = useMemo(
-    () => q.data?.attendanceSessions ?? [],
-    [q.data?.attendanceSessions],
-  );
+  const sessions = useMemo(() => q.data?.attendanceSessions ?? [], [q.data?.attendanceSessions]);
   const displayName = s?.fullName ?? s?.email ?? 'This student';
 
   const stats = useMemo(() => {
@@ -335,7 +325,9 @@ export function StudentDetailPage() {
               <UserRound />
             </EmptyMedia>
             <EmptyTitle>Student not found</EmptyTitle>
-            <EmptyDescription>This student may have been deleted or is out of scope.</EmptyDescription>
+            <EmptyDescription>
+              This student may have been deleted or is out of scope.
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       </div>
@@ -488,9 +480,7 @@ export function StudentDetailPage() {
                   <span className="text-muted-foreground"> · {s.course.code}</span>
                 ) : null}
               </DetailRow>
-              <DetailRow label="Specialization">
-                {s.specialization?.name ?? 'Not set'}
-              </DetailRow>
+              <DetailRow label="Specialization">{s.specialization?.name ?? 'Not set'}</DetailRow>
               <DetailRow label="Group">{s.group?.name ?? 'Unassigned'}</DetailRow>
             </dl>
           </SectionCard>

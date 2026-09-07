@@ -95,12 +95,7 @@ const SettingsPage = lazy(() =>
 const AdminsPage = lazy(() =>
   import('@/pages/admin/admins').then((m) => ({ default: m.AdminsPage })),
 );
-const MentorsPage = lazy(() =>
-  import('@/pages/admin/mentors').then((m) => ({ default: m.MentorsPage })),
-);
-const ChairmenPage = lazy(() =>
-  import('@/pages/admin/chairmen').then((m) => ({ default: m.ChairmenPage })),
-);
+const UsersPage = lazy(() => import('@/pages/admin/users').then((m) => ({ default: m.UsersPage })));
 const ProfilePage = lazy(() =>
   import('@/pages/admin/profile').then((m) => ({ default: m.ProfilePage })),
 );
@@ -205,15 +200,9 @@ export default function App() {
                           </RequireAdmin>
                         }
                       />
-                      <Route path="mentors" element={<MentorsPage />} />
-                      <Route
-                        path="chairmen"
-                        element={
-                          <RequireAdmin superAdminOnly>
-                            <ChairmenPage />
-                          </RequireAdmin>
-                        }
-                      />
+                      <Route path="users" element={<UsersPage />} />
+                      <Route path="mentors" element={<Navigate to="/admin/users" replace />} />
+                      <Route path="chairmen" element={<Navigate to="/admin/admins" replace />} />
                       <Route path="profile" element={<ProfilePage />} />
                       {DevToolsPage ? <Route path="dev-tools" element={<DevToolsPage />} /> : null}
                     </Route>

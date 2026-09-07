@@ -215,6 +215,14 @@ const resetPasswordSchema = z.object({
   mustChangePassword: z.boolean().optional().default(true),
 });
 
+const courseSelect = {
+  id: true,
+  name: true,
+  code: true,
+  collegeId: true,
+  college: { select: { id: true, name: true } },
+} as const;
+
 const adminSelect = {
   id: true,
   email: true,
@@ -225,17 +233,25 @@ const adminSelect = {
   isActive: true,
   lastLoginAt: true,
   createdAt: true,
-  group: { select: { id: true, name: true, code: true } },
-  course: {
+  group: {
     select: {
       id: true,
       name: true,
       code: true,
-      collegeId: true,
-      college: { select: { id: true, name: true } },
+      courseId: true,
+      course: { select: courseSelect },
     },
   },
+  course: { select: courseSelect },
 } as const;
+
+type CoursePayload = {
+  id: string;
+  name: string;
+  code: string;
+  collegeId: string;
+  college: { id: string; name: string } | null;
+};
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
@@ -251,15 +267,18 @@ function publicAdmin(admin: {
   isActive: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
-  group: { id: string; name: string; code: string } | null;
-  course: {
+  group: {
     id: string;
     name: string;
     code: string;
-    collegeId: string;
-    college: { id: string; name: string } | null;
+    courseId: string | null;
+    course: CoursePayload | null;
   } | null;
+  course: CoursePayload | null;
 }) {
+  // Mentors are course-scoped via group; HODs/admins via AdminUser.courseId
+  const effectiveCourse: CoursePayload | null = admin.course ?? admin.group?.course ?? null;
+  const courseId = admin.courseId ?? admin.group?.courseId ?? effectiveCourse?.id ?? null;
   return {
     id: admin.id,
     email: admin.email,
@@ -268,23 +287,39 @@ function publicAdmin(admin: {
     groupId: admin.groupId,
     groupName: admin.group?.name ?? null,
     groupCode: admin.group?.code ?? null,
-    courseId: admin.courseId,
-    collegeId: admin.course?.collegeId ?? null,
-    courseName: admin.course?.name ?? null,
-    collegeName: admin.course?.college?.name ?? null,
-    course: admin.course
+    courseId,
+    collegeId: effectiveCourse?.collegeId ?? null,
+    courseName: effectiveCourse?.name ?? null,
+    collegeName: effectiveCourse?.college?.name ?? null,
+    course: effectiveCourse
       ? {
-          id: admin.course.id,
-          name: admin.course.name,
-          code: admin.course.code,
-          collegeId: admin.course.collegeId,
-          college: admin.course.college,
+          id: effectiveCourse.id,
+          name: effectiveCourse.name,
+          code: effectiveCourse.code,
+          collegeId: effectiveCourse.collegeId,
+          college: effectiveCourse.college,
         }
       : null,
     isActive: admin.isActive,
     lastLoginAt: admin.lastLoginAt,
     createdAt: admin.createdAt,
   };
+}
+
+/** Mentors may only move between groups in the same course. */
+async function assertMentorGroupSameCourse(
+  currentGroupId: string | null | undefined,
+  nextGroupId: string,
+) {
+  if (!currentGroupId || currentGroupId === nextGroupId) return;
+  const [current, next] = await Promise.all([
+    prisma.group.findUnique({ where: { id: currentGroupId }, select: { courseId: true } }),
+    prisma.group.findUnique({ where: { id: nextGroupId }, select: { courseId: true } }),
+  ]);
+  if (!next?.courseId) throw new AppError(400, 'Group must belong to a course');
+  if (current?.courseId && current.courseId !== next.courseId) {
+    throw new AppError(400, 'Mentors can only be assigned to groups in their course');
+  }
 }
 
 async function assertGroupAvailable(groupId: string, exceptUserId?: string) {
@@ -668,12 +703,9 @@ adminRouter.post(
 
       if (role === 'mentor') {
         if (!groupId) throw new AppError(400, 'Assign a group to the mentor');
-        await assertGroupAvailable(groupId);
-        const group = await prisma.group.findUnique({
-          where: { id: groupId },
-          select: { courseId: true },
-        });
-        if (isCourseScopedAdmin(actor) && group?.courseId !== actor.courseId) {
+        const group = await assertGroupAvailable(groupId);
+        if (!group.courseId) throw new AppError(400, 'Group must belong to a course');
+        if (isCourseScopedAdmin(actor) && group.courseId !== actor.courseId) {
           throw new AppError(403, 'Mentors must be assigned to a group in your course');
         }
       }
@@ -746,12 +778,10 @@ adminRouter.patch(
           throw new AppError(400, 'Only mentors can be assigned to a group');
         }
         if (body.groupId) {
-          await assertGroupAvailable(body.groupId, id);
-          const group = await prisma.group.findUnique({
-            where: { id: body.groupId },
-            select: { courseId: true },
-          });
-          if (isCourseScopedAdmin(actor) && group?.courseId !== actor.courseId) {
+          const group = await assertGroupAvailable(body.groupId, id);
+          if (!group.courseId) throw new AppError(400, 'Group must belong to a course');
+          await assertMentorGroupSameCourse(target.groupId, body.groupId);
+          if (isCourseScopedAdmin(actor) && group.courseId !== actor.courseId) {
             throw new AppError(403, 'Mentors must be assigned to a group in your course');
           }
         }
