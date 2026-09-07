@@ -74,11 +74,13 @@ import {
 } from '@/components/ui/table';
 import { useColumnConfig, type ColumnOption } from '@/hooks/use-column-config';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useAuth } from '@/hooks/use-auth';
 import { useProgramScope } from '@/hooks/use-program-scope';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
 import { FormatExportButtons } from '@/components/format-export-menu';
 import { api, ApiError } from '@/lib/api';
+import { isMutatingAdminRole } from '@/lib/auth-utils';
 import { formatDisplayDate } from '@/lib/format-datetime';
 import { downloadReportExport } from '@/lib/reports-export';
 
@@ -186,6 +188,8 @@ const STUDENT_SORT_OPTIONS: { value: SortKey; label: string }[] = [
 export function StudentsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canMutate = isMutatingAdminRole(user?.role);
   const { scope } = useProgramScope();
   const [q, setQ] = useState('');
   const searchQ = useDebounce(q, 1000).trim();
@@ -439,49 +443,57 @@ export function StudentsPage() {
     <PageShell>
       <PageHeader
         title="Students"
-        description="Search, edit, and bulk-update enrolled students."
+        description={
+          canMutate
+            ? 'Search, edit, and bulk-update enrolled students.'
+            : 'View enrolled students in this course.'
+        }
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={() =>
-                void (async () => {
-                  try {
-                    const blob = await api<Blob>('/api/students/college-email/sample.xlsx');
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'college-email-sample.xlsx';
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  } catch (err) {
-                    toast.error(
-                      err instanceof ApiError ? err.message : 'Could not download sample',
-                    );
+            {canMutate ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    void (async () => {
+                      try {
+                        const blob = await api<Blob>('/api/students/college-email/sample.xlsx');
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'college-email-sample.xlsx';
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } catch (err) {
+                        toast.error(
+                          err instanceof ApiError ? err.message : 'Could not download sample',
+                        );
+                      }
+                    })()
                   }
-                })()
-              }
-            >
-              <Download className="size-4" />
-              College email sample
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                const input = document.createElement('input');
-                input.type = 'file';
-                input.accept =
-                  '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
-                input.onchange = () => {
-                  const file = input.files?.[0];
-                  if (file) setPendingImportFile(file);
-                };
-                input.click();
-              }}
-            >
-              <Upload className="size-4" />
-              Import college emails
-            </Button>
+                >
+                  <Download className="size-4" />
+                  College email sample
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept =
+                      '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+                    input.onchange = () => {
+                      const file = input.files?.[0];
+                      if (file) setPendingImportFile(file);
+                    };
+                    input.click();
+                  }}
+                >
+                  <Upload className="size-4" />
+                  Import college emails
+                </Button>
+              </>
+            ) : null}
             <FormatExportButtons
               onExport={(format) => downloadReportExport('students', format, 'student-roster')}
             />
@@ -555,37 +567,41 @@ export function StudentsPage() {
         </Button>
       </div>
 
-      <TableSelectBar selection={selection}>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            setBulkGroupId(NO_CHANGE);
-            setBulkSpecId(NO_CHANGE);
-            setBulkCollegeId(NO_CHANGE);
-            setBulkStatus(NO_CHANGE);
-            setBulkVideo(NO_CHANGE);
-            setBulkViewed(NO_CHANGE);
-            setBulkEditOpen(true);
-          }}
-        >
-          <Pencil className="size-4" />
-          Edit selected
-        </Button>
-        <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
-          <UserX className="size-4" />
-          Deactivate
-        </Button>
-      </TableSelectBar>
+      {canMutate ? (
+        <TableSelectBar selection={selection}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setBulkGroupId(NO_CHANGE);
+              setBulkSpecId(NO_CHANGE);
+              setBulkCollegeId(NO_CHANGE);
+              setBulkStatus(NO_CHANGE);
+              setBulkVideo(NO_CHANGE);
+              setBulkViewed(NO_CHANGE);
+              setBulkEditOpen(true);
+            }}
+          >
+            <Pencil className="size-4" />
+            Edit selected
+          </Button>
+          <Button size="sm" variant="destructive" onClick={() => setBulkDeactivateOpen(true)}>
+            <UserX className="size-4" />
+            Deactivate
+          </Button>
+        </TableSelectBar>
+      ) : null}
 
       <div className="min-w-0 w-full">
         <div className="overflow-hidden rounded-lg border">
-          <Table stickyFirst={2} minWidth="min-w-[56rem]">
+          <Table stickyFirst={canMutate ? 2 : 1} minWidth="min-w-[56rem]">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10">
-                  <TableSelectCheckbox selection={selection} entityLabel="students" />
-                </TableHead>
+                {canMutate ? (
+                  <TableHead className="w-10">
+                    <TableSelectCheckbox selection={selection} entityLabel="students" />
+                  </TableHead>
+                ) : null}
                 {col('name') ? (
                   <SortableHead
                     label="Name"
@@ -695,13 +711,17 @@ export function StudentsPage() {
                       className="cursor-pointer"
                       onClick={() => navigate(`/admin/students/${s.id}`)}
                     >
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={selectedIds.has(s.id)}
-                          onCheckedChange={(checked) => selection.toggleOne(s.id, checked === true)}
-                          aria-label={`Select ${s.fullName ?? s.email}`}
-                        />
-                      </TableCell>
+                      {canMutate ? (
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={selectedIds.has(s.id)}
+                            onCheckedChange={(checked) =>
+                              selection.toggleOne(s.id, checked === true)
+                            }
+                            aria-label={`Select ${s.fullName ?? s.email}`}
+                          />
+                        </TableCell>
+                      ) : null}
                       {col('name') ? (
                         <TableCell align="start" wrap className="font-medium">
                           {s.fullName ?? '—'}
@@ -770,51 +790,55 @@ export function StudentsPage() {
                                 <Eye />
                               </Link>
                             </Button>
-                            <Button
-                              size="icon"
-                              variant="outline"
-                              aria-label="Reset password"
-                              onClick={() => setResetTarget(s)}
-                            >
-                              <KeyRound />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="outline"
-                              aria-label="Edit student"
-                              onClick={() => setEditTarget(s)}
-                            >
-                              <Pencil />
-                            </Button>
-                            {s.isActive ? (
-                              <Button
-                                size="icon"
-                                variant="outline"
-                                aria-label="Deactivate student"
-                                onClick={() => setDeactivateTarget(s)}
-                              >
-                                <UserX />
-                              </Button>
-                            ) : (
-                              <Button
-                                size="icon"
-                                variant="outline"
-                                aria-label="Activate student"
-                                onClick={() =>
-                                  void patchStudent(s.id, { isActive: true })
-                                    .then(() => toast.success('Student activated'))
-                                    .catch((err) =>
-                                      toast.error(
-                                        err instanceof ApiError
-                                          ? err.message
-                                          : 'Could not update. Refresh the page and try again.',
-                                      ),
-                                    )
-                                }
-                              >
-                                <UserCog />
-                              </Button>
-                            )}
+                            {canMutate ? (
+                              <>
+                                <Button
+                                  size="icon"
+                                  variant="outline"
+                                  aria-label="Reset password"
+                                  onClick={() => setResetTarget(s)}
+                                >
+                                  <KeyRound />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="outline"
+                                  aria-label="Edit student"
+                                  onClick={() => setEditTarget(s)}
+                                >
+                                  <Pencil />
+                                </Button>
+                                {s.isActive ? (
+                                  <Button
+                                    size="icon"
+                                    variant="outline"
+                                    aria-label="Deactivate student"
+                                    onClick={() => setDeactivateTarget(s)}
+                                  >
+                                    <UserX />
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="icon"
+                                    variant="outline"
+                                    aria-label="Activate student"
+                                    onClick={() =>
+                                      void patchStudent(s.id, { isActive: true })
+                                        .then(() => toast.success('Student activated'))
+                                        .catch((err) =>
+                                          toast.error(
+                                            err instanceof ApiError
+                                              ? err.message
+                                              : 'Could not update. Refresh the page and try again.',
+                                          ),
+                                        )
+                                    }
+                                  >
+                                    <UserCog />
+                                  </Button>
+                                )}
+                              </>
+                            ) : null}
                           </div>
                         </TableCell>
                       ) : null}

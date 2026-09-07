@@ -76,6 +76,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useDebounce } from '@/hooks/use-debounce';
 import { useTableSelection } from '@/hooks/use-table-selection';
 import { useTableSort } from '@/hooks/use-table-sort';
+import { QuizReviewOption } from '@/components/quiz-review';
+import { optionReviewState } from '@/lib/quiz-review-utils';
 import { api, ApiError, assetUrl } from '@/lib/api';
 import {
   canExportQuiz,
@@ -173,6 +175,22 @@ type QuizResponsesPayload = {
   attempts: QuizAttemptRow[];
 };
 
+type AdminAttemptReview = {
+  id: string;
+  quizName: string;
+  status: string;
+  score: number | null;
+  maxScore: number;
+  questions: {
+    id: string;
+    text: string;
+    imagePath: string | null;
+    isCorrect?: boolean | null;
+    selectedOptionIds: string[];
+    options: { id: string; text: string; isCorrect?: boolean }[];
+  }[];
+};
+
 type ReattemptMode = 'continue' | 'restart';
 
 type QuizReattemptGrant = {
@@ -259,6 +277,19 @@ function attemptStatusVariant(status: string): 'success' | 'warning' | 'outline'
   if (status === 'in_progress') return 'warning';
   if (status === 'submitted' || status === 'auto_submitted') return 'success';
   return 'outline';
+}
+
+function canReviewAttempt(status: string) {
+  return status === 'submitted' || status === 'auto_submitted';
+}
+
+function reviewQuestionStatus(question: AdminAttemptReview['questions'][number]) {
+  if (question.selectedOptionIds.length === 0) {
+    return { label: 'Unanswered', variant: 'outline' as const };
+  }
+  if (question.isCorrect === true) return { label: 'Correct', variant: 'success' as const };
+  if (question.isCorrect === false) return { label: 'Incorrect', variant: 'warning' as const };
+  return { label: 'Answered', variant: 'outline' as const };
 }
 
 function questionTypeLabel(type: string) {
@@ -424,6 +455,8 @@ export function QuizDetailPage() {
     studentLabel?: string;
   } | null>(null);
   const [deletingAttempts, setDeletingAttempts] = useState(false);
+  const [reviewAttemptId, setReviewAttemptId] = useState<string | null>(null);
+  const [reviewStudentLabel, setReviewStudentLabel] = useState('');
   const isDevAdmin = import.meta.env.DEV;
 
   useEffect(() => {
@@ -446,6 +479,13 @@ export function QuizDetailPage() {
     queryKey: ['quiz-reattempts', id],
     queryFn: () => api<{ grants: QuizReattemptGrant[] }>(`/api/quizzes/admin/${id}/reattempts`),
     enabled: !!id && activeTab === 'reattempts',
+  });
+
+  const reviewQuery = useQuery({
+    queryKey: ['quiz-attempt-review', id, reviewAttemptId],
+    queryFn: () =>
+      api<{ attempt: AdminAttemptReview }>(`/api/quizzes/admin/${id}/attempts/${reviewAttemptId}`),
+    enabled: !!id && !!reviewAttemptId,
   });
 
   const filteredAttempts = useMemo(() => {
@@ -1167,7 +1207,7 @@ export function QuizDetailPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="questions">Questions</TabsTrigger>
-          <TabsTrigger value="responses">Responses</TabsTrigger>
+          <TabsTrigger value="responses">Responses ({quiz._count.attempts})</TabsTrigger>
           {hasReattemptGrants ? <TabsTrigger value="reattempts">Re-attempts</TabsTrigger> : null}
         </TabsList>
 
@@ -1552,8 +1592,16 @@ export function QuizDetailPage() {
                     </TableRow>
                   ) : null}
                   {filteredAttempts.map((attempt) => (
-                    <TableRow key={attempt.id}>
-                      <TableCell>
+                    <TableRow
+                      key={attempt.id}
+                      className={canReviewAttempt(attempt.status) ? 'cursor-pointer' : undefined}
+                      onClick={() => {
+                        if (!canReviewAttempt(attempt.status)) return;
+                        setReviewStudentLabel(attempt.student.fullName || attempt.student.email);
+                        setReviewAttemptId(attempt.id);
+                      }}
+                    >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <Checkbox
                           checked={attemptSelection.selectedIds.has(attempt.id)}
                           onCheckedChange={(checked) =>
@@ -1602,7 +1650,7 @@ export function QuizDetailPage() {
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex flex-wrap items-center justify-center gap-2">
                           <Button
                             size="sm"
@@ -1728,6 +1776,92 @@ export function QuizDetailPage() {
           </TabsContent>
         ) : null}
       </Tabs>
+
+      <Sheet
+        open={!!reviewAttemptId}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReviewAttemptId(null);
+            setReviewStudentLabel('');
+          }
+        }}
+      >
+        <SheetContent className="w-[min(100%,40rem)] sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>
+              {reviewStudentLabel ? `Answers · ${reviewStudentLabel}` : 'Student answers'}
+            </SheetTitle>
+          </SheetHeader>
+          <SheetBody className="flex flex-col gap-4">
+            {reviewQuery.isLoading ? (
+              <div className="flex justify-center py-12">
+                <Spinner />
+              </div>
+            ) : reviewQuery.isError ? (
+              <p className="text-sm text-destructive">Could not load answers for this attempt.</p>
+            ) : reviewQuery.data?.attempt ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span>{reviewQuery.data.attempt.quizName}</span>
+                  {reviewQuery.data.attempt.score != null ? (
+                    <Badge variant="outline">
+                      Score {reviewQuery.data.attempt.score}/{reviewQuery.data.attempt.maxScore}
+                    </Badge>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-brand-green" />
+                    Correct pick
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-destructive" />
+                    Wrong pick
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full border-2 border-dashed border-brand-green bg-brand-green/20" />
+                    Correct answer missed
+                  </span>
+                </div>
+                <div className="flex flex-col gap-4">
+                  {reviewQuery.data.attempt.questions.map((qItem, questionIndex) => {
+                    const status = reviewQuestionStatus(qItem);
+                    return (
+                      <Card key={qItem.id}>
+                        <CardContent className="flex flex-col gap-4 pt-6">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="font-display text-base font-semibold">
+                              {questionIndex + 1}. {qItem.text}
+                            </p>
+                            <Badge variant={status.variant}>{status.label}</Badge>
+                          </div>
+                          {qItem.imagePath ? (
+                            <img
+                              src={assetUrl(qItem.imagePath) ?? ''}
+                              alt=""
+                              className="max-h-64 rounded-lg object-contain"
+                            />
+                          ) : null}
+                          <div className="flex flex-col gap-2">
+                            {qItem.options.map((option) => (
+                              <QuizReviewOption
+                                key={option.id}
+                                reviewState={optionReviewState(option, qItem.selectedOptionIds)}
+                              >
+                                {option.text}
+                              </QuizReviewOption>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </>
+            ) : null}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       <Sheet
         open={questionOpen}

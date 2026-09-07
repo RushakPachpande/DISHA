@@ -1,3 +1,58 @@
+## 2026-09-08 — Admin student detail two-column sections
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (or redeploy admin SWA)
+
+### Notes
+- Student detail drops tabs for a 2-column section layout
+- Attendance / quizzes / assessments use fixed-height (`max-h-80`) inner scroll
+- Edit, delete, and attendance override behavior unchanged
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-08 — Admin student detail page layout revamp
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (or redeploy admin SWA)
+
+### Notes
+- Student detail: identity header, summary stats, structured overview / list tabs
+- Edit, delete, and attendance override behavior unchanged
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-08 — HOD role, scoped exports, quiz answer review
+
+**Apps affected:** api | admin
+
+### Steps
+1. Pull latest on VPS
+2. From `api/`: `npx prisma migrate deploy`
+3. Restart API service (e.g. `pm2 restart` for the induction API)
+4. Rebuild and redeploy admin SWA: Actions **Deploy DISHA Admin Portal to Azure SWA** (`azure-swa-admin-disha.yml`, `ref: disha`)
+5. Hard-refresh the admin portal after deploy
+
+### Notes
+- New `AdminRole.hod`: course-locked read-only portal role (Dashboard, Students, Mentors, Leaderboards, Reports, Profile)
+- Super Admin creates HODs on Admins page with required course assignment
+- Quiz / attendance session CSV exports and unscoped report export helpers now filter by program `courseId`(s)
+- Course-scoped roles no longer see the sidebar Program filter; header chip omits the “Editing” label
+- Quiz Responses tab shows attempt count; clicking a submitted row opens answer review (admin/super_admin)
+- No new environment variables
+
+---
+
+
 ## 2026-09-07 — Course-admin ProgramFilter infinite-loop hotfix
 
 **Apps affected:** admin

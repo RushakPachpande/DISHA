@@ -107,12 +107,21 @@ export function isChairman(actor: { role: string }) {
   return actor.role === 'chairman';
 }
 
+export function isHod(actor: { role: string }) {
+  return actor.role === 'hod';
+}
+
 export function isAdminPortalRole(actor: { role: string }) {
-  return actor.role === 'admin' || actor.role === 'chairman' || actor.role === 'super_admin';
+  return (
+    actor.role === 'admin' ||
+    actor.role === 'chairman' ||
+    actor.role === 'super_admin' ||
+    actor.role === 'hod'
+  );
 }
 
 export function isCourseScopedAdmin(actor: { role: string; courseId: string | null }) {
-  return actor.role === 'admin' && Boolean(actor.courseId);
+  return (actor.role === 'admin' || actor.role === 'hod') && Boolean(actor.courseId);
 }
 
 export function isLegacyGlobalAdmin(actor: { role: string; courseId: string | null }) {

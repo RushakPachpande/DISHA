@@ -1,7 +1,7 @@
 import type { AdminUser } from './auth-types';
 
 export function isAdminPortalRole(role: string | undefined) {
-  return role === 'admin' || role === 'chairman' || role === 'super_admin';
+  return role === 'admin' || role === 'chairman' || role === 'super_admin' || role === 'hod';
 }
 
 export function isMutatingAdminRole(role: string | undefined) {
@@ -13,5 +13,9 @@ export function isSuperAdmin(role: string | undefined) {
 }
 
 export function isCourseScopedAdmin(user: AdminUser | null | undefined) {
-  return user?.role === 'admin' && Boolean(user.courseId);
+  return (user?.role === 'admin' || user?.role === 'hod') && Boolean(user.courseId);
+}
+
+export function isHod(role: string | undefined) {
+  return role === 'hod';
 }

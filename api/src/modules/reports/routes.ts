@@ -82,9 +82,13 @@ function joinGrantNotes(
 
 type ExportRange = { from: string; to: string; groupId?: string };
 
+function courseIdFilter(courseIds: string[]) {
+  if (courseIds.length === 0) return undefined;
+  return courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
+}
+
 async function studentRows(range?: ExportRange, courseIds: string[] = []) {
-  const courseFilter =
-    courseIds.length === 0 ? undefined : courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
+  const courseFilter = courseIdFilter(courseIds);
   const where = {
     ...realStudentWhere,
     ...(courseFilter ? { courseId: courseFilter } : {}),
@@ -145,20 +149,27 @@ async function studentRows(range?: ExportRange, courseIds: string[] = []) {
   }));
 }
 
-async function attendanceRows(range?: ExportRange) {
+async function attendanceRows(range?: ExportRange, courseIds: string[] = []) {
+  const courseFilter = courseIdFilter(courseIds);
   const db = range ? inclusiveDbBounds(range.from, range.to) : null;
   const sessions = await prisma.attendanceSession.findMany({
-    where: db ? { date: { gte: db.start, lt: db.end } } : undefined,
+    where: {
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+      ...(db ? { date: { gte: db.start, lt: db.end } } : {}),
+    },
     orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
   });
   const students = await prisma.student.findMany({
-    where: range
-      ? {
-          ...realStudentWhere,
-          ...(range.groupId ? { groupId: range.groupId } : {}),
-          createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end },
-        }
-      : realStudentWhere,
+    where: {
+      ...realStudentWhere,
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+      ...(range
+        ? {
+            ...(range.groupId ? { groupId: range.groupId } : {}),
+            createdAt: { lt: inclusiveInstantBounds(range.from, range.to).end },
+          }
+        : {}),
+    },
     include: { attendanceRecords: true, group: true },
     orderBy: { fullName: 'asc' },
   });
@@ -180,18 +191,30 @@ async function attendanceRows(range?: ExportRange) {
   });
 }
 
-async function quizRows(range?: ExportRange) {
+async function quizRows(range?: ExportRange, courseIds: string[] = []) {
+  const courseFilter = courseIdFilter(courseIds);
   const db = range ? inclusiveDbBounds(range.from, range.to) : null;
-  const studentFilter = range
-    ? { ...realStudentWhere, ...(range.groupId ? { groupId: range.groupId } : {}) }
-    : realStudentWhere;
+  const studentFilter = {
+    ...realStudentWhere,
+    ...(courseFilter ? { courseId: courseFilter } : {}),
+    ...(range?.groupId ? { groupId: range.groupId } : {}),
+  };
   const [attempts, grants] = await Promise.all([
     prisma.quizAttempt.findMany({
       where: {
         isAuthoritative: true,
         disqualified: false,
         student: studentFilter,
-        ...(db ? { quiz: { scheduledDate: { gte: db.start, lt: db.end } } } : {}),
+        ...(db
+          ? {
+              quiz: {
+                scheduledDate: { gte: db.start, lt: db.end },
+                ...(courseFilter ? { courseId: courseFilter } : {}),
+              },
+            }
+          : courseFilter
+            ? { quiz: { courseId: courseFilter } }
+            : {}),
       },
       include: {
         student: { include: { group: true } },
@@ -201,7 +224,10 @@ async function quizRows(range?: ExportRange) {
       orderBy: { startedAt: 'asc' },
     }),
     prisma.reattemptGrant.findMany({
-      where: { student: realStudentWhere },
+      where: {
+        student: studentFilter,
+        ...(courseFilter ? { quiz: { courseId: courseFilter } } : {}),
+      },
       orderBy: { grantedAt: 'asc' },
     }),
   ]);
@@ -235,9 +261,16 @@ async function quizRows(range?: ExportRange) {
 }
 
 /** One row per re-attempt grant (full audit — survives wiped attempts). */
-async function reattemptRows() {
+async function reattemptRows(courseIds: string[] = []) {
+  const courseFilter = courseIdFilter(courseIds);
   const grants = await prisma.reattemptGrant.findMany({
-    where: { student: realStudentWhere },
+    where: {
+      student: {
+        ...realStudentWhere,
+        ...(courseFilter ? { courseId: courseFilter } : {}),
+      },
+      ...(courseFilter ? { quiz: { courseId: courseFilter } } : {}),
+    },
     include: {
       student: { include: { group: true } },
       quiz: true,
@@ -258,8 +291,7 @@ async function reattemptRows() {
 }
 
 async function groupRows(range?: ExportRange, courseIds: string[] = []) {
-  const courseFilter =
-    courseIds.length === 0 ? undefined : courseIds.length === 1 ? courseIds[0]! : { in: courseIds };
+  const courseFilter = courseIdFilter(courseIds);
   const groups = await prisma.group.findMany({
     where: {
       ...(courseFilter ? { courseId: courseFilter } : {}),
@@ -313,10 +345,18 @@ function pct(marks: number, maxMarks: number) {
   return maxMarks > 0 ? Math.round((marks / maxMarks) * 1000) / 10 : 0;
 }
 
-async function activityMarksRows() {
+async function activityMarksRows(courseIds: string[] = []) {
+  const courseFilter = courseIdFilter(courseIds);
+  const activityWhere = courseFilter ? { courseId: courseFilter } : undefined;
   const [individual, group] = await Promise.all([
     prisma.individualActivityScore.findMany({
-      where: { student: realStudentWhere },
+      where: {
+        student: {
+          ...realStudentWhere,
+          ...(courseFilter ? { courseId: courseFilter } : {}),
+        },
+        ...(activityWhere ? { activity: activityWhere } : {}),
+      },
       include: {
         activity: true,
         student: { include: { group: { select: { code: true, name: true } } } },
@@ -324,6 +364,10 @@ async function activityMarksRows() {
       orderBy: [{ activity: { activityDate: 'asc' } }, { marks: 'desc' }],
     }),
     prisma.groupActivityScore.findMany({
+      where: {
+        ...(activityWhere ? { activity: activityWhere } : {}),
+        ...(courseFilter ? { group: { courseId: courseFilter } } : {}),
+      },
       include: { activity: true, group: true },
       orderBy: [{ activity: { activityDate: 'asc' } }, { marks: 'desc' }],
     }),
@@ -395,9 +439,13 @@ async function groupPerformanceRows(courseIds: string[]) {
   }));
 }
 
-async function activityPerformanceRows(activityId?: string) {
+async function activityPerformanceRows(activityId?: string, courseIds: string[] = []) {
+  const courseFilter = courseIdFilter(courseIds);
   const activities = await prisma.activity.findMany({
-    where: activityId ? { id: activityId } : undefined,
+    where: {
+      ...(activityId ? { id: activityId } : {}),
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+    },
     orderBy: { activityDate: 'asc' },
   });
   const rows: Record<string, unknown>[] = [];
@@ -405,7 +453,13 @@ async function activityPerformanceRows(activityId?: string) {
   for (const activity of activities) {
     if (activity.type === 'individual') {
       const scores = await prisma.individualActivityScore.findMany({
-        where: { activityId: activity.id, student: realStudentWhere },
+        where: {
+          activityId: activity.id,
+          student: {
+            ...realStudentWhere,
+            ...(courseFilter ? { courseId: courseFilter } : {}),
+          },
+        },
         include: {
           student: { include: { group: { select: { name: true } } } },
         },
@@ -438,7 +492,10 @@ async function activityPerformanceRows(activityId?: string) {
       }
     } else {
       const scores = await prisma.groupActivityScore.findMany({
-        where: { activityId: activity.id },
+        where: {
+          activityId: activity.id,
+          ...(courseFilter ? { group: { courseId: courseFilter } } : {}),
+        },
         include: {
           group: {
             include: { _count: { select: { students: { where: realActiveStudentWhere } } } },
@@ -477,13 +534,22 @@ async function activityPerformanceRows(activityId?: string) {
   return rows;
 }
 
-async function reflectionGradingRows(reflectionId?: string) {
+async function reflectionGradingRows(reflectionId?: string, courseIds: string[] = []) {
+  const courseFilter = courseIdFilter(courseIds);
   const reflections = await prisma.reflection.findMany({
-    where: reflectionId ? { id: reflectionId } : undefined,
+    where: {
+      ...(reflectionId ? { id: reflectionId } : {}),
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+    },
     include: {
       questions: { orderBy: { orderIndex: 'asc' } },
       submissions: {
-        where: { student: realStudentWhere },
+        where: {
+          student: {
+            ...realStudentWhere,
+            ...(courseFilter ? { courseId: courseFilter } : {}),
+          },
+        },
         include: {
           student: { select: { fullName: true, email: true, group: { select: { name: true } } } },
           answers: true,
@@ -758,13 +824,13 @@ reportsRouter.get(
         rows = await studentRows(range, courseIds);
         name = 'students';
       } else if (type === 'attendance') {
-        rows = await attendanceRows(range);
+        rows = await attendanceRows(range, courseIds);
         name = 'attendance';
       } else if (type === 'quizzes') {
-        rows = await quizRows(range);
+        rows = await quizRows(range, courseIds);
         name = 'quizzes';
       } else if (type === 'reattempts') {
-        rows = await reattemptRows();
+        rows = await reattemptRows(courseIds);
         name = 'reattempts';
       } else if (type === 'groups') {
         rows = await groupRows(range, courseIds);
@@ -805,7 +871,7 @@ reportsRouter.get(
             : (await overallBoardsToday(courseIds[0]!)).groups;
         name = 'overall-group';
       } else if (type === 'activity-marks') {
-        rows = await activityMarksRows();
+        rows = await activityMarksRows(courseIds);
         name = 'activity-marks';
       } else if (type === 'student-performance') {
         rows = await studentPerformanceRows(courseIds);
@@ -815,11 +881,11 @@ reportsRouter.get(
         name = 'group-performance';
       } else if (type === 'activity-performance') {
         const activityId = String(req.query.activityId ?? '');
-        rows = await activityPerformanceRows(activityId || undefined);
+        rows = await activityPerformanceRows(activityId || undefined, courseIds);
         name = 'activity-performance';
       } else if (type === 'reflection-grading') {
         const reflectionId = String(req.query.reflectionId ?? '');
-        rows = await reflectionGradingRows(reflectionId || undefined);
+        rows = await reflectionGradingRows(reflectionId || undefined, courseIds);
         name = 'reflection-grading';
       } else if (type === 'dashboard') {
         const { from, to, groupId } = await dashboardQuery(query, courseIds);

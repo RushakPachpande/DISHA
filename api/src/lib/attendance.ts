@@ -595,7 +595,7 @@ export async function sessionAttendanceExport(sessionId: string) {
   }
 
   const students = await prisma.student.findMany({
-    where: realStudentWhere,
+    where: { ...realStudentWhere, courseId: session.courseId },
     include: {
       attendanceRecords: { where: { sessionId: session.id } },
       group: true,

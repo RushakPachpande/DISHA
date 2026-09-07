@@ -37,13 +37,15 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/hooks/use-auth';
+import { isMutatingAdminRole } from '@/lib/auth-utils';
 import { formatDisplayDateTime } from '@/lib/format-datetime';
 
 type MentorRow = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor' | 'chairman';
+  role: 'admin' | 'mentor' | 'chairman' | 'super_admin' | 'hod';
   groupId: string | null;
   groupName: string | null;
   groupCode: string | null;
@@ -59,6 +61,8 @@ function formatWhen(value: string | null) {
 
 export function MentorsPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const canMutate = isMutatingAdminRole(user?.role);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -242,12 +246,18 @@ export function MentorsPage() {
     <PageShell>
       <PageHeader
         title="Mentors"
-        description="Create mentors and assign each one to a student group. Mentors sign in on the student portal."
+        description={
+          canMutate
+            ? 'Create mentors and assign each one to a student group. Mentors sign in on the student portal.'
+            : 'View mentors assigned to student groups in this course.'
+        }
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" />
-            Create mentor
-          </Button>
+          canMutate ? (
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="size-4" />
+              Create mentor
+            </Button>
+          ) : undefined
         }
       />
 
@@ -260,12 +270,16 @@ export function MentorsPage() {
               <TableHead align="start">Group</TableHead>
               <TableHead>Status</TableHead>
               <TableHead align="start">Last login</TableHead>
-              <TableHead className="w-48">Actions</TableHead>
+              {canMutate ? <TableHead className="w-48">Actions</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((a) => (
-              <TableRow key={a.id} className="cursor-pointer" onClick={() => openEdit(a)}>
+              <TableRow
+                key={a.id}
+                className={canMutate ? 'cursor-pointer' : undefined}
+                onClick={canMutate ? () => openEdit(a) : undefined}
+              >
                 <TableCell align="start" wrap className="font-medium">
                   {a.name}
                 </TableCell>
@@ -273,22 +287,28 @@ export function MentorsPage() {
                   {a.email}
                 </TableCell>
                 <TableCell align="start" wrap onClick={(e) => e.stopPropagation()}>
-                  <Select
-                    value={a.groupId ?? ''}
-                    onValueChange={(value) => void assignGroup(a, value)}
-                  >
-                    <SelectTrigger className="w-44">
-                      <SelectValue placeholder="Assign group" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {a.groupId ? <SelectItem value={a.groupId}>{a.groupName}</SelectItem> : null}
-                      {freeGroups.map((g) => (
-                        <SelectItem key={g.id} value={g.id}>
-                          {g.code} · {g.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {canMutate ? (
+                    <Select
+                      value={a.groupId ?? ''}
+                      onValueChange={(value) => void assignGroup(a, value)}
+                    >
+                      <SelectTrigger className="w-44">
+                        <SelectValue placeholder="Assign group" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {a.groupId ? (
+                          <SelectItem value={a.groupId}>{a.groupName}</SelectItem>
+                        ) : null}
+                        {freeGroups.map((g) => (
+                          <SelectItem key={g.id} value={g.id}>
+                            {g.code} · {g.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <span>{a.groupName ?? '—'}</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Badge variant={a.isActive ? 'success' : 'outline'}>
@@ -298,37 +318,39 @@ export function MentorsPage() {
                 <TableCell align="start" className="text-muted-foreground">
                   {formatWhen(a.lastLoginAt)}
                 </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Edit mentor"
-                      onClick={() => openEdit(a)}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Reset password"
-                      onClick={() => setResetTarget(a)}
-                    >
-                      <KeyRound />
-                    </Button>
-                    {a.isActive ? (
-                      <Button variant="outline" onClick={() => setStatusTarget(a)}>
-                        <UserX className="size-4" />
-                        Deactivate
+                {canMutate ? (
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        aria-label="Edit mentor"
+                        onClick={() => openEdit(a)}
+                      >
+                        <Pencil />
                       </Button>
-                    ) : (
-                      <Button variant="secondary" onClick={() => void setActive(a, true)}>
-                        <UserCog className="size-4" />
-                        Activate
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        aria-label="Reset password"
+                        onClick={() => setResetTarget(a)}
+                      >
+                        <KeyRound />
                       </Button>
-                    )}
-                  </div>
-                </TableCell>
+                      {a.isActive ? (
+                        <Button variant="outline" onClick={() => setStatusTarget(a)}>
+                          <UserX className="size-4" />
+                          Deactivate
+                        </Button>
+                      ) : (
+                        <Button variant="secondary" onClick={() => void setActive(a, true)}>
+                          <UserCog className="size-4" />
+                          Activate
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                ) : null}
               </TableRow>
             ))}
           </TableBody>

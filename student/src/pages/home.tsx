@@ -7,12 +7,13 @@ import { BentoGrid, BentoCell } from '@/components/bento-grid';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageShell } from '@/components/page-shell';
 import { HomeSkeleton, PageError } from '@/components/page-state';
-import { inductionProgramLabel, ProgramHero } from '@/components/program-hero';
+import { ProgramHero } from '@/components/program-hero';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
 import { formatDisplayTimeRange } from '@/lib/format-datetime';
+import { inductionProgramLabel } from '@/lib/program-label';
 import { isStudentUser, type StudentUser } from '@/lib/types';
 
 type GroupMember = { id: string; fullName: string };

@@ -361,9 +361,7 @@ export function ProgramFilterBar({ className }: { className?: string }) {
   const locked = isCourseScopedAdmin(user) || scopeLocked;
   const groups = useMemo(() => buildCourseGroups(colleges), [colleges]);
 
-  const expandCourseKey = (
-    draftCourseName ?? courseNameForFilter(colleges, filter) ?? ''
-  )
+  const expandCourseKey = (draftCourseName ?? courseNameForFilter(colleges, filter) ?? '')
     .trim()
     .toLowerCase();
 

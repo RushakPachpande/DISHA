@@ -353,9 +353,9 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
     const ok = await bcrypt.compare(password, admin.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
 
-    // Course admins follow program multi-device policy; global roles (super_admin/chairman) stay multi-device.
+    // Course-scoped portal roles follow program multi-device policy; global roles stay multi-device.
     const kick =
-      admin.role === 'admin'
+      admin.role === 'admin' || admin.role === 'hod'
         ? await shouldKickPriorSessionsOnLogin('admin', admin.courseId)
         : false;
     if (kick) await revokePriorSessionsForLogin({ adminUserId: admin.id });

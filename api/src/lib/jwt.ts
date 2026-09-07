@@ -1,10 +1,10 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
-export type JwtRole = 'student' | 'admin' | 'mentor' | 'chairman' | 'super_admin';
+export type JwtRole = 'student' | 'admin' | 'mentor' | 'chairman' | 'super_admin' | 'hod';
 
 export function isAdminPortalRole(role: string | undefined) {
-  return role === 'admin' || role === 'chairman' || role === 'super_admin';
+  return role === 'admin' || role === 'chairman' || role === 'super_admin' || role === 'hod';
 }
 
 export function isMutatingAdminRole(role: string | undefined) {

@@ -61,13 +61,7 @@ export function PageHeader({
   );
 }
 
-export function PageShell({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function PageShell({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn('enter-up flex w-full min-w-0 flex-col gap-5', className)}>{children}</div>
   );

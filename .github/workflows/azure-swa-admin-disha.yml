@@ -24,7 +24,7 @@ jobs:
       - name: Install and build
         working-directory: admin
         env:
-          VITE_API_URL: https://api.pgdminduction.nextgeninnov8.com
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
         run: |
           npm ci
           npm run build

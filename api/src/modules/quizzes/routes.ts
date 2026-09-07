@@ -22,6 +22,7 @@ import {
 } from '../../middleware/auth.js';
 import { hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { quizResultsExport } from '../../lib/quiz-export.js';
+import { presentAttempt } from '../../lib/present-attempt.js';
 import { sendTabularExport } from '../../lib/tabular-export.js';
 import { writeAudit } from '../../lib/audit.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
@@ -653,6 +654,42 @@ quizzesRouter.get(
             groupName: attempt.student.group?.name ?? null,
           },
         })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+quizzesRouter.get(
+  '/admin/:id/attempts/:attemptId',
+  requireAuth,
+  requireAdmin,
+  requireProgramScope(),
+  async (req: ScopedRequest, res, next) => {
+    try {
+      const scope = scopeQuery(req);
+      const quiz = await assertCourseResource(
+        scope,
+        await prisma.quiz.findFirst({
+          where: { id: req.params.id, ...contentWhere(scope) },
+          select: { id: true, courseId: true },
+        }),
+      );
+      const attempt = await prisma.quizAttempt.findFirst({
+        where: {
+          id: req.params.attemptId,
+          quizId: quiz.id,
+          student: realStudentWhere,
+        },
+        select: { id: true, status: true },
+      });
+      if (!attempt) throw new AppError(404, 'Attempt not found');
+      if (attempt.status === 'in_progress') {
+        await expireIfNeeded(attempt.id);
+      }
+      res.json({
+        attempt: await presentAttempt(attempt.id, true, true),
       });
     } catch (err) {
       next(err);

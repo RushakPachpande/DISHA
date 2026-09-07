@@ -2,7 +2,7 @@ export type AdminUser = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'chairman' | 'super_admin';
+  role: 'admin' | 'chairman' | 'super_admin' | 'hod';
   groupId?: string | null;
   groupName?: string | null;
   courseId?: string | null;

@@ -3,11 +3,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { BentoCell, BentoGrid } from '@/components/bento-grid';
 import { cn } from '@/lib/utils';
 
-export function inductionProgramLabel(courseName?: string | null) {
-  const name = courseName?.trim();
-  return name ? `${name} Induction` : 'DISHA Induction';
-}
-
 export function ProgramHero({
   name,
   programLabel = 'DISHA Induction',
@@ -55,10 +50,7 @@ export function ProgramHero({
         </div>
         {showRanks ? (
           <BentoGrid
-            className={cn(
-              'gap-2 sm:gap-4',
-              showGroupRank ? 'grid-cols-2' : 'grid-cols-1',
-            )}
+            className={cn('gap-2 sm:gap-4', showGroupRank ? 'grid-cols-2' : 'grid-cols-1')}
           >
             <BentoCell>
               <RankStat
@@ -103,7 +95,11 @@ function RankStat({
         <Icon className="size-3.5 shrink-0 text-primary" />
         <span className="truncate">{label}</span>
       </p>
-      <p className={cn('font-display mt-1 text-2xl font-extrabold tabular-nums text-foreground sm:text-3xl')}>
+      <p
+        className={cn(
+          'font-display mt-1 text-2xl font-extrabold tabular-nums text-foreground sm:text-3xl',
+        )}
+      >
         {value}
       </p>
     </div>

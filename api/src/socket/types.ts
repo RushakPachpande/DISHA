@@ -117,5 +117,11 @@ export function sessionRoom(sessionId: string) {
 }
 
 export function isStaffRole(role: JwtRole) {
-  return role === 'admin' || role === 'mentor' || role === 'chairman' || role === 'super_admin';
+  return (
+    role === 'admin' ||
+    role === 'mentor' ||
+    role === 'chairman' ||
+    role === 'super_admin' ||
+    role === 'hod'
+  );
 }

@@ -151,8 +151,16 @@ export function requireRoles(...roles: JwtRole[]) {
 
 export const requireAdmin = requireRoles('admin', 'super_admin');
 export const requireSuperAdmin = requireRoles('super_admin');
-export const requireAdminOrChairman = requireRoles('admin', 'chairman', 'super_admin');
+export const requireAdminOrChairman = requireRoles('admin', 'chairman', 'super_admin', 'hod');
+export const requireAdminOrHod = requireRoles('admin', 'super_admin', 'hod');
 export const requireStaff = requireRoles('admin', 'mentor', 'super_admin');
-export const requireStaffOrChairman = requireRoles('admin', 'mentor', 'chairman', 'super_admin');
+export const requireStaffOrChairman = requireRoles(
+  'admin',
+  'mentor',
+  'chairman',
+  'super_admin',
+  'hod',
+);
+export const requireStaffOrHod = requireRoles('admin', 'mentor', 'super_admin', 'hod');
 export const requireMentor = requireRoles('mentor');
 export const requireStudent = requireRoles('student');

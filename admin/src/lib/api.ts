@@ -179,7 +179,8 @@ async function rotateSession(): Promise<RotatedSession | null> {
         !data.token ||
         (data.user?.role !== 'admin' &&
           data.user?.role !== 'chairman' &&
-          data.user?.role !== 'super_admin')
+          data.user?.role !== 'super_admin' &&
+          data.user?.role !== 'hod')
       ) {
         return null;
       }

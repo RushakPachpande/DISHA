@@ -11,7 +11,7 @@ import {
   AuthedRequest,
   requireAdmin,
   requireAuth,
-  requireStaff,
+  requireStaffOrHod,
   requireStaffOrChairman,
   requireStudent,
 } from '../../middleware/auth.js';
@@ -142,7 +142,12 @@ async function scopedStudentListWhere(req: AuthedRequest) {
     if (!actor.groupId) throw new AppError(403, 'No group is assigned to this mentor account');
     return { ...base, groupId: actor.groupId, isGhost: false };
   }
-  if (actor.role === 'admin' || actor.role === 'super_admin' || actor.role === 'chairman') {
+  if (
+    actor.role === 'admin' ||
+    actor.role === 'super_admin' ||
+    actor.role === 'chairman' ||
+    actor.role === 'hod'
+  ) {
     const scope = (req as ScopedRequest).programScope;
     if (scope) return { ...base, ...studentWhere(scope) };
   }
@@ -694,7 +699,7 @@ studentsRouter.post(
 studentsRouter.get(
   '/',
   requireAuth,
-  requireStaff,
+  requireStaffOrHod,
   requireProgramScope(),
   async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
@@ -730,7 +735,7 @@ studentsRouter.get(
 studentsRouter.get(
   '/ids',
   requireAuth,
-  requireStaff,
+  requireStaffOrHod,
   requireProgramScope(),
   async (req: AuthedRequest & ScopedRequest, res, next) => {
     try {
@@ -880,58 +885,63 @@ studentsRouter.get(
   },
 );
 
-studentsRouter.get('/:id', requireAuth, requireStaff, async (req: AuthedRequest, res, next) => {
-  try {
-    await assertMentorCanViewStudent(req, req.params.id);
-    const student = await prisma.student.findUnique({
-      where: { id: req.params.id },
-      include: {
-        specialization: true,
-        college: true,
-        course: true,
-        group: true,
-        attendanceRecords: { include: { session: true } },
-        attempts: { include: { quiz: true }, orderBy: { startedAt: 'desc' } },
-        assessmentAttempts: {
-          include: { assessment: { select: { id: true, name: true, type: true } } },
-          orderBy: { startedAt: 'desc' },
+studentsRouter.get(
+  '/:id',
+  requireAuth,
+  requireStaffOrHod,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      await assertMentorCanViewStudent(req, req.params.id);
+      const student = await prisma.student.findUnique({
+        where: { id: req.params.id },
+        include: {
+          specialization: true,
+          college: true,
+          course: true,
+          group: true,
+          attendanceRecords: { include: { session: true } },
+          attempts: { include: { quiz: true }, orderBy: { startedAt: 'desc' } },
+          assessmentAttempts: {
+            include: { assessment: { select: { id: true, name: true, type: true } } },
+            orderBy: { startedAt: 'desc' },
+          },
         },
-      },
-    });
-    if (!student) throw new AppError(404, 'Student not found');
-    const sessions = await prisma.attendanceSession.findMany({
-      where: student.courseId ? { courseId: student.courseId } : undefined,
-      orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
-      select: { id: true, name: true, date: true, startsAt: true, endsAt: true },
-    });
-    const recordBySession = new Map(
-      student.attendanceRecords.map((record) => [record.sessionId, record]),
-    );
-    res.json({
-      student: {
-        ...publicStudent(student),
-        attendanceRecords: student.attendanceRecords,
-        attempts: student.attempts,
-        assessmentAttempts: student.assessmentAttempts,
-      },
-      attendanceSessions: sessions.map((session) => {
-        const record = recordBySession.get(session.id);
-        return {
-          id: session.id,
-          name: session.name,
-          date: session.date,
-          startsAt: session.startsAt,
-          endsAt: session.endsAt,
-          status: record?.status ?? null,
-          source: record?.source ?? null,
-          scannedAt: record?.scannedAt ?? null,
-        };
-      }),
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+      });
+      if (!student) throw new AppError(404, 'Student not found');
+      const sessions = await prisma.attendanceSession.findMany({
+        where: student.courseId ? { courseId: student.courseId } : undefined,
+        orderBy: [{ date: 'desc' }, { startsAt: 'desc' }],
+        select: { id: true, name: true, date: true, startsAt: true, endsAt: true },
+      });
+      const recordBySession = new Map(
+        student.attendanceRecords.map((record) => [record.sessionId, record]),
+      );
+      res.json({
+        student: {
+          ...publicStudent(student),
+          attendanceRecords: student.attendanceRecords,
+          attempts: student.attempts,
+          assessmentAttempts: student.assessmentAttempts,
+        },
+        attendanceSessions: sessions.map((session) => {
+          const record = recordBySession.get(session.id);
+          return {
+            id: session.id,
+            name: session.name,
+            date: session.date,
+            startsAt: session.startsAt,
+            endsAt: session.endsAt,
+            status: record?.status ?? null,
+            source: record?.source ?? null,
+            scannedAt: record?.scannedAt ?? null,
+          };
+        }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 const adminPatchSchema = z
   .object({

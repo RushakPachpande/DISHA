@@ -43,8 +43,10 @@ import {
 } from '../../lib/activity-caps.js';
 import {
   contentWhere,
+  groupWhere,
   requireProgramScope,
   scopeQuery,
+  studentWhere,
   type ProgramScope,
   type ScopedRequest,
 } from '../../lib/program-scope.js';
@@ -315,18 +317,31 @@ activitiesRouter.get(
   requireProgramScope(),
   async (req: ScopedRequest, res, next) => {
     try {
-      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
+      const courseId = activity.courseId ?? scope.courseId;
+      if (!courseId) {
+        throw new AppError(500, 'Activity is missing a course assignment');
+      }
+      const programScope = { collegeId: scope.collegeId, courseId };
+      const scopedStudents = { ...realActiveStudentWhere, ...studentWhere(programScope) };
+      const applicableGroupIds = activity.applicableGroups.map((row) => row.groupId);
+      const scopedGroups = {
+        active: true as const,
+        courseId,
+        ...(applicableGroupIds.length > 0 ? { id: { in: applicableGroupIds } } : {}),
+      };
       let eligibleCount = 0;
       if (activityHasIndividual(activity.type) && activityHasGroup(activity.type)) {
         const [students, groups] = await Promise.all([
-          prisma.student.count({ where: realActiveStudentWhere }),
-          prisma.group.count({ where: { active: true } }),
+          prisma.student.count({ where: scopedStudents }),
+          prisma.group.count({ where: scopedGroups }),
         ]);
         eligibleCount = students + groups;
       } else if (activityHasIndividual(activity.type)) {
-        eligibleCount = await prisma.student.count({ where: realActiveStudentWhere });
+        eligibleCount = await prisma.student.count({ where: scopedStudents });
       } else {
-        eligibleCount = await prisma.group.count({ where: { active: true } });
+        eligibleCount = await prisma.group.count({ where: scopedGroups });
       }
       res.json({
         activity: serializeActivity(activity),
@@ -505,7 +520,22 @@ activitiesRouter.get(
   requireProgramScope(),
   async (req: ScopedRequest, res, next) => {
     try {
-      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
+      // Prefer the activity's own course so scores never leak across programs,
+      // even if the request scope and activity ever diverge.
+      const courseId = activity.courseId ?? scope.courseId;
+      if (!courseId) {
+        throw new AppError(500, 'Activity is missing a course assignment');
+      }
+      const programScope = { collegeId: scope.collegeId, courseId };
+      const scopedStudents = { ...realActiveStudentWhere, ...studentWhere(programScope) };
+      const applicableGroupIds = activity.applicableGroups.map((row) => row.groupId);
+      const scopedGroups = {
+        active: true as const,
+        courseId,
+        ...(applicableGroupIds.length > 0 ? { id: { in: applicableGroupIds } } : {}),
+      };
       const q = String(req.query.q ?? '')
         .trim()
         .toLowerCase();
@@ -513,7 +543,7 @@ activitiesRouter.get(
 
       if (activityHasIndividual(activity.type) && !activityHasGroup(activity.type)) {
         const students = await prisma.student.findMany({
-          where: realActiveStudentWhere,
+          where: scopedStudents,
           include: {
             group: { select: { id: true, code: true, name: true } },
             individualActivityScores: {
@@ -558,9 +588,9 @@ activitiesRouter.get(
       }
 
       const groups = await prisma.group.findMany({
-        where: { active: true },
+        where: scopedGroups,
         include: {
-          _count: { select: { students: { where: realActiveStudentWhere } } },
+          _count: { select: { students: { where: scopedStudents } } },
           groupActivityScores: { where: { activityId: activity.id }, take: 1 },
         },
         orderBy: { code: 'asc' },
@@ -588,7 +618,7 @@ activitiesRouter.get(
 
       if (activity.type === 'both') {
         const students = await prisma.student.findMany({
-          where: realActiveStudentWhere,
+          where: scopedStudents,
           include: {
             group: { select: { id: true, code: true, name: true } },
             individualActivityScores: { where: { activityId: activity.id }, take: 1 },
@@ -658,7 +688,14 @@ activitiesRouter.put(
       const student =
         activityHasIndividual(activity.type) && target !== 'group'
           ? await prisma.student.findFirst({
-              where: { id: req.params.entityId, ...realActiveStudentWhere },
+              where: {
+                id: req.params.entityId,
+                ...realActiveStudentWhere,
+                ...studentWhere({
+                  collegeId: scope.collegeId,
+                  courseId: activity.courseId ?? scope.courseId,
+                }),
+              },
             })
           : null;
       if (student) {
@@ -700,8 +737,13 @@ activitiesRouter.put(
 
       assertScoreTypeMatch(activity.type, 'group');
       assertMarksInRange(body.marks, groupMax(activity));
+      const groupCourseId = activity.courseId ?? scope.courseId;
       const group = await prisma.group.findFirst({
-        where: { id: req.params.entityId, active: true },
+        where: {
+          id: req.params.entityId,
+          active: true,
+          ...(groupCourseId ? { courseId: groupCourseId } : groupWhere(scope)),
+        },
       });
       if (!group) throw new AppError(404, 'Student or group not found');
       const score = await prisma.groupActivityScore.upsert({
@@ -839,6 +881,7 @@ async function parseScoreImportFile(
 async function validateImportRows(
   activity: Awaited<ReturnType<typeof loadActivity>>,
   parsed: ParsedImportRaw[],
+  scope: ProgramScope,
 ): Promise<{ valid: ImportValidRow[]; errors: ImportErrorRow[] }> {
   const errors: ImportErrorRow[] = [];
   const dupErrors = detectDuplicateIdentifiers(
@@ -849,11 +892,13 @@ async function validateImportRows(
   errors.push(...dupErrors);
 
   const valid: ImportValidRow[] = [];
+  const courseId = activity.courseId ?? scope.courseId;
+  const programScope = { collegeId: scope.collegeId, courseId };
 
   if (activity.type === 'individual') {
     const emails = [...new Set(parsed.map((p) => p.identifier).filter(Boolean))];
     const students = await prisma.student.findMany({
-      where: { email: { in: emails }, ...realActiveStudentWhere },
+      where: { email: { in: emails }, ...realActiveStudentWhere, ...studentWhere(programScope) },
       select: { id: true, email: true, fullName: true },
     });
     const byEmail = new Map(students.map((s) => [normalizeEmail(s.email), s]));
@@ -943,7 +988,11 @@ async function validateImportRows(
   } else {
     const codes = [...new Set(parsed.map((p) => p.identifier).filter(Boolean))];
     const groups = await prisma.group.findMany({
-      where: { code: { in: codes, mode: 'insensitive' }, active: true },
+      where: {
+        code: { in: codes, mode: 'insensitive' },
+        active: true,
+        courseId,
+      },
       select: { id: true, code: true, name: true },
     });
     const byCode = new Map(groups.map((g) => [normalizeGroupCode(g.code), g]));
@@ -1037,9 +1086,12 @@ async function validateImportRows(
 async function writeTemplate(
   activity: Awaited<ReturnType<typeof loadActivity>>,
   _format: 'xlsx' | 'csv',
+  scope: ProgramScope,
 ) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Scores');
+  const courseId = activity.courseId ?? scope.courseId;
+  const programScope = { collegeId: scope.collegeId, courseId };
 
   if (activity.type === 'individual') {
     sheet.columns = [
@@ -1050,7 +1102,7 @@ async function writeTemplate(
       { header: 'Remarks', key: 'remarks', width: 28 },
     ];
     const students = await prisma.student.findMany({
-      where: realActiveStudentWhere,
+      where: { ...realActiveStudentWhere, ...studentWhere(programScope) },
       include: { group: { select: { code: true } } },
       orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
     });
@@ -1070,8 +1122,13 @@ async function writeTemplate(
       { header: 'Marks', key: 'marks', width: 10 },
       { header: 'Remarks', key: 'remarks', width: 28 },
     ];
+    const applicableGroupIds = activity.applicableGroups.map((row) => row.groupId);
     const groups = await prisma.group.findMany({
-      where: { active: true },
+      where: {
+        active: true,
+        courseId,
+        ...(applicableGroupIds.length > 0 ? { id: { in: applicableGroupIds } } : {}),
+      },
       orderBy: { code: 'asc' },
     });
     for (const g of groups) {
@@ -1089,8 +1146,9 @@ activitiesRouter.get(
   requireProgramScope(),
   async (req: ScopedRequest, res, next) => {
     try {
-      const activity = await loadActivity(req.params.id, scopeQuery(req));
-      const workbook = await writeTemplate(activity, 'xlsx');
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
+      const workbook = await writeTemplate(activity, 'xlsx', scope);
       const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
       res.setHeader(
         'Content-Type',
@@ -1112,8 +1170,9 @@ activitiesRouter.get(
   requireProgramScope(),
   async (req: ScopedRequest, res, next) => {
     try {
-      const activity = await loadActivity(req.params.id, scopeQuery(req));
-      const workbook = await writeTemplate(activity, 'csv');
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
+      const workbook = await writeTemplate(activity, 'csv', scope);
       const safe = activity.name.replace(/[^\w.-]+/g, '_').slice(0, 40);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${safe}-scores-template.csv"`);
@@ -1134,10 +1193,11 @@ activitiesRouter.post(
   async (req: ScopedRequest, res, next) => {
     try {
       if (!req.file) throw new AppError(400, fileRequiredMessage('Excel or CSV'));
-      const activity = await loadActivity(req.params.id, scopeQuery(req));
+      const scope = scopeQuery(req);
+      const activity = await loadActivity(req.params.id, scope);
       const parsed = await parseScoreImportFile(req.file, activity.type);
       if (parsed.length === 0) throw new AppError(400, 'No data rows found in the file');
-      const { valid, errors } = await validateImportRows(activity, parsed);
+      const { valid, errors } = await validateImportRows(activity, parsed, scope);
       res.json({
         activity: {
           id: activity.id,
@@ -1182,7 +1242,14 @@ activitiesRouter.post(
       await prisma.$transaction(async (tx) => {
         if (activity.type === 'individual') {
           const students = await tx.student.findMany({
-            where: { id: { in: entityIds }, ...realActiveStudentWhere },
+            where: {
+              id: { in: entityIds },
+              ...realActiveStudentWhere,
+              ...studentWhere({
+                collegeId: scope.collegeId,
+                courseId: activity.courseId ?? scope.courseId,
+              }),
+            },
             select: { id: true },
           });
           if (students.length !== entityIds.length) {
@@ -1212,7 +1279,11 @@ activitiesRouter.post(
           }
         } else {
           const groups = await tx.group.findMany({
-            where: { id: { in: entityIds }, active: true },
+            where: {
+              id: { in: entityIds },
+              active: true,
+              courseId: activity.courseId ?? scope.courseId,
+            },
             select: { id: true },
           });
           if (groups.length !== entityIds.length) {

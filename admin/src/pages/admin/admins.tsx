@@ -46,7 +46,7 @@ type AdminRow = {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor' | 'chairman' | 'super_admin';
+  role: 'admin' | 'mentor' | 'chairman' | 'super_admin' | 'hod';
   groupId: string | null;
   groupName: string | null;
   groupCode: string | null;
@@ -80,7 +80,7 @@ export function AdminsPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mustChangePassword, setMustChangePassword] = useState(true);
-  const [createRole, setCreateRole] = useState<'admin' | 'super_admin'>('admin');
+  const [createRole, setCreateRole] = useState<'admin' | 'super_admin' | 'hod'>('admin');
   const [createCollegeId, setCreateCollegeId] = useState('');
   const [createCourseId, setCreateCourseId] = useState('');
   const [editCourseId, setEditCourseId] = useState('');
@@ -112,9 +112,10 @@ export function AdminsPage() {
     colleges.find((c) => c.id === createCollegeId)?.courses.filter((c) => c.active) ?? [];
 
   const rows = (list.data?.admins ?? []).filter(
-    (a) => a.role === 'admin' || a.role === 'super_admin',
+    (a) => a.role === 'admin' || a.role === 'super_admin' || a.role === 'hod',
   );
   const courseAdmins = useMemo(() => rows.filter((a) => a.role === 'admin'), [rows]);
+  const hodAdmins = useMemo(() => rows.filter((a) => a.role === 'hod'), [rows]);
   const superAdmins = useMemo(() => rows.filter((a) => a.role === 'super_admin'), [rows]);
   const adminCount = rows.length;
   const activeAdminCount = useMemo(
@@ -129,6 +130,12 @@ export function AdminsPage() {
     if (a.role === 'super_admin') return 'All programs';
     if (a.collegeName && a.courseName) return `${a.collegeName} · ${a.courseName}`;
     return 'Unassigned';
+  }
+
+  function roleBadgeLabel(role: AdminRow['role']) {
+    if (role === 'super_admin') return 'Super admin';
+    if (role === 'hod') return 'HOD';
+    return 'Course admin';
   }
 
   function renderAdminActions(a: AdminRow) {
@@ -197,7 +204,7 @@ export function AdminsPage() {
                 </TableCell>
                 <TableCell>
                   <Badge variant={a.role === 'super_admin' ? 'default' : 'secondary'}>
-                    {a.role === 'super_admin' ? 'Super admin' : 'Course admin'}
+                    {roleBadgeLabel(a.role)}
                   </Badge>
                 </TableCell>
                 <TableCell align="start" wrap className="text-muted-foreground">
@@ -251,7 +258,7 @@ export function AdminsPage() {
     if (!password) nextErrors.password = 'Password is required.';
     else if (password.length < 8) nextErrors.password = 'Password must be at least 8 characters.';
     if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
-    if (createRole === 'admin' && !createCourseId)
+    if ((createRole === 'admin' || createRole === 'hod') && !createCourseId)
       nextErrors.courseId = 'Assign a college and course.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -265,12 +272,18 @@ export function AdminsPage() {
           password,
           confirmPassword,
           role: createRole,
-          ...(createRole === 'admin' ? { courseId: createCourseId } : {}),
+          ...(createRole === 'admin' || createRole === 'hod' ? { courseId: createCourseId } : {}),
           mustChangePassword,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
-      toast.success(createRole === 'super_admin' ? 'Super admin created' : 'Admin created');
+      toast.success(
+        createRole === 'super_admin'
+          ? 'Super admin created'
+          : createRole === 'hod'
+            ? 'HOD created'
+            : 'Admin created',
+      );
       resetCreateForm();
       setCreateOpen(false);
     } catch (err) {
@@ -287,7 +300,8 @@ export function AdminsPage() {
     if (!editEmail.trim()) nextErrors.email = 'Email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim()))
       nextErrors.email = 'Enter a valid email address.';
-    if (editTarget.role === 'admin' && !editCourseId) nextErrors.courseId = 'Course is required.';
+    if ((editTarget.role === 'admin' || editTarget.role === 'hod') && !editCourseId)
+      nextErrors.courseId = 'Course is required.';
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -298,7 +312,9 @@ export function AdminsPage() {
           name: editName.trim(),
           email: editEmail.trim(),
           isActive: editActive,
-          ...(editTarget.role === 'admin' ? { courseId: editCourseId } : {}),
+          ...(editTarget.role === 'admin' || editTarget.role === 'hod'
+            ? { courseId: editCourseId }
+            : {}),
         }),
       });
       await qc.invalidateQueries({ queryKey: ['admins'] });
@@ -376,6 +392,15 @@ export function AdminsPage() {
             </p>
           </div>
           {renderAdminTable(courseAdmins)}
+        </section>
+        <section className="overflow-hidden rounded-lg border">
+          <div className="border-b bg-muted/40 px-4 py-2.5">
+            <h2 className="text-sm font-semibold">Heads of Department</h2>
+            <p className="text-xs text-muted-foreground">
+              Read-only access locked to one college–course.
+            </p>
+          </div>
+          {renderAdminTable(hodAdmins)}
         </section>
         <section className="overflow-hidden rounded-lg border">
           <div className="border-b bg-muted/40 px-4 py-2.5">
@@ -458,7 +483,7 @@ export function AdminsPage() {
                 <Select
                   value={createRole}
                   onValueChange={(value) => {
-                    const role = value as 'admin' | 'super_admin';
+                    const role = value as 'admin' | 'super_admin' | 'hod';
                     setCreateRole(role);
                     if (role === 'super_admin') {
                       setCreateCollegeId('');
@@ -471,11 +496,12 @@ export function AdminsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="admin">College admin</SelectItem>
+                    <SelectItem value="hod">HOD</SelectItem>
                     <SelectItem value="super_admin">Super admin</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              {createRole === 'admin' ? (
+              {createRole === 'admin' || createRole === 'hod' ? (
                 <>
                   <div className="flex flex-col gap-1.5">
                     <Label>College</Label>
@@ -606,7 +632,7 @@ export function AdminsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              {editTarget?.role === 'admin' ? (
+              {editTarget?.role === 'admin' || editTarget?.role === 'hod' ? (
                 <>
                   <div className="flex flex-col gap-1.5">
                     <Label>College</Label>

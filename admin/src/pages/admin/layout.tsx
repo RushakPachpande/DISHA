@@ -47,7 +47,12 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/hooks/use-auth';
-import { isAdminPortalRole, isMutatingAdminRole, isSuperAdmin } from '@/lib/auth-utils';
+import {
+  isAdminPortalRole,
+  isCourseScopedAdmin,
+  isMutatingAdminRole,
+  isSuperAdmin,
+} from '@/lib/auth-utils';
 import { cn } from '@/lib/utils';
 import { HeaderEditScope } from '@/components/header-edit-scope';
 import { LiveAttendanceQrChip } from '@/components/live-attendance-qr-chip';
@@ -129,11 +134,44 @@ const chairmanGroups: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+const hodGroups: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Main',
+    items: [
+      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/admin/students', label: 'Students', icon: Users },
+      { to: '/admin/leaderboards', label: 'Leaderboards', icon: Trophy },
+    ],
+  },
+  {
+    label: 'Management',
+    items: [{ to: '/admin/reports', label: 'Reports', icon: ClipboardList }],
+  },
+  {
+    label: 'System',
+    items: [
+      { to: '/admin/mentors', label: 'Mentors', icon: UserRound },
+      { to: '/admin/profile', label: 'Profile', icon: UserCircle },
+    ],
+  },
+];
+
 function chairmanCanAccess(pathname: string) {
   if (pathname === '/admin') return true;
   return ['/admin/leaderboards', '/admin/reports', '/admin/assessments', '/admin/profile'].some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
+}
+
+function hodCanAccess(pathname: string) {
+  if (pathname === '/admin') return true;
+  return [
+    '/admin/students',
+    '/admin/leaderboards',
+    '/admin/reports',
+    '/admin/mentors',
+    '/admin/profile',
+  ].some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
 function filterNavGroups(
@@ -229,6 +267,9 @@ export function AdminLayout() {
   if (user.role === 'chairman' && !chairmanCanAccess(loc.pathname)) {
     return <Navigate to="/admin" replace />;
   }
+  if (user.role === 'hod' && !hodCanAccess(loc.pathname)) {
+    return <Navigate to="/admin" replace />;
+  }
   if (
     !isSuperAdmin(user.role) &&
     (loc.pathname.startsWith('/admin/admins') ||
@@ -239,7 +280,11 @@ export function AdminLayout() {
   }
 
   const navGroups =
-    user.role === 'chairman' ? chairmanGroups : filterNavGroups(adminGroups, user.role);
+    user.role === 'chairman'
+      ? chairmanGroups
+      : user.role === 'hod'
+        ? hodGroups
+        : filterNavGroups(adminGroups, user.role);
   const crumb =
     navGroups
       .flatMap((g) => g.items)
@@ -260,9 +305,11 @@ export function AdminLayout() {
             <SidebarHeader className="border-b-[3px] border-b-brand-green p-4">
               <BrandMark subtitle={user.name} />
             </SidebarHeader>
-            <div className="border-b border-b-brand-green/30 px-3 py-3">
-              <SidebarProgramControls />
-            </div>
+            {!isCourseScopedAdmin(user) ? (
+              <div className="border-b border-b-brand-green/30 px-3 py-3">
+                <SidebarProgramControls />
+              </div>
+            ) : null}
             <SidebarContent>
               <Nav groups={navGroups} />
             </SidebarContent>

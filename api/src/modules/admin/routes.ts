@@ -20,6 +20,7 @@ import {
 import { validateBody } from '../../middleware/validate.js';
 import {
   requireAdmin,
+  requireAdminOrHod,
   requireAuth,
   requireStaffOrChairman,
   requireSuperAdmin,
@@ -150,7 +151,7 @@ const createAdminSchema = z
     email: z.string().trim().email().max(200),
     password: z.string().min(8),
     confirmPassword: z.string().min(8),
-    role: z.enum(['admin', 'mentor', 'chairman', 'super_admin']).optional().default('admin'),
+    role: z.enum(['admin', 'mentor', 'chairman', 'super_admin', 'hod']).optional().default('admin'),
     groupId: z.string().uuid().optional().nullable(),
     courseId: z.string().uuid().optional().nullable(),
     mustChangePassword: z.boolean().optional().default(false),
@@ -163,15 +164,19 @@ const createAdminSchema = z
         path: ['groupId'],
       });
     }
-    if (value.role === 'admin' && !value.courseId) {
+    if ((value.role === 'admin' || value.role === 'hod') && !value.courseId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Assign a course to the admin',
+        message:
+          value.role === 'hod' ? 'Assign a course to the HOD' : 'Assign a course to the admin',
         path: ['courseId'],
       });
     }
     if (
-      (value.role === 'admin' || value.role === 'chairman' || value.role === 'super_admin') &&
+      (value.role === 'admin' ||
+        value.role === 'hod' ||
+        value.role === 'chairman' ||
+        value.role === 'super_admin') &&
       value.groupId
     ) {
       ctx.addIssue({
@@ -186,7 +191,7 @@ const createAdminSchema = z
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Only college admins are assigned to a course',
+        message: 'Only college admins and HODs are assigned to a course',
         path: ['courseId'],
       });
     }
@@ -240,7 +245,7 @@ function publicAdmin(admin: {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'mentor' | 'chairman' | 'super_admin';
+  role: 'admin' | 'mentor' | 'chairman' | 'super_admin' | 'hod';
   groupId: string | null;
   courseId: string | null;
   isActive: boolean;
@@ -316,7 +321,7 @@ function isElevatedAdminRole(role: string) {
 }
 
 function requiresSuperAdminForTarget(role: string) {
-  return role === 'admin' || role === 'chairman' || role === 'super_admin';
+  return role === 'admin' || role === 'chairman' || role === 'super_admin' || role === 'hod';
 }
 
 export const adminRouter = Router();
@@ -599,33 +604,38 @@ adminRouter.post(
   },
 );
 
-adminRouter.get('/admins', requireAuth, requireAdmin, async (req: AuthedRequest, res, next) => {
-  try {
-    const actor = await loadPortalActor(req);
-    if (actor.role === 'super_admin') {
-      const admins = await prisma.adminUser.findMany({
+adminRouter.get(
+  '/admins',
+  requireAuth,
+  requireAdminOrHod,
+  async (req: AuthedRequest, res, next) => {
+    try {
+      const actor = await loadPortalActor(req);
+      if (actor.role === 'super_admin') {
+        const admins = await prisma.adminUser.findMany({
+          select: adminSelect,
+          orderBy: [{ name: 'asc' }, { email: 'asc' }],
+        });
+        res.json({ admins: admins.map(publicAdmin) });
+        return;
+      }
+      // Course-scoped (and legacy) admins may list mentors in their course only
+      const mentors = await prisma.adminUser.findMany({
+        where: {
+          role: 'mentor',
+          ...(isCourseScopedAdmin(actor) && actor.courseId
+            ? { group: { courseId: actor.courseId } }
+            : {}),
+        },
         select: adminSelect,
         orderBy: [{ name: 'asc' }, { email: 'asc' }],
       });
-      res.json({ admins: admins.map(publicAdmin) });
-      return;
+      res.json({ admins: mentors.map(publicAdmin) });
+    } catch (err) {
+      next(err);
     }
-    // Course-scoped (and legacy) admins may list mentors in their course only
-    const mentors = await prisma.adminUser.findMany({
-      where: {
-        role: 'mentor',
-        ...(isCourseScopedAdmin(actor) && actor.courseId
-          ? { group: { courseId: actor.courseId } }
-          : {}),
-      },
-      select: adminSelect,
-      orderBy: [{ name: 'asc' }, { email: 'asc' }],
-    });
-    res.json({ admins: mentors.map(publicAdmin) });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 adminRouter.post(
   '/admins',
@@ -653,7 +663,8 @@ adminRouter.post(
         throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
 
       const groupId = role === 'mentor' ? (body.groupId ?? null) : null;
-      const courseId: string | null = role === 'admin' ? (body.courseId ?? null) : null;
+      const courseId: string | null =
+        role === 'admin' || role === 'hod' ? (body.courseId ?? null) : null;
 
       if (role === 'mentor') {
         if (!groupId) throw new AppError(400, 'Assign a group to the mentor');
@@ -666,8 +677,13 @@ adminRouter.post(
           throw new AppError(403, 'Mentors must be assigned to a group in your course');
         }
       }
-      if (role === 'admin') {
-        if (!courseId) throw new AppError(400, 'Assign a course to the admin');
+      if (role === 'admin' || role === 'hod') {
+        if (!courseId) {
+          throw new AppError(
+            400,
+            role === 'hod' ? 'Assign a course to the HOD' : 'Assign a course to the admin',
+          );
+        }
         const course = await prisma.course.findFirst({
           where: { id: courseId, active: true },
           select: { id: true },
@@ -742,8 +758,8 @@ adminRouter.patch(
       }
 
       if (body.courseId !== undefined) {
-        if (target.role !== 'admin') {
-          throw new AppError(400, 'Only college admins can be assigned to a course');
+        if (target.role !== 'admin' && target.role !== 'hod') {
+          throw new AppError(400, 'Only college admins and HODs can be assigned to a course');
         }
         if (actor.role !== 'super_admin') {
           throw new AppError(403, 'Only Super Admin can reassign course');

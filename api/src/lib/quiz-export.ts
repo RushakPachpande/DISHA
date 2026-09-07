@@ -43,18 +43,20 @@ export async function quizResultsExport(quizId: string) {
     throw new AppError(400, 'No attempts for this quiz', 'NO_ATTEMPTS');
   }
 
+  const courseStudentWhere = { ...realStudentWhere, courseId: quiz.courseId };
+
   const [students, attempts, grants] = await Promise.all([
     prisma.student.findMany({
-      where: realStudentWhere,
+      where: courseStudentWhere,
       include: { group: true },
       orderBy: { fullName: 'asc' },
     }),
     prisma.quizAttempt.findMany({
-      where: { quizId: quiz.id, isAuthoritative: true, student: realStudentWhere },
+      where: { quizId: quiz.id, isAuthoritative: true, student: courseStudentWhere },
       include: { responses: { select: { isCorrect: true } } },
     }),
     prisma.reattemptGrant.findMany({
-      where: { quizId: quiz.id, student: realStudentWhere },
+      where: { quizId: quiz.id, student: courseStudentWhere },
       orderBy: { grantedAt: 'asc' },
     }),
   ]);

@@ -48,7 +48,7 @@ export function ProgramScopeProvider({ children }: { children: ReactNode }) {
   const lockedScope = useMemo(() => {
     if (!isCourseScopedAdmin(user) || !user?.collegeId || !user.courseId) return null;
     return { collegeId: user.collegeId, courseId: user.courseId };
-  }, [user?.collegeId, user?.courseId, user?.role]);
+  }, [user]);
   const scopeLocked = Boolean(lockedScope);
   const [draftCollegeId, setDraftCollegeId] = useState('');
   const [draftCourseId, setDraftCourseId] = useState('');

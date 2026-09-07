@@ -65,6 +65,7 @@ export function HeaderEditScope({ className }: { className?: string }) {
           className,
         )}
         title={displayLabel}
+        aria-label={locked ? `Program ${displayLabel}` : `Editing ${displayLabel}`}
       >
         {locked ? (
           <Lock className="size-3.5 shrink-0 text-brand-green" aria-hidden />
@@ -72,9 +73,11 @@ export function HeaderEditScope({ className }: { className?: string }) {
           <GraduationCap className="size-3.5 shrink-0 text-brand-green" aria-hidden />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-            Editing
-          </p>
+          {locked ? null : (
+            <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              Editing
+            </p>
+          )}
           <p className="truncate text-xs font-medium text-foreground">{displayLabel}</p>
         </div>
       </div>

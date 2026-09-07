@@ -174,7 +174,7 @@ async function programActorIds(courseId: string) {
     prisma.adminUser.findMany({
       where: {
         OR: [
-          { role: 'admin', courseId },
+          { role: { in: ['admin', 'hod'] }, courseId },
           { role: 'mentor', group: { courseId } },
         ],
       },
@@ -227,7 +227,7 @@ export async function bumpProgramSessionVersionsExcept(
     where: {
       id: { not: exceptAdminUserId },
       OR: [
-        { role: 'admin', courseId },
+        { role: { in: ['admin', 'hod'] }, courseId },
         { role: 'mentor', group: { courseId } },
       ],
     },
@@ -287,7 +287,7 @@ async function mentorIdsForCourse(courseId: string) {
 async function courseAdminIdsForCourse(courseId: string, exceptAdminUserId?: string) {
   const rows = await prisma.adminUser.findMany({
     where: {
-      role: 'admin',
+      role: { in: ['admin', 'hod'] },
       courseId,
       ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
     },
@@ -340,7 +340,7 @@ export async function signOutCourseAdminsForCourse(courseId: string, exceptAdmin
   }
   await prisma.adminUser.updateMany({
     where: {
-      role: 'admin',
+      role: { in: ['admin', 'hod'] },
       courseId,
       ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
     },
