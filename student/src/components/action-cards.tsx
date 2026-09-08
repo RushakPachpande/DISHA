@@ -24,31 +24,74 @@ const accentTone = {
   },
 } as const;
 
+const statTone = {
+  default: {
+    shell: 'border-border/55 bg-gradient-to-br from-muted/45 via-card to-card dark:from-muted/30',
+    icon: 'bg-primary/10 text-primary ring-primary/15',
+    rail: 'bg-primary/45',
+  },
+  success: {
+    shell:
+      'border-brand-green/30 bg-gradient-to-br from-brand-green/10 via-card to-card dark:from-brand-green/15',
+    icon: 'bg-brand-green/12 text-brand-green ring-brand-green/20',
+    rail: 'bg-brand-green',
+  },
+  warning: {
+    shell:
+      'border-warning/35 bg-gradient-to-br from-warning/12 via-card to-card dark:from-warning/15',
+    icon: 'bg-warning/15 text-warning-muted-foreground ring-warning/25',
+    rail: 'bg-warning',
+  },
+  muted: {
+    shell: 'border-border/50 bg-muted/20',
+    icon: 'bg-muted text-muted-foreground ring-border/60',
+    rail: 'bg-muted-foreground/35',
+  },
+} as const;
+
 export function ActionCardStat({
   label,
   value,
   icon,
   className,
+  tone = 'default',
 }: {
   label: string;
   value: ReactNode;
   icon?: ReactNode;
   className?: string;
+  tone?: keyof typeof statTone;
 }) {
+  const t = statTone[tone];
+
   return (
     <div
       className={cn(
-        'min-w-0 rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5',
+        'relative min-w-0 overflow-hidden rounded-xl border px-3.5 py-3 shadow-sm',
+        'shadow-[inset_0_1px_0_0_color-mix(in_srgb,var(--foreground)_5%,transparent)]',
+        t.shell,
         className,
       )}
     >
-      <div className="flex items-center gap-1.5 text-muted-foreground">
-        {icon ? <span className="[&_svg]:size-3.5">{icon}</span> : null}
-        <p className="text-[11px] font-semibold tracking-[0.06em] uppercase">{label}</p>
+      <span className={cn('absolute inset-y-2 left-0 w-0.5 rounded-full', t.rail)} aria-hidden />
+      <div className="flex items-center gap-2 pl-1.5">
+        {icon ? (
+          <span
+            className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 [&_svg]:size-3.5',
+              t.icon,
+            )}
+          >
+            {icon}
+          </span>
+        ) : null}
+        <p className="text-[10px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+          {label}
+        </p>
       </div>
-      <p className="mt-1 text-sm leading-snug font-semibold text-foreground wrap-break-word">
+      <div className="mt-1.5 pl-1.5 text-sm leading-snug font-semibold text-foreground wrap-break-word [&_.badge]:align-middle">
         {value}
-      </p>
+      </div>
     </div>
   );
 }

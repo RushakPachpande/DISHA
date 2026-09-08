@@ -52,6 +52,7 @@ import {
 } from '../../lib/leaderboard.js';
 import { studentAttendanceContext, hasTodayAttendanceMarked } from '../../lib/attendance.js';
 import { resolveDailyQuizId, resolveStudentTodayQuizId } from '../../lib/resolve-quiz.js';
+import { reflectionWindow, resolveStudentTodayReflectionId } from '../../lib/resolve-reflection.js';
 import {
   isAttemptComplete,
   resolveStudentTodayAssessmentId,
@@ -330,6 +331,21 @@ studentsRouter.get(
           })
         : null;
 
+      const studentTodayReflectionId = await resolveStudentTodayReflectionId(student.courseId);
+      const todayReflection = studentTodayReflectionId
+        ? await prisma.reflection.findUnique({
+            where: { id: studentTodayReflectionId },
+            include: {
+              questions: { select: { id: true } },
+              submissions: {
+                where: { studentId: student.id },
+                take: 1,
+                select: { id: true, submittedAt: true, completedAt: true },
+              },
+            },
+          })
+        : null;
+
       const rankQuizId = await resolveDailyQuizId(
         student.courseId,
         studentTodayQuizId ?? undefined,
@@ -456,6 +472,20 @@ studentsRouter.get(
                       ),
                   }
                 : null,
+            }
+          : null,
+        reflection: todayReflection
+          ? {
+              id: todayReflection.id,
+              title: todayReflection.title,
+              startsAt: todayReflection.startsAt,
+              endsAt: todayReflection.endsAt,
+              status: todayReflection.status,
+              window: reflectionWindow(todayReflection),
+              questionCount: todayReflection.questions.length,
+              submitted: Boolean(todayReflection.submissions[0]?.completedAt),
+              completed: Boolean(todayReflection.submissions[0]?.completedAt),
+              submittedAt: todayReflection.submissions[0]?.submittedAt ?? null,
             }
           : null,
         attendanceMarkedToday: await hasTodayAttendanceMarked(student.id),

@@ -1,3 +1,20 @@
+## 2026-09-08 — Student home: reflection card + active-session priority
+
+**Apps affected:** api | student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci && npm run build` then restart the API service
+3. In `student/`: `npm ci && npm run build`
+4. Re-serve student build (or redeploy student SWA)
+
+### Notes
+- `GET /api/students/me/dashboard` now includes today's `reflection` summary
+- Home action cards (attendance, quiz, reflection, assessment) reorder so the live session is first
+- ActionCardStat visual refresh (token-based plates); no migration or env changes
+
+---
+
 ## 2026-09-08 — Dashboard leaderboard cards scroll on mobile
 
 **Apps affected:** admin
