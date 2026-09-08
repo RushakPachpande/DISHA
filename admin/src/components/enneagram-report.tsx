@@ -46,9 +46,24 @@ const ENNEAGRAM_NUMBER_COLORS: Record<number, string> = {
   9: '#6d4c41',
 };
 
+const BAND_CODE_LABELS: Record<string, string> = {
+  P0: 'P0',
+  P1: 'P1 = P0 − 1',
+  P2: 'P2 = P0 − 2',
+  P3: 'P3 = P0 − 3',
+  D0: 'D0',
+  D1: 'D1 = D0 + 1',
+  D2: 'D2 = D0 + 2',
+  D3: 'D3 = D0 + 3',
+};
+
 function formatTypes(types: EnneagramTypeRef[] | null) {
   if (!types || types.length === 0) return 'Nil';
   return types.map((row) => `${row.number} ${row.label}`).join(', ');
+}
+
+function formatBandCode(code: string) {
+  return BAND_CODE_LABELS[code] ?? code;
 }
 
 function EnneagramNumberBadge({ number }: { number: number }) {
@@ -89,7 +104,7 @@ function BandTable({ title, rows }: { title: string; rows: EnneagramBand[] }) {
                   }
                 >
                   <TableCell align="start" className="font-medium">
-                    {row.code}
+                    {formatBandCode(row.code)}
                   </TableCell>
                   <TableCell align="end" className="tabular-nums">
                     {row.value}
@@ -140,32 +155,23 @@ export function EnneagramReport({
               <TableHeader>
                 <TableRow>
                   <TableHead>Enneagram Number</TableHead>
-                  <TableHead align="end">Total 'Yes' Count</TableHead>
+                  <TableHead>Total 'Yes' Count</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {result.readings.map((row) => (
-                  <TableRow
-                    key={row.number}
-                    style={{
-                      backgroundColor: `${ENNEAGRAM_NUMBER_COLORS[row.number] ?? '#64748b'}14`,
-                    }}
-                  >
+                  <TableRow key={row.number}>
                     <TableCell>
                       <EnneagramNumberBadge number={row.number} />
                     </TableCell>
-                    <TableCell align="end" className="tabular-nums">
-                      {row.yesCount}
-                    </TableCell>
+                    <TableCell className="tabular-nums">{row.yesCount}</TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/40">
                   <TableCell align="start" wrap className="font-semibold">
                     Total 'Yes' Counts (1 to 9)
                   </TableCell>
-                  <TableCell align="end" className="font-semibold tabular-nums">
-                    {result.totalYes}
-                  </TableCell>
+                  <TableCell className="font-semibold tabular-nums">{result.totalYes}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -203,7 +209,7 @@ export function EnneagramReport({
       </Card>
 
       <BandTable title="Prominent types (highest counts)" rows={result.prominent} />
-      <BandTable title="Dominant types (lowest counts)" rows={result.dominant} />
+      <BandTable title="Dormant types (lowest counts)" rows={result.dominant} />
 
       <Card>
         <CardHeader className="pb-3">
@@ -214,7 +220,7 @@ export function EnneagramReport({
         <CardContent>
           {result.neutral.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              None — every type is prominent or dominant.
+              None — every type is prominent or dormant.
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">

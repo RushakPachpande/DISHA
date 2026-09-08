@@ -1,3 +1,21 @@
+## 2026-09-08 — Enneagram report label and table polish
+
+**Apps affected:** student | admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `student/`: `npm ci && npm run build`
+3. Re-serve student build (or redeploy student SWA)
+4. In `admin/`: `npm ci && npm run build`
+5. Re-serve admin build (or redeploy admin SWA)
+
+### Notes
+- Neutral empty copy says dormant; Code column shows P/D formulas (e.g. `P1 = P0 − 1`)
+- Readings table: plain row backgrounds; Total 'Yes' Count centered
+- No API, migration, or env changes
+
+---
+
 ## 2026-09-08 — Student home: reflection card + active-session priority
 
 **Apps affected:** api | student
