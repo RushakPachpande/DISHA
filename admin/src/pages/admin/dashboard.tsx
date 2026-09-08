@@ -315,7 +315,7 @@ export function AdminDashboardPage() {
       ) : null}
 
       {d ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           <LeaderboardCard
             title="Group Leaderboard"
             asOf={d?.displayTo}
@@ -428,17 +428,17 @@ function LeaderboardCard({
   isEmpty: boolean;
 }) {
   return (
-    <Card className="lift-card hover-glow">
+    <Card className="lift-card hover-glow min-w-0 max-w-full">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <CardTitle>{title}</CardTitle>
           {asOf ? <p className="text-xs text-muted-foreground">As of {asOf}</p> : null}
         </div>
-        <Button variant="link" className="h-auto p-0" asChild>
+        <Button variant="link" className="h-auto shrink-0 p-0" asChild>
           <Link to="/admin/leaderboards">View All</Link>
         </Button>
       </CardHeader>
-      <CardContent className="overflow-hidden">
+      <CardContent className="min-w-0 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
         {isEmpty ? <p className="text-sm text-muted-foreground">{empty}</p> : table}
       </CardContent>
     </Card>

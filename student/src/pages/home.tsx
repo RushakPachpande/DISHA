@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Clock, Hexagon, QrCode, Timer, Trophy, Users } from 'lucide-react';
+import { ClipboardList, Clock, Hexagon, MapPin, QrCode, Timer, Trophy, Users } from 'lucide-react';
 import { ActionCard, ActionCardStat } from '@/components/action-cards';
 import { BentoGrid, BentoCell } from '@/components/bento-grid';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -33,6 +33,7 @@ type Dashboard = {
     status: string;
     startsAt: string;
     endsAt: string;
+    markMode?: 'qr' | 'check_in' | null;
   } | null;
   attendanceMarkedToday: boolean;
   quiz: {
@@ -90,6 +91,7 @@ export function HomePage() {
   const quiz = d?.quiz;
   const assessment = d?.assessment;
   const attPending = att?.status === 'pending';
+  const isCheckIn = att?.markMode === 'check_in';
   const quizInProgress = quiz?.attempt?.status === 'in_progress';
   const quizLive = quiz && (!quiz.attempt || quizInProgress);
   const quizNeedsAttendance =
@@ -119,7 +121,7 @@ export function HomePage() {
         <BentoCell>
           <ActionCard
             accent={att?.status === 'present' ? 'success' : attPending ? 'warning' : 'muted'}
-            icon={<QrCode />}
+            icon={isCheckIn ? <MapPin /> : <QrCode />}
             title="Today's attendance"
             description={att?.name ?? 'No session today'}
             footer={
@@ -143,8 +145,12 @@ export function HomePage() {
             {attPending ? (
               <Button className="w-full sm:w-auto" variant="success" size="lg" asChild>
                 <Link to="/attendance">
-                  <QrCode data-icon="inline-start" />
-                  Scan attendance QR
+                  {isCheckIn ? (
+                    <MapPin data-icon="inline-start" />
+                  ) : (
+                    <QrCode data-icon="inline-start" />
+                  )}
+                  {isCheckIn ? 'Check in' : 'Scan QR'}
                 </Link>
               </Button>
             ) : att?.status === 'present' ? (
@@ -386,8 +392,12 @@ export function HomePage() {
         open={attendanceBlock}
         onOpenChange={setAttendanceBlock}
         title="Attendance required"
-        description="You must mark today's attendance before starting. Scan the QR displayed in the hall, then return here."
-        confirmLabel="Mark attendance"
+        description={
+          isCheckIn
+            ? "You must mark today's attendance before starting. Check in at the venue, then return here."
+            : "You must mark today's attendance before starting. Scan the QR displayed in the hall, then return here."
+        }
+        confirmLabel={isCheckIn ? 'Check in' : 'Scan QR'}
         cancelLabel="Close"
         variant="warning"
         onConfirm={() => {

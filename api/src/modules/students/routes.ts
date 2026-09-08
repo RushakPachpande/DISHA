@@ -416,6 +416,7 @@ studentsRouter.get(
               endsAt: attendanceCtx.session.endsAt,
               status: attendanceCtx.status,
               active: attendanceCtx.session.active,
+              markMode: attendanceCtx.markMode,
             }
           : null,
         quiz: todayQuiz

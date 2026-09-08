@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { PageHeader, PageShell } from '@/components/page-shell';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck, QrCode } from 'lucide-react';
+import { CalendarCheck, MapPin, QrCode } from 'lucide-react';
 import { Link } from 'react-router';
 import { PageBack } from '@/components/page-back';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -32,7 +32,15 @@ type AttendanceContext = {
   status: 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
   canScan: boolean;
   message: string;
-  session: { id: string; name: string; startsAt: string; endsAt: string; active: boolean } | null;
+  markMode?: 'qr' | 'check_in' | null;
+  session: {
+    id: string;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    active: boolean;
+    markMode?: 'qr' | 'check_in';
+  } | null;
   record: { scannedAt: string } | null;
 };
 
@@ -44,7 +52,13 @@ function formatWindow(startsAt: string, endsAt: string) {
   return formatDisplayTimeRange(startsAt, endsAt);
 }
 
-function LiveSessionBanner({ session }: { session: NonNullable<AttendanceContext['session']> }) {
+function LiveSessionBanner({
+  session,
+  isCheckIn,
+}: {
+  session: NonNullable<AttendanceContext['session']>;
+  isCheckIn: boolean;
+}) {
   return (
     <Alert variant="warning" className="flex items-start justify-between gap-3">
       <div>
@@ -55,7 +69,8 @@ function LiveSessionBanner({ session }: { session: NonNullable<AttendanceContext
       </div>
       <Button size="sm" variant="warning" asChild>
         <Link to="/attendance">
-          <QrCode data-icon="inline-start" /> Mark attendance
+          {isCheckIn ? <MapPin data-icon="inline-start" /> : <QrCode data-icon="inline-start" />}
+          {isCheckIn ? 'Check in' : 'Scan QR'}
         </Link>
       </Button>
     </Alert>
@@ -85,6 +100,8 @@ export function AttendanceHistoryPage() {
 
   const activeSessionId =
     contextQ.data?.status === 'pending' && contextQ.data.canScan ? contextQ.data.session?.id : null;
+  const isCheckIn =
+    contextQ.data?.markMode === 'check_in' || contextQ.data?.session?.markMode === 'check_in';
 
   const isLoading = historyQ.isPending || contextQ.isPending;
   const error = historyQ.isError ? historyQ.error : contextQ.isError ? contextQ.error : null;
@@ -121,7 +138,7 @@ export function AttendanceHistoryPage() {
           description="Sessions that have already started, and whether you were present."
         />
         {activeSessionId && contextQ.data?.session ? (
-          <LiveSessionBanner session={contextQ.data.session} />
+          <LiveSessionBanner session={contextQ.data.session} isCheckIn={isCheckIn} />
         ) : null}
         <PageEmpty
           icon={CalendarCheck}
@@ -141,7 +158,7 @@ export function AttendanceHistoryPage() {
         description="Sessions that have already started, and whether you were present."
       />
       {activeSessionId && contextQ.data?.session ? (
-        <LiveSessionBanner session={contextQ.data.session} />
+        <LiveSessionBanner session={contextQ.data.session} isCheckIn={isCheckIn} />
       ) : null}
       {grouped.map(([day, sessions]) => (
         <Card key={day}>
@@ -171,7 +188,12 @@ export function AttendanceHistoryPage() {
                     {isActive ? (
                       <Button size="sm" variant="warning" asChild>
                         <Link to="/attendance">
-                          <QrCode data-icon="inline-start" /> Mark now
+                          {isCheckIn ? (
+                            <MapPin data-icon="inline-start" />
+                          ) : (
+                            <QrCode data-icon="inline-start" />
+                          )}
+                          {isCheckIn ? 'Check in' : 'Scan QR'}
                         </Link>
                       </Button>
                     ) : (

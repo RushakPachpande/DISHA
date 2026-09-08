@@ -78,8 +78,19 @@ export function QuizListPage() {
     queryFn: () =>
       api<{ quizzes: QuizRow[]; attendanceMarkedToday: boolean }>('/api/quizzes/active'),
   });
+  const attendanceContextQ = useQuery({
+    queryKey: ['attendance-context'],
+    queryFn: () =>
+      api<{
+        markMode?: 'qr' | 'check_in' | null;
+        session?: { markMode?: 'qr' | 'check_in' } | null;
+      }>('/api/attendance/context'),
+  });
 
   const attendanceMarkedToday = q.data?.attendanceMarkedToday ?? false;
+  const isCheckIn =
+    attendanceContextQ.data?.markMode === 'check_in' ||
+    attendanceContextQ.data?.session?.markMode === 'check_in';
 
   function requestStart(quiz: QuizRow) {
     if (quiz.attempt?.status === 'in_progress') {
@@ -327,8 +338,12 @@ export function QuizListPage() {
         open={attendanceBlock}
         onOpenChange={setAttendanceBlock}
         title="Attendance required"
-        description="You must mark today's attendance before starting the quiz. Scan the QR displayed in the hall, then return here."
-        confirmLabel="Mark attendance"
+        description={
+          isCheckIn
+            ? "You must mark today's attendance before starting the quiz. Check in at the venue, then return here."
+            : "You must mark today's attendance before starting the quiz. Scan the QR displayed in the hall, then return here."
+        }
+        confirmLabel={isCheckIn ? 'Check in' : 'Scan QR'}
         cancelLabel="Close"
         variant="warning"
         onConfirm={() => {

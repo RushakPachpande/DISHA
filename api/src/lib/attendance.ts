@@ -11,6 +11,7 @@ import {
   istDateTime,
   istDisplayDate,
   istHm,
+  istInstantBounds,
   istYmd,
 } from './ist-date.js';
 import { resolveStudentAppUrl } from './app-url.js';
@@ -23,6 +24,16 @@ import {
 
 export type AdminSessionStatus = 'inactive' | 'active' | 'closed';
 export type StudentAttendanceStatus = 'unavailable' | 'upcoming' | 'pending' | 'present' | 'closed';
+
+/** Non-ghost course students registered on or before the session's IST calendar day. */
+export function courseRosterAsOfSessionDate(courseId: string, sessionDate: Date) {
+  const { end } = istInstantBounds(istYmd(sessionDate));
+  return {
+    ...realStudentWhere,
+    courseId,
+    createdAt: { lt: end },
+  };
+}
 
 export function newAttendanceToken() {
   return crypto.randomBytes(24).toString('base64url');
@@ -395,50 +406,59 @@ function compareStudentName(a: string, b: string) {
 export async function attendanceAdminStatus(sessionId: string, opts?: { roster?: boolean }) {
   const session = await prisma.attendanceSession.findUnique({
     where: { id: sessionId },
-    include: {
-      _count: { select: { records: { where: realPresentAttendanceWhere } } },
-      records: {
-        where: realPresentAttendanceWhere,
-        orderBy: { scannedAt: 'desc' },
-        select: {
-          id: true,
-          scannedAt: true,
-          status: true,
-          source: true,
-          markedByAdmin: { select: { name: true } },
-          student: { select: studentRosterSelect },
-        },
-      },
-    },
   });
   if (!session) throw new AppError(404, 'Session not found');
   if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
 
-  const courseStudentWhere = { ...realStudentWhere, courseId: session.courseId };
-  const registeredCount = await prisma.student.count({ where: courseStudentWhere });
-  const presentCount = session._count.records;
+  const courseStudentWhere = courseRosterAsOfSessionDate(session.courseId, session.date);
+  const presentWhere = {
+    sessionId: session.id,
+    status: 'present' as const,
+    student: courseStudentWhere,
+  };
+
+  const [registeredCount, presentCount, records] = await Promise.all([
+    prisma.student.count({ where: courseStudentWhere }),
+    prisma.attendanceRecord.count({ where: presentWhere }),
+    prisma.attendanceRecord.findMany({
+      where: presentWhere,
+      orderBy: { scannedAt: 'desc' },
+      select: {
+        id: true,
+        scannedAt: true,
+        status: true,
+        source: true,
+        markedByAdmin: { select: { name: true } },
+        student: { select: studentRosterSelect },
+      },
+    }),
+  ]);
+
   const absentStudents = opts?.roster
     ? await loadAbsentStudents(
         session.id,
-        session.courseId,
-        session.records.map((record) => record.student.id),
+        courseStudentWhere,
+        records.map((record) => record.student.id),
       )
     : [];
 
   return {
     session: {
-      ...serializeAdminSession(session),
+      ...serializeAdminSession(session, presentCount),
       registeredCount,
       absentCount: Math.max(0, registeredCount - presentCount),
     },
-    recentMarks: session.records.map(serializeAttendanceMark),
+    recentMarks: records.map(serializeAttendanceMark),
     absentStudents,
   };
 }
 
-async function loadAbsentStudents(sessionId: string, courseId: string, presentIds: string[]) {
+async function loadAbsentStudents(
+  sessionId: string,
+  courseStudentWhere: ReturnType<typeof courseRosterAsOfSessionDate>,
+  presentIds: string[],
+) {
   const present = new Set(presentIds);
-  const courseStudentWhere = { ...realStudentWhere, courseId };
   const [students, absentRecords] = await Promise.all([
     prisma.student.findMany({
       where: courseStudentWhere,
@@ -590,12 +610,13 @@ export async function sessionAttendanceExport(sessionId: string) {
     include: { _count: { select: { records: { where: realPresentAttendanceWhere } } } },
   });
   if (!session) throw new AppError(404, 'Session not found');
+  if (!session.courseId) throw new AppError(400, 'Session is missing course binding');
   if (session.active) {
     throw new AppError(409, 'Deactivate the session before exporting', 'SESSION_ACTIVE');
   }
 
   const students = await prisma.student.findMany({
-    where: { ...realStudentWhere, courseId: session.courseId },
+    where: courseRosterAsOfSessionDate(session.courseId, session.date),
     include: {
       attendanceRecords: { where: { sessionId: session.id } },
       group: true,
@@ -775,7 +796,11 @@ export async function validateAndMark(
     },
   });
   const presentCount = await prisma.attendanceRecord.count({
-    where: { sessionId: session.id, ...realPresentAttendanceWhere },
+    where: {
+      sessionId: session.id,
+      status: 'present',
+      student: courseRosterAsOfSessionDate(session.courseId, session.date),
+    },
   });
   emitAttendanceMarked({
     sessionId: session.id,
@@ -889,7 +914,11 @@ export async function validateAndCheckIn(
     },
   });
   const presentCount = await prisma.attendanceRecord.count({
-    where: { sessionId: session.id, ...realPresentAttendanceWhere },
+    where: {
+      sessionId: session.id,
+      status: 'present',
+      student: courseRosterAsOfSessionDate(student.courseId, session.date),
+    },
   });
   emitAttendanceMarked({
     sessionId: session.id,
@@ -899,7 +928,7 @@ export async function validateAndCheckIn(
     status: 'present',
     source: 'check_in',
     presentCount,
-    courseId: session.courseId,
+    courseId: student.courseId,
   });
   return {
     record,

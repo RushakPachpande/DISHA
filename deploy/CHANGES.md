@@ -1,3 +1,35 @@
+## 2026-09-08 — Dashboard leaderboard cards scroll on mobile
+
+**Apps affected:** admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `admin/`: `npm ci && npm run build`
+3. Re-serve admin build (or redeploy admin SWA)
+
+### Notes
+- Group / Individual leaderboard cards use `min-w-0` + horizontal overflow so wide tables scroll on mobile
+- No API, migration, or environment variable changes
+
+---
+
+## 2026-09-08 — Attendance day-roster + check-in labels
+
+**Apps affected:** api | student
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci && npm run build` then restart the API service
+3. In `student/`: `npm ci && npm run build`
+4. Re-serve student build (or redeploy student SWA)
+
+### Notes
+- Live session Total/Present/Absent and session CSV/Excel only include students registered on or before the session day (`Student.createdAt`)
+- Student home/history/quiz CTAs show Scan QR vs Check in from session `markMode`
+- No migration or environment variable changes
+
+---
+
 ## 2026-09-08 — Users page, Admins chairman section, mentor program scope
 
 **Apps affected:** api | admin

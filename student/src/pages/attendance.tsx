@@ -584,7 +584,7 @@ export function AttendancePage() {
                   ) : (
                     <QrCode data-icon="inline-start" />
                   )}
-                  {isCheckIn ? 'Check in' : 'Scan QR code'}
+                  {isCheckIn ? 'Check in' : 'Scan QR'}
                 </Button>
               </div>
             ) : (
