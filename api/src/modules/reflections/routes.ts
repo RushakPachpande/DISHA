@@ -307,8 +307,8 @@ reflectionsRouter.post(
           startsAt,
           endsAt,
           status: body.status ?? 'draft',
-          evaluationEnabled: body.evaluationEnabled ?? true,
-          maxPoints: body.maxPoints ?? 100,
+          evaluationEnabled: body.evaluationEnabled ?? false,
+          maxPoints: body.maxPoints ?? 5,
         },
       });
       emitInvalidate(

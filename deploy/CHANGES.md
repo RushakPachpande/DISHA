@@ -1,3 +1,24 @@
+## 2026-09-09 — Quiz campus geo-fence + reflection defaults
+
+**Apps affected:** api | student | admin
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci`
+3. In `api/`: `npx prisma migrate deploy`
+4. In `api/`: `npx prisma generate` then `npm run build` and restart the API service
+5. In `student/`: `npm ci && npm run build`
+6. Re-serve student build (or redeploy student SWA)
+7. In `admin/`: `npm ci && npm run build`
+8. Re-serve admin build (or redeploy admin SWA)
+
+### Notes
+- New quiz flag `requireGeofence` (default off); independent from `requireAttendance`
+- Geo-fenced quizzes check campus center + radius from course Settings on attempt start
+- New reflections default to evaluation off and max points 5 (existing rows unchanged)
+
+---
+
 ## 2026-09-08 — Enneagram report label and table polish
 
 **Apps affected:** student | admin

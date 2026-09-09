@@ -167,8 +167,8 @@ export function ReflectionDetailPage() {
   const [scheduledDate, setScheduledDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-  const [evaluationEnabled, setEvaluationEnabled] = useState(true);
-  const [maxPoints, setMaxPoints] = useState('100');
+  const [evaluationEnabled, setEvaluationEnabled] = useState(false);
+  const [maxPoints, setMaxPoints] = useState('5');
   const [saving, setSaving] = useState(false);
   const [questionText, setQuestionText] = useState('');
   const [expectedAnswer, setExpectedAnswer] = useState('');
@@ -202,8 +202,8 @@ export function ReflectionDetailPage() {
     setScheduledDate(calendarYmd(reflection.scheduledDate));
     setStartTime(reflection.startTime || formatTimeHm(reflection.startsAt));
     setEndTime(reflection.endTime || formatTimeHm(reflection.endsAt));
-    setEvaluationEnabled(reflection.evaluationEnabled !== false);
-    setMaxPoints(String(reflection.maxPoints ?? 100));
+    setEvaluationEnabled(reflection.evaluationEnabled);
+    setMaxPoints(String(reflection.maxPoints ?? 5));
   }, [reflection]);
 
   async function saveDetails(e: FormEvent) {
@@ -446,7 +446,7 @@ export function ReflectionDetailPage() {
 
   async function saveSubmissionPoints(submissionId: string) {
     if (!id) return;
-    const cap = responses.data?.reflection.maxPoints ?? reflection?.maxPoints ?? 100;
+    const cap = responses.data?.reflection.maxPoints ?? reflection?.maxPoints ?? 5;
     const raw = pointDrafts[submissionId] ?? '';
     const trimmed = raw.trim();
     const points = trimmed === '' ? null : Number(trimmed);
@@ -528,7 +528,7 @@ export function ReflectionDetailPage() {
   if (!reflection) return <p className="text-sm text-muted-foreground">Reflection not found.</p>;
 
   const submissions = responses.data?.reflection.submissions ?? [];
-  const responseMaxPoints = responses.data?.reflection.maxPoints ?? reflection.maxPoints ?? 100;
+  const responseMaxPoints = responses.data?.reflection.maxPoints ?? reflection.maxPoints ?? 5;
   const questions = reflection.questions;
   const pendingReviews = submissions.flatMap((row) =>
     row.answers

@@ -31,6 +31,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import { requestLocationFix } from '@/lib/attendance-permissions';
 import {
   formatDisplayDate,
   formatDisplayDateTime,
@@ -45,6 +46,7 @@ type QuizRow = {
   endsAt: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  requireGeofence: boolean;
   allowPrevious: boolean;
   answersVisible: boolean;
   window: 'upcoming' | 'live' | 'ended';
@@ -52,6 +54,22 @@ type QuizRow = {
   attempt: { id: string; status: string; score: number | null } | null;
   reattemptAvailable?: boolean;
 };
+
+function locationFixErrorMessage(status: string) {
+  if (status === 'permission-denied') {
+    return 'Location permission is required to start this quiz on campus.';
+  }
+  if (status === 'unsupported') {
+    return 'Location is not supported on this device. Use a browser that supports GPS.';
+  }
+  if (status === 'services-off') {
+    return 'Turn on location services, then try again.';
+  }
+  if (status === 'timeout') {
+    return 'Could not get your location in time. Move outdoors or closer to a window and try again.';
+  }
+  return 'Could not get your location. Try again.';
+}
 
 function formatQuizStart(startsAt: string) {
   return formatDisplayDateTime(startsAt).replace(' - ', ' | ');
@@ -116,8 +134,22 @@ export function QuizListPage() {
         return;
       }
       setStarting(true);
+      let body: { latitude: number; longitude: number; accuracy: number } | undefined;
+      if (quiz.requireGeofence) {
+        const loc = await requestLocationFix();
+        if (loc.status !== 'granted') {
+          toast.error(locationFixErrorMessage(loc.status));
+          return;
+        }
+        body = {
+          latitude: loc.position.latitude,
+          longitude: loc.position.longitude,
+          accuracy: loc.position.accuracy,
+        };
+      }
       const res = await api<{ attempt: { id: string } }>(`/api/attempts/start/${quiz.id}`, {
         method: 'POST',
+        ...(body ? { body: JSON.stringify(body) } : {}),
       });
       setPrestart(null);
       navigate(`/quiz/${res.attempt.id}`);
@@ -125,6 +157,13 @@ export function QuizListPage() {
       if (err instanceof ApiError && err.code === 'ATTENDANCE_REQUIRED') {
         setPrestart(null);
         setAttendanceBlock(true);
+        return;
+      }
+      if (
+        err instanceof ApiError &&
+        (err.code === 'OUTSIDE_GEOFENCE' || err.code === 'LOCATION_REQUIRED')
+      ) {
+        toast.error(err.message);
         return;
       }
       toast.error(err instanceof ApiError ? err.message : 'Could not start quiz');
@@ -282,6 +321,9 @@ export function QuizListPage() {
                   value={formatDisplayTimeRange(quiz.startsAt, quiz.endsAt)}
                 />
               </div>
+              {quiz.requireGeofence && !completed ? (
+                <p className="mt-2 text-xs text-muted-foreground">Campus location required</p>
+              ) : null}
             </ActionCard>
           );
         })}
@@ -315,6 +357,9 @@ export function QuizListPage() {
                   Once you move to the next question, your answer is final and you cannot return to
                   earlier questions.
                 </li>
+              ) : null}
+              {prestart?.requireGeofence ? (
+                <li>You must be inside the campus area to start. Your location will be checked.</li>
               ) : null}
             </ul>
           </div>

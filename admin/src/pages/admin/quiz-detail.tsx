@@ -138,6 +138,7 @@ type Quiz = {
   endTime?: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  requireGeofence: boolean;
   allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -224,6 +225,7 @@ type QuizForm = {
   endTime: string;
   durationMinutes: number;
   requireAttendance: boolean;
+  requireGeofence: boolean;
   allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -333,6 +335,7 @@ function toQuizForm(quiz: Quiz): QuizForm {
     endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     requireAttendance: quiz.requireAttendance,
+    requireGeofence: quiz.requireGeofence,
     allowPrevious: quiz.allowPrevious,
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -369,6 +372,7 @@ function quizPayload(form: QuizForm) {
     endsAt,
     durationSeconds,
     requireAttendance: form.requireAttendance,
+    requireGeofence: form.requireGeofence,
     allowPrevious: form.allowPrevious,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
@@ -2192,6 +2196,21 @@ export function QuizDetailPage() {
                       <span>Require attendance marking?</span>
                       <span className="text-xs text-muted-foreground">
                         Students must mark today's attendance before starting this quiz.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      checked={quizForm.requireGeofence}
+                      onCheckedChange={(v) =>
+                        setQuizForm({ ...quizForm, requireGeofence: v === true })
+                      }
+                      disabled={quizSaving}
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span>Require campus location?</span>
+                      <span className="text-xs text-muted-foreground">
+                        Students must be inside the campus geofence to start this quiz.
                       </span>
                     </span>
                   </label>

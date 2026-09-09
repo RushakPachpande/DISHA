@@ -105,7 +105,7 @@ function emptyForm(): FormState {
     scheduledDate: todayYmd(),
     startTime: '16:00',
     endTime: '18:00',
-    evaluationEnabled: true,
+    evaluationEnabled: false,
   };
 }
 

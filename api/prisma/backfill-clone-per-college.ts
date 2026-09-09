@@ -126,6 +126,7 @@ async function cloneQuizzes(templateIds: string[], targetCourseId: string) {
         durationSeconds: quiz.durationSeconds,
         status: quiz.status,
         requireAttendance: quiz.requireAttendance,
+        requireGeofence: quiz.requireGeofence,
         allowPrevious: quiz.allowPrevious,
         questionShuffle: quiz.questionShuffle,
         optionShuffle: quiz.optionShuffle,

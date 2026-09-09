@@ -117,6 +117,7 @@ const quizSchema = z.object({
     .min(30)
     .max(4 * 60 * 60),
   requireAttendance: z.boolean().optional(),
+  requireGeofence: z.boolean().optional(),
   allowPrevious: z.boolean().optional(),
   questionShuffle: z.boolean().optional(),
   optionShuffle: z.boolean().optional(),
@@ -479,6 +480,7 @@ quizzesRouter.get('/active', requireAuth, requireStudent, async (req: AuthedRequ
         ...serializeIstWindow(q),
         durationSeconds: q.durationSeconds,
         requireAttendance: q.requireAttendance,
+        requireGeofence: q.requireGeofence,
         allowPrevious: q.allowPrevious,
         window: quizWindow(q),
         questionCount: q._count.questions,
@@ -534,6 +536,7 @@ quizzesRouter.post(
           endsAt,
           durationSeconds: body.durationSeconds,
           requireAttendance: body.requireAttendance ?? true,
+          requireGeofence: body.requireGeofence ?? false,
           allowPrevious: body.allowPrevious ?? false,
           questionShuffle: body.questionShuffle ?? true,
           optionShuffle: body.optionShuffle ?? true,

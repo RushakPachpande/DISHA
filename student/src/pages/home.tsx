@@ -56,6 +56,7 @@ type Dashboard = {
     endsAt: string;
     durationSeconds: number;
     requireAttendance: boolean;
+    requireGeofence: boolean;
     attempt: { status: string; score: number | null } | null;
   } | null;
   assessment: {

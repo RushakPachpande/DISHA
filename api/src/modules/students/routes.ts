@@ -443,6 +443,7 @@ studentsRouter.get(
               endsAt: todayQuiz.endsAt,
               durationSeconds: todayQuiz.durationSeconds,
               requireAttendance: todayQuiz.requireAttendance,
+              requireGeofence: todayQuiz.requireGeofence,
               scoreVisible: todayQuiz.scoreVisible,
               attempt:
                 todayQuiz.attempts.find((a) => a.isAuthoritative) ?? todayQuiz.attempts[0] ?? null,

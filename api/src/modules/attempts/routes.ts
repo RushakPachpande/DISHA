@@ -11,6 +11,7 @@ import {
   saveResponse,
 } from '../../lib/attempt-lifecycle.js';
 import { assertTodayAttendanceMarked } from '../../lib/attendance.js';
+import { assertWithinCampusGeofence } from '../../lib/geo.js';
 import { invalidateOverallIndividualCache } from '../../lib/leaderboard.js';
 import { istDisplayDateTime } from '../../lib/ist-date.js';
 import {
@@ -26,6 +27,14 @@ import { presentAttempt } from '../../lib/present-attempt.js';
 const responseSchema = z.object({
   selectedOptionIds: z.array(z.string().uuid()),
 });
+
+const startAttemptBodySchema = z.object({
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  accuracy: z.number().positive().optional(),
+});
+
+const startAttemptSchema = z.preprocess((value) => value ?? {}, startAttemptBodySchema);
 
 export const attemptsRouter = Router();
 
@@ -96,6 +105,7 @@ attemptsRouter.post(
   '/start/:quizId',
   requireAuth,
   requireStudent,
+  validateBody(startAttemptSchema),
   async (req: AuthedRequest, res, next) => {
     try {
       const scope = await resolveStudentProgramScope(req.auth!.sub);
@@ -149,6 +159,24 @@ attemptsRouter.post(
 
       if (quiz.requireAttendance) {
         await assertTodayAttendanceMarked(req.auth!.sub);
+      }
+
+      if (quiz.requireGeofence) {
+        if (!quiz.courseId) {
+          throw new AppError(400, 'Quiz program is not configured', 'COURSE_REQUIRED');
+        }
+        const body = req.body as z.infer<typeof startAttemptBodySchema>;
+        if (body.latitude == null || body.longitude == null) {
+          throw new AppError(
+            400,
+            'Location is required to start this quiz on campus.',
+            'LOCATION_REQUIRED',
+          );
+        }
+        await assertWithinCampusGeofence(quiz.courseId, {
+          latitude: body.latitude,
+          longitude: body.longitude,
+        });
       }
 
       const orders = await buildAttemptOrders(quiz.id, quiz.questionShuffle, quiz.optionShuffle);

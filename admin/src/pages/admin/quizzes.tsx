@@ -80,6 +80,7 @@ type Quiz = {
   endTime?: string;
   durationSeconds: number;
   requireAttendance: boolean;
+  requireGeofence: boolean;
   allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -100,6 +101,7 @@ type FormState = {
   endTime: string;
   durationMinutes: number;
   requireAttendance: boolean;
+  requireGeofence: boolean;
   allowPrevious: boolean;
   questionShuffle: boolean;
   optionShuffle: boolean;
@@ -144,6 +146,7 @@ function emptyForm(): FormState {
     endTime: '10:15',
     durationMinutes: 15,
     requireAttendance: true,
+    requireGeofence: false,
     allowPrevious: false,
     questionShuffle: true,
     optionShuffle: true,
@@ -165,6 +168,7 @@ function toForm(quiz: Quiz): FormState {
     endTime: quiz.endTime || formatTimeHm(quiz.endsAt),
     durationMinutes: Math.max(1, Math.round(quiz.durationSeconds / 60)),
     requireAttendance: quiz.requireAttendance,
+    requireGeofence: quiz.requireGeofence,
     allowPrevious: quiz.allowPrevious,
     questionShuffle: quiz.questionShuffle,
     optionShuffle: quiz.optionShuffle,
@@ -201,6 +205,7 @@ function formPayload(form: FormState) {
     endsAt,
     durationSeconds,
     requireAttendance: form.requireAttendance,
+    requireGeofence: form.requireGeofence,
     allowPrevious: form.allowPrevious,
     questionShuffle: form.questionShuffle,
     optionShuffle: form.optionShuffle,
@@ -808,6 +813,13 @@ export function QuizzesPage() {
                       disabled={saving}
                     />
                     <SwitchRow
+                      label="Require campus location?"
+                      description="Students must be inside the campus geofence to start this quiz."
+                      checked={form.requireGeofence}
+                      onCheckedChange={(v) => setForm({ ...form, requireGeofence: v })}
+                      disabled={saving}
+                    />
+                    <SwitchRow
                       label="Allow previous"
                       description="Students can go back to earlier questions."
                       checked={form.allowPrevious}
@@ -899,6 +911,10 @@ export function QuizzesPage() {
                     <p>
                       <span className="text-muted-foreground">Attendance · </span>
                       {form.requireAttendance ? 'required before attempt' : 'not required'}
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Campus location · </span>
+                      {form.requireGeofence ? 'required to start' : 'not required'}
                     </p>
                     <p>
                       <span className="text-muted-foreground">Visibility · </span>
