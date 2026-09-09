@@ -63,7 +63,7 @@ export const studentPublicInclude = {
   course: true,
   group: {
     include: {
-      mentor: { select: { name: true, email: true, role: true } },
+      mentor: { select: { name: true, email: true } },
     },
   },
 } as const;
@@ -77,14 +77,13 @@ export function publicStudent(
       id: string;
       name: string;
       code: string;
-      mentor?: { name: string; email: string; role: string } | null;
+      mentor?: { name: string; email: string } | null;
     } | null;
   },
 ) {
-  const mentor =
-    student.group?.mentor?.role === 'mentor'
-      ? { name: student.group.mentor.name, email: student.group.mentor.email }
-      : null;
+  const mentor = student.group?.mentor
+    ? { name: student.group.mentor.name, email: student.group.mentor.email }
+    : null;
   return {
     id: student.id,
     email: student.email,

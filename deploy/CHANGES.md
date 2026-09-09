@@ -1,3 +1,17 @@
+## 2026-09-09 — Hotfix: student login/list after portal user split
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm run build` then restart the API service
+
+### Notes
+- `studentPublicInclude` was still selecting `group.mentor.role`; mentors now live in `mentor_users` with no `role` column, so Prisma threw on every student login, register, `/me`, and admin student list that used that include
+- No migration required for this hotfix
+
+---
+
 ## 2026-09-09 — Split portal users into role tables
 
 **Apps affected:** api
