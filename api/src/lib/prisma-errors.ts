@@ -84,5 +84,27 @@ export function mapPrismaError(err: unknown): unknown {
       'DUPLICATE',
     );
   }
+
+  // Global login-email uniqueness trigger (cross-table)
+  if (
+    err instanceof Prisma.PrismaClientKnownRequestError &&
+    err.code === 'P2010' &&
+    typeof err.message === 'string' &&
+    err.message.includes('DUPLICATE_LOGIN_EMAIL')
+  ) {
+    return new AppError(
+      409,
+      'An account with this email already exists. Sign in with that email, or use a different email address.',
+      'DUPLICATE_EMAIL',
+    );
+  }
+  if (err instanceof Error && /DUPLICATE_LOGIN_EMAIL/.test(err.message)) {
+    return new AppError(
+      409,
+      'An account with this email already exists. Sign in with that email, or use a different email address.',
+      'DUPLICATE_EMAIL',
+    );
+  }
+
   return err;
 }

@@ -65,6 +65,7 @@ import { verifyActingAdminPassword } from '../../lib/verify-admin-password.js';
 import { CHAIRMAN_MODULE_ENABLED } from '../../lib/chairman-module.js';
 import { requireProgramScope, studentWhere, type ScopedRequest } from '../../lib/program-scope.js';
 import { emitInvalidate, emitSessionKick } from '../../socket/emitter.js';
+import { assertEmailAvailable } from '../../lib/portal-identity.js';
 
 const profileSchema = z
   .object({
@@ -1118,9 +1119,7 @@ async function buildAdminStudentPatch(
   }
   if (body.email !== undefined) {
     const email = normalizeEmail(body.email);
-    const clash = await prisma.student.findFirst({ where: { email, id: { not: student.id } } });
-    if (clash)
-      throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    await assertEmailAvailable(email, { table: 'student', id: student.id });
     data.email = email;
   }
   if (body.phone !== undefined) {

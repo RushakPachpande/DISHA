@@ -455,9 +455,8 @@ export async function loadStudentReport(
       include: { group: { include: { mentor: { select: { id: true, name: true } } } } },
       orderBy: { fullName: 'asc' },
     }),
-    prisma.adminUser.findMany({
+    prisma.mentorUser.findMany({
       where: {
-        role: 'mentor',
         isActive: true,
         groupId: { not: null },
         group: { courseId: courseFilter },

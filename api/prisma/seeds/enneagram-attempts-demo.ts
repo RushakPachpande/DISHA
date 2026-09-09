@@ -68,11 +68,7 @@ function randomResponses(
   }));
 }
 
-async function seedCourseAttempts(course: {
-  id: string;
-  code: string;
-  college: { name: string };
-}) {
+async function seedCourseAttempts(course: { id: string; code: string; college: { name: string } }) {
   const label = `${course.college.name}/${course.code}`;
   const assessment = await prisma.assessment.findFirst({
     where: { name: ENNEAGRAM_ASSESSMENT_NAME, courseId: course.id },
@@ -106,7 +102,9 @@ async function seedCourseAttempts(course: {
   let created = 0;
   let skipped = 0;
 
-  console.log(`  ${label}: assessment ${assessment.id} (${assessment.questions.length} statements, ${students.length} students)`);
+  console.log(
+    `  ${label}: assessment ${assessment.id} (${assessment.questions.length} statements, ${students.length} students)`,
+  );
 
   for (const student of students) {
     if (attemptedStudentIds.has(student.id)) {

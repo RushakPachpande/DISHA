@@ -1,3 +1,36 @@
+## 2026-09-09 — Split portal users into role tables
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npm ci` (if lockfile changed) or ensure deps present
+3. In `api/`: `npx prisma migrate deploy`
+4. In `api/`: `npm run build` then restart the API service
+
+### Notes
+- Migration `20260909120000_split_portal_role_users` creates `mentor_users`, `hod_users`, `chairman_users`; copies existing rows by role with the same UUID and password hash; remaps `auth_sessions` FKs; keeps `admin_users` for admin/super_admin only
+- Login emails/passwords are unchanged; frontends need no rebuild if API contracts hold
+- Cross-table login-email uniqueness (students + portal tables) is enforced in app code and via Postgres triggers
+- Abort migrate if a student email collides with an `admin_users` email before the split
+
+---
+
+## 2026-09-09 — API build runs prisma generate before tsc
+
+**Apps affected:** api
+
+### Steps
+1. Pull latest code on VPS: `git pull`
+2. In `api/`: `npx prisma migrate deploy` (if not already applied)
+3. In `api/`: `npm run build` then restart the API service
+
+### Notes
+- `npm run build` now runs `prisma generate && tsc` so gitignored `src/generated` stays in sync with schema (fixes stale-client TS2339 on `requireGeofence`)
+- Immediate unblock without this commit: `npx prisma generate && npm run build`
+
+---
+
 ## 2026-09-09 — Quiz campus geo-fence + reflection defaults
 
 **Apps affected:** api | student | admin
@@ -6,7 +39,7 @@
 1. Pull latest code on VPS: `git pull`
 2. In `api/`: `npm ci`
 3. In `api/`: `npx prisma migrate deploy`
-4. In `api/`: `npx prisma generate` then `npm run build` and restart the API service
+4. In `api/`: `npm run build` then restart the API service
 5. In `student/`: `npm ci && npm run build`
 6. Re-serve student build (or redeploy student SWA)
 7. In `admin/`: `npm ci && npm run build`
@@ -16,6 +49,7 @@
 - New quiz flag `requireGeofence` (default off); independent from `requireAttendance`
 - Geo-fenced quizzes check campus center + radius from course Settings on attempt start
 - New reflections default to evaluation off and max points 5 (existing rows unchanged)
+- `api` build regenerates Prisma client before `tsc` (`src/generated` is gitignored)
 
 ---
 

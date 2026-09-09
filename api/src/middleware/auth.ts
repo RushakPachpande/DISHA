@@ -10,6 +10,11 @@ import {
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../lib/errors.js';
 import { sessionStatus, touchSessionActivity } from '../lib/auth-sessions.js';
+import {
+  findPortalUserById,
+  sessionMatchesSubject,
+  type PortalIdentityKind,
+} from '../lib/portal-identity.js';
 
 export type AuthedRequest = Request & {
   auth?: JwtPayload;
@@ -22,6 +27,13 @@ function readAccessToken(req: Request, allowQueryToken: boolean) {
   if (!allowQueryToken) return null;
   const query = req.query.access_token;
   return typeof query === 'string' && query.trim() ? query.trim() : null;
+}
+
+function kindFromJwtRole(role: string): PortalIdentityKind {
+  if (role === 'mentor') return 'mentor';
+  if (role === 'hod') return 'hod';
+  if (role === 'chairman') return 'chairman';
+  return 'admin';
 }
 
 async function authenticate(req: AuthedRequest, allowQueryToken = false) {
@@ -52,14 +64,14 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
   }
 
   if (payload.typ === 'student' && payload.role === 'mentor') {
-    const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || admin.role !== 'mentor') {
+    const mentor = await findPortalUserById(payload.sub, 'mentor');
+    if (!mentor || !mentor.isActive || mentor.role !== 'mentor') {
       throw new AppError(401, 'Mentor account not found or inactive. Contact an administrator.');
     }
-    if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
+    if (payload.sessionVersion != null && mentor.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
-    if (session.adminUserId !== admin.id) {
+    if (!sessionMatchesSubject(session, { id: mentor.id, kind: 'mentor' })) {
       throw new AppError(
         401,
         'Your session is invalid. Sign out and sign in again.',
@@ -82,14 +94,14 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
       );
     }
   } else {
-    const admin = await prisma.adminUser.findUnique({ where: { id: payload.sub } });
-    if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
+    const portal = await findPortalUserById(payload.sub, payload.role);
+    if (!portal || !portal.isActive || !isAdminPortalRole(portal.role)) {
       throw new AppError(401, 'Admin account not found or inactive. Contact a super admin.');
     }
-    if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
+    if (payload.sessionVersion != null && portal.sessionVersion !== payload.sessionVersion) {
       throw new AppError(401, 'Session expired. Signed in elsewhere.', 'SESSION_KICKED');
     }
-    if (session.adminUserId !== admin.id) {
+    if (!sessionMatchesSubject(session, { id: portal.id, kind: kindFromJwtRole(portal.role) })) {
       throw new AppError(
         401,
         'Your session is invalid. Sign out and sign in again.',
@@ -97,7 +109,7 @@ async function authenticate(req: AuthedRequest, allowQueryToken = false) {
       );
     }
     // Prefer live DB role so promotions (e.g. to super_admin) apply without forced re-login.
-    req.auth = { ...payload, role: admin.role as JwtRole };
+    req.auth = { ...payload, role: portal.role as JwtRole };
     await touchSessionActivity(session);
     return;
   }

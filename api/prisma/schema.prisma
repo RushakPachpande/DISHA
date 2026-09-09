@@ -113,7 +113,6 @@ model AdminUser {
   passwordHash        String    @map("password_hash")
   name                String
   role                AdminRole @default(admin)
-  groupId             String?   @unique @map("group_id")
   courseId            String?   @map("course_id")
   isActive            Boolean   @default(true) @map("is_active")
   mustChangePassword  Boolean   @default(false) @map("must_change_password")
@@ -122,7 +121,6 @@ model AdminUser {
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  group        Group?        @relation(fields: [groupId], references: [id])
   course       Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
   authSessions AuthSession[]
   attendanceOverrides AttendanceRecord[]
@@ -131,6 +129,62 @@ model AdminUser {
 
   @@index([courseId])
   @@map("admin_users")
+}
+
+model MentorUser {
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  name               String
+  groupId            String?   @unique @map("group_id")
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  sessionVersion     Int       @default(0) @map("session_version")
+  lastLoginAt        DateTime? @map("last_login_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  group        Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  authSessions AuthSession[]
+
+  @@map("mentor_users")
+}
+
+model HodUser {
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  name               String
+  courseId           String?   @map("course_id")
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  sessionVersion     Int       @default(0) @map("session_version")
+  lastLoginAt        DateTime? @map("last_login_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  course       Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  authSessions AuthSession[]
+
+  @@index([courseId])
+  @@map("hod_users")
+}
+
+model ChairmanUser {
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  name               String
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  sessionVersion     Int       @default(0) @map("session_version")
+  lastLoginAt        DateTime? @map("last_login_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  authSessions AuthSession[]
+
+  @@map("chairman_users")
 }
 
 model Student {
@@ -188,6 +242,9 @@ model Student {
 model AuthSession {
   id                String    @id @default(uuid())
   adminUserId       String?   @map("admin_user_id")
+  mentorUserId      String?   @map("mentor_user_id")
+  hodUserId         String?   @map("hod_user_id")
+  chairmanUserId    String?   @map("chairman_user_id")
   studentId         String?   @map("student_id")
   familyId          String    @map("family_id")
   refreshTokenHash  String    @unique @map("refresh_token_hash")
@@ -203,10 +260,16 @@ model AuthSession {
   label             String?
   createdAt         DateTime  @default(now()) @map("created_at")
 
-  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
-  student   Student?   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  adminUser    AdminUser?    @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  mentorUser   MentorUser?   @relation(fields: [mentorUserId], references: [id], onDelete: Cascade)
+  hodUser      HodUser?      @relation(fields: [hodUserId], references: [id], onDelete: Cascade)
+  chairmanUser ChairmanUser? @relation(fields: [chairmanUserId], references: [id], onDelete: Cascade)
+  student      Student?      @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([adminUserId])
+  @@index([mentorUserId])
+  @@index([hodUserId])
+  @@index([chairmanUserId])
   @@index([studentId])
   @@index([familyId])
   @@map("auth_sessions")
@@ -261,6 +324,7 @@ model Course {
   attendanceSessions   AttendanceSession[]
   programSettings      CourseProgramSetting[]
   admins               AdminUser[]
+  hods                 HodUser[]
 
   @@unique([collegeId, code])
   @@unique([collegeId, name])
@@ -293,7 +357,7 @@ model Group {
   course Course? @relation(fields: [courseId], references: [id])
   students Student[]
   groupActivityScores GroupActivityScore[]
-  mentor AdminUser?
+  mentor MentorUser?
   activityGroups ActivityGroup[]
   dailyPerformances GroupDailyPerformance[]
 

@@ -7,7 +7,7 @@
     "predev": "node scripts/ensure-api-port-free.mjs",
     "dev": "node scripts/dev-control.mjs",
     "start": "NODE_ENV=production node dist/index.js",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

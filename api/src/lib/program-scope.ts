@@ -88,19 +88,53 @@ async function loadActorCourseScope(adminUserId: string): Promise<ProgramScope |
       course: { select: { id: true, collegeId: true, active: true } },
     },
   });
-  if (!admin) {
-    throw new AppError(401, 'Admin account not found. Sign in again.');
+  if (admin) {
+    if (isCourseScopedAdmin({ role: admin.role, courseId: admin.courseId })) {
+      if (!admin.course?.active) {
+        throw new AppError(
+          403,
+          'Your assigned course is inactive. Contact a super admin to update your assignment.',
+        );
+      }
+      return { collegeId: admin.course.collegeId, courseId: admin.course.id };
+    }
+    return null;
   }
-  if (isCourseScopedAdmin({ role: admin.role, courseId: admin.courseId })) {
-    if (!admin.course?.active) {
+
+  const hod = await prisma.hodUser.findUnique({
+    where: { id: adminUserId },
+    select: {
+      courseId: true,
+      course: { select: { id: true, collegeId: true, active: true } },
+    },
+  });
+  if (hod) {
+    if (!hod.courseId || !hod.course) {
+      return null;
+    }
+    if (!hod.course.active) {
       throw new AppError(
         403,
         'Your assigned course is inactive. Contact a super admin to update your assignment.',
       );
     }
-    return { collegeId: admin.course.collegeId, courseId: admin.course.id };
+    return { collegeId: hod.course.collegeId, courseId: hod.course.id };
   }
-  return null;
+
+  // Chairman / mentor / missing: no locked course scope
+  const chairman = await prisma.chairmanUser.findUnique({
+    where: { id: adminUserId },
+    select: { id: true },
+  });
+  if (chairman) return null;
+
+  const mentor = await prisma.mentorUser.findUnique({
+    where: { id: adminUserId },
+    select: { id: true },
+  });
+  if (mentor) return null;
+
+  throw new AppError(401, 'Admin account not found. Sign in again.');
 }
 
 export async function resolveAdminProgramScope(req: AuthedRequest): Promise<ProgramScope> {

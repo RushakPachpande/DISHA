@@ -174,6 +174,33 @@ async function ensureCampusPresets() {
 
 async function ensureAdmins() {
   for (const admin of BOOTSTRAP_ADMINS) {
+    if (admin.role === 'chairman') {
+      const existing = await prisma.chairmanUser.findUnique({ where: { email: admin.email } });
+      if (existing) {
+        if (!existing.isActive) {
+          await prisma.chairmanUser.update({
+            where: { id: existing.id },
+            data: { isActive: true },
+          });
+          console.log(`  chairman activated (password kept): ${admin.email}`);
+        } else {
+          console.log(`  chairman found (password kept): ${admin.email}`);
+        }
+        continue;
+      }
+      const passwordHash = await bcrypt.hash(admin.password, 10);
+      await prisma.chairmanUser.create({
+        data: {
+          email: admin.email,
+          passwordHash,
+          name: admin.defaultName,
+          isActive: true,
+        },
+      });
+      console.log(`  chairman created: ${admin.email}`);
+      continue;
+    }
+
     const existing = await prisma.adminUser.findUnique({ where: { email: admin.email } });
     if (existing) {
       // Keep legacy password hash and role — only ensure active.

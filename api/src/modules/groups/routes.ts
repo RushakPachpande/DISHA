@@ -239,7 +239,7 @@ groupsRouter.delete(
           where: { groupId: existing!.id },
           data: { groupId: null, groupSelectionLocked: false, groupSelectedAt: null },
         });
-        await tx.adminUser.updateMany({
+        await tx.mentorUser.updateMany({
           where: { groupId: existing!.id },
           data: { groupId: null },
         });

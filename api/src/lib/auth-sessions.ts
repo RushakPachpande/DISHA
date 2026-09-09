@@ -103,6 +103,9 @@ export function readRefreshCookie(
 
 type CreateSessionInput = {
   adminUserId?: string;
+  mentorUserId?: string;
+  hodUserId?: string;
+  chairmanUserId?: string;
   studentId?: string;
   ipAddress?: string | null;
   userAgent?: string | null;
@@ -114,6 +117,9 @@ export async function createAuthSession(input: CreateSessionInput) {
   const session = await prisma.authSession.create({
     data: {
       adminUserId: input.adminUserId,
+      mentorUserId: input.mentorUserId,
+      hodUserId: input.hodUserId,
+      chairmanUserId: input.chairmanUserId,
       studentId: input.studentId,
       familyId: crypto.randomUUID(),
       refreshTokenHash: hashToken(rawRefresh),
@@ -144,6 +150,39 @@ export async function revokeAdminSessions(adminUserId: string) {
   });
 }
 
+export async function revokeMentorSessions(mentorUserId: string) {
+  await prisma.authSession.updateMany({
+    where: { mentorUserId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function revokeHodSessions(hodUserId: string) {
+  await prisma.authSession.updateMany({
+    where: { hodUserId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function revokeChairmanSessions(chairmanUserId: string) {
+  await prisma.authSession.updateMany({
+    where: { chairmanUserId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function revokePortalSessions(opts: {
+  adminUserId?: string;
+  mentorUserId?: string;
+  hodUserId?: string;
+  chairmanUserId?: string;
+}) {
+  if (opts.adminUserId) await revokeAdminSessions(opts.adminUserId);
+  if (opts.mentorUserId) await revokeMentorSessions(opts.mentorUserId);
+  if (opts.hodUserId) await revokeHodSessions(opts.hodUserId);
+  if (opts.chairmanUserId) await revokeChairmanSessions(opts.chairmanUserId);
+}
+
 const ACTIVITY_TOUCH_MS = 60_000;
 
 export async function touchSessionActivity(session: { id: string; lastUsedAt: Date | null }) {
@@ -164,26 +203,31 @@ export async function revokeSessionById(id: string) {
   });
 }
 
-/** Users belonging to a course for emergency sign-out (students + course admins + mentors). */
+/** Users belonging to a course for emergency sign-out (students + course admins + mentors + hods). */
 async function programActorIds(courseId: string) {
-  const [students, admins] = await Promise.all([
+  const [students, admins, hods, mentors] = await Promise.all([
     prisma.student.findMany({
       where: { courseId },
       select: { id: true },
     }),
     prisma.adminUser.findMany({
-      where: {
-        OR: [
-          { role: { in: ['admin', 'hod'] }, courseId },
-          { role: 'mentor', group: { courseId } },
-        ],
-      },
+      where: { role: 'admin', courseId },
+      select: { id: true },
+    }),
+    prisma.hodUser.findMany({
+      where: { courseId },
+      select: { id: true },
+    }),
+    prisma.mentorUser.findMany({
+      where: { group: { courseId } },
       select: { id: true },
     }),
   ]);
   return {
     studentIds: students.map((s) => s.id),
     adminUserIds: admins.map((a) => a.id),
+    hodUserIds: hods.map((h) => h.id),
+    mentorUserIds: mentors.map((m) => m.id),
   };
 }
 
@@ -193,10 +237,17 @@ export async function revokeProgramSessionsExcept(
   sessionId: string,
   actingAdminUserId: string,
 ) {
-  const { studentIds, adminUserIds } = await programActorIds(courseId);
+  const { studentIds, adminUserIds, hodUserIds, mentorUserIds } = await programActorIds(courseId);
   const adminIds = [...new Set([...adminUserIds, actingAdminUserId])];
 
-  if (studentIds.length === 0 && adminIds.length === 0) return;
+  if (
+    studentIds.length === 0 &&
+    adminIds.length === 0 &&
+    hodUserIds.length === 0 &&
+    mentorUserIds.length === 0
+  ) {
+    return;
+  }
 
   await prisma.authSession.updateMany({
     where: {
@@ -205,6 +256,8 @@ export async function revokeProgramSessionsExcept(
       OR: [
         ...(studentIds.length > 0 ? [{ studentId: { in: studentIds } }] : []),
         ...(adminIds.length > 0 ? [{ adminUserId: { in: adminIds } }] : []),
+        ...(hodUserIds.length > 0 ? [{ hodUserId: { in: hodUserIds } }] : []),
+        ...(mentorUserIds.length > 0 ? [{ mentorUserId: { in: mentorUserIds } }] : []),
       ],
     },
     data: { revokedAt: new Date() },
@@ -212,7 +265,7 @@ export async function revokeProgramSessionsExcept(
 }
 
 /**
- * Bump JWT session versions for one course (students + course admins + mentors).
+ * Bump JWT session versions for one course (students + course admins + mentors + hods).
  * Does not bump `exceptAdminUserId` — caller should bump that admin separately and re-issue their token.
  */
 export async function bumpProgramSessionVersionsExcept(
@@ -226,10 +279,22 @@ export async function bumpProgramSessionVersionsExcept(
   await prisma.adminUser.updateMany({
     where: {
       id: { not: exceptAdminUserId },
-      OR: [
-        { role: { in: ['admin', 'hod'] }, courseId },
-        { role: 'mentor', group: { courseId } },
-      ],
+      role: 'admin',
+      courseId,
+    },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  await prisma.hodUser.updateMany({
+    where: {
+      id: { not: exceptAdminUserId },
+      courseId,
+    },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  await prisma.mentorUser.updateMany({
+    where: {
+      id: { not: exceptAdminUserId },
+      group: { courseId },
     },
     data: { sessionVersion: { increment: 1 } },
   });
@@ -266,9 +331,12 @@ export async function shouldKickPriorSessionsOnLogin(
 export async function revokePriorSessionsForLogin(opts: {
   studentId?: string;
   adminUserId?: string;
+  mentorUserId?: string;
+  hodUserId?: string;
+  chairmanUserId?: string;
 }) {
   if (opts.studentId) await revokeStudentSessions(opts.studentId);
-  if (opts.adminUserId) await revokeAdminSessions(opts.adminUserId);
+  await revokePortalSessions(opts);
 }
 
 async function studentIdsForCourse(courseId: string) {
@@ -277,8 +345,8 @@ async function studentIdsForCourse(courseId: string) {
 }
 
 async function mentorIdsForCourse(courseId: string) {
-  const rows = await prisma.adminUser.findMany({
-    where: { role: 'mentor', group: { courseId } },
+  const rows = await prisma.mentorUser.findMany({
+    where: { group: { courseId } },
     select: { id: true },
   });
   return rows.map((r) => r.id);
@@ -287,9 +355,20 @@ async function mentorIdsForCourse(courseId: string) {
 async function courseAdminIdsForCourse(courseId: string, exceptAdminUserId?: string) {
   const rows = await prisma.adminUser.findMany({
     where: {
-      role: { in: ['admin', 'hod'] },
+      role: 'admin',
       courseId,
       ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+async function courseHodIdsForCourse(courseId: string, exceptUserId?: string) {
+  const rows = await prisma.hodUser.findMany({
+    where: {
+      courseId,
+      ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
     },
     select: { id: true },
   });
@@ -319,28 +398,42 @@ export async function signOutMentorsForCourse(courseId: string) {
   const mentorIds = await mentorIdsForCourse(courseId);
   if (mentorIds.length > 0) {
     await prisma.authSession.updateMany({
-      where: { revokedAt: null, adminUserId: { in: mentorIds } },
+      where: { revokedAt: null, mentorUserId: { in: mentorIds } },
       data: { revokedAt: new Date() },
     });
   }
-  await prisma.adminUser.updateMany({
-    where: { role: 'mentor', group: { courseId } },
+  await prisma.mentorUser.updateMany({
+    where: { group: { courseId } },
     data: { sessionVersion: { increment: 1 } },
   });
 }
 
-/** Sign out course admins for a program. Optionally keep one admin fully signed in. */
+/** Sign out course admins and HODs for a program. Optionally keep one admin fully signed in. */
 export async function signOutCourseAdminsForCourse(courseId: string, exceptAdminUserId?: string) {
   const adminIds = await courseAdminIdsForCourse(courseId, exceptAdminUserId);
+  const hodIds = await courseHodIdsForCourse(courseId, exceptAdminUserId);
   if (adminIds.length > 0) {
     await prisma.authSession.updateMany({
       where: { revokedAt: null, adminUserId: { in: adminIds } },
       data: { revokedAt: new Date() },
     });
   }
+  if (hodIds.length > 0) {
+    await prisma.authSession.updateMany({
+      where: { revokedAt: null, hodUserId: { in: hodIds } },
+      data: { revokedAt: new Date() },
+    });
+  }
   await prisma.adminUser.updateMany({
     where: {
-      role: { in: ['admin', 'hod'] },
+      role: 'admin',
+      courseId,
+      ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
+    },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  await prisma.hodUser.updateMany({
+    where: {
       courseId,
       ...(exceptAdminUserId ? { id: { not: exceptAdminUserId } } : {}),
     },
@@ -429,6 +522,9 @@ export async function rotateRefreshToken(rawRefresh: string) {
   const next = await prisma.authSession.create({
     data: {
       adminUserId: existing.adminUserId,
+      mentorUserId: existing.mentorUserId,
+      hodUserId: existing.hodUserId,
+      chairmanUserId: existing.chairmanUserId,
       studentId: existing.studentId,
       familyId: existing.familyId,
       refreshTokenHash: hashToken(rawNext),

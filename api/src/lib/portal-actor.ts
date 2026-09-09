@@ -1,7 +1,7 @@
 import { AdminRole } from '../generated/prisma/client.js';
 import { AppError } from './errors.js';
-import { prisma } from './prisma.js';
 import type { AuthedRequest } from '../middleware/auth.js';
+import { findPortalUserById, portalActorFromIdentity } from './portal-identity.js';
 
 export type PortalActor = {
   id: string;
@@ -43,41 +43,11 @@ export async function loadPortalActor(req: AuthedRequest): Promise<PortalActor> 
   if (!id) {
     throw new AppError(401, 'Sign in required. Your session is missing or expired.');
   }
-  const user = await prisma.adminUser.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      groupId: true,
-      courseId: true,
-      isActive: true,
-      mustChangePassword: true,
-      group: { select: { name: true, code: true } },
-      course: {
-        select: { id: true, name: true, collegeId: true, college: { select: { name: true } } },
-      },
-    },
-  });
+  const user = await findPortalUserById(id, req.auth?.role);
   if (!user || !user.isActive) {
     throw new AppError(401, 'Admin account not found or inactive. Sign in again.');
   }
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    groupId: user.groupId,
-    groupName: user.group?.name ?? null,
-    groupCode: user.group?.code ?? null,
-    courseId: user.courseId,
-    collegeId: user.course?.collegeId ?? null,
-    courseName: user.course?.name ?? null,
-    collegeName: user.course?.college?.name ?? null,
-    isActive: user.isActive,
-    mustChangePassword: user.mustChangePassword,
-  };
+  return portalActorFromIdentity(user);
 }
 
 export async function requireMentorGroup(

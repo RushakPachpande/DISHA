@@ -544,7 +544,7 @@ async function remapStudentParticipation(
 }
 
 async function remapMentorGroups(groupIdMap: IdMap) {
-  const mentors = await prisma.adminUser.findMany({
+  const mentors = await prisma.mentorUser.findMany({
     where: { groupId: { in: [...groupIdMap.keys()] } },
     select: { id: true, groupId: true },
   });
@@ -553,16 +553,16 @@ async function remapMentorGroups(groupIdMap: IdMap) {
     const newGroupId = groupIdMap.get(mentor.groupId);
     if (!newGroupId) continue;
     // groupId is unique — only remap if target not already taken
-    const taken = await prisma.adminUser.findFirst({
+    const taken = await prisma.mentorUser.findFirst({
       where: { groupId: newGroupId, NOT: { id: mentor.id } },
     });
     if (taken) {
-      await prisma.adminUser.update({
+      await prisma.mentorUser.update({
         where: { id: mentor.id },
         data: { groupId: null },
       });
     } else {
-      await prisma.adminUser.update({
+      await prisma.mentorUser.update({
         where: { id: mentor.id },
         data: { groupId: newGroupId },
       });
@@ -602,7 +602,7 @@ async function deleteTemplateEntities(template: {
     await prisma.groupDailyPerformance.deleteMany({
       where: { groupId: { in: template.groupIds } },
     });
-    await prisma.adminUser.updateMany({
+    await prisma.mentorUser.updateMany({
       where: { groupId: { in: template.groupIds } },
       data: { groupId: null },
     });

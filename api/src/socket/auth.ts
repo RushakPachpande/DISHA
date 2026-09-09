@@ -2,6 +2,7 @@ import type { Socket } from 'socket.io';
 import { prisma } from '../lib/prisma.js';
 import { verifyToken, isAdminPortalRole, type JwtPayload } from '../lib/jwt.js';
 import { sessionStatus } from '../lib/auth-sessions.js';
+import { findPortalUserById, kindFromRole, sessionMatchesSubject } from '../lib/portal-identity.js';
 import type {
   ClientToServerEvents,
   InterServerEvents,
@@ -29,25 +30,19 @@ async function resolveSocketUser(payload: JwtPayload): Promise<SocketUser> {
   if (status === 'REVOKED' || status === 'EXPIRED') throw new Error('Unauthorized');
 
   if (payload.typ === 'student' && payload.role === 'mentor') {
-    const admin = await prisma.adminUser.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        isActive: true,
-        role: true,
-        sessionVersion: true,
-        courseId: true,
-        group: { select: { courseId: true, course: { select: { collegeId: true } } } },
-      },
-    });
-    if (!admin || !admin.isActive || admin.role !== 'mentor') throw new Error('Unauthorized');
-    if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
+    const mentor = await findPortalUserById(payload.sub, 'mentor');
+    if (!mentor || !mentor.isActive || mentor.role !== 'mentor') throw new Error('Unauthorized');
+    if (payload.sessionVersion != null && mentor.sessionVersion !== payload.sessionVersion) {
       throw new Error('Unauthorized');
     }
-    if (session.adminUserId !== admin.id) throw new Error('Unauthorized');
-    const courseId = admin.group?.courseId ?? admin.courseId ?? null;
-    const collegeId = admin.group?.course?.collegeId ?? null;
-    return { ...payload, courseId, collegeId };
+    if (!sessionMatchesSubject(session, { id: mentor.id, kind: 'mentor' })) {
+      throw new Error('Unauthorized');
+    }
+    return {
+      ...payload,
+      courseId: mentor.courseId,
+      collegeId: mentor.course?.collegeId ?? null,
+    };
   }
 
   if (payload.typ === 'student') {
@@ -69,27 +64,20 @@ async function resolveSocketUser(payload: JwtPayload): Promise<SocketUser> {
     return { ...payload, courseId: student.courseId, collegeId: student.collegeId };
   }
 
-  const admin = await prisma.adminUser.findUnique({
-    where: { id: payload.sub },
-    select: {
-      id: true,
-      isActive: true,
-      role: true,
-      sessionVersion: true,
-      courseId: true,
-      course: { select: { collegeId: true } },
-    },
-  });
-  if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) throw new Error('Unauthorized');
-  if (payload.sessionVersion != null && admin.sessionVersion !== payload.sessionVersion) {
+  const portal = await findPortalUserById(payload.sub, payload.role);
+  if (!portal || !portal.isActive || !isAdminPortalRole(portal.role))
+    throw new Error('Unauthorized');
+  if (payload.sessionVersion != null && portal.sessionVersion !== payload.sessionVersion) {
     throw new Error('Unauthorized');
   }
-  if (session.adminUserId !== admin.id) throw new Error('Unauthorized');
+  if (!sessionMatchesSubject(session, { id: portal.id, kind: kindFromRole(portal.role) })) {
+    throw new Error('Unauthorized');
+  }
   return {
     ...payload,
-    role: admin.role as JwtPayload['role'],
-    courseId: admin.courseId,
-    collegeId: admin.course?.collegeId ?? null,
+    role: portal.role as JwtPayload['role'],
+    courseId: portal.courseId,
+    collegeId: portal.course?.collegeId ?? null,
   };
 }
 

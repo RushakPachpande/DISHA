@@ -288,6 +288,9 @@ async function wipeDatabase() {
   await prisma.attendanceSession.deleteMany();
   await prisma.authSession.deleteMany();
   await prisma.student.deleteMany();
+  await prisma.mentorUser.deleteMany();
+  await prisma.hodUser.deleteMany();
+  await prisma.chairmanUser.deleteMany();
   await prisma.adminUser.deleteMany();
   await prisma.chairmanVideo.deleteMany();
   await prisma.group.deleteMany();

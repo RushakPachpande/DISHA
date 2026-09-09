@@ -137,9 +137,17 @@ async function purgeCourseScopedData(tx: Prisma.TransactionClient, courseIds: st
   });
   await tx.attendanceSession.deleteMany({ where: { courseId: { in: courseIds } } });
 
-  await tx.adminUser.updateMany({
+  await tx.mentorUser.updateMany({
     where: { group: { courseId: { in: courseIds } } },
     data: { groupId: null },
+  });
+  await tx.adminUser.updateMany({
+    where: { courseId: { in: courseIds } },
+    data: { courseId: null },
+  });
+  await tx.hodUser.updateMany({
+    where: { courseId: { in: courseIds } },
+    data: { courseId: null },
   });
 
   await tx.group.deleteMany({ where: { courseId: { in: courseIds } } });

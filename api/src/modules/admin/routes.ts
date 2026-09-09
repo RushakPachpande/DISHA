@@ -8,6 +8,7 @@ import { AppError } from '../../lib/errors.js';
 import { pdfUploadRejectedMessage } from '../../lib/user-facing-error.js';
 import {
   revokeAdminSessions,
+  revokePortalSessions,
   revokeProgramSessionsExcept,
   bumpProgramSessionVersionsExcept,
   signOutStudentsForCourse,
@@ -46,6 +47,12 @@ import {
   type ScopedRequest,
 } from '../../lib/program-scope.js';
 import { isCourseScopedAdmin, loadPortalActor } from '../../lib/portal-actor.js';
+import {
+  assertEmailAvailable,
+  findPortalUserById,
+  sessionSubjectForKind,
+  updatePortalPassword,
+} from '../../lib/portal-identity.js';
 
 ensurePoliciesDir();
 
@@ -223,13 +230,23 @@ const courseSelect = {
   college: { select: { id: true, name: true } },
 } as const;
 
-const adminSelect = {
+const adminUserSelect = {
   id: true,
   email: true,
   name: true,
   role: true,
-  groupId: true,
   courseId: true,
+  isActive: true,
+  lastLoginAt: true,
+  createdAt: true,
+  course: { select: courseSelect },
+} as const;
+
+const mentorUserSelect = {
+  id: true,
+  email: true,
+  name: true,
+  groupId: true,
   isActive: true,
   lastLoginAt: true,
   createdAt: true,
@@ -242,7 +259,26 @@ const adminSelect = {
       course: { select: courseSelect },
     },
   },
+} as const;
+
+const hodUserSelect = {
+  id: true,
+  email: true,
+  name: true,
+  courseId: true,
+  isActive: true,
+  lastLoginAt: true,
+  createdAt: true,
   course: { select: courseSelect },
+} as const;
+
+const chairmanUserSelect = {
+  id: true,
+  email: true,
+  name: true,
+  isActive: true,
+  lastLoginAt: true,
+  createdAt: true,
 } as const;
 
 type CoursePayload = {
@@ -276,7 +312,6 @@ function publicAdmin(admin: {
   } | null;
   course: CoursePayload | null;
 }) {
-  // Mentors are course-scoped via group; HODs/admins via AdminUser.courseId
   const effectiveCourse: CoursePayload | null = admin.course ?? admin.group?.course ?? null;
   const courseId = admin.courseId ?? admin.group?.courseId ?? effectiveCourse?.id ?? null;
   return {
@@ -306,6 +341,85 @@ function publicAdmin(admin: {
   };
 }
 
+function publicFromAdminUser(row: {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  courseId: string | null;
+  isActive: boolean;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  course: CoursePayload | null;
+}) {
+  return publicAdmin({
+    ...row,
+    role: row.role as 'admin' | 'super_admin',
+    groupId: null,
+    group: null,
+  });
+}
+
+function publicFromMentor(row: {
+  id: string;
+  email: string;
+  name: string;
+  groupId: string | null;
+  isActive: boolean;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  group: {
+    id: string;
+    name: string;
+    code: string;
+    courseId: string | null;
+    course: CoursePayload | null;
+  } | null;
+}) {
+  return publicAdmin({
+    ...row,
+    role: 'mentor',
+    courseId: null,
+    course: null,
+  });
+}
+
+function publicFromHod(row: {
+  id: string;
+  email: string;
+  name: string;
+  courseId: string | null;
+  isActive: boolean;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  course: CoursePayload | null;
+}) {
+  return publicAdmin({
+    ...row,
+    role: 'hod',
+    groupId: null,
+    group: null,
+  });
+}
+
+function publicFromChairman(row: {
+  id: string;
+  email: string;
+  name: string;
+  isActive: boolean;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+}) {
+  return publicAdmin({
+    ...row,
+    role: 'chairman',
+    groupId: null,
+    courseId: null,
+    group: null,
+    course: null,
+  });
+}
+
 /** Mentors may only move between groups in the same course. */
 async function assertMentorGroupSameCourse(
   currentGroupId: string | null | undefined,
@@ -328,10 +442,9 @@ async function assertGroupAvailable(groupId: string, exceptUserId?: string) {
     select: { id: true, courseId: true },
   });
   if (!group) throw new AppError(404, 'Group not found');
-  const taken = await prisma.adminUser.findFirst({
+  const taken = await prisma.mentorUser.findFirst({
     where: {
       groupId,
-      role: 'mentor',
       ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
     },
   });
@@ -357,6 +470,12 @@ function isElevatedAdminRole(role: string) {
 
 function requiresSuperAdminForTarget(role: string) {
   return role === 'admin' || role === 'chairman' || role === 'super_admin' || role === 'hod';
+}
+
+async function loadPortalTargetOrThrow(id: string) {
+  const target = await findPortalUserById(id);
+  if (!target) throw new AppError(404, 'Account not found');
+  return target;
 }
 
 export const adminRouter = Router();
@@ -613,25 +732,20 @@ adminRouter.post(
         throw new AppError(400, 'Passwords do not match');
       }
       const adminId = req.auth!.sub;
-      const admin = await prisma.adminUser.findUnique({ where: { id: adminId } });
-      if (!admin || !admin.isActive) throw new AppError(401, 'Unauthorized');
+      const portal = await findPortalUserById(adminId, req.auth!.role);
+      if (!portal || !portal.isActive) throw new AppError(401, 'Unauthorized');
 
-      const ok = await bcrypt.compare(body.currentPassword, admin.passwordHash);
+      const ok = await bcrypt.compare(body.currentPassword, portal.passwordHash);
       if (!ok) throw new AppError(400, 'Current password is incorrect');
 
-      if (await bcrypt.compare(body.newPassword, admin.passwordHash)) {
+      if (await bcrypt.compare(body.newPassword, portal.passwordHash)) {
         throw new AppError(400, 'New password must be different from the current password');
       }
 
-      await prisma.adminUser.update({
-        where: { id: adminId },
-        data: {
-          passwordHash: await bcrypt.hash(body.newPassword, 10),
-          mustChangePassword: false,
-          sessionVersion: { increment: 1 },
-        },
+      await updatePortalPassword(portal.kind, portal.id, await bcrypt.hash(body.newPassword, 10), {
+        mustChangePassword: false,
       });
-      await revokeAdminSessions(adminId);
+      await revokePortalSessions(sessionSubjectForKind(portal.kind, portal.id));
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -647,25 +761,43 @@ adminRouter.get(
     try {
       const actor = await loadPortalActor(req);
       if (actor.role === 'super_admin') {
-        const admins = await prisma.adminUser.findMany({
-          select: adminSelect,
-          orderBy: [{ name: 'asc' }, { email: 'asc' }],
-        });
-        res.json({ admins: admins.map(publicAdmin) });
+        const [admins, mentors, hods, chairmen] = await Promise.all([
+          prisma.adminUser.findMany({
+            select: adminUserSelect,
+            orderBy: [{ name: 'asc' }, { email: 'asc' }],
+          }),
+          prisma.mentorUser.findMany({
+            select: mentorUserSelect,
+            orderBy: [{ name: 'asc' }, { email: 'asc' }],
+          }),
+          prisma.hodUser.findMany({
+            select: hodUserSelect,
+            orderBy: [{ name: 'asc' }, { email: 'asc' }],
+          }),
+          prisma.chairmanUser.findMany({
+            select: chairmanUserSelect,
+            orderBy: [{ name: 'asc' }, { email: 'asc' }],
+          }),
+        ]);
+        const combined = [
+          ...admins.map(publicFromAdminUser),
+          ...mentors.map(publicFromMentor),
+          ...hods.map(publicFromHod),
+          ...chairmen.map(publicFromChairman),
+        ].sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
+        res.json({ admins: combined });
         return;
       }
-      // Course-scoped (and legacy) admins may list mentors in their course only
-      const mentors = await prisma.adminUser.findMany({
+      const mentors = await prisma.mentorUser.findMany({
         where: {
-          role: 'mentor',
           ...(isCourseScopedAdmin(actor) && actor.courseId
             ? { group: { courseId: actor.courseId } }
             : {}),
         },
-        select: adminSelect,
+        select: mentorUserSelect,
         orderBy: [{ name: 'asc' }, { email: 'asc' }],
       });
-      res.json({ admins: mentors.map(publicAdmin) });
+      res.json({ admins: mentors.map(publicFromMentor) });
     } catch (err) {
       next(err);
     }
@@ -693,13 +825,13 @@ adminRouter.post(
       }
 
       const email = normalizeEmail(body.email);
-      const existing = await prisma.adminUser.findUnique({ where: { email } });
-      if (existing)
-        throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+      await assertEmailAvailable(email);
 
       const groupId = role === 'mentor' ? (body.groupId ?? null) : null;
       const courseId: string | null =
         role === 'admin' || role === 'hod' ? (body.courseId ?? null) : null;
+      const passwordHash = await bcrypt.hash(body.password, 10);
+      const mustChangePassword = body.mustChangePassword ?? false;
 
       if (role === 'mentor') {
         if (!groupId) throw new AppError(400, 'Assign a group to the mentor');
@@ -708,45 +840,92 @@ adminRouter.post(
         if (isCourseScopedAdmin(actor) && group.courseId !== actor.courseId) {
           throw new AppError(403, 'Mentors must be assigned to a group in your course');
         }
+        const mentor = await prisma.mentorUser.create({
+          data: {
+            email,
+            name: body.name.trim(),
+            passwordHash,
+            groupId,
+            isActive: true,
+            mustChangePassword,
+          },
+          select: mentorUserSelect,
+        });
+        await writeAudit({
+          actorId: (req as AuthedRequest).auth!.sub,
+          actorRole: actor.role,
+          action: 'mentor.group.assign',
+          entityType: 'MentorUser',
+          entityId: mentor.id,
+          metadata: { groupId },
+        });
+        res.status(201).json({ admin: publicFromMentor(mentor) });
+        return;
       }
-      if (role === 'admin' || role === 'hod') {
-        if (!courseId) {
-          throw new AppError(
-            400,
-            role === 'hod' ? 'Assign a course to the HOD' : 'Assign a course to the admin',
-          );
-        }
+
+      if (role === 'hod') {
+        if (!courseId) throw new AppError(400, 'Assign a course to the HOD');
         const course = await prisma.course.findFirst({
           where: { id: courseId, active: true },
           select: { id: true },
         });
         if (!course) throw new AppError(400, 'Invalid course');
+        const hod = await prisma.hodUser.create({
+          data: {
+            email,
+            name: body.name.trim(),
+            passwordHash,
+            courseId,
+            isActive: true,
+            mustChangePassword,
+          },
+          select: hodUserSelect,
+        });
+        res.status(201).json({ admin: publicFromHod(hod) });
+        return;
       }
 
-      const admin = await prisma.adminUser.create({
-        data: {
-          email,
-          name: body.name.trim(),
-          passwordHash: await bcrypt.hash(body.password, 10),
-          role,
-          groupId,
-          courseId,
-          isActive: true,
-          mustChangePassword: body.mustChangePassword ?? false,
-        },
-        select: adminSelect,
-      });
-      if (role === 'mentor' && groupId) {
-        await writeAudit({
-          actorId: (req as AuthedRequest).auth!.sub,
-          actorRole: actor.role,
-          action: 'mentor.group.assign',
-          entityType: 'AdminUser',
-          entityId: admin.id,
-          metadata: { groupId },
+      if (role === 'chairman') {
+        const chairman = await prisma.chairmanUser.create({
+          data: {
+            email,
+            name: body.name.trim(),
+            passwordHash,
+            isActive: true,
+            mustChangePassword,
+          },
+          select: chairmanUserSelect,
         });
+        res.status(201).json({ admin: publicFromChairman(chairman) });
+        return;
       }
-      res.status(201).json({ admin: publicAdmin(admin) });
+
+      if (role === 'admin' || role === 'super_admin') {
+        if (role === 'admin') {
+          if (!courseId) throw new AppError(400, 'Assign a course to the admin');
+          const course = await prisma.course.findFirst({
+            where: { id: courseId, active: true },
+            select: { id: true },
+          });
+          if (!course) throw new AppError(400, 'Invalid course');
+        }
+        const admin = await prisma.adminUser.create({
+          data: {
+            email,
+            name: body.name.trim(),
+            passwordHash,
+            role,
+            courseId: role === 'admin' ? courseId : null,
+            isActive: true,
+            mustChangePassword,
+          },
+          select: adminUserSelect,
+        });
+        res.status(201).json({ admin: publicFromAdminUser(admin) });
+        return;
+      }
+
+      throw new AppError(400, 'Invalid role');
     } catch (err) {
       next(err);
     }
@@ -766,8 +945,7 @@ adminRouter.patch(
       const body = req.body as z.infer<typeof patchAdminSchema>;
       const selfId = req.auth!.sub;
 
-      const target = await prisma.adminUser.findUnique({ where: { id } });
-      if (!target) throw new AppError(404, 'Admin not found');
+      const target = await loadPortalTargetOrThrow(id);
 
       if (target.role !== 'mentor' && actor.role !== 'super_admin') {
         throw new AppError(403, 'Only Super Admin can update this account');
@@ -807,9 +985,7 @@ adminRouter.patch(
       if (body.email !== undefined) {
         nextEmail = normalizeEmail(body.email);
         if (nextEmail !== target.email) {
-          const taken = await prisma.adminUser.findUnique({ where: { email: nextEmail } });
-          if (taken)
-            throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+          await assertEmailAvailable(nextEmail, { table: target.kind, id: target.id });
         }
       }
 
@@ -828,34 +1004,80 @@ adminRouter.patch(
       }
 
       const previousGroupId = target.groupId;
+      const patchData = {
+        ...(body.name != null ? { name: body.name.trim() } : {}),
+        ...(nextEmail != null ? { email: nextEmail } : {}),
+        ...(body.isActive != null ? { isActive: body.isActive } : {}),
+        ...(body.isActive === false ? { sessionVersion: { increment: 1 as const } } : {}),
+      };
+
+      if (target.kind === 'mentor') {
+        const mentor = await prisma.mentorUser.update({
+          where: { id },
+          data: {
+            ...patchData,
+            ...(body.groupId !== undefined ? { groupId: body.groupId } : {}),
+          },
+          select: mentorUserSelect,
+        });
+        if (body.isActive === false) {
+          await revokePortalSessions({ mentorUserId: id });
+        }
+        if (body.groupId !== undefined && body.groupId !== previousGroupId) {
+          await writeAudit({
+            actorId: selfId,
+            actorRole: actor.role,
+            action: 'mentor.group.reassign',
+            entityType: 'MentorUser',
+            entityId: id,
+            metadata: { fromGroupId: previousGroupId, toGroupId: body.groupId },
+          });
+        }
+        res.json({ admin: publicFromMentor(mentor) });
+        return;
+      }
+
+      if (target.kind === 'hod') {
+        const hod = await prisma.hodUser.update({
+          where: { id },
+          data: {
+            ...patchData,
+            ...(body.courseId !== undefined ? { courseId: body.courseId } : {}),
+          },
+          select: hodUserSelect,
+        });
+        if (body.isActive === false) {
+          await revokePortalSessions({ hodUserId: id });
+        }
+        res.json({ admin: publicFromHod(hod) });
+        return;
+      }
+
+      if (target.kind === 'chairman') {
+        const chairman = await prisma.chairmanUser.update({
+          where: { id },
+          data: patchData,
+          select: chairmanUserSelect,
+        });
+        if (body.isActive === false) {
+          await revokePortalSessions({ chairmanUserId: id });
+        }
+        res.json({ admin: publicFromChairman(chairman) });
+        return;
+      }
+
       const admin = await prisma.adminUser.update({
         where: { id },
         data: {
-          ...(body.name != null ? { name: body.name.trim() } : {}),
-          ...(nextEmail != null ? { email: nextEmail } : {}),
-          ...(body.isActive != null ? { isActive: body.isActive } : {}),
-          ...(body.groupId !== undefined ? { groupId: body.groupId } : {}),
+          ...patchData,
           ...(body.courseId !== undefined ? { courseId: body.courseId } : {}),
-          ...(body.isActive === false ? { sessionVersion: { increment: 1 } } : {}),
         },
-        select: adminSelect,
+        select: adminUserSelect,
       });
-
       if (body.isActive === false) {
         await revokeAdminSessions(id);
       }
-      if (body.groupId !== undefined && body.groupId !== previousGroupId) {
-        await writeAudit({
-          actorId: selfId,
-          actorRole: actor.role,
-          action: 'mentor.group.reassign',
-          entityType: 'AdminUser',
-          entityId: id,
-          metadata: { fromGroupId: previousGroupId, toGroupId: body.groupId },
-        });
-      }
-
-      res.json({ admin: publicAdmin(admin) });
+      res.json({ admin: publicFromAdminUser(admin) });
     } catch (err) {
       next(err);
     }
@@ -878,23 +1100,17 @@ adminRouter.post(
       if (id === req.auth!.sub) {
         throw new AppError(400, 'Change your own password from Profile');
       }
-      const target = await prisma.adminUser.findUnique({ where: { id } });
-      if (!target) throw new AppError(404, 'Account not found');
+      const target = await loadPortalTargetOrThrow(id);
       if (requiresSuperAdminForTarget(target.role) && actor.role !== 'super_admin') {
         throw new AppError(403, 'Forbidden');
       }
       if (target.role === 'mentor' && target.groupId) {
         await assertMentorGroupInActorScope(req, target.groupId);
       }
-      await prisma.adminUser.update({
-        where: { id },
-        data: {
-          passwordHash: await bcrypt.hash(body.password, 10),
-          mustChangePassword: body.mustChangePassword ?? true,
-          sessionVersion: { increment: 1 },
-        },
+      await updatePortalPassword(target.kind, target.id, await bcrypt.hash(body.password, 10), {
+        mustChangePassword: body.mustChangePassword ?? true,
       });
-      await revokeAdminSessions(id);
+      await revokePortalSessions(sessionSubjectForKind(target.kind, target.id));
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -919,8 +1135,7 @@ adminRouter.delete(
       );
       if (id === selfId) throw new AppError(400, 'You cannot delete your own account');
 
-      const target = await prisma.adminUser.findUnique({ where: { id } });
-      if (!target) throw new AppError(404, 'Account not found');
+      const target = await loadPortalTargetOrThrow(id);
 
       if (requiresSuperAdminForTarget(target.role)) {
         if (actor.role !== 'super_admin') throw new AppError(403, 'Forbidden');
@@ -941,7 +1156,14 @@ adminRouter.delete(
         actorId: selfId,
         actorRole: actor.role,
         action: target.role === 'mentor' ? 'mentor.delete' : 'admin.delete',
-        entityType: 'AdminUser',
+        entityType:
+          target.kind === 'admin'
+            ? 'AdminUser'
+            : target.kind === 'mentor'
+              ? 'MentorUser'
+              : target.kind === 'hod'
+                ? 'HodUser'
+                : 'ChairmanUser',
         entityId: id,
         metadata: {
           email: target.email,
@@ -951,7 +1173,12 @@ adminRouter.delete(
           courseId: target.courseId,
         },
       });
-      await prisma.adminUser.delete({ where: { id } });
+
+      if (target.kind === 'mentor') await prisma.mentorUser.delete({ where: { id } });
+      else if (target.kind === 'hod') await prisma.hodUser.delete({ where: { id } });
+      else if (target.kind === 'chairman') await prisma.chairmanUser.delete({ where: { id } });
+      else await prisma.adminUser.delete({ where: { id } });
+
       res.json({ ok: true });
     } catch (err) {
       next(err);

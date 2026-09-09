@@ -10,8 +10,8 @@ import {
   clearRefreshCookie,
   createAuthSession,
   readRefreshCookie,
-  revokeAdminSessions,
   revokeFamily,
+  revokePortalSessions,
   revokePriorSessionsForLogin,
   revokeSessionById,
   revokeStudentSessions,
@@ -37,6 +37,18 @@ import { writeAudit } from '../../lib/audit.js';
 import { loadPortalActor, publicPortalUser } from '../../lib/portal-actor.js';
 import { AdminRole } from '../../generated/prisma/client.js';
 import { emitSessionKick } from '../../socket/emitter.js';
+import {
+  assertEmailAvailable,
+  findMentorByEmail,
+  findMentorById,
+  findPortalLoginByEmail,
+  findPortalUserById,
+  portalActorFromIdentity,
+  sessionSubjectForKind,
+  updatePortalLastLogin,
+  updatePortalPassword,
+  type PortalAuthRow,
+} from '../../lib/portal-identity.js';
 
 const registerSchema = z
   .object({
@@ -119,33 +131,8 @@ function issuePortalToken(
   });
 }
 
-function portalUserFromAdmin(admin: {
-  id: string;
-  email: string;
-  name: string;
-  role: AdminRole;
-  groupId: string | null;
-  courseId?: string | null;
-  isActive: boolean;
-  mustChangePassword: boolean;
-  group?: { name: string; code?: string } | null;
-  course?: { name: string; collegeId: string; college?: { name: string } | null } | null;
-}) {
-  return publicPortalUser({
-    id: admin.id,
-    email: admin.email,
-    name: admin.name,
-    role: admin.role,
-    groupId: admin.groupId,
-    groupName: admin.group?.name ?? null,
-    groupCode: admin.group?.code ?? null,
-    courseId: admin.courseId ?? null,
-    collegeId: admin.course?.collegeId ?? null,
-    courseName: admin.course?.name ?? null,
-    collegeName: admin.course?.college?.name ?? null,
-    isActive: admin.isActive,
-    mustChangePassword: admin.mustChangePassword,
-  });
+function portalUserFromIdentity(user: PortalAuthRow) {
+  return publicPortalUser(portalActorFromIdentity(user));
 }
 
 const changePasswordSchema = z.object({
@@ -189,9 +176,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res, next
     });
     if (!college) throw new AppError(400, 'Select a valid college');
 
-    const existingEmail = await prisma.student.findUnique({ where: { email } });
-    if (existingEmail)
-      throw new AppError(409, 'An account with this email already exists', 'DUPLICATE_EMAIL');
+    await assertEmailAvailable(email);
     const existingPhone = await prisma.student.findUnique({ where: { phone } });
     if (existingPhone) {
       throw new AppError(
@@ -295,30 +280,23 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       return;
     }
 
-    const mentor = await prisma.adminUser.findUnique({
-      where: { email: normalized },
-      include: { group: { select: { name: true, code: true, courseId: true } } },
-    });
-    if (!mentor || !mentor.isActive || mentor.role !== 'mentor') {
+    const mentor = await findMentorByEmail(normalized);
+    if (!mentor || !mentor.isActive) {
       throw new AppError(401, 'Invalid email or password');
     }
     const mentorOk = await bcrypt.compare(password, mentor.passwordHash);
     if (!mentorOk) throw new AppError(401, 'Invalid email or password');
-    if (!mentor.group?.courseId) throw new AppError(400, 'Mentor group program is not configured');
-    await assertNonAdminLoginsAllowed(mentor.group.courseId);
+    if (!mentor.courseId) throw new AppError(400, 'Mentor group program is not configured');
+    await assertNonAdminLoginsAllowed(mentor.courseId);
 
-    const kick = await shouldKickPriorSessionsOnLogin('mentor', mentor.group.courseId);
-    if (kick) await revokePriorSessionsForLogin({ adminUserId: mentor.id });
-    const updatedMentor = await prisma.adminUser.update({
-      where: { id: mentor.id },
-      data: {
-        lastLoginAt: new Date(),
-        ...(kick ? { sessionVersion: { increment: 1 } } : {}),
-      },
-      include: { group: { select: { name: true, code: true, courseId: true } } },
+    const kick = await shouldKickPriorSessionsOnLogin('mentor', mentor.courseId);
+    if (kick) await revokePriorSessionsForLogin({ mentorUserId: mentor.id });
+    const updatedMentor = await updatePortalLastLogin('mentor', mentor.id, {
+      lastLoginAt: new Date(),
+      ...(kick ? { sessionVersion: { increment: 1 } } : {}),
     });
     const mentorSession = await createAuthSession({
-      adminUserId: updatedMentor.id,
+      ...sessionSubjectForKind('mentor', updatedMentor.id),
       ipAddress: req.ip,
       userAgent: req.get('user-agent'),
     });
@@ -327,13 +305,13 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
       actorId: updatedMentor.id,
       actorRole: updatedMentor.role,
       action: 'login',
-      entityType: 'AdminUser',
+      entityType: 'MentorUser',
       entityId: updatedMentor.id,
     });
     res.json({
       token: issueMentorToken(updatedMentor, mentorSession.session.id),
-      user: portalUserFromAdmin(updatedMentor),
-      features: studentLeaderboardFeatures(await getSettings(mentor.group!.courseId!)),
+      user: portalUserFromIdentity(updatedMentor),
+      features: studentLeaderboardFeatures(await getSettings(mentor.courseId)),
     });
   } catch (err) {
     next(err);
@@ -343,35 +321,23 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
 authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next) => {
   try {
     const { email, password } = req.body as z.infer<typeof loginSchema>;
-    const admin = await prisma.adminUser.findUnique({
-      where: { email: normalizeEmail(email) },
-    });
-    if (!admin || !admin.isActive) throw new AppError(401, 'Invalid email or password');
-    if (admin.role === 'mentor') {
-      throw new AppError(401, 'Mentors sign in on the student portal');
-    }
-    const ok = await bcrypt.compare(password, admin.passwordHash);
+    const portal = await findPortalLoginByEmail(normalizeEmail(email));
+    if (!portal || !portal.isActive) throw new AppError(401, 'Invalid email or password');
+    const ok = await bcrypt.compare(password, portal.passwordHash);
     if (!ok) throw new AppError(401, 'Invalid email or password');
 
     // Course-scoped portal roles follow program multi-device policy; global roles stay multi-device.
     const kick =
-      admin.role === 'admin' || admin.role === 'hod'
-        ? await shouldKickPriorSessionsOnLogin('admin', admin.courseId)
+      portal.role === 'admin' || portal.role === 'hod'
+        ? await shouldKickPriorSessionsOnLogin('admin', portal.courseId)
         : false;
-    if (kick) await revokePriorSessionsForLogin({ adminUserId: admin.id });
-    const updated = await prisma.adminUser.update({
-      where: { id: admin.id },
-      data: {
-        lastLoginAt: new Date(),
-        ...(kick ? { sessionVersion: { increment: 1 } } : {}),
-      },
-      include: {
-        group: { select: { name: true, code: true } },
-        course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
-      },
+    if (kick) await revokePriorSessionsForLogin(sessionSubjectForKind(portal.kind, portal.id));
+    const updated = await updatePortalLastLogin(portal.kind, portal.id, {
+      lastLoginAt: new Date(),
+      ...(kick ? { sessionVersion: { increment: 1 } } : {}),
     });
     const { session, rawRefresh } = await createAuthSession({
-      adminUserId: updated.id,
+      ...sessionSubjectForKind(updated.kind, updated.id),
       ipAddress: req.ip,
       userAgent: req.get('user-agent'),
     });
@@ -381,12 +347,17 @@ authRouter.post('/admin/login', validateBody(loginSchema), async (req, res, next
       actorId: updated.id,
       actorRole: updated.role,
       action: 'login',
-      entityType: 'AdminUser',
+      entityType:
+        updated.kind === 'admin'
+          ? 'AdminUser'
+          : updated.kind === 'hod'
+            ? 'HodUser'
+            : 'ChairmanUser',
       entityId: updated.id,
     });
     res.json({
       token,
-      user: portalUserFromAdmin(updated),
+      user: portalUserFromIdentity(updated),
     });
   } catch (err) {
     next(err);
@@ -446,21 +417,18 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
       });
     }
 
-    if (audience === 'student' && rotated.session.adminUserId) {
-      const mentor = await prisma.adminUser.findUnique({
-        where: { id: rotated.session.adminUserId },
-        include: { group: { select: { name: true, code: true, courseId: true } } },
-      });
-      if (!mentor || !mentor.isActive || mentor.role !== 'mentor') {
+    if (audience === 'student' && rotated.session.mentorUserId) {
+      const mentor = await findMentorById(rotated.session.mentorUserId);
+      if (!mentor || !mentor.isActive) {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
-      if (!mentor.group?.courseId) {
+      if (!mentor.courseId) {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
       }
       try {
-        await assertNonAdminLoginsAllowed(mentor.group.courseId);
+        await assertNonAdminLoginsAllowed(mentor.courseId);
       } catch (err) {
         await revokeSessionById(rotated.session.id);
         clearRefreshCookie(res, audience);
@@ -468,19 +436,24 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
       }
       return res.json({
         token: issueMentorToken(mentor, rotated.session.id),
-        user: portalUserFromAdmin(mentor),
-        features: studentLeaderboardFeatures(await getSettings(mentor.group.courseId)),
+        user: portalUserFromIdentity(mentor),
+        features: studentLeaderboardFeatures(await getSettings(mentor.courseId)),
       });
     }
 
-    if (audience === 'admin' && rotated.session.adminUserId) {
-      const admin = await prisma.adminUser.findUnique({
-        where: { id: rotated.session.adminUserId },
-        include: {
-          group: { select: { name: true, code: true } },
-          course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
-        },
-      });
+    if (audience === 'admin') {
+      const subjectId =
+        rotated.session.adminUserId ?? rotated.session.hodUserId ?? rotated.session.chairmanUserId;
+      if (!subjectId) {
+        clearRefreshCookie(res, audience);
+        return res.status(204).end();
+      }
+      const roleHint = rotated.session.adminUserId
+        ? 'admin'
+        : rotated.session.hodUserId
+          ? 'hod'
+          : 'chairman';
+      const admin = await findPortalUserById(subjectId, roleHint);
       if (!admin || !admin.isActive || !isAdminPortalRole(admin.role)) {
         clearRefreshCookie(res, audience);
         return res.status(204).end();
@@ -488,7 +461,7 @@ authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) 
       const token = issuePortalToken(admin, rotated.session.id);
       return res.json({
         token,
-        user: portalUserFromAdmin(admin),
+        user: portalUserFromIdentity(admin),
       });
     }
 
@@ -573,36 +546,27 @@ authRouter.post(
         return;
       }
 
-      const admin = await prisma.adminUser.findUnique({
-        where: { id: req.auth!.sub },
-        include: { group: { select: { name: true, code: true, courseId: true } } },
-      });
-      if (!admin || !admin.isActive) throw new AppError(401, 'Unauthorized');
-      if (!admin.mustChangePassword) {
+      const portal = await findPortalUserById(req.auth!.sub, role);
+      if (!portal || !portal.isActive) throw new AppError(401, 'Unauthorized');
+      if (!portal.mustChangePassword) {
         if (!body.currentPassword) throw new AppError(400, 'Current password is required');
-        const ok = await bcrypt.compare(body.currentPassword, admin.passwordHash);
+        const ok = await bcrypt.compare(body.currentPassword, portal.passwordHash);
         if (!ok) throw new AppError(400, 'Current password is incorrect');
       }
-      if (await bcrypt.compare(body.newPassword, admin.passwordHash)) {
+      if (await bcrypt.compare(body.newPassword, portal.passwordHash)) {
         throw new AppError(400, 'New password must be different from the current password');
       }
-      const updated = await prisma.adminUser.update({
-        where: { id: admin.id },
-        data: {
-          passwordHash: await bcrypt.hash(body.newPassword, 10),
-          mustChangePassword: false,
-          sessionVersion: { increment: 1 },
-        },
-        include: {
-          group: { select: { name: true, code: true } },
-          course: { select: { name: true, collegeId: true, college: { select: { name: true } } } },
-        },
-      });
-      await revokeAdminSessions(admin.id);
-      emitSessionKick(admin.id, { reason: 'password_changed' });
+      const updated = await updatePortalPassword(
+        portal.kind,
+        portal.id,
+        await bcrypt.hash(body.newPassword, 10),
+        { mustChangePassword: false },
+      );
+      await revokePortalSessions(sessionSubjectForKind(portal.kind, portal.id));
+      emitSessionKick(portal.id, { reason: 'password_changed' });
       const audience: RefreshAudience = role === 'mentor' ? 'student' : 'admin';
       const created = await createAuthSession({
-        adminUserId: updated.id,
+        ...sessionSubjectForKind(updated.kind, updated.id),
         ipAddress: req.ip,
         userAgent: req.get('user-agent'),
       });
@@ -611,7 +575,7 @@ authRouter.post(
         role === 'mentor'
           ? issueMentorToken(updated, created.session.id)
           : issuePortalToken(updated, created.session.id);
-      res.json({ token, user: portalUserFromAdmin(updated) });
+      res.json({ token, user: portalUserFromIdentity(updated) });
     } catch (err) {
       next(err);
     }

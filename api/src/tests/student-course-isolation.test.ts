@@ -48,7 +48,7 @@ test('assertCourseResource rejects other-course resource (IBMR vs IPS)', async (
   await assert.rejects(
     () => assertCourseResource(ibmrPremium, foreignQuiz),
     (err: unknown) =>
-      err instanceof AppError && err.statusCode === 404 && err.message === 'Not found',
+      err instanceof AppError && err.statusCode === 404 && err.message.includes('selected program'),
   );
 });
 
