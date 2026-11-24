@@ -135,38 +135,45 @@ rsync -a --delete "$REPO/admin/dist/" /var/www/disha/admin/
 rsync -a --delete "$REPO/student/dist/" /var/www/disha/student/
 ```
 
-## 6. Nginx
+## 6. Nginx (HTTP-only first — no certs yet)
+
+Do **not** copy the `*.http2.conf.example` files yet (they reference SSL cert paths that do not exist).
+
+If old broken DISHA confs exist, remove them first:
 
 ```bash
-sudo cp "$REPO/deploy/nginx/api.disha.http2.conf.example" \
-  /etc/nginx/conf.d/api.disha.http2.conf
-sudo cp "$REPO/deploy/nginx/admin.disha.http2.conf.example" \
-  /etc/nginx/conf.d/admin.disha.http2.conf
-sudo cp "$REPO/deploy/nginx/student.disha.http2.conf.example" \
+sudo rm -f /etc/nginx/conf.d/api.disha.http2.conf \
+  /etc/nginx/conf.d/admin.disha.http2.conf \
   /etc/nginx/conf.d/student.disha.http2.conf
 ```
 
-**If Let’s Encrypt certs do not exist yet**, `nginx -t` fails on missing `ssl_certificate` paths. Use this bootstrap:
+Install the **HTTP-only** bootstrap files (listen 80 only):
 
-1. In each of the three conf files, **comment out the entire HTTPS `server { … }` block** (keep only the `listen 80` server).
-2. In those HTTP servers, **stop redirecting** to HTTPS and serve/proxy on port 80 instead:
-   - API: replace `return 301 …` with the same `location` proxies as the HTTPS block (to `:3001`).
-   - Admin / student: `root` + `try_files` as in the HTTPS block.
-3. `sudo nginx -t && sudo systemctl reload nginx`
+```bash
+sudo cp "$REPO/deploy/nginx/api.disha.http-only.conf.example" \
+  /etc/nginx/conf.d/api.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/admin.disha.http-only.conf.example" \
+  /etc/nginx/conf.d/admin.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/student.disha.http-only.conf.example" \
+  /etc/nginx/conf.d/student.disha.http2.conf
 
-**If you already have broken configs with `http2 on;`**, remove that line and use `listen 443 ssl http2;` / `listen [::]:443 ssl http2;` before any certbot or reload.
+sudo nginx -t && sudo systemctl reload nginx
+```
 
-Leave BrainPulses / n8n nginx files untouched.
+Leave BrainPulses / n8n nginx files untouched. Never use `http2 on;`.
 
-## 7. TLS
+## 7. TLS then switch to full HTTPS configs
 
 ```bash
 sudo certbot --nginx \
   -d api.disha.nextgeninnov8.com \
   -d admin.disha.nextgeninnov8.com \
   -d disha.nextgeninnov8.com
+```
 
-# Prefer re-copying full HTTPS examples now that certs exist:
+After certbot succeeds, **replace** the three confs with the full HTTPS examples:
+
+```bash
 sudo cp "$REPO/deploy/nginx/api.disha.http2.conf.example" \
   /etc/nginx/conf.d/api.disha.http2.conf
 sudo cp "$REPO/deploy/nginx/admin.disha.http2.conf.example" \
@@ -178,7 +185,7 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot renew --dry-run
 ```
 
-After certbot edits, confirm: no `http2 on;`, API still proxies `:3001`, `/socket.io/` and `/cloudbeaver/` present, SPA `try_files` intact.
+Confirm: no `http2 on;`, only `listen 443 ssl http2;`, API proxies `:3001`, `/socket.io/` + `/cloudbeaver/` present.
 
 ## 8. Smoke
 

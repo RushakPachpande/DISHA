@@ -1,0 +1,20 @@
+# DISHA Student — HTTP-only bootstrap (BEFORE Let's Encrypt)
+# Copy to: /etc/nginx/conf.d/student.disha.http2.conf
+# After certbot succeeds, REPLACE with student.disha.http2.conf.example
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name disha.nextgeninnov8.com;
+
+    root /var/www/disha/student;
+    index index.html;
+
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
