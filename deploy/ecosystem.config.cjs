@@ -15,7 +15,7 @@ module.exports = {
   apps: [
     {
       name: 'induction-api',
-      cwd: '/var/www/html/PGDM2026/api',
+      cwd: '/root/apps/api',
       script: 'dist/index.js',
       instances: 1,
       exec_mode: 'fork',
