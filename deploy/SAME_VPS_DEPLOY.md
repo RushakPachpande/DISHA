@@ -11,17 +11,32 @@ Host **API**, **Admin**, and **Student** on one Ubuntu LTS VPS that already runs
 | Redis | — | Docker Compose `127.0.0.1:6380` |
 | CloudBeaver | via API `/cloudbeaver/` | Docker Compose `127.0.0.1:8979` (see port note below) |
 
-**Repo clone path:** `/root/apps` (directory that contains `api/`, `admin/`, `student/`, `deploy/`).  
-If the clone is nested (e.g. `/root/apps/PGDM-Induction-Program`), set `REPO` to that directory and use it in every command below.
+**VPS layout under `/root/apps/`** (sibling repos; each repo has its own apps inside):
+
+```text
+/root/apps/
+├── BrainPulses_v2.0/     # existing — leave alone
+│   ├── api/
+│   ├── admin/
+│   └── …
+└── Disha/                # this repo (clone root)
+    ├── api/              # PM2 cwd — induction-api
+    ├── admin/            # build → /var/www/disha/admin
+    ├── student/          # build → /var/www/disha/student
+    ├── deploy/
+    └── …
+```
+
+**Repo clone path:** `/root/apps/Disha` (contains `api/`, `admin/`, `student/`, `deploy/`).
 
 ```bash
-export REPO=/root/apps   # or /root/apps/<clone-dirname>
+export REPO=/root/apps/Disha
 cd "$REPO"
 ```
 
 API runs **from the clone** (`$REPO/api`). Frontends are **built in the clone**, then published to `/var/www/disha/{admin,student}`.
 
-Reference style: BrainPulses same-VPS layout (API under `/root/apps/…`, SPAs under `/var/www/…`). Do **not** stop or reconfigure BrainPulses or n8n for this procedure.
+Do **not** stop or reconfigure BrainPulses (`/root/apps/BrainPulses_v2.0`) or n8n (`/root/n8n`) for this procedure.
 
 Related (different topologies): [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) (cutover + Azure SWA), [`README.md`](./README.md) (API-only + SWA overview).
 
@@ -110,7 +125,7 @@ If **3001 / 5435 / 6380 / 8979** show a listener, resolve the conflict **without
 - [ ] UFW already allows **22 / 80 / 443** (tcp; UDP 443 optional for HTTP/3)
 
 ```bash
-export REPO=/root/apps
+export REPO=/root/apps/Disha
 cd "$REPO"
 git status
 node -v    # >= 24
@@ -218,7 +233,7 @@ npm run build
 [`deploy/ecosystem.config.cjs`](./ecosystem.config.cjs) may still list an old `cwd` (e.g. `/var/www/html/PGDM2026/api`). Edit it once on the VPS (or in git) so:
 
 ```js
-cwd: '/root/apps/api',   // or '/root/apps/<clone>/api'
+cwd: '/root/apps/Disha/api',
 ```
 
 Process name stays `induction-api` (must not collide with `brainpulses-api` / `brainpulses-worker`).
@@ -350,7 +365,7 @@ Browser: admin login + student login; Network → API calls to your API host; So
 ## Update / redeploy
 
 ```bash
-export REPO=/root/apps
+export REPO=/root/apps/Disha
 cd "$REPO"
 git pull --ff-only
 
