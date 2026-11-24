@@ -1,23 +1,28 @@
-# systemd unit for PGDM Induction API (production).
-# Prefer PM2 (deploy/ecosystem.config.cjs) on this VPS; this unit is a fallback.
-# 1. Edit paths/user below
+# systemd unit for DISHA Induction API (production).
+# Prefer PM2 (deploy/ecosystem.config.cjs) on the shared VPS; this unit is a fallback.
+#
+# 1. Confirm paths below match the clone (/root/apps/Disha)
 # 2. sudo cp deploy/induction-api.service.example /etc/systemd/system/induction-api.service
 # 3. sudo systemctl daemon-reload
 # 4. sudo systemctl enable --now induction-api
 # 5. sudo systemctl status induction-api
+#
+# Guide: deploy/SAME_VPS_DEPLOY.md
 
 [Unit]
-Description=PGDM Induction API
+Description=DISHA Induction API
 After=network.target docker.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=www-data
-Group=www-data
-WorkingDirectory=/var/www/html/PGDM/api
+User=root
+Group=root
+WorkingDirectory=/root/apps/Disha/api
 Environment=NODE_ENV=production
-EnvironmentFile=/var/www/html/PGDM/api/.env
+# Prefer .env.prod; symlink or copy to .env if your tooling requires EnvironmentFile
+EnvironmentFile=-/root/apps/Disha/api/.env.prod
+EnvironmentFile=-/root/apps/Disha/api/.env
 ExecStart=/usr/bin/node dist/index.js
 Restart=always
 RestartSec=5

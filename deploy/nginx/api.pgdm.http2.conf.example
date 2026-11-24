@@ -1,28 +1,14 @@
-# PGDM Induction API Nginx Configuration for HTTP/2
+# Legacy / alternate name for the DISHA API nginx example.
 #
-# Domain: https://api.pgdminduction.nextgeninnov8.com
+# Same-VPS nginx set (preferred names):
+#   deploy/nginx/api.disha.http2.conf.example      → API proxy :3001
+#   deploy/nginx/admin.disha.http2.conf.example    → Admin SPA  /var/www/disha/admin
+#   deploy/nginx/student.disha.http2.conf.example  → Student SPA /var/www/disha/student
 #
-# Node.js API: http://127.0.0.1:3001
-# (LevelUP API already uses 127.0.0.1:3000 on this VPS)
+# This file stays in sync with api.disha.* (upstream :3001, listen … ssl http2).
+# Prefer the api.disha.* filename on the VPS.
 #
-# Includes:
-#   - /api/reports/export  (long Excel exports)
-#   - /cloudbeaver/        (CloudBeaver WebSockets)
-#   - /socket.io/          (Socket.IO real-time WebSocket + long-polling)
-#   - /                    (normal API traffic)
-#
-# Apply on VPS (after git pull on DISHA tree):
-#
-#   sudo cp /var/www/html/PGDM2026/deploy/nginx/api.pgdm.http2.conf.example /etc/nginx/conf.d/api.pgdm.http2.conf
-#   sudo nginx -t
-#   sudo systemctl reload nginx
-#
-# SSL: sudo certbot --nginx -d api.pgdminduction.nextgeninnov8.com
-#
-# Test: sudo nginx -t
-#
-# Reload: sudo systemctl reload nginx
-
+# IMPORTANT: use `listen … ssl http2` — never standalone `http2 on;`.
 
 ############################################
 # HTTP -> HTTPS Redirect
@@ -30,7 +16,7 @@
 server {
     listen 80;
     listen [::]:80;
-    server_name api.pgdminduction.nextgeninnov8.com;
+    server_name api.disha.nextgeninnov8.com;
     return 301 https://$host$request_uri;
 }
 
@@ -39,19 +25,13 @@ server {
 # HTTPS API Proxy
 ############################################
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name api.pgdminduction.nextgeninnov8.com;
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name api.disha.nextgeninnov8.com;
 
-    # Certbot manages these files
-    ssl_certificate /etc/letsencrypt/live/api.pgdminduction.nextgeninnov8.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/api.pgdminduction.nextgeninnov8.com/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/api.disha.nextgeninnov8.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.disha.nextgeninnov8.com/privkey.pem;
 
-
-    ########################################
-    # Security Headers
-    ########################################
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -62,16 +42,8 @@ server {
     ssl_session_timeout 1d;
     ssl_session_cache shared:SSL:10m;
 
-
-    ########################################
-    # Upload limits
-    ########################################
     client_max_body_size 20m;
 
-
-    ########################################
-    # Long running Excel exports
-    ########################################
     location /api/reports/export {
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
@@ -84,10 +56,6 @@ server {
         proxy_send_timeout 600s;
     }
 
-
-    ########################################
-    # CloudBeaver (WebSockets)
-    ########################################
     location /cloudbeaver/ {
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
@@ -102,11 +70,6 @@ server {
         proxy_send_timeout 600s;
     }
 
-
-    ########################################
-    # Socket.IO (real-time WebSocket + long-polling)
-    # Path must match API/client: /socket.io
-    ########################################
     location /socket.io/ {
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
@@ -117,15 +80,10 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
-        # Keep idle sockets open for long-lived connections
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
     }
 
-
-    ########################################
-    # Normal API traffic
-    ########################################
     location / {
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;

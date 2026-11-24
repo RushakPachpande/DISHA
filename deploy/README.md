@@ -1,6 +1,10 @@
 # PGDM Induction Production Deployment Guide
 
-This document is a short overview. For a **full VPS API runbook** — including inventory of a previous install, backup, teardown, certificate delete/renew, and clean redeploy — use:
+**Same VPS as BrainPulses + n8n (API + Admin + Student static):** use  
+**[`SAME_VPS_DEPLOY.md`](./SAME_VPS_DEPLOY.md)** — Initial setup + Update setup.  
+Clone path `/root/apps/Disha`, SPAs in `/var/www/disha/{admin,student}`, PM2 on `:3001`.
+
+This document is a short overview of the older API-on-VPS + Azure SWA topology. For a **full VPS API runbook** — including inventory of a previous install, backup, teardown, certificate delete/renew, and clean redeploy — use:
 
 **[`VPS_API_DEPLOYMENT.md`](../VPS_API_DEPLOYMENT.md)** (Phases A–G)
 

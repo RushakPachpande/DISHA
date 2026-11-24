@@ -1,222 +1,102 @@
 # Same-VPS deploy — DISHA (API + Admin + Student)
 
-Host **API**, **Admin**, and **Student** on one Ubuntu LTS VPS that already runs **BrainPulses** and **n8n**. No Azure SWA in this guide.
+Host **API**, **Admin**, and **Student** on one Ubuntu LTS VPS beside **BrainPulses** and **n8n**. No Azure SWA.
 
-| Surface | Domain (replace with yours) | Runtime |
+| Surface | Domain | Runtime |
 | --- | --- | --- |
-| API | `https://api.disha.nextgeninnov8.com` | PM2 → `127.0.0.1:3001`, nginx HTTPS / HTTP/2 |
-| Admin | `https://admin.disha.nextgeninnov8.com` | Static files in `/var/www/disha/admin` |
-| Student | `https://disha.nextgeninnov8.com` | Static files in `/var/www/disha/student` |
-| Postgres | — | Docker Compose `127.0.0.1:5435` |
-| Redis | — | Docker Compose `127.0.0.1:6380` |
-| CloudBeaver | via API `/cloudbeaver/` | Docker Compose `127.0.0.1:8979` (see port note below) |
-
-**VPS layout under `/root/apps/`** (sibling repos; each repo has its own apps inside):
+| API | `https://api.disha.nextgeninnov8.com` | PM2 `induction-api` → `127.0.0.1:3001` |
+| Admin | `https://admin.disha.nextgeninnov8.com` | Static `/var/www/disha/admin` |
+| Student | `https://disha.nextgeninnov8.com` | Static `/var/www/disha/student` |
+| Postgres | — | Docker `127.0.0.1:5435` |
+| Redis | — | Docker `127.0.0.1:6380` |
+| CloudBeaver | via API `/cloudbeaver/` | Docker `127.0.0.1:8979` |
 
 ```text
 /root/apps/
-├── BrainPulses_v2.0/     # existing — leave alone
-│   ├── api/
-│   ├── admin/
-│   └── …
-└── Disha/                # this repo (clone root)
-    ├── api/              # PM2 cwd — induction-api
-    ├── admin/            # build → /var/www/disha/admin
-    ├── student/          # build → /var/www/disha/student
-    ├── deploy/
-    └── …
+├── BrainPulses_v2.0/          # leave alone (API :3002)
+└── Disha/                     # this repo
+    ├── api/                   # PM2 cwd
+    ├── admin/ → build → /var/www/disha/admin
+    ├── student/ → build → /var/www/disha/student
+    └── deploy/
 ```
-
-**Repo clone path:** `/root/apps/Disha` (contains `api/`, `admin/`, `student/`, `deploy/`).
 
 ```bash
 export REPO=/root/apps/Disha
 cd "$REPO"
 ```
 
-API runs **from the clone** (`$REPO/api`). Frontends are **built in the clone**, then published to `/var/www/disha/{admin,student}`.
+Repo files used by this guide:
 
-Do **not** stop or reconfigure BrainPulses (`/root/apps/BrainPulses_v2.0`) or n8n (`/root/n8n`) for this procedure.
+| File | Role |
+| --- | --- |
+| [`ecosystem.config.cjs`](./ecosystem.config.cjs) | PM2 — `cwd: /root/apps/Disha/api` |
+| [`nginx/api.disha.http2.conf.example`](./nginx/api.disha.http2.conf.example) | API reverse proxy |
+| [`nginx/admin.disha.http2.conf.example`](./nginx/admin.disha.http2.conf.example) | Admin SPA |
+| [`nginx/student.disha.http2.conf.example`](./nginx/student.disha.http2.conf.example) | Student SPA |
+| [`../docker-compose-disha.yml`](../docker-compose-disha.yml) | Postgres + Redis |
+| [`../docker-compose-disha-cloudbeaver.yml`](../docker-compose-disha-cloudbeaver.yml) | CloudBeaver on **8979** |
 
-Related (different topologies): [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) (cutover + Azure SWA), [`README.md`](./README.md) (API-only + SWA overview).
-
----
-
-## Architecture
-
-```text
-Internet
-  │
-  ├─ admin.disha.nextgeninnov8.com ──nginx──► /var/www/disha/admin
-  ├─ disha.nextgeninnov8.com       ──nginx──► /var/www/disha/student
-  └─ api.disha.nextgeninnov8.com   ──nginx──► 127.0.0.1:3001 (pm2 induction-api)
-                                              │
-                         ┌────────────────────┼────────────────────┐
-                         ▼                    ▼                    ▼
-              Postgres :5435 (docker)  Redis :6380 (docker)  CloudBeaver :8979
-```
-
-- API loads `api/.env.prod` when `NODE_ENV=production`.
-- SPA `VITE_*` values are baked at **build** time from `admin/.env.prod` and `student/.env.prod`.
-- Never delete `api/media` (or `api/uploads` if present) on redeploy.
-- Socket.IO path is `/socket.io` — nginx must proxy WebSocket upgrade (see API nginx example).
+Do **not** stop BrainPulses or n8n. Nginx must use `listen … ssl http2` — **never** `http2 on;` (breaks `nginx -t` and all certbot renewals on this VPS).
 
 ---
 
-## Port conflict map (this VPS)
+## Port map
 
-Confirm these are **already in use** (leave them alone) vs **DISHA-owned** (must be free before start):
-
-| Owner | Service | Host port | Notes |
-| --- | --- | --- | --- |
-| BrainPulses | API (pm2) | **3002** | Do not reuse |
-| BrainPulses | Postgres | **5434** | Do not reuse |
-| BrainPulses | Redis | **6381** | Do not reuse |
-| BrainPulses tools (optional) | CloudBeaver | **8977** | Conflicts with default DISHA compose mapping — see below |
-| BrainPulses tools (optional) | RedisInsight | **5540** | Leave alone |
-| n8n (`/root/n8n/`) | Web UI (typical) | **5678** | Confirm with `docker compose ps` in `/root/n8n` |
-| n8n | Other published ports | varies | Inspect compose; do not bind DISHA onto them |
-| **DISHA** | API (pm2 `induction-api`) | **3001** | Must be free |
-| **DISHA** | Postgres `disha-induction-postgres` | **5435** | Must be free |
-| **DISHA** | Redis `disha-induction-redis` | **6380** | Must be free |
-| **DISHA** | CloudBeaver | **8979** | Prefer **8979** on this shared VPS (see note) |
-
-Public **80 / 443** are shared via nginx `server_name` — no conflict if hostnames differ.
-
-### CloudBeaver host port (important)
-
-Repo file [`docker-compose-disha-cloudbeaver.yml`](../docker-compose-disha-cloudbeaver.yml) may map host **`8977`**. On this VPS that often collides with BrainPulses tools CloudBeaver.
-
-**Before** `db:stack:up` on the shared VPS:
-
-1. Check: `ss -lptn | grep -E '8977|8979' || true`
-2. If `8977` is taken, change the CloudBeaver host mapping to **`127.0.0.1:8979:8978`** in `docker-compose-disha-cloudbeaver.yml` (or an override compose file), then set:
-
-```env
-CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979
-```
-
-in `api/.env.prod`. Keep [`api/.env.prod.example`](../api/.env.prod.example) / docs aligned with whatever host port you actually publish.
-
-### Pre-flight port check
+| Owner | Port | Notes |
+| --- | --- | --- |
+| BrainPulses API | **3002** | Leave alone |
+| BrainPulses Postgres / Redis | **5434** / **6381** | Leave alone |
+| BrainPulses tools CloudBeaver | **8977** | DISHA uses **8979** instead |
+| n8n (typical) | **5678** | Confirm in `/root/n8n` |
+| **DISHA** API | **3001** | Must be free |
+| **DISHA** Postgres / Redis / CloudBeaver | **5435** / **6380** / **8979** | Must be free |
 
 ```bash
-# Occupied by others (expect hits; do not free them for DISHA)
-ss -lptn | grep -E '3002|5434|6381|5678|8977|5540' || true
-
-# Must be free for DISHA
-ss -lptn | grep -E '3001|5435|6380|8979' || true
-
-# n8n published ports
+ss -lptn | grep -E '3001|5435|6380|8979' || true   # must be empty before first start
+ss -lptn | grep -E '3002|5434|6381|5678|8977' || true
 cd /root/n8n && docker compose ps
 ```
 
-If **3001 / 5435 / 6380 / 8979** show a listener, resolve the conflict **without** stopping BrainPulses or n8n unless you intend to.
-
 ---
 
-## Prerequisites
+# Initial setup (once)
 
-- [ ] SSH on VPS; clone at `$REPO` with `api/`, `admin/`, `student/`
-- [ ] DNS A/AAAA for API + admin + student hostnames → this VPS (before certbot)
-- [ ] Node **24+**, Docker + Compose, nginx, certbot, pm2, rsync already available (BrainPulses install is fine)
-- [ ] Ports **3001 / 5435 / 6380 / 8979** free
-- [ ] Strong secrets ready (DB, JWT, CloudBeaver, CORS origins)
-- [ ] UFW already allows **22 / 80 / 443** (tcp; UDP 443 optional for HTTP/3)
+Prerequisites: clone at `/root/apps/Disha`, DNS A/AAAA for the three hostnames → this VPS, Node 24+, Docker, nginx, certbot, pm2, rsync.
+
+## 1. Env files
 
 ```bash
 export REPO=/root/apps/Disha
 cd "$REPO"
-git status
-node -v    # >= 24
-pm2 -v
-docker compose version
-nginx -v
-```
 
----
-
-## One-time bootstrap
-
-### 1. Env files
-
-**Repo root** (Compose + CloudBeaver):
-
-```bash
-cd "$REPO"
 cp .env.prod.example .env
 nano .env
-```
+# POSTGRES_* strong password; CLOUDBEAVER_ADMIN_*; 
+# CLOUDBEAVER_SERVER_URL=https://api.disha.nextgeninnov8.com/cloudbeaver/
 
-Set at least:
-
-- `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` (defaults: `disha` / strong password / `disha_induction`)
-- `CLOUDBEAVER_ADMIN_USER` / `CLOUDBEAVER_ADMIN_PASSWORD`
-- `CLOUDBEAVER_SERVER_URL=https://api.disha.nextgeninnov8.com/cloudbeaver/`
-
-**API:**
-
-```bash
 cp api/.env.prod.example api/.env.prod
 nano api/.env.prod
-```
+# Match POSTGRES_PASSWORD in DATABASE_URL; JWT_SECRET ≥ 32 chars;
+# CORS / STUDENT_APP_URL / ADMIN_APP_URL = real SPA HTTPS origins;
+# HOST=127.0.0.1 PORT=3001 REDIS_URL=…6380 CLOUDBEAVER_UPSTREAM=…8979
 
-Set at least:
-
-```env
-NODE_ENV=production
-HOST=127.0.0.1
-PORT=3001
-DATABASE_URL=postgresql://disha:YOUR_STRONG_PASSWORD@127.0.0.1:5435/disha_induction?schema=public
-REDIS_URL=redis://127.0.0.1:6380
-JWT_SECRET=ReplaceWithLongRandomSecretMin32CharsExample
-CORS_ORIGIN=https://disha.nextgeninnov8.com,https://admin.disha.nextgeninnov8.com
-STUDENT_APP_URL=https://disha.nextgeninnov8.com
-ADMIN_APP_URL=https://admin.disha.nextgeninnov8.com
-CORS_ALLOW_PRIVATE_NETWORK=false
-CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979
-```
-
-Password in `DATABASE_URL` must match root `.env` `POSTGRES_PASSWORD`.
-
-**Admin SPA:**
-
-```bash
 cp admin/.env.prod.example admin/.env.prod
-nano admin/.env.prod
-```
-
-```env
-VITE_API_URL=https://api.disha.nextgeninnov8.com
-```
-
-**Student SPA:**
-
-```bash
 cp student/.env.prod.example student/.env.prod
-nano student/.env.prod
+# Both: VITE_API_URL=https://api.disha.nextgeninnov8.com
 ```
 
-```env
-VITE_API_URL=https://api.disha.nextgeninnov8.com
-```
-
-Never commit real `.env` / `.env.prod` files.
-
-### 2. Start DISHA Docker only
+## 2. Docker (DISHA only)
 
 ```bash
 cd "$REPO"
-# Remap CloudBeaver to 8979 first if 8977 is taken (see port note above)
 npm run db:stack:up
 
 docker ps --filter name=disha-induction
 docker exec disha-induction-postgres pg_isready -U disha -d disha_induction
 ```
 
-Do **not** run `docker compose down` from BrainPulses or `/root/n8n`.
-
-### 3. Install API, migrate, build
+## 3. API install, migrate, build
 
 ```bash
 cd "$REPO/api"
@@ -224,111 +104,61 @@ npm ci
 export NODE_ENV=production
 npx prisma generate
 npx prisma migrate deploy
-npx prisma migrate status
 npm run build
 ```
 
-### 4. Point PM2 at this clone and start API
+## 4. PM2
 
-[`deploy/ecosystem.config.cjs`](./ecosystem.config.cjs) may still list an old `cwd` (e.g. `/var/www/html/PGDM2026/api`). Edit it once on the VPS (or in git) so:
-
-```js
-cwd: '/root/apps/Disha/api',
-```
-
-Process name stays `induction-api` (must not collide with `brainpulses-api` / `brainpulses-worker`).
+[`ecosystem.config.cjs`](./ecosystem.config.cjs) already sets `cwd: '/root/apps/Disha/api'` and name `induction-api`.
 
 ```bash
 cd "$REPO/api"
-export NODE_ENV=production
-pm2 start ../deploy/ecosystem.config.cjs
-# later updates:
-# pm2 restart induction-api
-# or: pm2 startOrReload ../deploy/ecosystem.config.cjs --env production
-
+pm2 start ../deploy/ecosystem.config.cjs --env production
 pm2 save
 pm2 status
 curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3001/health || \
   curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3001/api/health || true
 ```
 
-Confirm BrainPulses PM2 apps are still online (`pm2 status`).
+Confirm BrainPulses processes are still up.
 
-### 5. Build and publish frontends
+## 5. Build and publish SPAs
 
 ```bash
-sudo mkdir -p /var/www/disha/admin /var/www/disha/student
+sudo mkdir -p /var/www/disha/admin /var/www/disha/student /var/www/disha/admin.prev /var/www/disha/student.prev
 sudo chown -R "$USER":"$USER" /var/www/disha
 
-cd "$REPO/admin"
-npm ci
-npm run build
-
-cd "$REPO/student"
-npm ci
-npm run build
-
-# Keep previous publish for rollback
-rsync -a --delete /var/www/disha/admin/ /var/www/disha/admin.prev/ 2>/dev/null || true
-rsync -a --delete /var/www/disha/student/ /var/www/disha/student.prev/ 2>/dev/null || true
+cd "$REPO/admin" && npm ci && npm run build
+cd "$REPO/student" && npm ci && npm run build
 
 rsync -a --delete "$REPO/admin/dist/" /var/www/disha/admin/
 rsync -a --delete "$REPO/student/dist/" /var/www/disha/student/
 ```
 
-### 6. Nginx — API + SPAs
-
-Install API config from the repo example, then add SPA server blocks.
+## 6. Nginx
 
 ```bash
-sudo cp "$REPO/deploy/nginx/api.pgdm.http2.conf.example" \
+sudo cp "$REPO/deploy/nginx/api.disha.http2.conf.example" \
   /etc/nginx/conf.d/api.disha.http2.conf
-sudo nano /etc/nginx/conf.d/api.disha.http2.conf
-# Set server_name + ssl_certificate paths to your API hostname
-# Keep proxy_pass http://127.0.0.1:3001
-# Keep /socket.io/ and /cloudbeaver/ locations
+sudo cp "$REPO/deploy/nginx/admin.disha.http2.conf.example" \
+  /etc/nginx/conf.d/admin.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/student.disha.http2.conf.example" \
+  /etc/nginx/conf.d/student.disha.http2.conf
 ```
 
-Example **admin** SPA (`/etc/nginx/conf.d/admin.disha.http2.conf`):
+**If Let’s Encrypt certs do not exist yet**, `nginx -t` fails on missing `ssl_certificate` paths. Use this bootstrap:
 
-```nginx
-server {
-    listen 80;
-    listen [::]:80;
-    server_name admin.disha.nextgeninnov8.com;
-    return 301 https://$host$request_uri;
-}
+1. In each of the three conf files, **comment out the entire HTTPS `server { … }` block** (keep only the `listen 80` server).
+2. In those HTTP servers, **stop redirecting** to HTTPS and serve/proxy on port 80 instead:
+   - API: replace `return 301 …` with the same `location` proxies as the HTTPS block (to `:3001`).
+   - Admin / student: `root` + `try_files` as in the HTTPS block.
+3. `sudo nginx -t && sudo systemctl reload nginx`
 
-server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name admin.disha.nextgeninnov8.com;
+**If you already have broken configs with `http2 on;`**, remove that line and use `listen 443 ssl http2;` / `listen [::]:443 ssl http2;` before any certbot or reload.
 
-    ssl_certificate     /etc/letsencrypt/live/admin.disha.nextgeninnov8.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/admin.disha.nextgeninnov8.com/privkey.pem;
+Leave BrainPulses / n8n nginx files untouched.
 
-    root /var/www/disha/admin;
-    index index.html;
-
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-```
-
-Example **student** SPA (`/etc/nginx/conf.d/student.disha.http2.conf`): same as admin with `server_name disha.nextgeninnov8.com` and `root /var/www/disha/student`.
-
-Leave existing BrainPulses and any n8n nginx server blocks unchanged.
-
-### 7. TLS
-
-After DNS resolves:
+## 7. TLS
 
 ```bash
 sudo certbot --nginx \
@@ -336,49 +166,54 @@ sudo certbot --nginx \
   -d admin.disha.nextgeninnov8.com \
   -d disha.nextgeninnov8.com
 
-sudo nginx -t
-sudo systemctl reload nginx
+# Prefer re-copying full HTTPS examples now that certs exist:
+sudo cp "$REPO/deploy/nginx/api.disha.http2.conf.example" \
+  /etc/nginx/conf.d/api.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/admin.disha.http2.conf.example" \
+  /etc/nginx/conf.d/admin.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/student.disha.http2.conf.example" \
+  /etc/nginx/conf.d/student.disha.http2.conf
+
+sudo nginx -t && sudo systemctl reload nginx
 sudo certbot renew --dry-run
 ```
 
-If certbot rewrites configs, keep `http2 on`, API upstream `:3001`, `/socket.io/` upgrade headers, and SPA `try_files`.
+After certbot edits, confirm: no `http2 on;`, API still proxies `:3001`, `/socket.io/` and `/cloudbeaver/` present, SPA `try_files` intact.
 
-### 8. Smoke checks
+## 8. Smoke
 
 ```bash
 curl -fsS https://api.disha.nextgeninnov8.com/health || \
   curl -fsS https://api.disha.nextgeninnov8.com/api/health
-
-curl -sI --http2 https://api.disha.nextgeninnov8.com/health | head -n 5
 curl -sI --http2 https://admin.disha.nextgeninnov8.com | head -n 5
 curl -sI --http2 https://disha.nextgeninnov8.com | head -n 5
-
-pm2 status   # induction-api + brainpulses-* still up
+pm2 status
 docker ps --filter name=disha-induction
-cd /root/n8n && docker compose ps
 ```
 
-Browser: admin login + student login; Network → API calls to your API host; Socket.IO connects if used on the page.
+Browser: admin + student login against the live API.
 
 ---
 
-## Update / redeploy
+# Update setup (each new deploy / git pull)
+
+Does **not** change Docker, nginx, certbot, BrainPulses, or n8n. Re-copy nginx only if the example files changed and you intend to pick up those edits.
 
 ```bash
 export REPO=/root/apps/Disha
 cd "$REPO"
 git pull --ff-only
 
-# API
+# --- API ---
 cd "$REPO/api"
 npm ci
 export NODE_ENV=production
 npx prisma migrate deploy
 npm run build
-pm2 restart induction-api
-# or: pm2 startOrReload ../deploy/ecosystem.config.cjs --env production
+pm2 startOrReload ../deploy/ecosystem.config.cjs --env production
+# equivalent: pm2 restart induction-api
 
-# SPAs
+# --- Admin + Student ---
 cd "$REPO/admin" && npm ci && npm run build
 cd "$REPO/student" && npm ci && npm run build
 
@@ -387,10 +222,23 @@ rsync -a --delete /var/www/disha/student/ /var/www/disha/student.prev/
 rsync -a --delete "$REPO/admin/dist/" /var/www/disha/admin/
 rsync -a --delete "$REPO/student/dist/" /var/www/disha/student/
 
-curl -fsS https://api.disha.nextgeninnov8.com/health || true
+# --- Smoke ---
+curl -fsS https://api.disha.nextgeninnov8.com/health || \
+  curl -fsS https://api.disha.nextgeninnov8.com/api/health
+pm2 status
 ```
 
-Does **not** change Docker, nginx, certbot, BrainPulses, or n8n. After changing SPA `.env.prod`, rebuild + rsync so baked `VITE_*` update.
+If you changed `admin/.env.prod` or `student/.env.prod`, the rebuild above is required so `VITE_*` is rebaked.
+
+If `deploy/nginx/*.example` changed and you want those nginx updates:
+
+```bash
+sudo cp "$REPO/deploy/nginx/api.disha.http2.conf.example" /etc/nginx/conf.d/api.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/admin.disha.http2.conf.example" /etc/nginx/conf.d/admin.disha.http2.conf
+sudo cp "$REPO/deploy/nginx/student.disha.http2.conf.example" /etc/nginx/conf.d/student.disha.http2.conf
+# Re-apply any local certbot-only tweaks if needed
+sudo nginx -t && sudo systemctl reload nginx
+```
 
 ---
 
@@ -399,41 +247,36 @@ Does **not** change Docker, nginx, certbot, BrainPulses, or n8n. After changing 
 | Layer | How |
 | --- | --- |
 | SPA | `rsync -a --delete /var/www/disha/admin.prev/ /var/www/disha/admin/` (same for `student`) |
-| API code | `git checkout <previous-ref>` → rebuild → `pm2 restart induction-api` |
-| Database | Migrate **forward** only. Do not rewrite applied Prisma migrations on production |
+| API | `git checkout <prev>` → Update setup from migrate/build/pm2 onward |
+| DB | Migrate **forward** only |
 
-Media under `api/media` stays across rollbacks unless you restore a backup.
-
----
-
-## Production env checklist
-
-**Root `.env`:** strong `POSTGRES_PASSWORD`, CloudBeaver admin password, `CLOUDBEAVER_SERVER_URL`.
-
-**`api/.env.prod`:** `HOST=127.0.0.1`, `PORT=3001`, DB `:5435`, Redis `:6380`, `JWT_SECRET` ≥ 32 chars, CORS + app URLs = real HTTPS SPA origins, `CLOUDBEAVER_UPSTREAM` = actual CloudBeaver host port.
-
-**`admin/.env.prod` / `student/.env.prod`:** `VITE_API_URL=https://api.disha.nextgeninnov8.com`.
-
-**PM2:** `cwd` = `$REPO/api`; name `induction-api`; always production so `.env.prod` loads.
-
-**Nginx:** three `server_name`s; API proxies `:3001` including `/socket.io/` and `/cloudbeaver/`.
+Keep `api/media` across rollbacks.
 
 ---
 
-## Ops notes
+## Checklist
 
-- **Logs:** `pm2 logs induction-api`. Do not rotate or truncate BrainPulses log paths by mistake.
-- **Pools:** API Postgres pool (`PG_POOL_MAX` / defaults) is separate from BrainPulses. Stay under the host Postgres/container limits.
-- **Backups:** `pg_dump` from `disha-induction-postgres`; back up `api/media`. Do not dump/restore into BrainPulses or n8n databases.
-- **n8n:** manage only from `/root/n8n`. Never point DISHA `DATABASE_URL` / `REDIS_URL` at n8n containers.
-- **BrainPulses:** API stays on **3002**; DISHA on **3001**. Wrong upstream in nginx is the usual break.
-- **Data import from legacy:** if you still need legacy → DISHA copy, follow [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) import steps — adjust paths to `$REPO`. Skip Azure SWA flip; publish SPAs as in this doc instead.
+- [ ] `induction-api` on **:3001**; BrainPulses still on **:3002**
+- [ ] Postgres **5435**, Redis **6380**, CloudBeaver **8979**
+- [ ] `api/.env.prod` CORS + app URLs match SPA origins
+- [ ] SPA builds use `VITE_API_URL=https://api.disha.nextgeninnov8.com`
+- [ ] Nginx: three DISHA confs; `listen … ssl http2`; no `http2 on;`
+- [ ] `certbot renew --dry-run` passes (BrainPulses / n8n renewals too)
+- [ ] Admin + student login work over HTTPS
+
+---
+
+## Ops
+
+- Logs: `pm2 logs induction-api`
+- Backups: `pg_dump` from `disha-induction-postgres`; back up `api/media`
+- Optional systemd fallback: [`induction-api.service.example`](./induction-api.service.example) (paths already `/root/apps/Disha/api`)
+- Legacy SWA cutover docs: [`DISHA_PRODUCTION_DEPLOY.md`](./DISHA_PRODUCTION_DEPLOY.md) — not used for this topology
 
 ---
 
 ## Out of scope
 
-- Azure Static Web Apps / GitHub SWA workflows
-- Stopping, migrating, or upgrading BrainPulses or n8n
-- Changing BrainPulses ports (3002 / 5434 / 6381)
-- Shared monorepo packages between Induction apps
+- Azure SWA / GitHub SWA workflows
+- Stopping or changing BrainPulses / n8n
+- Shared packages across `api` / `admin` / `student`

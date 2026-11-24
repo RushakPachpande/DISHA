@@ -1,3 +1,47 @@
+## 2026-11-24 — Same-VPS DISHA: PM2, nginx examples, CloudBeaver 8979
+
+**Apps affected:** api | admin | student
+
+### Steps
+1. `cd /root/apps/Disha && git pull --ff-only`
+2. If CloudBeaver was on host **8977**, recreate with new compose mapping:
+   - `npm run db:stack:down` then `npm run db:stack:up` (DISHA stack only — not BrainPulses/n8n)
+   - Confirm `api/.env.prod` has `CLOUDBEAVER_UPSTREAM=http://127.0.0.1:8979`
+3. Re-copy nginx examples (uses `listen … ssl http2`, no `http2 on;`):
+   - `sudo cp deploy/nginx/api.disha.http2.conf.example /etc/nginx/conf.d/api.disha.http2.conf`
+   - `sudo cp deploy/nginx/admin.disha.http2.conf.example /etc/nginx/conf.d/admin.disha.http2.conf`
+   - `sudo cp deploy/nginx/student.disha.http2.conf.example /etc/nginx/conf.d/student.disha.http2.conf`
+4. `sudo nginx -t && sudo systemctl reload nginx`
+5. API: `cd api && npm ci && npx prisma migrate deploy && npm run build`
+6. `pm2 startOrReload ../deploy/ecosystem.config.cjs --env production` (`cwd` is `/root/apps/Disha/api`)
+7. Rebuild + rsync admin/student per `deploy/SAME_VPS_DEPLOY.md` **Update setup**
+8. Finish certbot if needed; `sudo certbot renew --dry-run`
+
+### Notes
+- Guide: `deploy/SAME_VPS_DEPLOY.md` (Initial setup + Update setup)
+- CloudBeaver host port is **8979** to avoid BrainPulses tools on **8977**
+- `.env.prod.example` files use `*.disha.nextgeninnov8.com` placeholders
+
+---
+
+## 2026-11-24 — Nginx HTTP/2: use listen … http2 (not http2 on)
+
+**Apps affected:** api | admin | student (nginx only)
+
+### Steps
+1. On VPS, edit `/etc/nginx/conf.d/api.disha.http2.conf`, `admin.disha.http2.conf`, `student.disha.http2.conf`
+2. Remove any `http2 on;` lines
+3. Use `listen 443 ssl http2;` and `listen [::]:443 ssl http2;`
+4. `sudo nginx -t && sudo systemctl reload nginx`
+5. Re-run certbot for DISHA hosts if certs were not issued yet
+6. `sudo certbot renew --dry-run` (must pass again for BrainPulses / n8n too)
+
+### Notes
+- Standalone `http2 on;` needs nginx ≥ 1.25.1; this VPS rejects it and breaks all certbot renewals while the bad conf is loaded
+- Prefer `deploy/nginx/api.disha.http2.conf.example` (and admin/student companions)
+
+---
+
 ## 2026-09-09 — Hotfix: student login/list after portal user split
 
 **Apps affected:** api

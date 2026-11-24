@@ -26,7 +26,8 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8977:8978"
+      # Host 8979 — avoid 8977 (BrainPulses tools CloudBeaver on shared VPS)
+      - "127.0.0.1:8979:8978"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-disha}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-disha}
